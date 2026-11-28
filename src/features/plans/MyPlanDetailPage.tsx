@@ -2,6 +2,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../app/api'
+import { RedeemPlanDialog } from './RedeemPlanDialog'
 import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -33,6 +34,7 @@ export function MyPlanDetailPage() {
   const { instanceId = '' } = useParams()
   const [plan, setPlan] = useState<PlanDetail>()
   const [error, setError] = useState('')
+  const [redeemOpen, setRedeemOpen] = useState(false)
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export function MyPlanDetailPage() {
   return <PageContainer width="detail">
     <div className="page-stack upd-page upd-plans">
       <PageHeader title={plan?.name ?? '套餐详情'} placement="inline"
+        actions={<button className="button secondary" type="button" onClick={() => setRedeemOpen(true)}>兑换套餐</button>}
         leading={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>} />
       {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
         : !plan ? <DetailSkeleton /> : <>
@@ -80,6 +83,7 @@ export function MyPlanDetailPage() {
               </Link>}
           </div>
         </>}
+      <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => setRevision(value => value + 1)} />
     </div>
   </PageContainer>
 }

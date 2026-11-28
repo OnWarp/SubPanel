@@ -11,7 +11,7 @@ import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
-import { splitSqlStatements } from './d1'
+import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -53,12 +53,14 @@ const failure = async (promise: Promise<unknown>) => {
 }
 
 beforeEach(async () => {
-  await run(schemaDown)
+  await run(planFixtureReset(schemaDown))
   await setupContractedAdmin()
   await run(schema)
+  await installP5Schema(db)
   const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
-  bindings = { ...env, REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
+  bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()
   const second = await (await createFixtureAccount('other', password)).json<{ user: { id: string } }>()
   adminCookie = await login()
@@ -182,7 +184,7 @@ it('keeps code lifetime, duration snapshot and issued instances independent', as
   expect(await counts(pending.id)).toMatchObject({ used: 0 })
 })
 
-it('resolves a redeemed instance from the live plan groups', async () => {
+it('keeps the selected groups fixed after definition edits', async () => {
   const definition = await plan(60, groupIds.slice(0, 1))
   const code = await issue(definition.id)
   const granted = await redeem(code.code)
@@ -190,7 +192,7 @@ it('resolves a redeemed instance from the live plan groups', async () => {
   const resolver = new EntitlementResolver(db)
   expect((await resolver.resolve(user, granted.instance.id, Date.now())).nodes.map(node => node.id)).toEqual([nodeIds[0]])
   await updateDefinition(db, definition.id, 1, { nodeGroupIds: groupIds }, actor)
-  expect((await resolver.resolve(user, null, Date.now())).nodes.map(node => node.id)).toEqual([...nodeIds].sort())
+  expect((await resolver.resolve(user, null, Date.now())).nodes.map(node => node.id)).toEqual([nodeIds[0]])
   expect(await db.prepare('SELECT count(*) AS count FROM subscription_tokens WHERE scope=? AND user_id=?')
     .bind('aggregate', member.id).first<number>('count')).toBe(0)
 })
@@ -250,4 +252,112 @@ it('enforces admin masking, session ownership, csrf and attempt limits', async (
     .bind('plan_redeem_generation', actor, generationStart, 30, generationStart + 3600).run()
   expect((await call('/api/admin/redeem-codes', adminCookie, { planId: definition.id, quantity: 1 })).status).toBe(429)
   expect((await call('/api/admin/redeem-codes', adminCookie, { planId: definition.id, quantity: 101 })).status).toBe(422)
+})
+
+async function renewable(planId: string, expiry = Date.UTC(2032, 0, 31, 8)) {
+  const { code } = await issue(planId)
+  const { instance } = await redeem(code)
+  await db.prepare('UPDATE user_plans SET expires_at=?,version=version+1 WHERE id=?').bind(expiry, instance.id).run()
+  return instance.id
+}
+
+it('issues, previews, confirms and replays a renewal with a stable receipt across aliases and key rotation', async () => {
+  const definition = await plan()
+  const targetInstanceId = await renewable(definition.id)
+  const beforeExpiry = Date.UTC(2032, 0, 31, 8)
+  const afterExpiry = Date.UTC(2032, 1, 29, 8)
+  const issueResponse = await call('/api/admin/redeem-codes', adminCookie,
+    { planId: definition.id, purpose: 'renew', renewMonths: 1 })
+  expect(issueResponse.status).toBe(201)
+  const { batchId, codes: [{ code, id }] } = await issueResponse.json<{ batchId: string; codes: Array<{ code: string; id: string }> }>()
+  const preview = await call('/api/me/plans/redeem/preview', member.cookie, { code, targetInstanceId })
+  expect(preview.status).toBe(200)
+  expect(await preview.json()).toMatchObject({
+    purpose: 'renew', renewMonths: 1, candidates: [{ id: targetInstanceId }],
+    prediction: { beforeExpiry, afterExpiry },
+  })
+  expect((await counts(id)).used).toBe(0)
+  const idempotencyKey = crypto.randomUUID()
+  const confirm = { code, targetInstanceId, idempotencyKey }
+  expect((await call('/api/me/redeem', member.cookie, { code, idempotencyKey })).status).toBe(400)
+  expect((await call('/api/me/redeem', other.cookie, confirm)).status).toBe(404)
+  const state = () => db.prepare('SELECT starts_at, p5_snapshot_id FROM user_plans WHERE id=?').bind(targetInstanceId).first()
+  const initial = await state()
+  const response = await call('/api/me/plans/redeem', member.cookie, confirm)
+  expect(response.status).toBe(201)
+  const receipt = await response.json<{ redemptionId: string }>()
+  expect(receipt).toMatchObject({ purpose: 'renew', effect: { targetInstanceId, beforeExpiry, afterExpiry }, replayed: false })
+  expect(receipt).not.toHaveProperty('token')
+  expect(await state()).toEqual(initial)
+  expect(await listCodeRedemptions(db, id, { limit: 5, offset: 0, purpose: 'renew' })).toMatchObject([
+    { id: receipt.redemptionId, userPlanId: null, targetInstanceId, beforeExpiry, afterExpiry },
+  ])
+  const originalKeyring = bindings.REDEMPTION_HMAC_KEYS
+  bindings.REDEMPTION_HMAC_KEYS = JSON.stringify({ active: 'v2', keys: { v2: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } })
+  const replay = await call('/api/me/redeem', member.cookie, confirm)
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toEqual({ ...receipt, replayed: true })
+  const wrongRequest = await call('/api/me/redeem', member.cookie, { ...confirm, targetInstanceId: 'different' })
+  expect(wrongRequest.status).toBe(409)
+  bindings.REDEMPTION_HMAC_KEYS = originalKeyring
+  const wrongCode = await issue(definition.id, { purpose: 'renew', renewMonths: 1 })
+  expect((await call('/api/me/redeem', member.cookie, { ...confirm, code: wrongCode.code })).status).toBe(409)
+  expect((await counts(id)).used).toBe(1)
+  expect((await counts(wrongCode.id)).used).toBe(0)
+  const disablePath = `/api/admin/redeem-code-batches/${batchId}/disable`
+  expect((await call(disablePath, adminCookie, {})).status).toBe(204)
+  expect((await call(disablePath, adminCookie)).status).toBe(204)
+  expect(await db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='plan.redeem_batch.disable' AND target_id=?")
+    .bind(batchId).first('n')).toBe(1)
+})
+
+it.each([
+  ['expires_at', 'past', 'TARGET_EXPIRED'],
+  ['status', 'paused', 'TARGET_PAUSED'],
+  ['status', 'revoked', 'TARGET_REVOKED'],
+  ['expires_at', null, 'TARGET_PERMANENT'],
+  ['p5_snapshot_id', null, 'TARGET_INELIGIBLE'],
+  ['starts_at', 'future', 'ACTIVATION_REQUIRED'],
+  ['plan_id', 'different', 'TARGET_INELIGIBLE'],
+  ['archived_at', 'archived', 'TARGET_ARCHIVED'],
+] as const)('rejects ineligible targets (%s=%s) without consuming a use', async (column, value, expected) => {
+  const definition = await plan()
+  const targetInstanceId = await renewable(definition.id)
+  const issued = await issue(definition.id, { purpose: 'renew', renewMonths: 1 })
+  if (column === 'archived_at') await updateDefinition(db, definition.id, 1, {}, actor, true)
+  else {
+    const changed = value === 'past' ? Date.now() : value === 'future' ? Date.now() + 60_000
+      : value === 'different' ? (await plan()).id : value
+    if (value === 'past') await db.prepare('UPDATE user_plans SET starts_at=? WHERE id=?').bind(Date.now() - 60_000, targetInstanceId).run()
+    await db.prepare(`UPDATE user_plans SET ${column}=? WHERE id=?`).bind(changed, targetInstanceId).run()
+  }
+  const response = await call('/api/me/plans/redeem', member.cookie,
+    { code: issued.code, targetInstanceId, idempotencyKey: crypto.randomUUID() })
+  expect(response.status).toBe(409)
+  expect(await response.json()).toMatchObject({ error: { code: expected } })
+  expect((await counts(issued.id)).used).toBe(0)
+})
+
+it('serializes two renewal codes on one target and rolls back if the renewal audit insert fails', async () => {
+  const definition = await plan()
+  const targetInstanceId = await renewable(definition.id)
+  const issueRenewal = () => issue(definition.id, { purpose: 'renew', renewMonths: 1 })
+  const first = await issueRenewal()
+  const second = await issueRenewal()
+  const confirm = (code: string) => call('/api/me/plans/redeem', member.cookie, { code, targetInstanceId, idempotencyKey: crypto.randomUUID() })
+  const responses = await Promise.all([confirm(first.code), confirm(second.code)])
+  expect(responses.map(response => response.status)).toEqual([201, 201])
+  const receipts = await Promise.all(responses.map(response => response.json<{ effect: { beforeExpiry: number; afterExpiry: number } }>()))
+  expect(receipts.map(receipt => receipt.effect.afterExpiry).sort()).toEqual([Date.UTC(2032, 1, 29, 8), Date.UTC(2032, 2, 29, 8)])
+  const third = await issueRenewal()
+  await db.prepare(`CREATE TRIGGER p5_test_reject_audit BEFORE INSERT ON audit_logs
+    WHEN NEW.action='plan.instance.redeem_renew' BEGIN SELECT RAISE(ABORT,'fixture'); END;`).run()
+  try {
+    expect((await confirm(third.code)).status).toBe(500)
+    expect((await counts(third.id)).used).toBe(0)
+    expect(await db.prepare('SELECT expires_at FROM user_plans WHERE id=?').bind(targetInstanceId).first('expires_at'))
+      .toBe(Date.UTC(2032, 2, 29, 8))
+  } finally {
+    await db.prepare('DROP TRIGGER p5_test_reject_audit').run()
+  }
 })

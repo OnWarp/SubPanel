@@ -11,7 +11,7 @@ import { revealUserToken, readUserAccess } from '../../../worker/delivery/user-a
 import { hashToken } from '../../../worker/platform/crypto'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
-import { splitSqlStatements } from './d1'
+import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -44,9 +44,10 @@ async function resolve(userId = actor, instanceId: string | null = null, at = no
 }
 
 beforeEach(async () => {
-  await run(schemaDown)
+  await run(planFixtureReset(schemaDown))
   await setupContractedAdmin()
   await run(schema)
+  await installP5Schema(db)
   await putDomainRestrictionEnabled(db, false)
   await db.prepare('DELETE FROM domain_bindings').run()
   await db.prepare('DELETE FROM domains').run()

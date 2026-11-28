@@ -8,7 +8,7 @@ import groupsDown from '../../../migrations/down/0032_group_metadata.down.sql?ra
 import backfillDown from '../../../migrations/down/0033_plan_backfill.down.sql?raw'
 import seedSql from '../fixtures/plans/production-shape.sql?raw'
 import { planDefinitions, redeemCodes, redemptions, subscriptionTokens, userPlans } from '../../../worker/plans/repository.js'
-import { applyContraction, splitSqlStatements } from './d1.js'
+import { applyContraction, installP5Schema, splitSqlStatements } from './d1.js'
 
 const db = env.DB
 const stamp = '2026-01-01T00:00:00Z'
@@ -170,5 +170,30 @@ describe('Phase 2 plan data on D1', () => {
     await db.prepare("INSERT INTO plan_node_groups VALUES (?, 'grp_7')").bind(plan.id).run()
     await db.prepare("DELETE FROM groups WHERE id = 'grp_7'").run()
     expect(await scalar("SELECT count(*) AS value FROM plan_node_groups WHERE group_id = 'grp_7'")).toBe(0)
+  })
+
+  it('adds P5 to the migrated schema without backfilling historical rows', async () => {
+    const codeId = 'migration:code:code_1'
+    const planId = 'migration:template:template_1'
+    const instanceId = 'migration:binding:["usr_2","template_3"]'
+    await installP5Schema(db)
+    expect(await db.prepare('SELECT batch_id, p5_batch_id, p5_snapshot_id FROM redeem_codes WHERE id=?').bind(codeId).first())
+      .toEqual({ batch_id: 'batch_1', p5_batch_id: null, p5_snapshot_id: null })
+    expect(await db.prepare('SELECT p5_snapshot_id FROM user_plans WHERE id=?').bind(instanceId).first())
+      .toEqual({ p5_snapshot_id: null })
+    expect(await count('p5_plan_snapshots')).toBe(0)
+    const snapshot = db.prepare(`INSERT INTO p5_plan_snapshots
+      (id,plan_id,definition_version,template_version_id,config_json,created_at)
+      SELECT 'snap',id,version,json_extract(remark,'$.template_version_id'),'{}',0 FROM plan_definitions WHERE id=?`).bind(planId)
+    await snapshot.run()
+    await expect(db.prepare("UPDATE p5_plan_snapshots SET config_json='[]' WHERE id='snap'").run()).rejects.toThrow(/immutable/)
+    await expect(db.prepare("DELETE FROM p5_plan_snapshots WHERE id='snap'").run()).rejects.toThrow(/immutable/)
+    const batch = db.prepare(`INSERT INTO p5_redeem_batches(id,plan_snapshot_id,purpose,created_by,created_at,renew_months)
+      VALUES ('batch','snap','renew','usr_1',0,?)`)
+    for (const invalid of [null, 0, 37, 1.5]) {
+      await expect(batch.bind(invalid).run()).rejects.toThrow(/CHECK/)
+    }
+    await batch.bind(1).run()
+    expect((await db.prepare('PRAGMA foreign_key_check').all()).results).toEqual([])
   })
 })

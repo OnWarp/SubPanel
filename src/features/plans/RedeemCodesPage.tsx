@@ -21,11 +21,12 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import {
   DAY_SECONDS, errorText, formatInstant, formatStamp, pageCountFor, redeemDuration, redeemStatus, redeemStatusLabel,
-  type CodeRedemption, type PlanDefinition, type RedeemCode, type RedeemStatus,
+  type CodeRedemption, type PlanDefinition, type RedeemCode, type RedeemPurpose, type RedeemStatus,
 } from './model'
 
 const PAGE_SIZE = 50
-type DurationMode = 'snapshot' | 'inherit' | 'fixed' | 'permanent'
+type DurationMode = 'snapshot' | 'fixed' | 'permanent'
+const purposeLabels: Record<RedeemPurpose, string> = { create: '新建', renew: '续期', traffic: '流量' }
 type IssuedCode = { id: string; code: string; tail: string }
 
 function tone(status: RedeemStatus) {
@@ -38,6 +39,9 @@ function tone(status: RedeemStatus) {
 export function RedeemCodesPage() {
   const toast = useToast()
   const [query, setQuery] = useState('')
+  const [purposeFilter, setPurposeFilter] = useState<'all' | RedeemPurpose>('all')
+  const [purpose, setPurpose] = useState<'create' | 'renew'>('create')
+  const [renewMonths, setRenewMonths] = useState('1')
   const [status, setStatus] = useState<'all' | RedeemStatus>('all')
   const [page, setPage] = useState(1)
   const [codes, setCodes] = useState<RedeemCode[]>([])
@@ -57,6 +61,7 @@ export function RedeemCodesPage() {
   const [busy, setBusy] = useState(false)
   const [detail, setDetail] = useState<RedeemCode | null>(null)
   const [redemptions, setRedemptions] = useState<CodeRedemption[]>([])
+  const [disablingBatch, setDisablingBatch] = useState<string | null>(null)
   const [removing, setRemoving] = useState<RedeemCode | null>(null)
 
   useEffect(() => {
@@ -64,6 +69,7 @@ export function RedeemCodesPage() {
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
       if (query.trim()) params.set('search', query.trim())
+      if (purposeFilter !== 'all') params.set('purpose', purposeFilter)
       if (status !== 'all') params.set('status', status)
       setLoading(true)
       void api<{ codes: RedeemCode[] }>(`/api/admin/redeem-codes?${params}`, { signal: controller.signal })
@@ -72,7 +78,7 @@ export function RedeemCodesPage() {
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [page, query, revision, status])
+  }, [page, purposeFilter, query, revision, status])
 
   const reload = () => setRevision((value) => value + 1)
 
@@ -92,11 +98,17 @@ export function RedeemCodesPage() {
     if (!planId) { setFormError('请选择套餐'); return }
     if (!Number.isInteger(count) || count < 1 || count > 100) { setFormError('数量为 1 到 100'); return }
     if (!Number.isInteger(uses) || uses < 1) { setFormError('请填写可用次数'); return }
-    if (durationMode === 'fixed' && (!Number.isInteger(customDays) || customDays <= 0)) { setFormError('请填写大于 0 的天数'); return }
+    const months = Number(renewMonths)
+    if (purpose === 'renew' && (!Number.isInteger(months) || months < 1 || months > 36)) { setFormError('自然月数为 1 到 36'); return }
+    if (purpose === 'create' && durationMode === 'fixed' && (!Number.isInteger(customDays) || customDays <= 0)) { setFormError('请填写大于 0 的天数'); return }
     setBusy(true)
     setFormError('')
-    const body: Record<string, unknown> = { planId, quantity: count, maxUses: uses, durationMode, remark: note.trim() || null }
-    if (durationMode === 'fixed') body.durationSeconds = customDays * DAY_SECONDS
+    const body: Record<string, unknown> = { planId, purpose, quantity: count, maxUses: uses, remark: note.trim() || null }
+    if (purpose === 'renew') body.renewMonths = months
+    else {
+      body.durationMode = durationMode
+      if (durationMode === 'fixed') body.durationSeconds = customDays * DAY_SECONDS
+    }
     try {
       const result = await api<{ codes: IssuedCode[] }>('/api/admin/redeem-codes', { method: 'POST', body: jsonBody(body) })
       setIssued(result.codes)
@@ -147,6 +159,21 @@ export function RedeemCodesPage() {
     }
   }
 
+  const disableBatch = async () => {
+    if (!disablingBatch) return
+    setBusy(true)
+    try {
+      await api(`/api/admin/redeem-code-batches/${encodeURIComponent(disablingBatch)}/disable`, { method: 'POST', body: jsonBody({}) })
+      setDisablingBatch(null)
+      toast.notify('兑换批次已停用')
+      reload()
+    } catch (cause) {
+      toast.notifyError(errorText(cause, '停用兑换批次失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const openDetail = (code: RedeemCode) => {
     setDetail(code)
     setRedemptions([])
@@ -158,7 +185,8 @@ export function RedeemCodesPage() {
   const columns: Array<DataTableColumn<RedeemCode>> = [
     { key: 'code', header: '兑换码', render: (code) => code.masked },
     { key: 'plan', header: '套餐', render: (code) => code.planName ? <Link to={`/plans/${encodeURIComponent(code.planId)}`}>{code.planName}</Link> : code.planId },
-    { key: 'duration', header: '时长', render: (code) => redeemDuration(code) },
+    { key: 'purpose', header: '用途', render: (code) => code.reconciliationPending ? `${purposeLabels[code.purpose]} · 待对账` : purposeLabels[code.purpose] },
+    { key: 'duration', header: '时长', render: (code) => code.purpose === 'renew' ? `${code.renewMonths} 个自然月` : redeemDuration(code) },
     { key: 'uses', header: '已用 / 总数', render: (code) => `${code.usedCount} / ${code.maxUses}` },
     { key: 'until', header: '兑换截止', render: (code) => code.validUntil === null ? '不限' : formatInstant(code.validUntil) },
     { key: 'status', header: '状态', render: (code) => { const current = redeemStatus(code); return <StatusBadge tone={tone(current)} size="sm">{redeemStatusLabel(current)}</StatusBadge> } },
@@ -168,8 +196,16 @@ export function RedeemCodesPage() {
     <PageContainer width="list">
       <PageHeader placement="inline" id="redeem-title" title="兑换码" actions={<button className="button primary" type="button" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</button>} />
       <AdminModuleTabs />
-      <FilterBar onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
+      <FilterBar onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索套餐、末四位或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+        <label className="filter-field">
+          <span>用途</span>
+          <FormSelect aria-label="兑换码用途" value={purposeFilter} onChange={(event) => { setPurposeFilter(event.currentTarget.value as typeof purposeFilter); setPage(1) }}>
+            <option value="all">全部用途</option>
+            <option value="create">新建</option>
+            <option value="renew">续期</option>
+          </FormSelect>
+        </label>
         <label className="filter-field">
           <span>状态</span>
           <FormSelect aria-label="兑换码状态" value={status} onChange={(event) => { setStatus(event.currentTarget.value as typeof status); setPage(1) }}>
@@ -193,7 +229,9 @@ export function RedeemCodesPage() {
           rowActions={(code) => (
             <RowActions label={`${code.masked} 的操作`} actions={[
               { label: '兑换记录', disabled: busy, onClick: () => openDetail(code) },
-              { label: code.enabled ? '停用' : '启用', disabled: busy, onClick: () => void toggle(code) },
+              { label: code.enabled ? '停用' : '启用', disabled: busy || code.batchDisabled, onClick: () => void toggle(code) },
+              ...(code.batchId && !code.reconciliationPending && !code.batchDisabled
+                ? [{ label: '停用批次', disabled: busy, onClick: () => setDisablingBatch(code.batchId) }] : []),
               { label: '删除', danger: true, disabled: busy, onClick: () => setRemoving(code) },
             ]} />
           )}
@@ -230,15 +268,23 @@ export function RedeemCodesPage() {
             </FormField>
             <FormField label="数量" htmlFor="redeem-quantity"><Input id="redeem-quantity" aria-label="生成数量" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} /></FormField>
             <FormField label="可用次数" htmlFor="redeem-uses" hintTip="每个兑换码可被使用的总次数。同一用户默认只能兑换一次"><Input id="redeem-uses" aria-label="可用次数" inputMode="numeric" value={maxUses} onChange={(event) => setMaxUses(event.currentTarget.value)} /></FormField>
-            <FormField label="时长" hintTip="按当前默认时长会在生成时抄下套餐时长。兑换时读取则会使用兑换当时的套餐时长">
+            <FormField label="用途" htmlFor="issue-purpose">
+              <FormSelect id="issue-purpose" value={purpose} onChange={(event) => setPurpose(event.currentTarget.value as typeof purpose)}>
+                <option value="create">新建</option>
+                <option value="renew">续期</option>
+              </FormSelect>
+            </FormField>
+            {purpose === 'renew' ? <FormField label="续期自然月数" htmlFor="renew-months">
+              <Input id="renew-months" type="number" min={1} max={36} step={1} value={renewMonths} onChange={(event) => setRenewMonths(event.currentTarget.value)} />
+            </FormField> : <FormField label="时长" hintTip="默认时长在发码时固定">
+
               <FormSelect aria-label="兑换时长" value={durationMode} onChange={(event) => setDurationMode(event.currentTarget.value as DurationMode)}>
                 <option value="snapshot">按当前默认时长</option>
-                <option value="inherit">兑换时读取默认时长</option>
                 <option value="fixed">指定天数</option>
                 <option value="permanent">永久</option>
               </FormSelect>
               {durationMode === 'fixed' ? <Input aria-label="指定天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
-            </FormField>
+            </FormField>}
             <FormField label="备注" htmlFor="redeem-note"><Textarea id="redeem-note" aria-label="兑换码备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} /></FormField>
             {formError ? <StatusMessage tone="error">{formError}</StatusMessage> : null}
           </div>
@@ -254,11 +300,15 @@ export function RedeemCodesPage() {
             { key: 'user', header: '用户', render: (row) => row.username ? <Link to={`/users/${encodeURIComponent(row.userId)}?tab=subscription`}>{row.username}</Link> : row.userId },
             { key: 'plan', header: '套餐', render: (row) => row.planName || '—' },
             { key: 'status', header: '实例状态', render: (row) => row.instanceStatus || '—' },
-            { key: 'expires', header: '到期', render: (row) => formatInstant(row.expiresAt) },
+            { key: 'before', header: '原到期', render: (row) => formatInstant(row.beforeExpiry) },
+            { key: 'expires', header: '兑换后到期', render: (row) => formatInstant(row.afterExpiry ?? row.expiresAt) },
             { key: 'at', header: '兑换时间', render: (row) => formatStamp(row.redeemedAt) },
           ]}
         />
       </Dialog>
+      <ConfirmDialog appearance="content" open={disablingBatch !== null} danger busy={busy}
+        title="停用兑换批次" description="此批次的兑换码将停止使用。已完成的兑换保留。"
+        confirmLabel="停用批次" onClose={() => { if (!busy) setDisablingBatch(null) }} onConfirm={() => void disableBatch()} />
       <ConfirmDialog
         appearance="content"
         open={removing !== null}

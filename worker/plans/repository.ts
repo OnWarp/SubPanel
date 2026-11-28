@@ -64,6 +64,8 @@ export interface RedeemCodeRow extends Identified {
   enabled: Flag
   remark: string | null
   batch_id: string | null
+  p5_snapshot_id?: string | null
+  p5_batch_id?: string | null
 }
 
 export interface RedemptionRow extends Identified {

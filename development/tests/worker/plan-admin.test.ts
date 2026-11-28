@@ -5,7 +5,7 @@ import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
-import { splitSqlStatements } from './d1'
+import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -27,9 +27,10 @@ const errorOf = async (response: Response) => {
 }
 
 beforeEach(async () => {
-  await run(schemaDown)
+  await run(planFixtureReset(schemaDown))
   await setupContractedAdmin()
   await run(schema)
+  await installP5Schema(db)
   const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some((column) => column.name === 'enabled')) await run(groups)
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()

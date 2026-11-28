@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { expiryFromDuration } from '../../shared/subscription-duration.js'
+import { fromBase64Url, toBase64Url } from '../platform/crypto.js'
 import { formatCode, normalizeCode } from '../../shared/redemption-code.js'
 import { auditStatement } from '../admin/audit.js'
 import type { DataEnv } from '../db/module-switch.js'
@@ -8,18 +10,42 @@ import { instanceDisplayStatus, planUserEnabled, readPlanUser, type PlanInstance
 import { codeDigest, generateCode, matchesCodeTag, readKeyring } from '../redemption/credentials.js'
 import { limitPlanCodeGeneration, limitPlanRedeem, planRedeemLimits, recordPlanRedeemFailure } from './redeem-limits.js'
 import { redeemCodes, type RedeemCodeRow, type RedemptionRow, type SubscriptionTokenRow, type UserPlanRow } from './repository.js'
+import { expiryForSnapshot, readSnapshotDefinition, snapshotConfig, snapshotDefinitionSql } from './snapshots.js'
 import { revealPlanToken } from './tokens.js'
 import {
   checkWindow, commit, conflict, durationEnd, invalidDuration, notAssignable, planBatchAborted,
   prepareInstanceGrant, requireInBatch,
 } from './service.js'
 
-type RedeemEnv = DataEnv & { REDEMPTION_HMAC_KEYS?: string }
+type RedeemEnv = DataEnv & Pick<Env, 'REDEMPTION_HMAC_KEYS' | 'P5_REDEMPTION_FINGERPRINT_KEY' |
+  'P5_ISSUANCE_ENABLED' | 'P5_REDEMPTION_WRITES_ENABLED'>
+export const redeemPurposes = ['create', 'renew', 'traffic'] as const
+type Purpose = typeof redeemPurposes[number]
+type Effect = { targetInstanceId: string; beforeExpiry: number; afterExpiry: number }
+const unavailable = () => apiError(503, 'REDEMPTION_UNAVAILABLE', '兑换服务暂不可用')
+const targetError = (code: string, message: string) => apiError(409, code, message)
+const ineligible = () => targetError('TARGET_INELIGIBLE', '此套餐不符合兑换条件')
+const targetRequired = () => apiError(400, 'TARGET_REQUIRED', '请选择要续期的套餐')
+
+async function fingerprintKey(env: RedeemEnv) {
+  const raw = env.P5_REDEMPTION_FINGERPRINT_KEY ?? ''
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(raw)) throw unavailable()
+  const bytes = fromBase64Url(raw)
+  if (bytes.length !== 32 || toBase64Url(bytes) !== raw) throw unavailable()
+  return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
+}
+
+function fingerprintInput(code: string, purpose: Purpose, target: string | undefined) {
+  return new TextEncoder().encode(JSON.stringify(['plan-redeem/v1', code, purpose, target ?? null]))
+}
+
 const remark = z.string().max(2000).nullable()
 const instant = z.number().int()
 
 export const generateRedeemInput = z.object({
   planId: z.string().min(1).max(512),
+  purpose: z.enum(['create', 'renew']).default('create'),
+  renewMonths: z.number().int().min(1).max(36).optional(),
   quantity: z.number().int().min(1).max(planRedeemLimits.quantity).default(1),
   maxUses: z.number().int().min(1).max(1000).default(1),
   perUserLimit: z.number().int().min(1).max(1000).default(1),
@@ -29,6 +55,12 @@ export const generateRedeemInput = z.object({
   validUntil: instant.nullable().optional(),
   remark: remark.optional(),
 }).strict().superRefine((input, context) => {
+  if ((input.purpose === 'renew') !== (input.renewMonths !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['renewMonths'], message: '仅续期用途需要自然月数' })
+  }
+  if (input.purpose === 'renew' && input.durationMode !== 'snapshot') {
+    context.addIssue({ code: 'custom', path: ['durationMode'], message: '续期用途仅接受自然月数' })
+  }
   if (input.durationMode === 'fixed' && input.durationSeconds === undefined) {
     context.addIssue({ code: 'custom', path: ['durationSeconds'], message: '固定时长需要秒数' })
   }
@@ -58,6 +90,10 @@ export type MaskedCode = {
   enabled: boolean
   remark: string | null
   batchId: string | null
+  purpose: Purpose
+  renewMonths: number | null
+  reconciliationPending: boolean
+  batchDisabled: boolean
 }
 
 const codeInvalid = () => apiError(422, 'CODE_INVALID', '兑换码不可用')
@@ -65,12 +101,15 @@ const codeExhausted = () => apiError(409, 'CODE_EXHAUSTED', '兑换次数已用�
 const codeUserLimit = () => apiError(409, 'CODE_USER_LIMIT', '已达到个人兑换次数')
 const idempotencyConflict = () => apiError(409, 'CONFLICT', '此请求已用于其他兑换')
 
-export function maskRedeemCode(row: RedeemCodeRow): MaskedCode {
+type CodeMetadata = { purpose: Purpose | null; renew_months: number | null; disabled_at: number | null }
+
+export function maskRedeemCode(row: RedeemCodeRow & Partial<CodeMetadata>): MaskedCode {
   return {
     id: row.id, masked: `••••${row.tail}`, tail: row.tail, planId: row.plan_id,
     durationMode: row.duration_mode, durationSeconds: row.duration_seconds,
     validFrom: row.valid_from, validUntil: row.valid_until, maxUses: row.max_uses, usedCount: row.used_count,
-    perUserLimit: row.per_user_limit, enabled: row.enabled === 1, remark: row.remark, batchId: row.batch_id,
+    perUserLimit: row.per_user_limit, enabled: row.enabled === 1 && row.disabled_at == null, remark: row.remark, batchId: row.batch_id,
+    purpose: row.purpose ?? 'create', renewMonths: row.renew_months ?? null, reconciliationPending: !row.p5_snapshot_id, batchDisabled: row.disabled_at != null,
   }
 }
 
@@ -91,7 +130,6 @@ function grantExpiry(code: RedeemCodeRow, planSeconds: number | null, now: numbe
 }
 
 function snapshotDuration(planSeconds: number | null, input: z.infer<typeof generateRedeemInput>) {
-  if (input.durationMode === 'inherit') return { mode: 'plan_default' as const, seconds: null }
   if (input.durationMode === 'permanent') return { mode: 'permanent' as const, seconds: null }
   if (input.durationMode === 'fixed') return { mode: 'fixed' as const, seconds: input.durationSeconds! }
   return planSeconds === null
@@ -99,14 +137,18 @@ function snapshotDuration(planSeconds: number | null, input: z.infer<typeof gene
     : { mode: 'fixed' as const, seconds: planSeconds }
 }
 
-export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: z.infer<typeof generateRedeemInput>, now = Date.now()) {
+export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: z.infer<typeof generateRedeemInput>, now = Date.now(), requestId?: string) {
   const { DB: db } = env
+  if (env.P5_ISSUANCE_ENABLED === 'false') throw unavailable()
+  await fingerprintKey(env)
   codeWindow(input.validFrom ?? null, input.validUntil ?? null, now)
   await limitPlanCodeGeneration(db, actor)
-  const plan = await db.prepare(`SELECT id, version, duration_seconds FROM plan_definitions
-    WHERE id=? AND enabled=1 AND archived_at IS NULL`).bind(input.planId).first<{ id: string; version: number; duration_seconds: number | null }>()
-  if (!plan) throw notAssignable()
+  const { row: plan, config } = await readSnapshotDefinition(db, input.planId)
   const duration = snapshotDuration(plan.duration_seconds, input)
+  if (input.purpose === 'create' && input.durationMode === 'fixed') config.duration = { unit: 'second', value: input.durationSeconds! }
+  if (input.purpose === 'create' && input.durationMode === 'permanent') config.duration = null
+  expiryForSnapshot(now, config.duration)
+  const snapshotId = crypto.randomUUID()
   const { active, keys } = await readKeyring(env.REDEMPTION_HMAC_KEYS)
   const key = keys.get(active)!
   const batchId = crypto.randomUUID()
@@ -120,20 +162,26 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
   }
   const stamp = new Date(now).toISOString()
   const statements = [
-    requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=? AND enabled=1 AND archived_at IS NULL)',
-      plan.id, plan.version),
+    requireInBatch(db, `EXISTS (SELECT 1 FROM (${snapshotDefinitionSql}) current
+      WHERE version=? AND remark IS ? AND duration_seconds IS ? AND groups_json=? AND template_version_id IS ?
+      AND template_config IS ?)`, plan.id, plan.version, plan.remark, plan.duration_seconds, plan.groups_json,
+      plan.template_version_id, plan.template_config),
+    db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,template_version_id,config_json,created_at)
+      VALUES (?,?,?,?,?,?)`).bind(snapshotId, plan.id, plan.version, plan.template_version_id, JSON.stringify(config), now),
+    db.prepare(`INSERT INTO p5_redeem_batches(id,plan_snapshot_id,purpose,created_by,created_at,renew_months)
+      VALUES (?,?,?,?,?,?)`).bind(batchId, snapshotId, input.purpose, actor, now, input.renewMonths ?? null),
     db.prepare(`INSERT INTO redeem_codes
       (id, code_digest, digest_key_version, tail, plan_id, duration_mode, duration_seconds, valid_from, valid_until,
-       max_uses, used_count, per_user_limit, enabled, remark, batch_id)
+       max_uses, used_count, per_user_limit, enabled, remark, batch_id, p5_snapshot_id, p5_batch_id)
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?, json_extract(value, '$[2]'),
-        ?, ?, ?, ?, ?, ?, 0, ?, 1, ?, ?
+        ?, ?, ?, ?, ?, ?, 0, ?, 1, ?, ?, ?, ?
       FROM json_each(?)`).bind(active, input.planId, duration.mode, duration.seconds, input.validFrom ?? null,
-      input.validUntil ?? null, input.maxUses, input.perUserLimit, input.remark ?? null, batchId,
+      input.validUntil ?? null, input.maxUses, input.perUserLimit, input.remark ?? null, batchId, snapshotId, batchId,
       JSON.stringify(issued.map(code => [code.id, code.digest, code.tail]))),
     db.prepare(`INSERT INTO system_settings(key, value, updated_at)
       SELECT 'plan_write_conflict', NULL, '' WHERE changes() <> ?`).bind(input.quantity),
     auditStatement(db, actor, 'plan.redeem_code.create', 'redeem_code', batchId,
-      { planId: input.planId, quantity: input.quantity, maxUses: input.maxUses, perUserLimit: input.perUserLimit, durationMode: duration.mode }, stamp),
+      { requestId: requestId ?? batchId, purpose: input.purpose, renewMonths: input.renewMonths, planId: input.planId, quantity: input.quantity, maxUses: input.maxUses, perUserLimit: input.perUserLimit, durationMode: duration.mode }, stamp),
   ]
   try {
     await db.batch(statements)
@@ -148,23 +196,24 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
 }
 
 export async function listRedeemCodes(db: D1Database, page: { limit: number; offset: number; planId?: string; search?: string;
-  status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now = Date.now()) {
+  purpose?: Purpose; status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now = Date.now()) {
   const planId = page.planId ?? null
   const search = page.search ? page.search : null
   const status = page.status ?? null
   const rows = await db.prepare(`SELECT c.id, c.tail, c.plan_id, c.duration_mode, c.duration_seconds, c.valid_from, c.valid_until,
-    c.max_uses, c.used_count, c.per_user_limit, c.enabled, c.remark, c.batch_id, p.name AS plan_name
+    c.max_uses, c.used_count, c.per_user_limit, c.enabled, c.remark, c.batch_id, c.p5_snapshot_id, b.purpose, b.renew_months, b.disabled_at, p.name AS plan_name
     FROM redeem_codes c LEFT JOIN plan_definitions p ON p.id=c.plan_id
-    WHERE (? IS NULL OR c.plan_id=?)
+    LEFT JOIN p5_redeem_batches b ON b.id=c.p5_batch_id
+    WHERE (? IS NULL OR c.plan_id=?) AND (? IS NULL OR coalesce(b.purpose,'create')=?)
     AND (? IS NULL OR instr(lower(coalesce(p.name, '')), lower(?))>0 OR instr(c.tail, ?)>0 OR instr(lower(coalesce(c.remark, '')), lower(?))>0)
     AND (? IS NULL OR ?=CASE
-      WHEN c.enabled=0 THEN 'disabled'
+      WHEN c.enabled=0 OR b.disabled_at IS NOT NULL THEN 'disabled'
       WHEN c.valid_until IS NOT NULL AND c.valid_until<=? THEN 'expired'
       WHEN c.used_count>=c.max_uses THEN 'exhausted'
       ELSE 'active' END)
     ORDER BY c.id LIMIT ? OFFSET ?`)
-    .bind(planId, planId, search, search, search, search, status, status, now, page.limit, page.offset)
-    .all<RedeemCodeRow & { plan_name: string | null }>()
+    .bind(planId, planId, page.purpose ?? null, page.purpose ?? null, search, search, search, search, status, status, now, page.limit, page.offset)
+    .all<RedeemCodeRow & CodeMetadata & { plan_name: string | null }>()
   return rows.results.map(row => ({ ...maskRedeemCode(row), planName: row.plan_name }))
 }
 
@@ -207,34 +256,57 @@ export async function archiveRedeemCode(db: D1Database, id: string, actor: strin
   return { archived: true as const, code: maskRedeemCode({ ...row, enabled: 0 }) }
 }
 
-export async function listCodeRedemptions(db: D1Database, codeId: string, page: { limit: number; offset: number }) {
+export async function disableRedeemBatch(db: D1Database, id: string, actor: string, requestId: string, now = Date.now()) {
+  await limitPlanCodeGeneration(db, actor)
+  if (!await db.prepare('SELECT 1 AS found FROM p5_redeem_batches WHERE id=?').bind(id).first()) throw subscriptionNotFound()
+  const audit = auditStatement(db, actor, 'plan.redeem_batch.disable', 'redeem_batch', id,
+    { requestId, batchId: id, beforeDisabledAt: null, afterDisabledAt: now }, new Date(now).toISOString())
+  try {
+    await db.batch([
+      db.prepare('UPDATE p5_redeem_batches SET disabled_at=? WHERE id=? AND disabled_at IS NULL').bind(now, id),
+      requireInBatch(db, 'changes()=1'),
+      audit,
+    ])
+  } catch (error) {
+    if (!planBatchAborted(error)) throw error
+  }
+}
+
+export async function listCodeRedemptions(db: D1Database, codeId: string, page: { limit: number; offset: number; purpose?: Purpose }) {
   if (!await redeemCodes.get(db, codeId)) throw subscriptionNotFound()
   const rows = await db.prepare(`SELECT r.id, r.code_id, r.user_id, r.user_plan_id, r.redeemed_at, r.request_id,
-    u.username AS username, i.status AS instance_status, i.expires_at AS expires_at, p.name AS plan_name
-    FROM redemptions r
+    u.username AS username, i.status AS instance_status, i.expires_at AS expires_at, p.name AS plan_name,
+    e.target_id, coalesce(e.purpose,'create') AS purpose, e.before_expiry, e.after_expiry
+    FROM redemptions r LEFT JOIN p5_redemption_effects e ON e.redemption_id=r.id
     LEFT JOIN users u ON u.id=r.user_id
-    LEFT JOIN user_plans i ON i.id=r.user_plan_id
+    LEFT JOIN user_plans i ON i.id=coalesce(e.target_id,r.user_plan_id) AND i.user_id=r.user_id
     LEFT JOIN plan_definitions p ON p.id=i.plan_id
-    WHERE r.code_id=? ORDER BY r.redeemed_at, r.id LIMIT ? OFFSET ?`)
-    .bind(codeId, page.limit, page.offset)
+    WHERE r.code_id=? AND (? IS NULL OR coalesce(e.purpose,'create')=?) ORDER BY r.redeemed_at, r.id LIMIT ? OFFSET ?`)
+    .bind(codeId, page.purpose ?? null, page.purpose ?? null, page.limit, page.offset)
     .all<Pick<RedemptionRow, 'id' | 'code_id' | 'user_id' | 'user_plan_id' | 'redeemed_at' | 'request_id'> & {
+      target_id: string | null; purpose: Purpose; before_expiry: number | null; after_expiry: number | null
       username: string | null; instance_status: string | null; expires_at: number | null; plan_name: string | null
     }>()
   return rows.results.map(row => ({
     id: row.id, codeId: row.code_id, userId: row.user_id, userPlanId: row.user_plan_id,
+    purpose: row.purpose, targetInstanceId: row.target_id, beforeExpiry: row.before_expiry, afterExpiry: row.after_expiry,
     redeemedAt: row.redeemed_at, requestId: row.request_id,
     username: row.username, instanceStatus: row.instance_status, expiresAt: row.expires_at, planName: row.plan_name,
   }))
 }
 
-export type LoadedCode = RedeemCodeRow & { plan_duration_seconds: number | null; plan_name: string; plan_enabled: number }
+export type LoadedCode = RedeemCodeRow & CodeMetadata & { config_json: string | null; plan_duration_seconds: number | null; plan_name: string; plan_enabled: number }
 
 export async function findRedeemCode(env: RedeemEnv, normalized: string) {
   const { keys } = await readKeyring(env.REDEMPTION_HMAC_KEYS)
   const digests = await Promise.all([...keys].map(async ([version, key]) => [version, await codeDigest(key, normalized)] as const))
   const matches = digests.map(() => '(c.digest_key_version=? AND c.code_digest=?)').join(' OR ')
-  const found = await env.DB.prepare(`SELECT c.*, p.duration_seconds AS plan_duration_seconds, p.name AS plan_name, p.enabled AS plan_enabled
-    FROM redeem_codes c JOIN plan_definitions p ON p.id=c.plan_id WHERE ${matches}`)
+  const found = await env.DB.prepare(`SELECT c.*, p.duration_seconds AS plan_duration_seconds, p.name AS plan_name, p.enabled AS plan_enabled,
+    b.purpose, b.renew_months, b.disabled_at, s.config_json
+    FROM redeem_codes c JOIN plan_definitions p ON p.id=c.plan_id
+    LEFT JOIN p5_redeem_batches b ON b.id=c.p5_batch_id
+    LEFT JOIN p5_plan_snapshots s ON s.id=c.p5_snapshot_id AND s.plan_id=c.plan_id AND s.id=b.plan_snapshot_id
+    WHERE ${matches}`)
     .bind(...digests.flat()).all<LoadedCode>()
   if (found.results.length !== 1) return null
   const row = found.results[0]
@@ -244,7 +316,7 @@ export async function findRedeemCode(env: RedeemEnv, normalized: string) {
 }
 
 function codeOpen(code: LoadedCode, now: number) {
-  return code.enabled === 1
+  return code.enabled === 1 && code.disabled_at === null
     && (code.valid_from === null || code.valid_from <= now)
     && (code.valid_until === null || code.valid_until > now)
 }
@@ -256,6 +328,8 @@ async function userRedemptionCount(db: D1Database, codeId: string, userId: strin
 }
 
 export type RedeemedGrant = {
+  purpose?: Purpose
+  effect?: Effect
   replayed: boolean
   redemptionId: string
   token: string | null
@@ -265,50 +339,50 @@ export type RedeemedGrant = {
 }
 
 type SavedRedeem = {
-  id: string
+  redemption_id: string
   code_id: string
-  user_plan_id: string
-  plan_id: string
-  starts_at: number
-  expires_at: number | null
-  status: UserPlanRow['status']
-  source: UserPlanRow['source']
-  source_id: string | null
-  remark: string | null
-  created_at: string
-  updated_at: string
-  version: number
+  request_fingerprint: string | null
+  effect_purpose: Purpose | null
+  before_expiry: number | null
+  after_expiry: number | null
   plan_name: string
   plan_enabled: number
-  user_id: string
-}
-
-function savedInstance(row: SavedRedeem): UserPlanRow {
-  return {
-    id: row.user_plan_id, user_id: row.user_id, plan_id: row.plan_id, starts_at: row.starts_at, expires_at: row.expires_at,
-    status: row.status, source: row.source, source_id: row.source_id, remark: row.remark,
-    created_at: row.created_at, updated_at: row.updated_at, version: row.version,
-  }
-}
+} & UserPlanRow
 
 async function readSaved(db: D1Database, userId: string, requestId: string) {
-  return db.prepare(`SELECT r.id, r.code_id, r.user_plan_id, i.user_id, i.plan_id, i.starts_at, i.expires_at, i.status,
-    i.source, i.source_id, i.remark, i.created_at, i.updated_at, i.version, p.name AS plan_name, p.enabled AS plan_enabled
-    FROM redemptions r JOIN user_plans i ON i.id=r.user_plan_id JOIN plan_definitions p ON p.id=i.plan_id
+  return db.prepare(`SELECT r.id AS redemption_id, r.code_id, r.request_fingerprint, i.*,
+    e.purpose AS effect_purpose, e.before_expiry, e.after_expiry, p.name AS plan_name, p.enabled AS plan_enabled
+    FROM redemptions r LEFT JOIN p5_redemption_effects e ON e.redemption_id=r.id
+    LEFT JOIN user_plans i ON i.id=coalesce(e.target_id,r.user_plan_id) AND i.user_id=r.user_id
+    LEFT JOIN plan_definitions p ON p.id=i.plan_id
     WHERE r.user_id=? AND r.request_id=?`).bind(userId, requestId).first<SavedRedeem>()
 }
 
-async function revealGrant(env: RedeemEnv, userId: string, requestId: string, replayed: boolean, knownToken?: string): Promise<RedeemedGrant> {
-  const saved = await readSaved(env.DB, userId, requestId)
-  if (!saved?.user_plan_id) throw conflict()
-  const tokenRow = await env.DB.prepare(`SELECT * FROM subscription_tokens
-    WHERE user_plan_id=? AND scope='package' AND revoked_at IS NULL`).bind(saved.user_plan_id).first<SubscriptionTokenRow>()
-  const token = knownToken ?? (tokenRow ? await revealPlanToken(env, tokenRow) : null)
+async function replayGrant(env: RedeemEnv, saved: SavedRedeem, code: string | null, target?: string): Promise<RedeemedGrant> {
+  if (!code) throw idempotencyConflict()
+  if (saved.request_fingerprint) {
+    const key = await fingerprintKey(env)
+    if (!await crypto.subtle.verify('HMAC', key, fromBase64Url(saved.request_fingerprint),
+      fingerprintInput(code, saved.effect_purpose ?? 'create', target))) throw idempotencyConflict()
+  } else if (target !== undefined || (await findRedeemCode(env, code))?.id !== saved.code_id) {
+    throw idempotencyConflict()
+  }
+  if (!saved.id) throw conflict()
+  const tokenRow = saved.effect_purpose ? null : await env.DB.prepare(`SELECT * FROM subscription_tokens
+    WHERE user_plan_id=? AND scope='package' AND revoked_at IS NULL`).bind(saved.id).first<SubscriptionTokenRow>()
   return {
-    replayed, redemptionId: saved.id, token, instance: savedInstance(saved),
-    planName: saved.plan_name, planEnabled: saved.plan_enabled,
+    purpose: saved.effect_purpose ?? (saved.request_fingerprint ? 'create' : undefined),
+    effect: saved.effect_purpose && saved.before_expiry !== null && saved.after_expiry !== null
+      ? { targetInstanceId: saved.id, beforeExpiry: saved.before_expiry, afterExpiry: saved.after_expiry } : undefined,
+    replayed: true, redemptionId: saved.redemption_id,
+    token: tokenRow ? await revealPlanToken(env, tokenRow) : null,
+    instance: saved, planName: saved.plan_name, planEnabled: saved.plan_enabled,
   }
 }
+
+const boundCode = `EXISTS (SELECT 1 FROM p5_redeem_batches b JOIN p5_plan_snapshots s ON s.id=b.plan_snapshot_id
+    WHERE b.id=redeem_codes.p5_batch_id AND s.id=redeem_codes.p5_snapshot_id AND s.plan_id=redeem_codes.plan_id
+    AND b.purpose=? AND b.renew_months IS ? AND b.disabled_at IS NULL)`
 
 const claimSql = `UPDATE redeem_codes SET used_count=used_count+1
   WHERE id=? AND enabled=1 AND used_count<max_uses
@@ -316,89 +390,186 @@ const claimSql = `UPDATE redeem_codes SET used_count=used_count+1
     AND (SELECT count(*) FROM redemptions WHERE code_id=redeem_codes.id AND user_id=?)<per_user_limit
     AND EXISTS (SELECT 1 FROM users WHERE id=? AND enabled=1 AND deleted_at IS NULL)
     AND EXISTS (SELECT 1 FROM plan_definitions WHERE id=redeem_codes.plan_id AND enabled=1 AND archived_at IS NULL
-      AND (owner_user_id IS NULL OR owner_user_id=?))`
+      AND (owner_user_id IS NULL OR owner_user_id=?))
+    AND ((p5_batch_id IS NULL AND p5_snapshot_id IS NULL AND ?='create') OR ${boundCode})`
 
-export async function redeemStatements(env: RedeemEnv, userId: string, code: LoadedCode, requestId: string, now: number) {
-  const expires = grantExpiry(code, code.plan_duration_seconds, now)
+function claim(db: D1Database, code: LoadedCode, userId: string, now: number) {
+  const purpose = code.purpose ?? 'create'
+  return [
+    db.prepare(claimSql).bind(code.id, now, now, userId, userId, userId, purpose, purpose, code.renew_months),
+    requireInBatch(db, 'changes()=1'),
+  ]
+}
+
+export async function redeemStatements(env: RedeemEnv, userId: string, code: LoadedCode, requestId: string, now: number,
+  fingerprint: string | null = null) {
+  const config = snapshotConfig(code.config_json)
+  const expires = config ? expiryForSnapshot(now, config.duration) : grantExpiry(code, code.plan_duration_seconds, now)
   const stamp = new Date(now).toISOString()
   const redemptionId = crypto.randomUUID()
   const grant = await prepareInstanceGrant(env, {
     userId, planId: code.plan_id, startsAt: now, expiresAt: expires, source: 'redeem', sourceId: code.id,
+    snapshotId: code.p5_snapshot_id ?? undefined,
     remark: null, actor: userId, action: 'plan.instance.redeem',
-    detail: { userId, planId: code.plan_id, codeId: code.id, redemptionId }, stamp,
+    detail: { userId, requestId, purpose: 'create', planId: code.plan_id, codeId: code.id, batchId: code.batch_id, redemptionId, afterExpiry: expires }, stamp,
   })
   const { DB: db } = env
   return {
     grant, redemptionId,
     statements: [
-      db.prepare(claimSql).bind(code.id, now, now, userId, userId, userId),
-      db.prepare(`INSERT INTO system_settings(key, value, updated_at)
-        SELECT 'plan_write_conflict', NULL, '' WHERE changes()<>1`),
+      ...claim(db, code, userId, now),
       ...grant.statements,
-      db.prepare(`INSERT INTO redemptions (id, code_id, user_id, user_plan_id, redeemed_at, request_id, issued_subscription_id)
-        VALUES (?,?,?,?,?,?,?)`).bind(redemptionId, code.id, userId, grant.row.id, stamp, requestId, grant.tokenId),
+      db.prepare(`INSERT INTO redemptions (id, code_id, user_id, user_plan_id, redeemed_at, request_id, issued_subscription_id, request_fingerprint)
+        VALUES (?,?,?,?,?,?,?,?)`).bind(redemptionId, code.id, userId, grant.row.id, stamp, requestId, grant.tokenId, fingerprint),
     ],
   }
 }
 
-async function rejectClosed(db: D1Database, userId: string, code: LoadedCode | null, now: number): Promise<never> {
+async function checkCode(db: D1Database, userId: string, code: LoadedCode | null, now: number): Promise<LoadedCode> {
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
-  if (!code || !codeOpen(code, now)) {
+  if (!code || !codeOpen(code, now) || code.purpose === 'traffic'
+    || ((code.p5_batch_id || code.p5_snapshot_id) && !code.config_json)) {
     await recordPlanRedeemFailure(db)
     throw codeInvalid()
   }
   if (code.used_count >= code.max_uses) throw codeExhausted()
   if (await userRedemptionCount(db, code.id, userId) >= code.per_user_limit) throw codeUserLimit()
-  const assignable = await db.prepare(`SELECT 1 AS present FROM plan_definitions WHERE id=? AND enabled=1 AND archived_at IS NULL
-    AND (owner_user_id IS NULL OR owner_user_id=?)`).bind(code.plan_id, userId).first()
-  if (!assignable) throw notAssignable()
-  throw conflict()
+  return code
 }
 
-function replayRace(error: unknown) {
-  return error instanceof Error && error.message.includes('redemptions.user_id')
+async function requireAssignable(db: D1Database, code: LoadedCode, userId: string) {
+  const row = await db.prepare(`SELECT 1 AS present FROM plan_definitions WHERE id=? AND enabled=1 AND archived_at IS NULL
+    AND (owner_user_id IS NULL OR owner_user_id=?)`).bind(code.plan_id, userId).first()
+  if (!row) throw notAssignable()
+}
+
+type Target = UserPlanRow & { name: string; plan_enabled: number; archived_at: string | null; snapshot_plan_id: string | null }
+const targetSql = `SELECT i.*, p.name, p.enabled AS plan_enabled, p.archived_at, s.plan_id AS snapshot_plan_id
+  FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+  LEFT JOIN p5_plan_snapshots s ON s.id=i.p5_snapshot_id
+  WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)`
+
+async function loadTarget(db: D1Database, userId: string, target: string) {
+  const row = await db.prepare(`${targetSql} AND i.id=?`).bind(userId, target).first<Target>()
+  if (!row) throw subscriptionNotFound()
+  return row
+}
+
+function renewalEffect(row: Target, code: LoadedCode, now: number): Effect {
+  if (row.plan_id !== code.plan_id) throw ineligible()
+  if (row.archived_at !== null) throw targetError('TARGET_ARCHIVED', '此套餐已归档，请联系管理员')
+  if (row.status === 'revoked') throw targetError('TARGET_REVOKED', '此套餐已撤销')
+  if (row.status === 'paused') throw targetError('TARGET_PAUSED', '此套餐已暂停')
+  if (row.starts_at > now) throw targetError('ACTIVATION_REQUIRED', '请先激活此套餐')
+  const beforeExpiry = row.expires_at
+  if (beforeExpiry === null) throw targetError('TARGET_PERMANENT', '永久套餐无需续期')
+  if (beforeExpiry <= now) throw targetError('TARGET_EXPIRED', '这份套餐已到期，请选择仍有效的套餐')
+  if (row.plan_enabled !== 1 || row.snapshot_plan_id !== row.plan_id || code.renew_months === null) throw ineligible()
+  const afterExpiry = expiryFromDuration(beforeExpiry, { unit: 'month', value: code.renew_months })
+  checkWindow(beforeExpiry, afterExpiry)
+  return { targetInstanceId: row.id, beforeExpiry, afterExpiry }
+}
+
+export async function previewPlanRedeem(env: RedeemEnv, userId: string, rawCode: string, address: string | undefined,
+  sessionVersion: number, target?: string, now = Date.now()) {
+  await limitPlanRedeem(env.DB, userId, address, sessionVersion)
+  const normalized = normalizeCode(rawCode)
+  const code = await checkCode(env.DB, userId, normalized ? await findRedeemCode(env, normalized) : null, now)
+  const purpose = code.purpose ?? 'create'
+  const config = snapshotConfig(code.config_json)
+  if (purpose !== 'renew') {
+    if (target !== undefined) throw ineligible()
+    await requireAssignable(env.DB, code, userId)
+    return { purpose, summary: config ?? { name: code.plan_name, reconciliationPending: true }, candidates: [] }
+  }
+  const prediction = target === undefined ? undefined : renewalEffect(await loadTarget(env.DB, userId, target), code, now)
+  const { results } = await env.DB.prepare(`${targetSql} AND i.plan_id=? AND s.plan_id=i.plan_id
+    AND p.enabled=1 AND p.archived_at IS NULL AND i.status='active' AND i.starts_at<=? AND i.expires_at>?
+    ORDER BY i.expires_at,i.id`).bind(userId, code.plan_id, now, now).all<Target>()
+  const candidates = results.map(row => ({ id: row.id, name: row.name, ...renewalEffect(row, code, now) }))
+  return { purpose, summary: config, renewMonths: code.renew_months, candidates, prediction }
+}
+
+function prepareRenewal(db: D1Database, userId: string, code: LoadedCode, target: Target, effect: Effect,
+  requestId: string, fingerprint: string, now: number) {
+  const redemptionId = crypto.randomUUID()
+  const stamp = new Date(now).toISOString()
+  return {
+    redemptionId,
+    statements: [
+      ...claim(db, code, userId, now),
+      db.prepare(`UPDATE user_plans SET expires_at=?,version=version+1,updated_at=?
+        WHERE id=? AND user_id=? AND plan_id=? AND version=? AND status='active' AND starts_at<=? AND expires_at=?
+        AND expires_at>? AND EXISTS (SELECT 1 FROM p5_plan_snapshots s WHERE s.id=user_plans.p5_snapshot_id
+          AND s.plan_id=user_plans.plan_id)`).bind(effect.afterExpiry, stamp, target.id, userId,
+        code.plan_id, target.version, now, effect.beforeExpiry, now),
+      requireInBatch(db, 'changes()=1'),
+      db.prepare(`INSERT INTO redemptions (id,code_id,user_id,redeemed_at,request_id,request_fingerprint)
+        VALUES (?,?,?,?,?,?)`).bind(redemptionId, code.id, userId, stamp, requestId, fingerprint),
+      db.prepare(`INSERT INTO p5_redemption_effects
+        (redemption_id,target_id,user_id,purpose,request_fingerprint,created_at,before_expiry,after_expiry)
+        VALUES (?,?,?,'renew',?,?,?,?)`).bind(redemptionId, target.id, userId, fingerprint, now, effect.beforeExpiry, effect.afterExpiry),
+      auditStatement(db, userId, 'plan.instance.redeem_renew', 'user_plan', target.id,
+        { requestId, batchId: code.p5_batch_id, codeId: code.id, redemptionId, purpose: 'renew', ...effect }, stamp),
+    ],
+  }
 }
 
 export async function redeemForUser(env: RedeemEnv, userId: string, rawCode: string, requestId: string,
-  address: string | undefined, sessionVersion: number, now = Date.now()): Promise<RedeemedGrant> {
-  await limitPlanRedeem(env.DB, userId, address, sessionVersion)
+  address: string | undefined, sessionVersion: number, at?: number, targetId?: string): Promise<RedeemedGrant> {
+  const db = env.DB
+  await limitPlanRedeem(db, userId, address, sessionVersion)
   const normalized = normalizeCode(rawCode)
-  if (!normalized) {
-    await recordPlanRedeemFailure(env.DB)
-    throw codeInvalid()
+  const saved = await readSaved(db, userId, requestId)
+  if (saved) return replayGrant(env, saved, normalized, targetId)
+  let now = at ?? Date.now()
+  let code = await checkCode(db, userId, normalized ? await findRedeemCode(env, normalized) : null, now)
+  const purpose = code.purpose ?? 'create'
+  if (code.p5_batch_id && env.P5_REDEMPTION_WRITES_ENABLED === 'false') throw unavailable()
+  if (purpose === 'renew' && targetId === undefined) throw targetRequired()
+  if (purpose === 'create' && targetId !== undefined) throw ineligible()
+  const fingerprint = code.p5_batch_id ? toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC',
+    await fingerprintKey(env), fingerprintInput(normalized!, purpose, targetId)))) : null
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    now = at ?? Date.now()
+    const target = targetId === undefined ? null : await loadTarget(db, userId, targetId)
+    const effect = target ? renewalEffect(target, code, now) : undefined
+    if (!target) await requireAssignable(db, code, userId)
+    const renewal = target && effect ? prepareRenewal(db, userId, code, target, effect, requestId, fingerprint!, now) : null
+    const creation = renewal ? null : await redeemStatements(env, userId, code, requestId, now, fingerprint)
+    const prepared = renewal ?? creation!
+    try {
+      await db.batch(prepared.statements)
+    } catch (error) {
+      const existing = await readSaved(db, userId, requestId)
+      if (existing) return replayGrant(env, existing, normalized, targetId)
+      if (!planBatchAborted(error)) throw error
+      now = at ?? Date.now()
+      code = await checkCode(db, userId, await findRedeemCode(env, normalized!), now)
+      if (!target) {
+        await requireAssignable(db, code, userId)
+        throw conflict()
+      }
+      const latest = await loadTarget(db, userId, target.id)
+      renewalEffect(latest, code, now)
+      if (latest.version === target.version || attempt === 2) throw conflict()
+      continue
+    }
+    return {
+      purpose: code.p5_batch_id ? purpose : undefined, effect,
+      replayed: false, redemptionId: prepared.redemptionId, token: creation?.grant.raw ?? null,
+      instance: target && effect ? { ...target, expires_at: effect.afterExpiry, version: target.version + 1 } : creation!.grant.row,
+      planName: target?.name ?? code.plan_name, planEnabled: code.plan_enabled,
+    }
   }
-  const existing = await readSaved(env.DB, userId, requestId)
-  const code = await findRedeemCode(env, normalized)
-  if (existing) {
-    if (!code || existing.code_id !== code.id) throw idempotencyConflict()
-    return revealGrant(env, userId, requestId, true)
-  }
-  if (!code || !codeOpen(code, now) || !planUserEnabled(await readPlanUser(env.DB, userId))
-    || code.used_count >= code.max_uses || await userRedemptionCount(env.DB, code.id, userId) >= code.per_user_limit) {
-    await rejectClosed(env.DB, userId, code, now)
-  }
-  const assignable = await env.DB.prepare(`SELECT 1 AS present FROM plan_definitions WHERE id=? AND enabled=1 AND archived_at IS NULL
-    AND (owner_user_id IS NULL OR owner_user_id=?)`).bind(code!.plan_id, userId).first()
-  if (!assignable) throw notAssignable()
-  const prepared = await redeemStatements(env, userId, code!, requestId, now)
-  try {
-    await env.DB.batch(prepared.statements)
-  } catch (error) {
-    const saved = await readSaved(env.DB, userId, requestId)
-    if (saved && code && saved.code_id === code.id) return revealGrant(env, userId, requestId, true)
-    if (saved || replayRace(error)) throw idempotencyConflict()
-    if (planBatchAborted(error)) await rejectClosed(env.DB, userId, await findRedeemCode(env, normalized), now)
-    throw error
-  }
-  return {
-    replayed: false, redemptionId: prepared.redemptionId, token: prepared.grant.raw,
-    instance: prepared.grant.row, planName: code!.plan_name, planEnabled: code!.plan_enabled,
-  }
+  throw conflict()
 }
 
 export function instanceView(grant: RedeemedGrant, nodeCount: number, now = Date.now()) {
   const row: PlanInstance = { ...grant.instance, name: grant.planName, plan_enabled: grant.planEnabled }
   return {
+    ...(grant.purpose ? { purpose: grant.purpose } : {}),
+    ...(grant.effect ? { effect: grant.effect } : {}),
     replayed: grant.replayed,
     redemptionId: grant.redemptionId,
     ...(grant.token ? { token: grant.token } : {}),

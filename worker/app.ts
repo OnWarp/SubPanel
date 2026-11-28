@@ -141,6 +141,8 @@ app.notFound(async (c) => {
 
 app.onError((error, c) => {
   if (error instanceof ApiError) {
+    if (error.code === 'REDEMPTION_RATE_LIMITED' && error.details && typeof error.details === 'object'
+      && 'retryAfter' in error.details) c.header('Retry-After', String(error.details.retryAfter))
     return c.json(
       { error: { code: error.code, message: error.message, details: error.details } },
       error.status,

@@ -8,7 +8,7 @@ import { readCatalog } from '../../../worker/catalog/repository'
 import { parseShareUri } from '../../../worker/import/uri'
 import { readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
-import { splitSqlStatements } from './d1'
+import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -25,9 +25,10 @@ const admin = (path: string, body: unknown) => call(`/api/admin${path}`, withCoo
 const publicLink = (token: string, client: string) => call(`/s/${token}/${client}`)
 
 beforeEach(async () => {
-  await run(schemaDown)
+  await run(planFixtureReset(schemaDown))
   await setupContractedAdmin()
   await run(schema)
+  await installP5Schema(db)
   const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   await createFixtureAccount('member', 'a synthetic test password')

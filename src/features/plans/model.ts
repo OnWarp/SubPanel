@@ -73,7 +73,14 @@ export type AggregateSubscription = {
   nodeCount: number
 }
 
+export type RedeemPurpose = 'create' | 'renew' | 'traffic'
+
 export type RedeemCode = {
+  purpose: RedeemPurpose
+  renewMonths: number | null
+  reconciliationPending: boolean
+  batchDisabled: boolean
+  batchId: string | null
   id: string
   masked: string
   tail: string
@@ -91,6 +98,9 @@ export type RedeemCode = {
 }
 
 export type CodeRedemption = {
+  purpose: RedeemPurpose
+  beforeExpiry: number | null
+  afterExpiry: number | null
   id: string
   codeId: string
   userId: string

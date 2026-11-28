@@ -9,7 +9,7 @@ import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
-import { splitSqlStatements } from './d1'
+import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -43,12 +43,14 @@ async function grant(userId: string, planId: string, expiresAt: number | null) {
 }
 
 beforeEach(async () => {
-  await run(schemaDown)
+  await run(planFixtureReset(schemaDown))
   await setupContractedAdmin()
   await run(schema)
+  await installP5Schema(db)
   const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
-  bindings = { ...env, REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
+  bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()
   const second = await (await createFixtureAccount('other', password)).json<{ user: { id: string } }>()
   adminCookie = await login()

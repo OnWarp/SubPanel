@@ -14,7 +14,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { StatusPill } from '../../ui/StatusPill'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { PersonalRedemptions } from '../redemption/PersonalRedemptions'
+import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 import { CreateShareForm } from '../shares/ShareDialog'
 import { subscriptionFormatLink } from '../user/client-import'
 import { formatExpiryTime } from './expiry'
@@ -115,14 +115,12 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
       {pageCount > 1 && <Pagination compact={false} page={currentPage} pageCount={pageCount} onPageChange={page => setPagination({ page, focusedId, focusedPage })} />}
     </section> : null}
     <div className="upd-import-actions">
-      <Button variant="primary" as="link" to="/me/plans"><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
+      <Button variant="primary" onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
     </div>
     <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
       {dialog === 'import' && <SubscriptionImports entries={entries} />}
     </Dialog>
-    <Dialog open={dialog === 'redeem'} appearance="content" title="兑换套餐" size="l" onClose={close} busy={busy}>
-      {dialog === 'redeem' && <PersonalRedemptions unified onRedeemed={reload} onPending={setBusy} />}
-    </Dialog>
+    <RedeemPlanDialog open={dialog === 'redeem'} onClose={close} onRedeemed={reload} />
     <Dialog open={summary.shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
       footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
       {dialog === 'share' && summary.hasAvailableNodes && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />

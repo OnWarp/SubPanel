@@ -13,6 +13,9 @@ declare global {
     DB: D1Database
     DATA_ENCRYPTION_KEY?: string
     SESSION_KEY?: string
+    P5_REDEMPTION_FINGERPRINT_KEY?: string
+    P5_ISSUANCE_ENABLED?: string
+    P5_REDEMPTION_WRITES_ENABLED?: string
     REDEMPTION_HMAC_KEYS?: string
     RESEND_API_KEY?: string
     SMTP_URL?: string

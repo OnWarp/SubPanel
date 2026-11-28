@@ -49,10 +49,11 @@ export function checkWindow(start: number, end: number | null) {
   if (end !== null && timestamp(end) <= start) throw invalidDuration()
 }
 
-// Admin assignment and redemption share this insert. A redeem never renews an existing instance.
+// Admin assignment and create redemption share this insert.
 export async function prepareInstanceGrant(env: DataEnv, input: {
   userId: string
   planId: string
+  snapshotId?: string
   startsAt: number
   expiresAt: number | null
   source: UserPlanRow['source']
@@ -74,6 +75,7 @@ export async function prepareInstanceGrant(env: DataEnv, input: {
     row, raw: token.raw, tokenId: token.row.id,
     statements: [
       userPlans.prepareCreate(env.DB, row),
+      ...(input.snapshotId ? [env.DB.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(input.snapshotId, row.id)] : []),
       subscriptionTokens.prepareCreate(env.DB, token.row),
       auditStatement(env.DB, input.actor, input.action, 'user_plan', row.id, input.detail, input.stamp),
     ],
@@ -329,20 +331,22 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
 export async function hardDeleteDefinition(db: D1Database, id: string, version: number, actor: string) {
   const instances = 'EXISTS (SELECT 1 FROM user_plans WHERE plan_id=p.id)'
   const codes = 'EXISTS (SELECT 1 FROM redeem_codes WHERE plan_id=p.id)'
+  const snapshots = 'EXISTS (SELECT 1 FROM p5_plan_snapshots WHERE plan_id=p.id)'
   try {
     await db.batch([
       requireInBatch(db, `EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=? AND p.version=?
-        AND NOT ${instances} AND NOT ${codes})`, id, version),
+        AND NOT ${instances} AND NOT ${codes} AND NOT ${snapshots})`, id, version),
       db.prepare('DELETE FROM plan_definitions WHERE id=?').bind(id),
       auditStatement(db, actor, 'plan.definition.delete', 'plan_definition', id),
     ])
   } catch (error) {
     if (!planBatchAborted(error)) throw error
-    const plan = await db.prepare(`SELECT ${instances} AS has_instances, ${codes} AS has_codes
-      FROM plan_definitions p WHERE p.id=?`).bind(id).first<{ has_instances: number; has_codes: number }>()
+    const plan = await db.prepare(`SELECT ${instances} AS has_instances, ${codes} AS has_codes, ${snapshots} AS has_snapshots
+      FROM plan_definitions p WHERE p.id=?`).bind(id).first<{ has_instances: number; has_codes: number; has_snapshots: number }>()
     if (!plan) throw subscriptionNotFound()
     if (plan.has_instances) throw apiError(409, 'PLAN_HAS_INSTANCES', '套餐已有实例，请使用归档')
     if (plan.has_codes) throw apiError(409, 'PLAN_HAS_REDEEM_CODES', '套餐仍有关联兑换码，请使用归档')
+    if (plan.has_snapshots) throw apiError(409, 'PLAN_HAS_SNAPSHOTS', '套餐已有权益快照，请使用归档')
     throw conflict()
   }
 }

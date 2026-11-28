@@ -7,8 +7,8 @@ import { DomainService } from '../domains/domain-service.js'
 import { readJson } from '../platform/http.js'
 import { apiError } from '../platform/api-error.js'
 import { EntitlementNotFound, EntitlementResolver, instanceDisplayStatus, instanceStatuses, listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
-import { archiveRedeemCode, generateRedeemCodes, generateRedeemInput, instanceView, listCodeRedemptions, listRedeemCodes,
-  redeemForUser, updateRedeemCode, updateRedeemInput, type RedeemedGrant } from './redeem.js'
+import { archiveRedeemCode, disableRedeemBatch, generateRedeemCodes, generateRedeemInput, instanceView, listCodeRedemptions, listRedeemCodes,
+  previewPlanRedeem, redeemForUser, redeemPurposes, updateRedeemCode, updateRedeemInput, type RedeemedGrant } from './redeem.js'
 import { listMyPlans, planFilters, planListItem, planNodeGroupCounts, readMyPlanDetail, readOverview, readPlanPage, readPlanSummary, type PlanFilter } from './me.js'
 import { assignPlan, changeToken, createDefinition, definitionDetail, duplicateDefinition, hardDeleteDefinition, listActiveTokens,
   mutateInstance, nodeCountsForPlans, previewDefinitionGroups, readOwnedInstance, updateDefinition, listDefinitions } from './service.js'
@@ -52,7 +52,8 @@ function parsePage<T extends z.ZodType>(schema: T, query: Record<string, string>
   return result.data
 }
 
-const redeemCodeFilters = pagination.extend({
+const redeemPurposeFilters = pagination.extend({ purpose: z.enum(redeemPurposes).optional() })
+const redeemCodeFilters = redeemPurposeFilters.extend({
   planId: id.optional(),
   status: z.enum(['active', 'disabled', 'expired', 'exhausted']).optional(),
 })
@@ -193,7 +194,12 @@ adminPhase3Routes.get('/redeem-codes', async c => {
   return c.json({ codes: await listRedeemCodes(c.env.DB, page) })
 })
 adminPhase3Routes.post('/redeem-codes', async c =>
-  c.json(await generateRedeemCodes(c.env, c.get('principal').id, await readJson(c, generateRedeemInput)), 201))
+  c.json(await generateRedeemCodes(c.env, c.get('principal').id, await readJson(c, generateRedeemInput), Date.now(), crypto.randomUUID()), 201))
+adminPhase3Routes.post('/redeem-code-batches/:id/disable', async c => {
+  if (c.req.raw.body !== null) await readJson(c, z.strictObject({}))
+  await disableRedeemBatch(c.env.DB, c.req.param('id'), c.get('principal').id, crypto.randomUUID())
+  return c.body(null, 204)
+})
 adminPhase3Routes.patch('/redeem-codes/:id', async c =>
   c.json({ code: await updateRedeemCode(c.env.DB, c.req.param('id'), await readJson(c, updateRedeemInput), c.get('principal').id) }))
 adminPhase3Routes.delete('/redeem-codes/:id', async c => {
@@ -201,7 +207,7 @@ adminPhase3Routes.delete('/redeem-codes/:id', async c => {
   return result.archived ? c.json(result) : c.body(null, 204)
 })
 adminPhase3Routes.get('/redeem-codes/:id/redemptions', async c => {
-  const page = parsePage(pagination, c.req.query())
+  const page = parsePage(redeemPurposeFilters, c.req.query())
   return c.json({ redemptions: await listCodeRedemptions(c.env.DB, c.req.param('id'), page) })
 })
 
@@ -304,8 +310,8 @@ userPhase3Routes.get('/subscriptions', async c => {
     })),
   })
 })
-const redeemBody = z.strictObject({
-  code: z.string().min(1).max(100),
+const redeemPreviewBody = z.strictObject({ code: z.string().min(1).max(100), targetInstanceId: id.optional() })
+const redeemBody = redeemPreviewBody.extend({
   idempotencyKey: z.uuid().optional(),
   userId: z.string().min(1).max(100).optional(),
 })
@@ -331,7 +337,7 @@ async function redeemHandler(c: Context<AppEnv>) {
   const principal = c.get('principal')
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
   const grant = await redeemForUser(c.env, principal.id, body.code, idempotencyKey(c.req.header('Idempotency-Key'), body.idempotencyKey),
-    c.req.header('cf-connecting-ip'), principal.sessionVersion)
+    c.req.header('cf-connecting-ip'), principal.sessionVersion, undefined, body.targetInstanceId)
   return c.json(await redeemPayload(c, grant), grant.replayed ? 200 : 201)
 }
 
@@ -339,6 +345,12 @@ async function redeemHandler(c: Context<AppEnv>) {
 // same redemption service; neither can consume a code the other would not.
 userPhase3Routes.post('/redeem', redeemHandler)
 userPhase3Routes.post('/plans/redeem', redeemHandler)
+userPhase3Routes.post('/plans/redeem/preview', async c => {
+  const body = await readJson(c, redeemPreviewBody)
+  const principal = c.get('principal')
+  return c.json(await previewPlanRedeem(c.env, principal.id, body.code,
+    c.req.header('cf-connecting-ip'), principal.sessionVersion, body.targetInstanceId))
+})
 
 userPhase3Routes.post('/subscriptions/copy', async c => {
   const { instanceId } = await readJson(c, z.strictObject({ instanceId: id.nullable().default(null) }))

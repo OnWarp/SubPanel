@@ -57,17 +57,25 @@ export async function listInstances(db: D1Database, by: { userId: string } | { p
 type Path = { instance_id: string; kind: 'group' | 'node'; id: string }
 const effectivePaths = `
   WITH effective AS (
-    SELECT i.id, i.plan_id, p.remark ${ownedInstances}
+    SELECT i.id, i.plan_id, p.remark, i.p5_snapshot_id, s.config_json
+    FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+    LEFT JOIN p5_plan_snapshots s ON s.id=i.p5_snapshot_id AND s.plan_id=i.plan_id
+    WHERE (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id) AND i.user_id=?
+    AND (i.p5_snapshot_id IS NULL OR s.id IS NOT NULL)
     AND EXISTS (SELECT 1 FROM users u WHERE u.id=i.user_id AND u.enabled=1 AND u.deleted_at IS NULL)
     AND (? IS NULL OR i.id=?) AND p.enabled=1 AND i.status='active'
     AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
   )
   SELECT e.id AS instance_id, 'group' AS kind, g.id
   FROM effective e JOIN plan_node_groups pg ON pg.plan_id=e.plan_id
-  JOIN groups g ON g.id=pg.group_id AND g.enabled=1
+  JOIN groups g ON g.id=pg.group_id AND g.enabled=1 WHERE e.p5_snapshot_id IS NULL
+  UNION
+  SELECT e.id, 'group', g.id FROM effective e JOIN json_each(e.config_json, '$.groupIds') j
+  JOIN groups g ON g.id=j.value AND g.enabled=1 WHERE j.type='text'
   UNION
   SELECT e.id, 'node', n.id FROM effective e
-  JOIN json_each(CASE WHEN json_valid(e.remark) THEN e.remark ELSE '{}' END, '$.direct_node_ids') j
+  JOIN json_each(CASE WHEN e.p5_snapshot_id IS NOT NULL THEN json_extract(e.config_json, '$.nodeIds')
+    WHEN json_valid(e.remark) THEN json_extract(e.remark, '$.direct_node_ids') END) j
   JOIN nodes n ON n.id=j.value AND n.enabled=1 WHERE j.type='text'
 `
 

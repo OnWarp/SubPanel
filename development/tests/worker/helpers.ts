@@ -20,7 +20,7 @@ import {
 import { clearSharesStorage } from '../../../worker/shares/d1-repository'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
 import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
-import { applyContraction, applyMigrations, splitSqlStatements } from './d1'
+import { applyContraction, applyMigrations, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groupMetadata from '../../../migrations/0032_group_metadata.sql?raw'
@@ -144,9 +144,10 @@ export async function setupContractedAdmin(): Promise<void> {
 
 export async function setupContractedPlansAdmin() {
   const run = (sql: string) => env.DB.batch(splitSqlStatements(sql).map(statement => env.DB.prepare(statement)))
-  await run(planSchemaDown)
+  await run(planFixtureReset(planSchemaDown))
   await setupContractedAdmin()
   await run(planSchema)
+  await installP5Schema(env.DB)
   const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) await run(groupMetadata)
 }

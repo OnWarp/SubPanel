@@ -12,8 +12,8 @@ export const planRedeemLimits = {
   quantity: 100,
 } as const
 
-function limited() {
-  return apiError(429, 'REDEMPTION_RATE_LIMITED', '操作过于频繁，请稍后重试')
+function limited(retryAfter: number) {
+  return apiError(429, 'REDEMPTION_RATE_LIMITED', '操作过于频繁，请稍后重试', { retryAfter })
 }
 
 function consume(db: D1Database, [bucket, subject, limit, seconds]: Rule, now: number) {
@@ -38,7 +38,7 @@ export async function limitPlanRedeem(db: D1Database, user: string, address: str
       .bind(bucket, subject, windowStartFor(now, seconds)),
   ])
   if ([userHit, sourceHit, globalHit].some(result => result.meta.changes !== 1)
-    || (Number(failureCount.results[0]?.count) >= limit)) throw limited()
+    || (Number(failureCount.results[0]?.count) >= limit)) throw limited(planRedeemLimits.userWindow - now % planRedeemLimits.userWindow)
   if (crypto.getRandomValues(new Uint8Array(1))[0] === 0) {
     await db.prepare(`DELETE FROM rate_limits WHERE rowid IN (
       SELECT rowid FROM rate_limits WHERE expires_at < ? AND bucket GLOB 'plan_redeem_*' LIMIT 512
@@ -51,7 +51,7 @@ export async function recordPlanRedeemFailure(db: D1Database) {
 }
 
 export async function limitPlanCodeGeneration(db: D1Database, actor: string) {
-  const result = await consume(db, ['plan_redeem_generation', actor, planRedeemLimits.generation, planRedeemLimits.generationWindow],
-    Math.floor(Date.now() / 1000)).run()
-  if (result.meta.changes !== 1) throw limited()
+  const now = Math.floor(Date.now() / 1000)
+  const result = await consume(db, ['plan_redeem_generation', actor, planRedeemLimits.generation, planRedeemLimits.generationWindow], now).run()
+  if (result.meta.changes !== 1) throw limited(planRedeemLimits.generationWindow - now % planRedeemLimits.generationWindow)
 }
