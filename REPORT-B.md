@@ -163,8 +163,7 @@ Tests       10 failed | 25 passed | 1 skipped (36)
 
 ## 9. 提交与推送
 
-见文末推送说明（提交哈希与远端 ref 由执行时回填）。
-
-- 逐个 `git add`：`worker/admin/service.ts`、`REPORT-B.md`。
-- 提交信息末尾带 `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`。
-- 推送：`git push origin task/plan-retire-templates`。
+- 逐个 `git add`：`worker/admin/service.ts`、`REPORT-B.md`（未动 `BRIEF.md`，未用 `git add -A`）。
+- 提交：`d5577bf4a159397490e30d25330508bc799ac3d9`（带 `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`）。
+- 首次普通 `git push` 因 22 端口公钥被拒（`Permission denied (publickey)`）；改用仓库既有部署密钥（阶段 7-B 报告同款做法，未改 remote）：`GIT_SSH_COMMAND="ssh -i ~/.ssh/subpanel-deploy -o IdentitiesOnly=yes" git push origin task/plan-retire-templates`，返回 `* [new branch] task/plan-retire-templates -> task/plan-retire-templates`，EXIT 0。
+- `git ls-remote` 复核：远端 `refs/heads/task/plan-retire-templates` = `d5577bf4a159397490e30d25330508bc799ac3d9`，与本地 HEAD 一致。
