@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { apiError, ApiError } from '../platform/api-error.js'
 import { hashToken, readCryptoMaterial, signHmac, verifyHmac } from '../platform/crypto.js'
+import { userAnchorStatement } from '../db/ensure-users.js'
 import { ACCOUNTS_D1_READY_KEY } from '../db/module-switch.js'
 import { readJson } from '../platform/http.js'
 import { resolveSessionUser } from './auth.js'
@@ -121,7 +122,12 @@ publicAccountRoutes.post('/login', async (c) => {
 
   await clearLoginFailures(c.env.DB, identifierKey)
   const material = await readCryptoMaterial(c.env.DATA)
-  setSessionCookie(c, await createSessionToken(user, material.sessionKey))
+  const token = await createSessionToken(user, material.sessionKey)
+  const db = c.env.DB
+  const updateLogin = db.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(new Date().toISOString(), user.id)
+  if (await accountsUseD1(c.env)) await updateLogin.run()
+  else await db.batch([userAnchorStatement(db, user), updateLogin])
+  setSessionCookie(c, token)
   return c.json({ user: toPublicUser(user) })
 })
 

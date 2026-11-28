@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiClientError, type AccountProfile } from '../../app/api'
+import { api, ApiClientError, jsonBody, type AccountProfile } from '../../app/api'
 
 export function useAccountProfile() {
   const [profile, setProfile] = useState<AccountProfile | null>(null)
@@ -19,7 +19,13 @@ export function useAccountProfile() {
     reload().catch(() => undefined)
   }, [reload])
 
-  return { profile, error, reload }
+  const update = async (fields: { username?: string; display_name?: string }) => {
+    const result = await api<AccountProfile>('/api/account/profile', { method: 'PATCH', body: jsonBody(fields) })
+    setProfile(result)
+    setError('')
+  }
+
+  return { profile, error, reload, update }
 }
 
 export function formatProfileDate(value?: string | null): string {

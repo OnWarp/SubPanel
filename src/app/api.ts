@@ -7,6 +7,8 @@ export type UserSummary = {
   username: string
   role: Role
   enabled: boolean
+  display_name?: string | null
+  last_login_at?: string | null
   email?: string | null
   emailVerifiedAt?: string | null
   deletedAt?: string | null
@@ -26,6 +28,7 @@ export type AccountProfile = {
     email: string | null
     emailVerifiedAt: string | null
   }
+  canChangeUsername?: boolean
   emailBound: boolean
   avatar: AccountAvatar
   session: {
@@ -55,8 +58,22 @@ export type AdminUserSubscription = {
   updatedAt: string
 }
 
+export type PermissionOverride = 'inherit' | 'allow' | 'deny'
+
+export type AdminUserPermissions = {
+  user_id: string
+  version: number
+  permissions: Array<{
+    permission_key: string
+    override: PermissionOverride
+    default: Exclude<PermissionOverride, 'inherit'>
+    effective: Exclude<PermissionOverride, 'inherit'>
+    source: 'default' | 'override'
+  }>
+}
+
 export type AdminUserDetail = {
-  user: UserSummary
+  user: UserSummary & { admin_note?: string | null }
   subscriptions: AdminUserSubscription[]
   invitationRedemptions: Array<{
     id: number

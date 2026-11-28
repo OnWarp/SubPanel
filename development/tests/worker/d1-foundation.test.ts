@@ -130,6 +130,8 @@ describe('D1 migrations', () => {
       '0027_unified_subscription_operations.sql',
       '0029_domain_bindings.sql',
       '0034_subscription_platform_renderer.sql',
+      '0035_user_profiles.sql',
+      '0036_feature_permissions.sql',
     ])
 
     await applyMigrations(env.DB)

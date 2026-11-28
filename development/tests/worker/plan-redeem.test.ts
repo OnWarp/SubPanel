@@ -95,6 +95,8 @@ it('creates a new instance per successful redeem and replays the same idempotenc
   const key = crypto.randomUUID()
   const first = await redeem(code.code, member.id, key)
   const replay = await redeem(code.code, member.id, key)
+  const rename = await call(`/api/admin/users/${member.id}`, adminCookie, { username: 'renamed-member' }, 'PATCH')
+  expect(rename.status).toBe(200)
   const second = await redeem(code.code)
   const assigned = await assignPlan(env, member.id, definition.id, { durationMode: 'inherit' }, actor)
   expect(replay).toMatchObject({ replayed: true, redemptionId: first.redemptionId, token: first.token, instance: { id: first.instance.id } })

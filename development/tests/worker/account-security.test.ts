@@ -1,3 +1,4 @@
+import { applyMigrations } from './d1'
 import { createFixtureAccount } from './helpers'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -12,6 +13,7 @@ import {
 } from './helpers'
 
 beforeEach(async () => {
+  await applyMigrations()
   await resetData()
   await setupAdmin()
 })

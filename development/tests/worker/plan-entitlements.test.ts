@@ -141,6 +141,30 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
   ])
   expect(await nodeNames(await call(`/sub/${oldPackage}/clash`))).toEqual(['Same'])
   expect(await nodeNames(await call(`/sub/${oldAggregate}/clash`))).toEqual(['Same', 'Same (2)', 'Third'])
+  await db.prepare('INSERT INTO user_subscription_shares(id,user_id,token_hash,record_json) VALUES (?,?,?,?)')
+    .bind('rename-share', actor, await hashToken('oldShareFixture'), '{}').run()
+  const readTokens = () => db.prepare('SELECT * FROM subscription_tokens WHERE user_id=? ORDER BY id').bind(actor).all()
+  const readShare = () => db.prepare('SELECT * FROM user_subscription_shares WHERE id=?').bind('rename-share').first()
+  const [tokensBefore, shareBefore] = await Promise.all([readTokens(), readShare()])
+  const permissionsPath = `/api/admin/users/${actor}/permissions`
+  const state = await (await call(permissionsPath, withCookie(cookie))).json<{ version: number }>()
+  const allowRename = () => call(permissionsPath, withCookie(cookie, jsonRequest({
+    version: state.version, changes: { 'profile.change_username': 'allow' },
+  }, { method: 'PATCH' })))
+  expect((await allowRename()).status).toBe(200)
+  expect((await allowRename()).status).toBe(409)
+  expect(await db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='patch.users.permissions'").first('n')).toBe(1)
+  const rename = await call('/api/account/profile', withCookie(cookie, jsonRequest({ username: 'renamed-admin' }, { method: 'PATCH' })))
+  expect(rename.status).toBe(200)
+  expect(await rename.json()).toMatchObject({ user: { id: actor, username: 'renamed-admin' } })
+  expect((await readTokens()).results).toEqual(tokensBefore.results)
+  expect(await readShare()).toEqual(shareBefore)
+  expect(await nodeNames(await call(`/sub/${oldPackage}/clash`))).toEqual(['Same'])
+  expect(await nodeNames(await call(`/sub/${oldAggregate}/clash`))).toEqual(['Same', 'Same (2)', 'Third'])
+  expect(await nodeNames(await publicLink(a.token))).toEqual(['Same'])
+  expect((await call(`/api/admin/users/${actor}`, withCookie(cookie, jsonRequest(
+    { username: 'admin' }, { method: 'PATCH' },
+  )))).status).toBe(200)
   expect((await call(`/sub/${a.token}`)).status).toBe(404)
   const replaced = await admin(`/user-plans/${a.instance.id}/reset-token`, {})
   expect(replaced.status).toBe(200)

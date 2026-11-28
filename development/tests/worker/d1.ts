@@ -1,3 +1,5 @@
+import profileSql from '../../../migrations/0035_user_profiles.sql?raw'
+import permissionSql from '../../../migrations/0036_feature_permissions.sql?raw'
 import domainBindingsSql from '../../../migrations/0029_domain_bindings.sql?raw'
 import platformRendererSql from '../../../migrations/0034_subscription_platform_renderer.sql?raw'
 import contractSql from '../../../docs/unified-subscription-pr6-full-NOT-EXECUTED.sql?raw'
@@ -76,6 +78,7 @@ export const D1_TABLES = [
   'nodes',
   'notices',
   'panel_domains',
+  'permission_defaults',
   'plan_groups',
   'plans',
   'private_entitlement_templates',
@@ -102,10 +105,13 @@ export const D1_TABLES = [
   'tickets',
   'user_binding_requests',
   'user_entitlements_legacy',
+  'user_permission_overrides',
+  'user_permission_versions',
   'user_subscription_access',
   'user_subscription_reminders',
   'user_subscription_shares',
   'user_template_bindings',
+  'username_history',
   'users',
 ] as const
 
@@ -265,6 +271,16 @@ export const conversionProfilesMigration = {
   ],
 }
 
+export const userProfilesMigration = {
+  name: '0035_user_profiles.sql',
+  queries: splitSqlStatements(profileSql),
+}
+
+export const featurePermissionsMigration = {
+  name: '0036_feature_permissions.sql',
+  queries: splitSqlStatements(permissionSql),
+}
+
 export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
   await applyD1Migrations(db, [
     initMigration,
@@ -302,7 +318,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0025_core_g.sql', queries: coreGSql.trim().split(/;\s*\n(?=(?:ALTER|DROP|CREATE)|$)/u).filter(Boolean) },
   ])
   await applyUnifiedMigration(db)
-  await applyD1Migrations(db, [domainBindingsMigration, platformRendererMigration])
+  await applyD1Migrations(db, [domainBindingsMigration, platformRendererMigration, userProfilesMigration, featurePermissionsMigration])
 }
 
 export async function listTables(db: D1Database = env.DB): Promise<string[]> {

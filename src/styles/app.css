@@ -110,6 +110,12 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
   .sidebar-signout:hover { background: var(--color-surface-subtle); color: var(--color-text); }
 }
 .workspace { display: grid; min-width: 0; min-height: 0; height: calc(100svh - 2 * var(--space-shell)); margin: var(--space-shell) var(--space-shell) var(--space-shell) 0; align-self: start; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-shell); background: var(--color-surface); box-shadow: var(--shadow-shell); }
+.app-layout[data-mobile-bar="floating"] > .workspace {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .workspace-topbar { display: flex; height: var(--size-topbar); padding: 0 clamp(24px,4vw,64px); position: relative; z-index: var(--z-topbar); align-items: center; gap: 8px; background: var(--color-surface); }
 .admin-layout .workspace-topbar { padding-inline: var(--space-page-inline); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -392,8 +398,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .workspace-content { padding: var(--space-4); }
   .admin-layout .workspace-content { padding-inline: var(--space-page-inline); }
   .app-layout[data-mobile-bar="floating"] .workspace-content {
-    /* The panel margin and bottom border already sit below the scrollport. */
-    --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--space-2) - 1px);
+    /* The panel margin already sits below the scrollport. */
+    --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--space-2));
     padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
     scroll-padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
   }

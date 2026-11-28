@@ -1,14 +1,16 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
+import { userAnchorStatement } from '../db/ensure-users.js'
 import { readJson } from '../platform/http.js'
 import { resolveAvatar } from './avatar.js'
 import { confirmEmailBind, requestEmailBind } from './email-binding.js'
 import { confirmEmailChange, requestEmailChange } from './email-change.js'
 import { hashPassword, verifyPassword } from './password.js'
-import { findAccountUserById, readAccounts, writeAccounts } from './repository.js'
+import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
 import {
   clearSessionCookie,
   createSessionToken,
@@ -16,7 +18,15 @@ import {
   setSessionCookie,
   verifySessionToken,
 } from './session.js'
-import { emailInputSchema, passwordInputSchema, toPublicAccountUser, toPublicUser } from './schema.js'
+import { emailInputSchema, passwordInputSchema, toPublicAccountUser, toPublicUser, usernameInputSchema } from './schema.js'
+
+import { canChangeUsername } from './permissions.js'
+import { displayNameSchema, readProfileFields, updateD1Profile } from './profiles.js'
+
+const selfProfileSchema = z.strictObject({
+  display_name: displayNameSchema.optional(),
+  username: z.unknown().optional(),
+})
 
 const passwordChangeSchema = z
   .object({
@@ -80,14 +90,16 @@ accountRoutes.post('/email/bind/confirm', async (c) => {
   return c.json({ user: toPublicAccountUser(updated) })
 })
 
-accountRoutes.get('/profile', async (c) => {
+async function accountProfile(c: Context<AppEnv>) {
   const user = await findAccountUserById(c.env, c.get('principal').id)
   if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
   const material = await readCryptoMaterial(c.env.DATA)
   const token = readSessionCookie(c)
   const payload = token ? await verifySessionToken(token, material.sessionKey) : null
+  const { display_name, last_login_at } = await readProfileFields(c.env.DB, user.id)
   return c.json({
-    user: toPublicAccountUser(user),
+    user: { ...toPublicAccountUser(user), display_name, last_login_at },
+    canChangeUsername: await accountsUseD1(c.env) && await canChangeUsername(c.env.DB, user.id),
     emailBound: user.email !== null,
     avatar: resolveAvatar(user),
     session: payload
@@ -97,6 +109,33 @@ accountRoutes.get('/profile', async (c) => {
         }
       : null,
   })
+}
+
+accountRoutes.get('/profile', accountProfile)
+
+accountRoutes.patch('/profile', async (c) => {
+  const input = await readJson(c, selfProfileSchema, 400)
+  if (input.username === undefined && input.display_name === undefined) {
+    throw apiError(400, 'EMPTY_UPDATE', '没有可更新的字段')
+  }
+  const userId = c.get('principal').id
+  const d1 = await accountsUseD1(c.env)
+  let username: string | undefined
+  if (input.username !== undefined) {
+    if (!d1 || !await canChangeUsername(c.env.DB, userId)) {
+      throw apiError(403, 'USERNAME_CHANGE_FORBIDDEN', '没有修改用户名的权限')
+    }
+    const parsed = usernameInputSchema.safeParse(input.username)
+    if (!parsed.success) throw apiError(400, 'INVALID_USERNAME', '用户名须为 3–32 个字母、数字、点、下划线或连字符')
+    username = parsed.data
+  }
+  if (!d1) {
+    const user = await findAccountUserById(c.env, userId)
+    if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+    await userAnchorStatement(c.env.DB, user).run()
+  }
+  await updateD1Profile(c.env.DB, userId, userId, { username, display_name: input.display_name }, d1)
+  return accountProfile(c)
 })
 
 accountRoutes.post('/logout-all', async (c) => {

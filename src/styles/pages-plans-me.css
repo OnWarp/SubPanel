@@ -30,6 +30,17 @@
   gap: 2px;
 }
 
+.upd-mine-username {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.upd-mine-profile .button {
+  flex: 0 0 auto;
+}
+
 .upd-mine-profile-text strong {
   font-size: 19px;
   font-weight: var(--weight-semibold);

@@ -10,7 +10,6 @@ import { sendTestEmail } from './email.js'
 import { hashPassword } from './password.js'
 import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
 import {
-  findUserByEmailNormalized,
   countAdminUsers,
   listAdminUserRedemptions,
   listAdminUsers,
@@ -21,6 +20,7 @@ import {
   emailInputSchema,
   passwordInputSchema,
   roleSchema,
+  usernameInputSchema,
   toPublicAccountUser,
   toPublicUser,
 } from './schema.js'
@@ -34,10 +34,16 @@ import {
   userIndexKey,
 } from '../shares/repository.js'
 
+import { permissionUpdateSchema, readUserPermissions, writeUserPermissions } from './permissions.js'
+import { adminNoteSchema, displayNameSchema, readProfileFields, updateD1Profile } from './profiles.js'
+
 const updateUserSchema = z.object({
   email: emailInputSchema.optional(),
   enabled: z.boolean().optional(),
   role: roleSchema.optional(),
+  username: usernameInputSchema.optional(),
+  display_name: displayNameSchema.optional(),
+  admin_note: adminNoteSchema.optional(),
 })
 const resetPasswordSchema = z.object({ newPassword: passwordInputSchema })
 
@@ -162,14 +168,14 @@ adminAccountRoutes.get('/users/:id', async (c) => {
       listAdminUserRedemptions(c.env.DB, userId),
     ])
     return c.json({
-      user: { ...toPublicAccountUser(accountUser), subscriptionCount: access?.count ?? 0 },
+      user: { ...toPublicAccountUser(accountUser), ...await readProfileFields(c.env.DB, userId), subscriptionCount: access?.count ?? 0 },
       entitlement: await getAdminSubscriptionPlanSummary(c.env.DB, accountUser.id),
       subscriptions: [],
       invitationRedemptions,
     })
   }
   return c.json({
-    user: { ...toPublicAccountUser(accountUser), subscriptionCount: 0 },
+    user: { ...toPublicAccountUser(accountUser), ...await readProfileFields(c.env.DB, userId), subscriptionCount: 0 },
     entitlement: await getAdminSubscriptionPlanSummary(c.env.DB, accountUser.id),
     subscriptions: [],
     // KV mode never recorded redemptions once an invite was consumed.
@@ -179,7 +185,7 @@ adminAccountRoutes.get('/users/:id', async (c) => {
 
 adminAccountRoutes.patch('/users/:id', async (c) => {
   const input = await readJson(c, updateUserSchema)
-  if (input.email === undefined && input.enabled === undefined && input.role === undefined) {
+  if (Object.keys(input).length === 0) {
     throw apiError(400, 'EMPTY_UPDATE', '没有可更新的字段')
   }
   const accounts = await readAccounts(c.env)
@@ -197,50 +203,37 @@ adminAccountRoutes.patch('/users/:id', async (c) => {
     throw apiError(409, 'USER_DISABLED', '停用中的用户不能设为管理员')
   }
 
-  if (input.email !== undefined) {
-    if (!(await accountsUseD1(c.env))) {
-      throw apiError(409, 'EMAIL_CHANGE_UNAVAILABLE', '邮箱更换暂不可用')
-    }
-    // Admin edits bypass registration domain rules and pending code reservations.
-    const owner = await findUserByEmailNormalized(c.env.DB, input.email)
-    if (owner && owner.id !== target.id) throw apiError(409, 'EMAIL_TAKEN', '该邮箱已被使用')
-  }
-
-  const now = new Date().toISOString()
-  const changed =
-    (input.enabled !== undefined && input.enabled !== target.enabled) ||
-    (input.role !== undefined && input.role !== target.role)
-  const user = {
-    ...target,
-    enabled: input.enabled ?? target.enabled,
-    role: input.role ?? target.role,
-    // Any privilege or access change invalidates existing sessions.
-    sessionVersion: changed ? target.sessionVersion + 1 : target.sessionVersion,
-    updatedAt: now,
-  }
-  if (input.email !== undefined) {
-    try {
-      // One atomic write also covers combined email, role and status edits.
-      await c.env.DB.batch([
-        c.env.DB.prepare(`UPDATE users SET email = ?, email_normalized = ?, email_verified_at = ?,
-          enabled = ?, role = ?, session_version = ?, updated_at = ? WHERE id = ?`)
-          .bind(input.email, input.email, now, user.enabled ? 1 : 0, user.role, user.sessionVersion, now, user.id),
-        c.env.DB.prepare('DELETE FROM email_verifications WHERE user_id = ? AND consumed_at IS NULL').bind(user.id),
-        c.env.DB.prepare('DELETE FROM email_change_requests WHERE user_id = ?').bind(user.id),
-      ])
-    } catch (error) {
-      // The unique index also protects concurrent requests for the same address.
-      if (String(error).includes('UNIQUE constraint failed: users.email_normalized')) {
-        throw apiError(409, 'EMAIL_TAKEN', '该邮箱已被使用')
-      }
-      throw error
-    }
+  const d1 = await accountsUseD1(c.env)
+  const actorId = c.get('principal').id
+  if (d1) {
+    await updateD1Profile(c.env.DB, target.id, actorId, input)
   } else {
+    if (input.email !== undefined) throw apiError(409, 'EMAIL_CHANGE_UNAVAILABLE', '邮箱更换暂不可用')
+    if (input.username !== undefined || input.display_name !== undefined || input.admin_note !== undefined) {
+      throw apiError(409, 'PROFILE_UNAVAILABLE', '用户资料暂不可修改')
+    }
+    const now = new Date().toISOString()
+    const enabled = input.enabled ?? target.enabled
+    const role = input.role ?? target.role
+    const changed = enabled !== target.enabled || role !== target.role
+    const user = { ...target, enabled, role, sessionVersion: target.sessionVersion + Number(changed), updatedAt: now }
     await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
   }
-  const updated = await findAccountUserById(c.env, user.id)
+  const updated = await findAccountUserById(c.env, target.id)
   if (!updated) throw new Error('Accounts snapshot is corrupt')
-  return c.json({ user: toPublicAccountUser(updated) })
+  return c.json({ user: { ...toPublicAccountUser(updated), ...await readProfileFields(c.env.DB, target.id) } })
+})
+
+adminAccountRoutes.get('/users/:id/permissions', async (c) => {
+  return c.json(await readUserPermissions(c.env.DB, c.req.param('id')))
+})
+
+adminAccountRoutes.patch('/users/:id/permissions', async (c) => {
+  const input = await readJson(c, permissionUpdateSchema, 400)
+  if (!await accountsUseD1(c.env)) throw apiError(409, 'PERMISSIONS_UNAVAILABLE', '权限分配暂不可用')
+  const userId = c.req.param('id')
+  await writeUserPermissions(c.env.DB, userId, c.get('principal').id, input)
+  return c.json(await readUserPermissions(c.env.DB, userId))
 })
 
 adminAccountRoutes.post('/users/:id/password', async (c) => {
