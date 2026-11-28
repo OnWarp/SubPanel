@@ -39,7 +39,7 @@ function ipv4Words(value: string): number[] | null {
   return words.every((part) => part <= 255) ? words : null
 }
 
-function isReservedIpv4(value: string): boolean {
+export function isReservedIpv4(value: string): boolean {
   const words = ipv4Words(value)
   if (!words) return false
   const [first, second, third, fourth] = words
@@ -57,7 +57,7 @@ function isReservedIpv4(value: string): boolean {
   return first === 255 && second === 255 && third === 255 && fourth === 255
 }
 
-function parseIpv6(value: string): number[] | null {
+export function parseIpv6(value: string): number[] | null {
   let text = value.toLowerCase()
   if (text.includes('.')) {
     const separator = text.lastIndexOf(':')
