@@ -10,6 +10,10 @@ export const planRedeemLimits = {
   generation: 30,
   generationWindow: 3600,
   quantity: 100,
+  activationUser: 10,
+  activationWindow: 60,
+  revokeUser: 30,
+  revokeWindow: 600,
 } as const
 
 function limited(retryAfter: number) {
