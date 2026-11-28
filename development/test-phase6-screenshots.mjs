@@ -72,6 +72,14 @@ async function seed() {
     name: '阶段六套餐', description: '阶段六个人中心套餐', nodeGroupIds: [group.group.id],
     durationSeconds: 30 * 86400, enabled: true, remark: null,
   })
+  await login('phase6-member', userPassword)
+  // Skip redemption when an instance already exists so the script can be
+  // rerun against the same local database.
+  const existing = await page.request.get('/api/me/plans?limit=1', { headers: { origin: origin() } })
+  const listed = existing.ok() ? await existing.json() : { items: [] }
+  if (listed.items.length > 0) return listed.items[0].instanceId
+  // Generating a code needs the administrator again.
+  await login('admin', adminPassword)
   const codes = await api('/api/admin/redeem-codes', {
     planId: plan.plan.id, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
   })
