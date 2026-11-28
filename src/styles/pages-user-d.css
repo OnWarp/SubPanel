@@ -28,7 +28,7 @@
   background: var(--color-surface);
 }
 
-/* Home: status first, then import, then notices and secondary entries. */
+/* Home */
 .upd-home .user-stat-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0;
@@ -55,15 +55,18 @@
   font-size: var(--font-page-body);
 }
 
-.upd-home-import { margin: 0; }
-
-.upd-home-import a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--color-accent-text);
-  font-weight: var(--weight-semibold);
+.upd-home-quick-subscription {
+  padding: var(--space-4);
+  border: var(--size-divider) solid var(--color-border);
+  border-radius: var(--radius-page-panel);
+  background: var(--color-surface);
+  justify-items: start;
 }
+
+.upd-home-quick-subscription > h2,
+.upd-home-quick-subscription > p { margin: 0; }
+.upd-home-quick-subscription > h2 { font-size: var(--font-page-body); }
+.upd-home-quick-subscription .del-link-line { align-items: center; width: 100%; }
 
 .upd-home .sp-notice-carousel,
 .upd-home .sp-quick-entry {
@@ -457,7 +460,7 @@
 @media (width < 768px) {
   .upd-page .sp-page-hero-actions { width: 100%; }
   .upd-page .sp-page-hero-actions .button,
-  .upd-home-import a,
+  .upd-home-quick-subscription .button,
   .upd-mine .upd-link-row .button,
   .upd-pager button,
   .upd-more-filters > summary,

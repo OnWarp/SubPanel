@@ -109,21 +109,23 @@ app.route('/api/user/subscription', unifiedUserRoutes)
 app.route('/api/admin', unifiedAdminRoutes)
 app.route('/', unifiedPublicRoutes)
 
-// SPA fallback: browser navigations (GET/HEAD, non-API path, Accept
-// includes text/html) to client-side routes receive the app shell with a
-// 200; everything else keeps the JSON 404 so API and subscription
-// clients are unaffected.
+// Browser document navigations and generic GET/HEAD probes to the home
+// routes receive the SPA shell. API and subscription requests keep their
+// own response contracts.
 app.notFound(async (c) => {
   const { pathname } = new URL(c.req.url)
   const accept = c.req.header('Accept') ?? ''
   const isApiPath = pathname === '/api' || pathname.startsWith('/api/')
+  const isHomePath = pathname === '/' || pathname === '/home' || pathname === '/home/'
+  const acceptsShell = accept.includes('text/html') || (isHomePath && (!accept || accept === '*/*'))
   if (
     (c.req.method === 'GET' || c.req.method === 'HEAD') &&
     !isApiPath &&
     !/^\/(?:sub|s)(?:\/|$)/u.test(pathname) &&
-    accept.includes('text/html')
+    acceptsShell
   ) {
-    const shell = await c.env.ASSETS.fetch(new URL('/index.html', c.req.url))
+    // The Assets binding canonicalizes /index.html to / before serving it.
+    const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url))
     if (shell.ok) {
       const headers = new Headers(shell.headers)
       // The Worker supplies CSP for this document, including the browser domain probe.
