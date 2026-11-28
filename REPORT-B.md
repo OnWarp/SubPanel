@@ -166,4 +166,5 @@ Tests       10 failed | 25 passed | 1 skipped (36)
 - 逐个 `git add`：`worker/admin/service.ts`、`REPORT-B.md`（未动 `BRIEF.md`，未用 `git add -A`）。
 - 提交：`d5577bf4a159397490e30d25330508bc799ac3d9`（带 `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`）。
 - 首次普通 `git push` 因 22 端口公钥被拒（`Permission denied (publickey)`）；改用仓库既有部署密钥（阶段 7-B 报告同款做法，未改 remote）：`GIT_SSH_COMMAND="ssh -i ~/.ssh/subpanel-deploy -o IdentitiesOnly=yes" git push origin task/plan-retire-templates`，返回 `* [new branch] task/plan-retire-templates -> task/plan-retire-templates`，EXIT 0。
-- `git ls-remote` 复核：远端 `refs/heads/task/plan-retire-templates` = `d5577bf4a159397490e30d25330508bc799ac3d9`，与本地 HEAD 一致。
+- `git ls-remote` 复核：远端 `refs/heads/task/plan-retire-templates` 与本地 HEAD 一致。
+- 随后仅再提交本次报告回填（`REPORT-B: 回填实际提交哈希与远端复核`），并再次推送成功；代码改动仍只在 `d5577bf` 那一笔里。
