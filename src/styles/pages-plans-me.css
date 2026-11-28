@@ -146,8 +146,21 @@
 
 .upd-mine-overview-link > svg { flex: 0 0 auto; color: var(--color-text-faint); }
 
-.upd-mine-skeleton { min-height: 196px; padding: 20px; }
-.upd-mine-skeleton .content-skeleton { display: block; width: 100%; height: 150px; }
+.upd-mine-skeleton .content-skeleton { display: block; width: 72px; height: 12px; }
+.upd-mine-profile.upd-mine-skeleton > .content-skeleton {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.upd-mine-skeleton .upd-mine-profile-text { gap: var(--space-1); }
+.upd-mine-skeleton .upd-mine-profile-text > :first-child { width: 96px; height: 18px; }
+.upd-mine-skeleton .upd-mine-profile-text > :last-child { width: 144px; }
+.upd-mine-skeleton .upd-mine-date { align-items: center; min-height: 34px; }
+.upd-mine-skeleton .upd-mine-date > :first-child { width: 136px; height: 24px; }
+.upd-mine-skeleton .upd-mine-date > :last-child { width: 48px; }
+.upd-mine-skeleton .upd-mine-overview-link > div { gap: var(--space-1); }
+.upd-mine-skeleton .upd-mine-overview-link .content-skeleton:last-child { width: 104px; }
 
 .upd-mine-menu {
   display: grid;

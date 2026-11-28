@@ -1,27 +1,33 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiClientError } from '../../app/api'
-import type { PlanOverview } from './my-plan-model'
+import { peekApi, watchApi } from '../../app/api'
+import { errorText, type PlanOverview } from './my-plan-model'
 
-type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; overview: PlanOverview }
+type State<T> = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: T }
+const requestOptions = { cache: 'no-store' } satisfies RequestInit
 
-// `/api/me/overview` is the single source for the profile header and the plan
-// counts. A failed request stays an error so the page can offer a retry
-// instead of pretending the account has no plans.
-export function usePlanOverview() {
-  const [state, setState] = useState<State>({ kind: 'loading' })
+export function usePlanResource<T>(path: string, fallbackError: string) {
+  const [result, setResult] = useState<{ path: string; state: State<T> }>()
   const [revision, setRevision] = useState(0)
   const reload = useCallback(() => setRevision(value => value + 1), [])
+  const cached = result?.path === path ? undefined : peekApi<T>(path, requestOptions)
+  const state: State<T> = result?.path === path ? result.state
+    : cached === undefined ? { kind: 'loading' } : { kind: 'ready', data: cached }
+
   useEffect(() => {
     const controller = new AbortController()
-    void api<PlanOverview>('/api/me/overview', { signal: controller.signal, cache: 'no-store' })
-      .then(overview => {
-        if (!controller.signal.aborted) setState({ kind: 'ready', overview })
-      })
+    void watchApi<T>(path, data => setResult({ path, state: { kind: 'ready', data } }),
+      { ...requestOptions, signal: controller.signal })
       .catch((cause: unknown) => {
-        if (controller.signal.aborted) return
-        setState({ kind: 'error', message: cause instanceof ApiClientError ? cause.message : '无法加载套餐' })
+        if (!controller.signal.aborted) {
+          setResult({ path, state: { kind: 'error', message: errorText(cause, fallbackError) } })
+        }
       })
     return () => controller.abort()
-  }, [revision])
+  }, [path, fallbackError, revision])
+
   return { state, reload }
+}
+
+export function usePlanOverview() {
+  return usePlanResource<PlanOverview>('/api/me/overview', '无法加载套餐')
 }
