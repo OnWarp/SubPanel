@@ -4,9 +4,10 @@ import { resolveGroupNodes } from '../catalog/groups.js'
 import type { CatalogSnapshot, Group, Node } from '../catalog/schema.js'
 import { subscriptionRowStatus } from './expiry.js'
 import { readArtifactCatalog } from './artifacts.js'
-import { aggregateBindings } from './aggregate.js'
-import { bindingConfig, readBindings } from './bindings.js'
-import { readUserAccess, requireUnifiedSubscription } from './user-access.js'
+import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { requireUnifiedSubscription } from './user-access.js'
+import { selectedNodes } from './compiler.js'
+import { planMetadata } from './plans.js'
 
 export type UserNodeRef = {
   id: string
@@ -145,40 +146,44 @@ userNodeRoutes.get('/', async (c) => {
   await requireUnifiedSubscription(c.env.DB, true)
   const userId = c.get('principal').id
   const now = Date.now()
-  const [catalog, access, bindings, templates] = await Promise.all([
-    readArtifactCatalog(c.env),
-    readUserAccess(c.env.DB, { userId }),
-    readBindings(c.env.DB, userId, false),
-    c.env.DB.prepare(`SELECT t.id, t.name FROM entitlement_templates t
-      JOIN user_template_bindings b ON b.template_id=t.id WHERE b.user_id=?`)
-      .bind(userId).all<UserNodeRef>(),
-  ])
-  const aggregate = aggregateBindings(access, bindings, now, catalog)
-  const templateNames = new Map(templates.results.map(({ id, name }) => [id, name]))
-  const nodes = aggregate.nodes.map(node => ({
-    id: node.id, name: node.displayName, protocol: protocolOf(node),
-    groups: [] as UserNodeRef[], subscriptions: [] as UserNodeRef[],
-  }))
-  const byId = new Map(nodes.map(node => [node.id, node]))
+  const db = c.env.DB
+  const [catalog, user] = await Promise.all([readArtifactCatalog(c.env), readPlanUser(db, userId)])
+  const paths = planUserEnabled(user) ? (await db.prepare(`SELECT i.id, p.name, p.remark, g.id AS group_id
+    FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+    LEFT JOIN plan_node_groups pg ON pg.plan_id=p.id
+    LEFT JOIN groups g ON g.id=pg.group_id AND g.enabled=1
+    WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
+      AND p.enabled=1 AND p.archived_at IS NULL AND i.status='active'
+      AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
+    ORDER BY i.id, pg.group_id`).bind(userId, now, now)
+    .all<{ id: string; name: string; remark: string | null; group_id: string | null }>()).results : []
+  const nodes: UserNodeDto[] = []
+  const byId = new Map<string, UserNodeDto>()
   const groups = new Map(catalog.groups.map(group => [group.id, group]))
-  for (const binding of bindings) {
-    if (!aggregate.effectiveTemplateIds.includes(binding.template_id)) continue
-    const scoped = aggregateBindings(access, [binding], now, catalog)
-    const name = templateNames.get(binding.template_id)
-    if (!name) continue
-    for (const node of scoped.nodes) {
-      const item = byId.get(node.id)
-      if (item) pushRef(item.subscriptions, { id: binding.template_id, name })
+  const addNode = (node: Node, subscription: UserNodeRef, group?: Group) => {
+    let item = byId.get(node.id)
+    if (!item) {
+      item = { id: node.id, name: node.displayName, protocol: protocolOf(node), groups: [], subscriptions: [] }
+      byId.set(node.id, item)
+      nodes.push(item)
     }
-    for (const groupId of bindingConfig(binding).groupIds) {
-      const group = groups.get(groupId)
-      if (!group) continue
-      for (const node of resolveGroupNodes(catalog, groupId)) {
-        const item = byId.get(node.id)
-        if (item?.subscriptions.some(({ id }) => id === binding.template_id)) {
-          pushRef(item.groups, { id: group.id, name: group.name })
-        }
+    pushRef(item.subscriptions, subscription)
+    if (group) pushRef(item.groups, { id: group.id, name: group.name })
+  }
+  const seen = new Set<string>()
+  for (const path of paths) {
+    const subscription = { id: path.id, name: path.name }
+    const group = path.group_id ? groups.get(path.group_id) : undefined
+    if (group) {
+      for (const node of resolveGroupNodes(catalog, group.id)) {
+        if (node.enabled) addNode(node, subscription, group)
       }
+    }
+    if (seen.has(path.id)) continue
+    seen.add(path.id)
+    const nodeIds = planMetadata(path.remark).direct_node_ids
+    if (Array.isArray(nodeIds)) {
+      for (const node of selectedNodes(catalog, { groupIds: [], nodeIds })) addNode(node, subscription)
     }
   }
   nodes.sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans') || left.id.localeCompare(right.id))
@@ -193,6 +198,6 @@ userNodeRoutes.get('/', async (c) => {
     pageSize,
     subscriptionOptions: uniqueNodeRefs(nodes, 'subscriptions'),
     groupOptions: uniqueNodeRefs(nodes, 'groups'),
-    hasActiveSubscription: aggregate.status === 'active',
+    hasActiveSubscription: paths.length > 0,
   })
 })

@@ -243,9 +243,7 @@ unifiedAdminRoutes.get(`${subscription}/preview`, async c => {
 unifiedAdminRoutes.get(`${subscription}/fetch-stats`, async c => {
   const userId = c.req.param('id')
   if (!await readUserAccess(c.env.DB, { userId })) throw subscriptionNotFound()
-  const archived = await c.env.DB.prepare('SELECT id FROM legacy_subscriptions_archive WHERE user_id=? ORDER BY id')
-    .bind(userId).all<{ id: string }>()
-  return c.json({ fetches: await readUserFetchSummary(c.env.DATA, userId, archived.results.map(row => row.id)), measuredTraffic: null })
+  return c.json({ fetches: await readUserFetchSummary(c.env.DATA, userId, []), measuredTraffic: null })
 })
 
 export const unifiedPublicRoutes = new Hono<AppEnv>()
