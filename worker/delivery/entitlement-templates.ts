@@ -155,13 +155,6 @@ export async function getRedemptionVersion(db: AppDatabase, id: string, name: st
   return { ...versionDto(row), name }
 }
 
-export async function countTemplateGroupReferences(db: AppDatabase, id: string) {
-  const result = await db.prepare(`SELECT count(*) AS total FROM entitlement_templates t ${currentVersionJoin}
-    JOIN json_each(v.config_json, '$.groupIds') AS selected
-    WHERE t.status <> 'archived' AND selected.value = ?`).bind(id).first<number>('total')
-  return result ?? 0
-}
-
 async function assertAvailableNodes(db: AppDatabase, nodes: string[]) {
   const row = await db.prepare(`SELECT count(*) AS total FROM nodes WHERE enabled = 1
     AND id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(nodes)).first<number>('total')

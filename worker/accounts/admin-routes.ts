@@ -1,4 +1,4 @@
-import { getSubscriptionPlanSummary } from '../delivery/plans.js'
+import { getAdminSubscriptionPlanSummary } from '../plans/admin-summary.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -157,20 +157,20 @@ adminAccountRoutes.get('/users/:id', async (c) => {
   if (!accountUser) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
   if (await accountsUseD1(c.env)) {
     const [access, invitationRedemptions] = await Promise.all([
-      c.env.DB.prepare("SELECT count(*) AS count FROM user_template_bindings WHERE user_id=? AND status='active'")
+      c.env.DB.prepare("SELECT count(*) AS count FROM user_plans WHERE user_id=? AND status='active'")
         .bind(userId).first<{ count: number }>(),
       listAdminUserRedemptions(c.env.DB, userId),
     ])
     return c.json({
       user: { ...toPublicAccountUser(accountUser), subscriptionCount: access?.count ?? 0 },
-      entitlement: await getSubscriptionPlanSummary(c.env.DB, accountUser.id),
+      entitlement: await getAdminSubscriptionPlanSummary(c.env.DB, accountUser.id),
       subscriptions: [],
       invitationRedemptions,
     })
   }
   return c.json({
     user: { ...toPublicAccountUser(accountUser), subscriptionCount: 0 },
-    entitlement: await getSubscriptionPlanSummary(c.env.DB, accountUser.id),
+    entitlement: await getAdminSubscriptionPlanSummary(c.env.DB, accountUser.id),
     subscriptions: [],
     // KV mode never recorded redemptions once an invite was consumed.
     invitationRedemptions: [],
@@ -336,11 +336,13 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
     throw apiError(409, 'LAST_ADMIN', '不能永久删除最后一个管理员')
   }
   const retained = await c.env.DB.prepare(`SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM user_template_bindings WHERE user_id=?)
+    EXISTS (SELECT 1 FROM user_plans WHERE user_id=?)
+    OR EXISTS (SELECT 1 FROM plan_definitions WHERE owner_user_id=?)
+    OR EXISTS (SELECT 1 FROM subscription_tokens WHERE user_id=?)
     OR EXISTS (SELECT 1 FROM user_binding_requests WHERE user_id=?)
     OR EXISTS (SELECT 1 FROM private_entitlement_templates WHERE owner_user_id=?)
     OR EXISTS (SELECT 1 FROM user_subscription_shares WHERE user_id=?)
-    OR EXISTS (SELECT 1 FROM legacy_subscriptions_archive WHERE user_id=?)`).bind(target.id,target.id,target.id,target.id,target.id).first()
+    OR EXISTS (SELECT 1 FROM legacy_subscriptions_archive WHERE user_id=?)`).bind(target.id, target.id, target.id, target.id, target.id, target.id, target.id).first()
   if (retained) throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
   const now = new Date().toISOString()
   const userId = target.id

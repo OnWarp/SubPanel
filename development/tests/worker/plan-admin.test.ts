@@ -113,12 +113,22 @@ it('rejects non-admins and keeps the legacy plan collection beside the definitio
   const blocked = await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE'))
   expect(blocked.status).toBe(409)
   expect(blocked.code).toBe('GROUP_IN_USE')
-  expect(blocked.message).toContain('标准套餐')
-  expect(blocked.details?.plans).toEqual([{ id: plan.id, name: '标准套餐', status: 'enabled' }])
+  expect(blocked.message).toBe('请先解除引用：套餐 标准套餐')
+  expect(blocked.details).toEqual({
+    subscriptions: 0, templates: 0, activePlans: 0, plans: [{ id: plan.id, name: '标准套餐', status: 'enabled' }],
+  })
+  const previewGroup = () => call('/api/admin/catalog/groups/preview', adminCookie, {
+    groupId, client: 'mihomo',
+    input: { name: '预览', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] },
+  })
+  expect(await (await previewGroup()).json()).toMatchObject({ affectedSubscriptions: 1 })
   expect((await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'GET')).status).not.toBe(404)
 
   const archived = await call(`/api/admin/plans/${plan.id}`, adminCookie, { version: plan.version }, 'DELETE')
   expect(archived.status).toBe(204)
   const after = await call(`/api/admin/plans/${plan.id}`, adminCookie, undefined, 'GET')
   expect(await after.json()).toMatchObject({ plan: { status: 'archived' } })
+  expect(await (await previewGroup()).json()).toMatchObject({ affectedSubscriptions: 0 })
+  expect(await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE')))
+    .toMatchObject({ status: 409, details: { plans: [{ id: plan.id, status: 'archived' }] } })
 })

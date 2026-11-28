@@ -245,17 +245,24 @@ export async function nodeCountsForPlans(db: D1Database, planIds: string[]) {
   return new Map(described.map(plan => [plan.id, plan.nodeCount]))
 }
 
-export async function plansUsingGroup(db: D1Database, groupId: string) {
+export async function groupPlanReferences(db: D1Database, groupId: string) {
   try {
-    const rows = await db.prepare(`SELECT p.id, p.name, p.enabled, p.archived_at
+    const rows = await db.prepare(`SELECT p.id, p.name, p.enabled, p.archived_at, p.source_type
       FROM plan_definitions p JOIN plan_node_groups g ON g.plan_id=p.id
       WHERE g.group_id=? ORDER BY p.name, p.id`).bind(groupId)
-      .all<{ id: string; name: string; enabled: number; archived_at: string | null }>()
-    return rows.results.map(row => ({ id: row.id, name: row.name, status: definitionStatus(row) }))
+      .all<Pick<PlanDefinitionRow, 'id' | 'name' | 'enabled' | 'archived_at' | 'source_type'>>()
+    return rows.results.map(row => ({
+      plan: { id: row.id, name: row.name, status: definitionStatus(row) },
+      source: row.source_type,
+    }))
   } catch (error) {
     if (error instanceof Error && /no such table/i.test(error.message)) return []
     throw error
   }
+}
+
+export async function plansUsingGroup(db: D1Database, groupId: string) {
+  return (await groupPlanReferences(db, groupId)).map(({ plan }) => plan)
 }
 
 function insertGroups(db: D1Database, id: string, groupIds: string[]) {
