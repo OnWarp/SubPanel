@@ -163,5 +163,70 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await page.reload()
     await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+    const packages = page.locator('.upd-sub-package')
+    await expect(packages).toHaveCount(1)
+    await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0)
+
+    await page.route('**/api/user/subscription', async route => {
+      const response = await route.fetch()
+      const summary = await response.json()
+      const [example] = summary.packages
+      await route.fulfill({
+        response,
+        json: {
+          ...summary,
+          packages: Array.from({ length: 23 }, (_, index) => ({
+            ...example,
+            instanceId: `pagination-${index + 1}`,
+            name: `分页测试套餐 ${index + 1}`,
+          })),
+        },
+      })
+    })
+
+    const pagination = page.getByRole('navigation', { name: '分页' })
+    const focused = packages.filter({ hasText: '分页测试套餐 21' })
+    await page.goto('/subscriptions?subscription=pagination-21')
+    await expect(packages).toHaveCount(3)
+    await expect(focused).toHaveClass(/is-focused/)
+    await expect(pagination.getByRole('button', { name: '下一页' })).toBeDisabled()
+    await pagination.getByRole('button', { name: '上一页' }).click()
+    await expect(packages).toHaveCount(20)
+    await expect(focused).toHaveCount(0)
+    await expect(pagination.getByRole('button', { name: '上一页' })).toBeDisabled()
+    await pagination.getByRole('button', { name: '下一页' }).click()
+    await expect(focused).toHaveClass(/is-focused/)
+    await pagination.getByRole('button', { name: '1', exact: true }).click()
+    await expect(packages).toHaveCount(20)
+    await expect(page).toHaveURL(/subscription=pagination-21$/)
+
+    const packageSection = page.getByRole('region', { name: '套餐订阅' })
+    for (const [device, viewport] of [
+      ['desktop', desktop],
+      ['mobile', { width: 390, height: 844 }],
+    ] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        await test.step(`套餐订阅 ${device} ${theme}`, async () => {
+          await page.setViewportSize(viewport)
+          await page.emulateMedia({ colorScheme: theme })
+          await page.goto('/subscriptions?subscription=pagination-21')
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          await expect(packages).toHaveCount(3)
+          await expect(focused).toHaveClass(/is-focused/)
+          await expect(pagination.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+          const layout = await packageSection.evaluate(section => {
+            const bounds = section.getBoundingClientRect()
+            const parent = section.parentElement!.getBoundingClientRect()
+            return { width: bounds.width, parentWidth: parent.width, centerOffset: bounds.left - parent.left - (parent.width - bounds.width) / 2 }
+          })
+          expect(layout.width).toBe(device === 'desktop' ? 720 : layout.parentWidth)
+          expect(Math.abs(layout.centerOffset)).toBeLessThan(1)
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+          await packageSection.scrollIntoViewIfNeeded()
+          await page.screenshot({ path: `screenshots/subsc-720-pagination/${device}-${theme}.png` })
+        })
+      }
+    }
   })
 })

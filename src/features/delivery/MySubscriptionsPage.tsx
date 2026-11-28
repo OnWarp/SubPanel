@@ -11,6 +11,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
+import { Pagination } from '../../ui/Pagination'
 import { StatusPill } from '../../ui/StatusPill'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { PersonalRedemptions } from '../redemption/PersonalRedemptions'
@@ -21,6 +22,8 @@ import { LegacySubscriptionsPage } from './LegacySubscriptionsPage'
 import { CLIENT_LABELS } from './platforms'
 import { SubscriptionImports } from './SubscriptionImports'
 import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, type UnifiedSubscription } from './unified-subscription'
+
+const PAGE_SIZE = 20
 
 function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; reload: () => void }) {
   const [params] = useSearchParams()
@@ -38,7 +41,16 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
   // opened from the detail page. The aggregate link stays the copy target.
   const packages = summary.source === 'plans' ? summary.packages ?? [] : []
   const focusedId = params.get('subscription')
-  const focused = packages.find(item => item.instanceId === focusedId) ?? null
+  const focusedIndex = packages.findIndex(item => item.instanceId === focusedId)
+  const focusedPage = Math.floor(focusedIndex / PAGE_SIZE) + 1
+  const pageCount = Math.max(1, Math.ceil(packages.length / PAGE_SIZE))
+  const [pagination, setPagination] = useState({ page: Math.max(1, focusedPage), focusedId, focusedPage })
+  const focusChanged = pagination.focusedId !== focusedId || pagination.focusedPage !== focusedPage
+  const currentPage = focusChanged && focusedPage > 0 ? focusedPage : Math.min(pagination.page, pageCount)
+  if (focusChanged || currentPage !== pagination.page) {
+    setPagination({ page: currentPage, focusedId, focusedPage })
+  }
+  const visiblePackages = packages.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   async function submit(path: string, message: string) {
     setBusy(true)
@@ -89,7 +101,7 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
     {packages.length > 0 ? <section className="content-section upd-sub-packages" aria-labelledby="sub-packages-title">
       <h2 id="sub-packages-title">套餐订阅</h2>
       <ul className="upd-sub-package-list">
-        {packages.map(item => <li key={item.instanceId} className={`upd-sub-package${focused?.instanceId === item.instanceId ? ' is-focused' : ''}`}>
+        {visiblePackages.map(item => <li key={item.instanceId} className={`upd-sub-package${focusedId === item.instanceId ? ' is-focused' : ''}`}>
           <div>
             <strong>{item.name}</strong>
             <span className={`upd-plan-status is-${item.bucket === 'active' ? 'success' : item.bucket === 'expired' ? 'muted' : 'warning'}`}>
@@ -100,6 +112,7 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
           <Link className="button ghost" to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>查看套餐</Link>
         </li>)}
       </ul>
+      {pageCount > 1 && <Pagination compact={false} page={currentPage} pageCount={pageCount} onPageChange={page => setPagination({ page, focusedId, focusedPage })} />}
     </section> : null}
     <div className="upd-import-actions">
       <Button variant="primary" as="link" to="/me/plans"><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
