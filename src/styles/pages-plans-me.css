@@ -448,6 +448,19 @@
 .upd-redeem-result { display: grid; gap: var(--space-3); }
 
 /* Subscription page: aggregate first, then one row per plan instance. */
+.upd-sub-packages {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+@media (max-width: 760px) {
+  .upd-sub-packages {
+    max-width: none;
+  }
+}
+
 .upd-sub-packages h2 {
   margin: 0 0 var(--space-2);
   font-size: var(--font-md);
