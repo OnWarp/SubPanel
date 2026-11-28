@@ -1,4 +1,5 @@
-import { bindFixtureTemplate, setupContractedAdmin } from './helpers'
+import { assignPlan, createDefinition } from '../../../worker/plans/service'
+import { bindFixtureTemplate, setupContractedAdmin, setupContractedPlansAdmin } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../../worker/accounts/password'
@@ -124,7 +125,7 @@ async function wipeModuleTables(): Promise<void> {
 
 describe('D1 admin user management (batch 8)', () => {
   beforeEach(async () => {
-    await setupContractedAdmin()
+    await setupContractedPlansAdmin()
     await wipeModuleTables()
   })
 
@@ -305,6 +306,10 @@ describe('D1 admin user management (batch 8)', () => {
     }))
     const groupId = ((await groupResponse.json()) as { group: { id: string } }).group.id
     await bindFixtureTemplate(dave.id, { name: 'Dave access', groupIds: [groupId] })
+    const plan = await createDefinition(env.DB, {
+      name: 'Dave plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+    }, 'usr_1')
+    await assignPlan(env, dave.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
     const summary = await fetchApi('/api/user/subscription', withCookie(daveCookie))
     const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
     const download = new URL(subscriptionUrl).pathname + '/mihomo'
