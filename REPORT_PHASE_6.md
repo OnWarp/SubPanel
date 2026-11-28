@@ -1,6 +1,28 @@
 # 阶段 6 报告 — 用户端 + 个人中心
 
-分支 `task/plan-refactor-phase6`，基底 `origin/main` `7d96fa32d`。
+分支 `task/plan-refactor-phase6`。实现提交（本分支）：`dca509a6d`（页面与 `/api/me/*`）、`970d66ccc`（侧栏网格修复 + 截图）、`602653160`（Playwright 规格可重复化）、`94c84c37e`（报告 + rebase 后截图）、`2f44c02e1`（补 1440px 详情/订阅截图，当前 HEAD）。
+
+基底：本分支由协调侧 rebase 到 `origin/main` `66d6e940e`（原基底 `7d96fa32d`，rebase 期间主分支合入平台渲染器两条线）。
+
+## 0. 推送状态：被拦下（未强推，按简报停止）
+
+`git push` 返回 non-fast-forward，远端仍是 rebase 之前的旧提交。原样如下：
+
+```
+To github.com:OnWarp/SubPanel.git
+ ! [rejected]            task/plan-refactor-phase6 -> task/plan-refactor-phase6 (non-fast-forward)
+error: failed to push some refs to 'github.com:OnWarp/SubPanel.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'git push --help' for details.
+```
+
+`git ls-remote origin task/plan-refactor-phase6` → `c68f4d689c9fe615051547e74f30c6f5d54f0f2e`（远端头，rebase 前的原始提交）。
+
+原因：本分支在会话中被 rebase 到新 `origin/main`（`66d6e940e`），本地与远端不再线性；远端仍指向 rebase 前的 `c68f4d689`。要让远端更新只能强推（`--force-with-lease`）。简报要求「推送如被执行风险检查拦下：停下，把拦下的原样写进报告，不要硬闯」，且强制改写远端历史属需确认操作，故**未强推**。请协调员决定：强推该分支，或以当前远端头重建分支后重放这 5 个提交。
+
+工作区干净，无未提交改动；`git status --short` 为空。
 
 ## 1. 先审查再动手（§14 要求）
 
@@ -125,12 +147,12 @@
 
 ## 5. 截图
 
-目录 `development/screenshots/phase6/`（真实本地接口数据，非示例数据）：
+目录 `development/screenshots/phase6/`（真实本地接口数据，非示例数据），共 12 张：
 
 - `me-390-light.png`、`me-390-dark.png`、`me-1440-light.png`
 - `plans-390-light.png`、`plans-390-dark.png`、`plans-1440-light.png`
-- `plan-detail-390-light.png`、`plan-detail-390-dark.png`
-- `subscriptions-390-light.png`、`subscriptions-390-dark.png`
+- `plan-detail-390-light.png`、`plan-detail-390-dark.png`、`plan-detail-1440-light.png`
+- `subscriptions-390-light.png`、`subscriptions-390-dark.png`、`subscriptions-1440-light.png`
 
 ## 6. 已知限制
 
