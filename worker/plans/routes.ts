@@ -10,7 +10,7 @@ import { EntitlementNotFound, EntitlementResolver, instanceDisplayStatus, instan
 import { archiveRedeemCode, generateRedeemCodes, generateRedeemInput, instanceView, listCodeRedemptions, listRedeemCodes,
   redeemForUser, updateRedeemCode, updateRedeemInput, type RedeemedGrant } from './redeem.js'
 import { listMyPlans, planFilters, planListItem, planNodeGroupCounts, readMyPlanDetail, readOverview, readPlanPage, readPlanSummary, type PlanFilter } from './me.js'
-import { assignPlan, changeToken, createDefinition, definitionDetail, duplicateDefinition, listActiveTokens,
+import { assignPlan, changeToken, createDefinition, definitionDetail, duplicateDefinition, hardDeleteDefinition, listActiveTokens,
   mutateInstance, nodeCountsForPlans, previewDefinitionGroups, readOwnedInstance, updateDefinition, listDefinitions } from './service.js'
 
 const id = z.string().min(1).max(512)
@@ -118,6 +118,11 @@ adminPhase3Routes.get('/plan-definitions', listDefinitionsResponse)
 adminPhase3Routes.post('/plan-definitions', async c =>
   c.json({ plan: await createDefinition(c.env.DB, await readJson(c, createInput), c.get('principal').id) }, 201))
 adminPhase3Routes.delete('/plan-definitions/:id', async c => archiveDefinitionResponse(c, c.req.param('id'), await readJson(c, versionInput)))
+adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
+  const { version: expected } = await readJson(c, versionInput)
+  await hardDeleteDefinition(c.env.DB, c.req.param('id'), expected, c.get('principal').id)
+  return c.body(null, 204)
+})
 mountPlanCollection('/plan-definitions')
 // /plans collection GET, POST and DELETE stay on the legacy catalog router and dispatch here when the request is a definition.
 mountPlanCollection('/plans')
