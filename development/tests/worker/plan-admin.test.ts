@@ -132,3 +132,54 @@ it('rejects non-admins and keeps the legacy plan collection beside the definitio
   expect(await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE')))
     .toMatchObject({ status: 409, details: { plans: [{ id: plan.id, status: 'archived' }] } })
 })
+
+async function deletionFixture() {
+  const response = await call('/api/admin/plan-definitions', adminCookie, {
+    name: '待删除套餐', nodeGroupIds: [groupId], durationSeconds: null,
+  })
+  expect(response.status).toBe(201)
+  return (await response.json<{ plan: { id: string; version: number } }>()).plan
+}
+
+it('permanently deletes an unused definition and its group links, with an audit record', async () => {
+  const { id, version } = await deletionFixture()
+  const path = `/api/admin/plan-definitions/${id}`
+  expect(await errorOf(await call(`${path}/permanent`, member.cookie, { version }, 'DELETE')))
+    .toMatchObject({ status: 403, code: 'ADMIN_REQUIRED' })
+  expect(await errorOf(await call(`${path}/permanent`, adminCookie, { version: version + 1 }, 'DELETE')))
+    .toMatchObject({ status: 409, code: 'CONFLICT' })
+  expect((await call(`${path}/permanent`, adminCookie, { version }, 'DELETE')).status).toBe(204)
+  expect((await call(path, adminCookie, undefined, 'GET')).status).toBe(404)
+  expect(await db.prepare('SELECT 1 FROM plan_node_groups WHERE plan_id=?').bind(id).first()).toBeNull()
+  expect(await db.prepare('SELECT 1 FROM groups WHERE id=?').bind(groupId).first()).not.toBeNull()
+  expect(await db.prepare("SELECT 1 FROM audit_logs WHERE target_id=? AND action='plan.definition.delete'").bind(id).first()).not.toBeNull()
+})
+
+it('blocks permanent deletion for active and revoked instances and still permits archive', async () => {
+  const { id, version } = await deletionFixture()
+  const path = `/api/admin/plan-definitions/${id}`
+  const assigned = await call(`/api/admin/users/${member.id}/plans`, adminCookie, { planId: id, durationMode: 'inherit' })
+  expect(assigned.status).toBe(201)
+  const { instance } = await assigned.json<{ instance: { id: string } }>()
+  const hardDelete = () => call(`${path}/permanent`, adminCookie, { version }, 'DELETE')
+  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES' })
+  expect((await call(`/api/admin/user-plans/${instance.id}`, adminCookie, undefined, 'DELETE')).status).toBe(204)
+  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES' })
+  expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
+  expect(await (await call(path, adminCookie, undefined, 'GET')).json())
+    .toMatchObject({ plan: { status: 'archived', instanceCount: 0, stats: { total: 1, revoked: 1 } } })
+  expect(await db.prepare('SELECT status FROM user_plans WHERE id=?').bind(instance.id).first('status')).toBe('revoked')
+})
+
+it('blocks permanent deletion while an unused redeem code references the definition', async () => {
+  const { id, version } = await deletionFixture()
+  const path = `/api/admin/plan-definitions/${id}/permanent`
+  await db.prepare(`INSERT INTO redeem_codes
+    (id, code_digest, digest_key_version, tail, plan_id, duration_mode, max_uses)
+    VALUES ('fixture-code', 'fixture-digest', 'fixture-key', '1234', ?, 'permanent', 1)`).bind(id).run()
+  expect(await errorOf(await call(path, adminCookie, { version }, 'DELETE')))
+    .toMatchObject({ status: 409, code: 'PLAN_HAS_REDEEM_CODES' })
+  expect(await db.prepare('SELECT 1 FROM plan_node_groups WHERE plan_id=?').bind(id).first()).not.toBeNull()
+  expect((await call('/api/admin/redeem-codes/fixture-code', adminCookie, undefined, 'DELETE')).status).toBe(204)
+  expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
+})

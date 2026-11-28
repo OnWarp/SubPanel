@@ -41,6 +41,8 @@ function instanceTone(status: ReturnType<typeof instanceStatus>) {
   return 'muted' as const
 }
 
+const confirmationLabels = { disable: '停用套餐', archive: '归档套餐', delete: '删除套餐' }
+
 export function PlansPage() {
   const toast = useToast()
   const [query, setQuery] = useState('')
@@ -51,7 +53,7 @@ export function PlansPage() {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<PlanDefinition | 'create' | null>(null)
-  const [pending, setPending] = useState<{ kind: 'disable' | 'archive'; plan: PlanDefinition } | null>(null)
+  const [pending, setPending] = useState<{ kind: keyof typeof confirmationLabels; plan: PlanDefinition } | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -75,12 +77,16 @@ export function PlansPage() {
 
   const reload = () => setRevision((value) => value + 1)
 
-  const run = async (plan: PlanDefinition, kind: 'enable' | 'disable' | 'archive' | 'duplicate') => {
+  const run = async (plan: PlanDefinition, kind: 'enable' | 'duplicate' | keyof typeof confirmationLabels) => {
     setBusy(true)
     try {
       if (kind === 'duplicate') {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}/duplicate`, { method: 'POST', body: jsonBody({}) })
         toast.notify('套餐已复制')
+      } else if (kind === 'delete') {
+        await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}/permanent`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
+        toast.notify('套餐已删除')
+        if (plans.length === 1 && page > 1) setPage(page - 1)
       } else if (kind === 'archive') {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
         toast.notify('套餐已归档')
@@ -142,6 +148,9 @@ export function PlansPage() {
                   : { label: '启用', disabled: busy, onClick: () => void run(plan, 'enable') },
                 { label: '归档', danger: true, disabled: busy, onClick: () => setPending({ kind: 'archive', plan }) },
               ]),
+              ...(plan.stats.total === 0 ? [
+                { label: '删除', danger: true, disabled: busy, onClick: () => setPending({ kind: 'delete', plan }) },
+              ] : []),
             ]} />
           )}
         />
@@ -152,11 +161,13 @@ export function PlansPage() {
         open={pending !== null}
         danger
         busy={busy}
-        title={pending?.kind === 'archive' ? '归档套餐' : '停用套餐'}
-        description={pending ? pending.kind === 'archive'
-          ? `归档「${pending.plan.name}」后不能再分配。已有 ${pending.plan.instanceCount} 个未撤销实例会保留`
-          : `停用「${pending.plan.name}」后，${pending.plan.instanceCount} 个未撤销实例会显示为套餐停用` : ''}
-        confirmLabel={pending?.kind === 'archive' ? '归档套餐' : '停用套餐'}
+        title={pending ? confirmationLabels[pending.kind] : ''}
+        description={pending ? {
+          archive: `归档「${pending.plan.name}」后不能再分配。已有 ${pending.plan.instanceCount} 个未撤销实例会保留`,
+          disable: `停用「${pending.plan.name}」后，${pending.plan.instanceCount} 个未撤销实例会显示为套餐停用`,
+          delete: `将彻底删除「${pending.plan.name}」。此操作不可恢复。`,
+        }[pending.kind] : ''}
+        confirmLabel={pending ? confirmationLabels[pending.kind] : ''}
         onClose={() => { if (!busy) setPending(null) }}
         onConfirm={() => { if (pending) void run(pending.plan, pending.kind) }}
       />

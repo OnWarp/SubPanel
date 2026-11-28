@@ -326,6 +326,27 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
   return definitionDetail(db, id)
 }
 
+export async function hardDeleteDefinition(db: D1Database, id: string, version: number, actor: string) {
+  const instances = 'EXISTS (SELECT 1 FROM user_plans WHERE plan_id=p.id)'
+  const codes = 'EXISTS (SELECT 1 FROM redeem_codes WHERE plan_id=p.id)'
+  try {
+    await db.batch([
+      requireInBatch(db, `EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=? AND p.version=?
+        AND NOT ${instances} AND NOT ${codes})`, id, version),
+      db.prepare('DELETE FROM plan_definitions WHERE id=?').bind(id),
+      auditStatement(db, actor, 'plan.definition.delete', 'plan_definition', id),
+    ])
+  } catch (error) {
+    if (!planBatchAborted(error)) throw error
+    const plan = await db.prepare(`SELECT ${instances} AS has_instances, ${codes} AS has_codes
+      FROM plan_definitions p WHERE p.id=?`).bind(id).first<{ has_instances: number; has_codes: number }>()
+    if (!plan) throw subscriptionNotFound()
+    if (plan.has_instances) throw apiError(409, 'PLAN_HAS_INSTANCES', '套餐已有实例，请使用归档')
+    if (plan.has_codes) throw apiError(409, 'PLAN_HAS_REDEEM_CODES', '套餐仍有关联兑换码，请使用归档')
+    throw conflict()
+  }
+}
+
 export async function duplicateDefinition(db: D1Database, id: string, actor: string) {
   const source = await planDefinitions.get(db, id)
   if (!source) throw subscriptionNotFound()

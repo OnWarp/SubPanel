@@ -54,3 +54,65 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await expect(dialog.getByRole('button', { name: '生成兑换码' })).toBeVisible()
   await fits(page)
 })
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`permanent deletion at ${viewport.width}px in ${colorScheme}`, () => {
+      test.use({ viewport, colorScheme })
+
+      test('creates and deletes an unused plan and hides deletion for a plan with an instance', async ({ page }, testInfo) => {
+        await loginAdmin(page)
+        const origin = new URL(page.url()).origin
+        const post = async (path: string, data: unknown) => {
+          const response = await page.request.post(path, { data, headers: { origin } })
+          expect(response.ok(), await response.text()).toBe(true)
+          return response.json()
+        }
+        const groupName = `硬删除节点组 ${viewport.width} ${colorScheme}`
+        const { group } = await post('/api/admin/catalog/groups', {
+          name: groupName, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
+        })
+        const assignedName = `已有实例 ${viewport.width} ${colorScheme}`
+        const { plan: assignedPlan } = await post('/api/admin/plan-definitions', {
+          name: assignedName, nodeGroupIds: [group.id], durationSeconds: null,
+        })
+        const usersResponse = await page.request.get('/api/admin/users?q=admin')
+        expect(usersResponse.ok()).toBe(true)
+        const { users } = await usersResponse.json() as { users: Array<{ id: string; username: string }> }
+        const admin = users.find(user => user.username === 'admin')
+        expect(admin).toBeDefined()
+        await post(`/api/admin/users/${admin!.id}/plans`, { planId: assignedPlan.id, durationMode: 'inherit' })
+
+        await page.goto('/plans')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+        const createName = `待硬删除 ${viewport.width} ${colorScheme}`
+        await page.getByRole('button', { name: '新建套餐', exact: true }).click()
+        const editor = page.getByRole('dialog', { name: '新建套餐' })
+        await editor.getByLabel('套餐名称').fill(createName)
+        await editor.getByRole('checkbox', { name: `节点组 ${groupName}` }).check()
+        await editor.getByRole('button', { name: '保存套餐' }).click()
+
+        const created = page.getByRole('link', { name: createName, exact: true })
+        await expect(created).toBeVisible()
+        const href = await created.getAttribute('href')
+        await page.getByRole('button', { name: `${createName} 的操作` }).click()
+        const actions = page.getByRole('group', { name: '行操作' })
+        await actions.getByRole('button', { name: '删除', exact: true }).click()
+        const confirm = page.getByRole('dialog', { name: '删除套餐' })
+        await expect(confirm.getByText('不可恢复', { exact: false })).toBeVisible()
+        await fits(page)
+        await page.screenshot({ path: testInfo.outputPath('delete-confirmation.png') })
+        await confirm.getByRole('button', { name: '删除套餐' }).click()
+        await expect(page.getByText('套餐已删除', { exact: true })).toBeVisible()
+        await expect(created).toHaveCount(0)
+        expect((await page.request.get(`/api/admin${href}`)).status()).toBe(404)
+
+        await page.getByRole('button', { name: `${assignedName} 的操作` }).click()
+        await expect(actions.getByRole('button', { name: '归档', exact: true })).toBeVisible()
+        await expect(actions.getByRole('button', { name: '删除', exact: true })).toHaveCount(0)
+        await fits(page)
+        await page.screenshot({ path: testInfo.outputPath('assigned-plan-actions.png') })
+      })
+    })
+  }
+}
