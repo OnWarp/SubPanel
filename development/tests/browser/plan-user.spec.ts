@@ -2,12 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'phase6 member password 123456'
-const userEmail = 'phase6-member@example.com'
+
 const planName = '阶段六套餐'
 
-// Reports whether a plan's expiry boundary reads the same way in the UI and in
-// the API: the card must never call a not-yet-started grant active and must
-// never present an expired one as valid.
 async function expectNoHorizontalOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
@@ -17,12 +14,12 @@ async function adminApi(page: Page, path: string, data?: unknown, method = 'POST
   const response = await page.request.fetch(`/api/admin${path}`, {
     method, data, headers: { origin, 'content-type': 'application/json' },
   })
-  expect(response.ok(), `${method} ${path} -> ${response.status()}`).toBe(true)
+  expect(response.ok(), `${method} ${path} -> ${response.status()} ${response.ok() ? "" : await response.text()}`).toBe(true)
   return response.status() === 204 ? null : response.json()
 }
 
 test.describe.serial('Phase 6 user plans', () => {
-  let instanceId = ''
+  const username = `phase6-${Date.now().toString(36)}`
   let redeemCode = ''
 
   async function login(page: Page, username: string, password: string) {
@@ -47,12 +44,18 @@ test.describe.serial('Phase 6 user plans', () => {
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
 
+    const { status } = await adminApi(page, '/system/status', undefined, 'GET') as {
+      status: { modules: Array<{ module: string; backend: string }> }
+    }
+    if (!status.modules.some(module => module.module === 'catalog' && module.backend === 'd1')) {
+      await adminApi(page, '/migration/run', { module: 'catalog' })
+    }
     await adminApi(page, '/system/registration', { mode: 'invite' }, 'PUT')
     const invite = await adminApi(page, '/invites', {}) as { invite: { code: string } }
     const origin = new URL(page.url()).origin
     const registered = await page.request.post('/api/register', {
       headers: { origin, 'content-type': 'application/json' },
-      data: { username: 'phase6-member', password: userPassword, email: userEmail, inviteCode: invite.invite.code },
+      data: { username, password: userPassword, email: `${username}@example.com`, inviteCode: invite.invite.code },
     })
     expect(registered.ok(), `register -> ${registered.status()} ${await registered.text()}`).toBe(true)
     // Registration signs the new member in, so restore the administrator
@@ -84,7 +87,7 @@ test.describe.serial('Phase 6 user plans', () => {
     test(`renders the empty personal center at 390px and desktop in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.emulateMedia({ colorScheme: theme })
-      await login(page, 'phase6-member', userPassword)
+      await login(page, username, userPassword)
       await expect(page).toHaveURL(/\/home$/)
       await page.goto('/me')
       await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
@@ -109,12 +112,16 @@ test.describe.serial('Phase 6 user plans', () => {
       await page.reload()
       await expect(page.getByRole('heading', { name: '我的套餐' })).toBeVisible()
       await expectNoHorizontalOverflow(page)
+      await page.goto('/me')
+      await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('暂无套餐')
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expectNoHorizontalOverflow(page)
     })
   }
 
   test('redeems a plan and shows the instance on /me and /me/plans', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
 
     await page.goto('/me/plans')
@@ -138,7 +145,7 @@ test.describe.serial('Phase 6 user plans', () => {
 
     await card.click()
     await expect(page).toHaveURL(/\/me\/plans\/[^/]+$/)
-    instanceId = new URL(page.url()).pathname.split('/').pop()!
+    const instanceId = new URL(page.url()).pathname.split('/').pop()!
     await expect(page.getByRole('heading', { name: planName })).toBeVisible()
     await expect(page.getByText('包含节点组 (1)')).toBeVisible()
     await expect(page.getByRole('link', { name: /查看此套餐订阅/u })).toBeVisible()
@@ -160,7 +167,7 @@ test.describe.serial('Phase 6 user plans', () => {
   })
 
   test('shows a failed redeem without losing the input and keeps filtering server-side', async ({ page }) => {
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
     await page.goto('/me/plans')
     await page.getByRole('button', { name: /兑换套餐/u }).first().click()
@@ -175,7 +182,14 @@ test.describe.serial('Phase 6 user plans', () => {
     await page.getByRole('button', { name: '有效', exact: true }).click()
     await expect(page).toHaveURL(/status=active$/)
     await expect(page.getByRole('link', { name: new RegExp(`${planName} 有效`, 'u') })).toBeVisible()
+    const expiredResponse = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/me/plans' && url.searchParams.get('status') === 'expired'
+    })
     await page.getByRole('button', { name: '已过期', exact: true }).click()
+    const expired = await expiredResponse
+    expect(expired.ok()).toBe(true)
+    expect(await expired.json()).toMatchObject({ items: [], summary: { total: 1, active: 1 } })
     await expect(page).toHaveURL(/status=expired$/)
     await expect(page.getByText('当前筛选下没有套餐')).toBeVisible()
     await page.getByRole('button', { name: '返回全部', exact: true }).click()
@@ -186,7 +200,7 @@ test.describe.serial('Phase 6 user plans', () => {
   test('keeps the subscription page readable on a phone in dark mode', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
     await page.goto('/subscriptions')
     await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
