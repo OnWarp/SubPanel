@@ -1,4 +1,5 @@
-import { applyMigrations, emptyDatabase } from './d1'
+import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
+import { applyMigrations, emptyDatabase, splitSqlStatements } from './d1'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
 import { putRegistrationMode } from '../../../worker/db/settings-repository'
 import { env, exports } from 'cloudflare:workers'
@@ -17,6 +18,7 @@ beforeEach(async () => {
   await resetData()
   await emptyDatabase()
   await applyMigrations()
+  await env.DB.batch(splitSqlStatements(planSchema).map(statement => env.DB.prepare(statement)))
   await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)
   await setupAdmin()
   await putRegistrationMode(env.DB, 'invite')

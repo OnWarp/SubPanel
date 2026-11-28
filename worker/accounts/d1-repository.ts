@@ -228,12 +228,10 @@ function adminUserWhere(filters: AdminUserFilters, now = Date.now()): { clause: 
     clauses.push(`u.enabled = 1 AND u.id IN (
       SELECT w.user_id FROM (
         SELECT b.user_id, CASE WHEN count(*) = count(b.expires_at) THEN max(b.expires_at) END AS expires_at
-        FROM user_template_bindings b
-        JOIN entitlement_templates t ON t.id = b.template_id
-        JOIN user_subscription_access a ON a.user_id = b.user_id
-        LEFT JOIN entitlement_plan_policies ep ON ep.template_id = t.id
-        LEFT JOIN plans p ON p.id = ep.plan_id
-        WHERE b.status = 'active' AND t.status = 'enabled' AND a.enabled = 1 AND coalesce(p.enabled, 1) = 1
+        FROM user_plans b
+        JOIN plan_definitions p ON p.id = b.plan_id
+        WHERE b.status = 'active' AND p.enabled = 1 AND p.archived_at IS NULL
+          AND (p.owner_user_id IS NULL OR p.owner_user_id = b.user_id)
           AND b.starts_at <= ? AND (b.expires_at IS NULL OR b.expires_at > ?)
         GROUP BY b.user_id
       ) w
@@ -253,9 +251,11 @@ export async function listAdminUsers(
   const { clause, binds } = adminUserWhere(filters)
   const listed = await db
     .prepare(
-      `SELECT ${USER_COLUMNS.split(', ').map((column) => `u.${column}`).join(', ')}, COUNT(b.template_id) AS subscription_count
+      `SELECT ${USER_COLUMNS.split(', ').map((column) => `u.${column}`).join(', ')}, COUNT(b.id) AS subscription_count
        FROM users u
-       LEFT JOIN user_template_bindings b ON b.user_id = u.id AND b.status = 'active'
+       LEFT JOIN user_plans b ON b.user_id = u.id AND b.status = 'active'
+         AND EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=b.plan_id
+           AND (p.owner_user_id IS NULL OR p.owner_user_id=u.id))
        ${clause}
        GROUP BY u.id
        ORDER BY CAST(substr(u.id, 5) AS INTEGER) ASC
@@ -330,6 +330,14 @@ export async function purgeUserFromD1(
   user: { id: string, username: string, emailNormalized: string | null },
 ): Promise<void> {
   const statements: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM legacy_subscription_routes WHERE (target_scope='aggregate' AND target_id=?)
+      OR (target_scope='package' AND target_id IN (SELECT id FROM user_plans WHERE user_id=?))`).bind(user.id, user.id),
+    db.prepare('DELETE FROM redemptions WHERE user_id=?').bind(user.id),
+    db.prepare('DELETE FROM subscription_tokens WHERE user_id=?').bind(user.id),
+    db.prepare('DELETE FROM user_plans WHERE user_id=?').bind(user.id),
+    db.prepare('DELETE FROM redeem_codes WHERE plan_id IN (SELECT id FROM plan_definitions WHERE owner_user_id=?)').bind(user.id),
+    db.prepare('DELETE FROM plan_definitions WHERE owner_user_id=?').bind(user.id),
+    db.prepare('DELETE FROM user_binding_requests WHERE user_id=?').bind(user.id),
     db.prepare('DELETE FROM shares WHERE owner_user_id = ?').bind(user.id),
     db.prepare(
       `DELETE FROM invitation_redemptions

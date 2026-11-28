@@ -1,5 +1,6 @@
 import { auditStatement } from '../admin/audit.js'
 import { requireUnifiedSubscription } from './user-access.js'
+import { commit, definitionStatus, requireInBatch } from '../plans/service.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -10,7 +11,7 @@ import { batch } from '../db/db.js'
 import { upsertSettingStatement } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 import { archiveDefinitionResponse, createDefinitionResponse, isDefinitionCollectionQuery, listDefinitionsResponse } from '../plans/routes.js'
-import { deletePlan, getPlan, getSubscriptionPlanSummary, listPlans, listPublicPlans, operateSubscriptionPlan, planSchema, readTrialSettings, savePlan, trialSchema } from './plans.js'
+import { deletePlan, findDefinition, getPlan, getSubscriptionPlanSummary, listPlans, listPublicPlans, operateSubscriptionPlan, planMetadata, planSchema, readTrialSettings, savePlan, trialSchema } from './plans.js'
 import { attachTrafficUsage, measuredTrafficForSubscription } from './traffic-usage.js'
 
 export const adminPlanRoutes = new Hono<AppEnv>()
@@ -35,27 +36,26 @@ adminPlanRoutes.put('/plans/:id/entitlement-template', async c => {
   await requireUnifiedSubscription(db)
   const plan = await getPlan(db, c.req.param('id'))
   const { templateId } = await readJson(c, z.strictObject({ templateId: z.uuid() }))
-  const template = await db.prepare(`SELECT id FROM entitlement_templates t
-    WHERE t.id=? AND t.status='enabled' AND NOT EXISTS (
-      SELECT 1 FROM private_entitlement_templates WHERE template_id=t.id)
-      AND NOT EXISTS (SELECT 1 FROM user_template_bindings WHERE template_id=t.id)
-      AND EXISTS (SELECT 1 FROM entitlement_template_versions WHERE template_id=t.id)`).bind(templateId).first()
-  if (!template) throw apiError(409, 'PLAN_TEMPLATE_UNAVAILABLE', '请选择尚未分配的共享授权模板')
-  const now = new Date().toISOString()
-  try {
-    await db.batch([
-      db.prepare(`INSERT INTO entitlement_plan_policies(template_id,plan_id)
-        VALUES (CASE WHEN NOT EXISTS (SELECT 1 FROM user_template_bindings WHERE template_id=?)
-          THEN ? END,?)`).bind(templateId,templateId,plan.id),
-      auditStatement(db, c.get('principal').id, 'subscription.plan_policy.link', 'plan', plan.id,
-        { templateId, requestId: crypto.randomUUID() }, now),
-    ])
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('constraint failed')) {
-      throw apiError(409, 'PLAN_TEMPLATE_CONFLICT', '模板或计划已关联')
-    }
-    throw error
+  const [definition, template] = await Promise.all([findDefinition(db, plan.id), findDefinition(db, templateId)])
+  if (!template || template.source_type !== 'template' || definitionStatus(template) !== 'enabled' || template.owner_user_id !== null ||
+    await db.prepare('SELECT 1 FROM user_plans WHERE plan_id=? LIMIT 1').bind(template.id).first()) {
+    throw apiError(409, 'PLAN_TEMPLATE_UNAVAILABLE', '请选择尚未分配的共享授权模板')
   }
+  if (!definition) throw apiError(404, 'PLAN_NOT_FOUND', '计划不存在')
+  const now = new Date().toISOString()
+  await commit(db, [
+    requireInBatch(db, `EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)
+      AND EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)
+      AND NOT EXISTS (SELECT 1 FROM user_plans WHERE plan_id=?)
+      AND NOT EXISTS (SELECT 1 FROM plan_definitions
+        WHERE json_extract(CASE WHEN json_valid(remark) THEN remark END,'$.legacy_template_id')=?
+          OR (id=? AND json_extract(CASE WHEN json_valid(remark) THEN remark END,'$.legacy_template_id') IS NOT NULL))`,
+    definition.id, definition.version, template.id, template.version, template.id, template.id, definition.id),
+    db.prepare('UPDATE plan_definitions SET remark=?,version=version+1,updated_at=? WHERE id=?')
+      .bind(JSON.stringify({ ...planMetadata(definition.remark), legacy_template_id: template.id }), now, definition.id),
+    auditStatement(db, c.get('principal').id, 'subscription.plan_policy.link', 'plan', plan.id,
+      { templateId, requestId: crypto.randomUUID() }, now),
+  ], () => apiError(409, 'PLAN_TEMPLATE_CONFLICT', '模板或计划已关联'))
   return c.json({ templateId, planId: plan.id })
 })
 adminPlanRoutes.delete('/plans/:id', async (c) => {
