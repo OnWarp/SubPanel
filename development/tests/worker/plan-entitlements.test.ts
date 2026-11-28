@@ -7,11 +7,12 @@ import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import backfill from '../../../migrations/0033_plan_backfill.sql?raw'
 import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { DomainService, putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
-import { revealUserToken, readUserAccess } from '../../../worker/delivery/user-access'
+import { prepareUserAccess, revealUserToken, readUserAccess } from '../../../worker/delivery/user-access'
 import { hashToken } from '../../../worker/platform/crypto'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
+import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
 import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
@@ -195,7 +196,21 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
 })
 
 it('preserves the original migrated aggregate URL and direct nodes without a group grant', async () => {
-  const template = await bindFixtureTemplate(actor, { name: 'Direct only', nodeIds: [nodeIds[2]], startsAt: now })
+  // Seed the pre-0033 source records so this test exercises the actual migration.
+  const stamp = new Date(now).toISOString()
+  const template = await createEntitlementTemplate(db, {
+    name: 'Direct only', description: '', allowRedemption: false,
+    config: {
+      groupIds: [], nodeIds: [nodeIds[2]], duration: { unit: 'day', value: 30 },
+      quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
+    },
+  }, actor, 'enabled')
+  await db.batch([
+    await prepareUserAccess(env, actor, stamp),
+    db.prepare(`INSERT INTO user_template_bindings
+      (user_id,template_id,starts_at,expires_at,status,revision,created_at,updated_at)
+      VALUES (?,?,?,NULL,'active',1,?,?)`).bind(actor, template.id, now, stamp, stamp),
+  ])
   const old = await readUserAccess(db, { userId: actor })
   const raw = (await revealUserToken(env, old))!
   // The legacy aggregate credential is not served until the 0033 backfill

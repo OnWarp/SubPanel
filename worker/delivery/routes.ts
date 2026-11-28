@@ -3,6 +3,7 @@ import { canUseShareFeature } from '../shares/service.js'
 import { bindingSchema, getEffectiveTemplate, isLegacyTemplateVersion } from '../templates/repository.js'
 import { validateTemplate, type Template } from '../templates/validation.js'
 import { listPlans, subscriptionPlanState } from './plans.js'
+import { getAdminSubscriptionPlanSummary } from '../plans/admin-summary.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { z } from 'zod'
@@ -341,11 +342,14 @@ adminDeliveryRoutes.post('/output-preview', async (c) => {
     nodeIds: directNodeIdsSchema.optional(),
     defaultClient: client.optional(),
   }))
-  const plans = await listPlans(c.env.DB)
-  const plan = input.planId ? plans.find((item) => item.id === input.planId) ?? null : null
+  const [definition, assignment] = await Promise.all([
+    input.planId ? listPlans(c.env.DB, input.planId).then(plans => plans[0]) : undefined,
+    input.userId ? getAdminSubscriptionPlanSummary(c.env.DB, input.userId) : undefined,
+  ])
+  const plan = assignment ? assignment.current?.plan ?? null : definition ?? null
   const catalog = await readCatalog(c.env)
-  const preview = await previewAuthorizedOutput(catalog, input.userId === null || !input.planId ? input.groupIds : plan?.groupIds ?? [],
-    input.groupIds, input.defaultClient ?? 'mihomo', input.speedLimitMbps ?? plan?.speedLimitMbps ?? 0, input.planId ? undefined : input.nodeIds)
+  const preview = await previewAuthorizedOutput(catalog, input.userId || input.planId ? plan?.groupIds ?? [] : input.groupIds,
+    input.groupIds, input.defaultClient ?? 'mihomo', input.speedLimitMbps ?? plan?.speedLimitMbps ?? 0, input.userId || input.planId ? undefined : input.nodeIds)
   return c.json({
     planGroupIds: plan?.groupIds ?? [],
     selectedGroupIds: input.groupIds,

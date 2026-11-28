@@ -157,7 +157,7 @@ export async function classifySubscription(
   templateInvalid = false,
   singboxFull = false,
 ) {
-  const access = await resolveEntitlement(env, subscription, now, snapshot)
+  const access = await resolveEntitlement(env, subscription, now, { catalog: snapshot?.catalog })
   const results = new Map<RenderClient, Promise<number>>()
   const outputFor = (client: RenderClient) => {
     const existing = results.get(client)
