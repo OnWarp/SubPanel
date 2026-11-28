@@ -44,6 +44,22 @@ describe('frontend response cache', () => {
     expect(peekApi(unrelated)).toEqual({ revision: 1 })
   })
 
+  it('caches plan list variants separately and invalidates them and the overview on redemption', async () => {
+    const overview = '/api/me/overview'
+    const all = '/api/me/plans?limit=20&status=all'
+    const active = '/api/me/plans?limit=20&status=active&cursor=next'
+    const options = { cache: 'no-store' } satisfies RequestInit
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(1)).mockResolvedValueOnce(json(2))
+      .mockResolvedValueOnce(json(3)).mockResolvedValueOnce(json(4))
+    vi.stubGlobal('fetch', fetcher)
+    for (const url of [overview, all, active]) await api(url, options)
+    expect(peekApi(all, options)).toEqual({ revision: 2 })
+    expect(peekApi(active, options)).toEqual({ revision: 3 })
+    await api('/api/me/plans/redeem', { method: 'POST' })
+    for (const url of [overview, all, active]) expect(peekApi(url, options)).toBeUndefined()
+  })
+
   it('clears cached data on login, logout and a bootstrap identity change', async () => {
     const user = (id: string) => Response.json({ initialized: true, user: { id, role: 'admin' } })
     const fetcher = vi.fn()
@@ -70,7 +86,7 @@ describe('frontend response cache', () => {
     '/api/invites/token', '/api/admin/invites', '/api/admin/invitations',
     '/api/admin/subscriptions?page=2', '/api/admin/delivery', '/api/admin/delivery/subscriptions',
     '/api/account/subscriptions', '/api/account/delivery', '/api/account/delivery/subscriptions',
-    '/api/subscriptions', '/api/user/subscriptions',
+    '/api/subscriptions', '/api/user/subscriptions', '/api/me/plans/instance-id',
     '/api/shares/token/meta', '/api/shares/token/verify', '/api/shares/token/export?type=link',
     '/api/s/token', '/s/token', '/sub/token', '/sub/token/mihomo',
   ])('bypasses the cache for %s', async (url) => {

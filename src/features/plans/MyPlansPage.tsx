@@ -1,7 +1,6 @@
 import { ArrowLeft, ChevronRight, Ticket } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -9,10 +8,10 @@ import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import {
-  PLAN_PAGE_SIZE, errorText, formatPlanDate, formatPlanTime, isExpiringSoon, planStatusLabel, planStatusTone,
+  PLAN_PAGE_SIZE, formatPlanDate, formatPlanTime, isExpiringSoon, planStatusLabel, planStatusTone,
   type PlanFilter, type PlanListItem, type PlanListResponse, type PlanSummary,
 } from '../plans/my-plan-model'
-import { usePlanOverview } from '../plans/use-plan-overview'
+import { usePlanOverview, usePlanResource } from '../plans/use-plan-overview'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 
 const filters: Array<{ value: PlanFilter; label: string }> = [
@@ -75,14 +74,8 @@ export function MyPlansPage() {
   const [params, setParams] = useSearchParams()
   const queryStatus = params.get('status')
   const status: PlanFilter = filters.some(item => item.value === queryStatus) ? queryStatus as PlanFilter : 'all'
-  const [items, setItems] = useState<PlanListItem[]>([])
-  const [summary, setSummary] = useState<PlanSummary>()
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [cursors, setCursors] = useState<Array<string | null>>([null])
   const [pageIndex, setPageIndex] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
   const [redeemOpen, setRedeemOpen] = useState(false)
   const overview = usePlanOverview()
   const listRef = useRef<HTMLDivElement>(null)
@@ -90,28 +83,12 @@ export function MyPlansPage() {
   const cursor = cursors[pageIndex] ?? null
   const path = `/api/me/plans?limit=${PLAN_PAGE_SIZE}&status=${status}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    void api<PlanListResponse>(path, { signal: controller.signal, cache: 'no-store' })
-      .then(result => {
-        if (controller.signal.aborted) return
-        setItems(result.items)
-        setSummary(result.summary)
-        setNextCursor(result.nextCursor)
-        setError('')
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败'))
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [path, revision])
+  const { state, reload } = usePlanResource<PlanListResponse>(path, '加载套餐失败')
+  const { items = [], summary, nextCursor } = state.kind === 'ready' ? state.data : {}
 
   const changeStatus = (next: PlanFilter) => {
     setPageIndex(0)
     setCursors([null])
-    setItems([])
     setParams(next === 'all' ? {} : { status: next }, { replace: true })
   }
 
@@ -124,15 +101,14 @@ export function MyPlansPage() {
 
   const previousPage = () => setPageIndex(index => Math.max(0, index - 1))
 
-  const refresh = useCallback(() => {
-    setRevision(value => value + 1)
+  const refresh = () => {
+    reload()
     overview.reload()
-  }, [overview])
+  }
 
   const now = Date.now()
-  const tabs = visibleFilters(summary ?? (overview.state.kind === 'ready' ? overview.state.overview.plans : undefined))
-  const stats = summary ?? (overview.state.kind === 'ready' ? overview.state.overview.plans : undefined)
-  const filteredEmpty = status !== 'all' && items.length === 0 && !loading && !error
+  const stats = summary ?? (overview.state.kind === 'ready' ? overview.state.data.plans : undefined)
+  const tabs = visibleFilters(stats)
   const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
 
   return <PlansFrame actions={redeemAction}>
@@ -142,9 +118,9 @@ export function MyPlansPage() {
       {tabs.map(item => <button key={item.value} type="button" aria-pressed={status === item.value}
         className={status === item.value ? 'active' : undefined} onClick={() => changeStatus(item.value)}>{item.label}</button>)}
     </nav>
-    {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
-      : loading && items.length === 0 ? <PlansSkeleton />
-        : items.length === 0 ? (filteredEmpty
+    {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
+      : state.kind === 'loading' ? <PlansSkeleton />
+        : items.length === 0 ? (status !== 'all'
           ? <EmptyState title="当前筛选下没有套餐" description="可以返回全部查看">
             <Button variant="secondary" onClick={() => changeStatus('all')}>返回全部</Button>
           </EmptyState>

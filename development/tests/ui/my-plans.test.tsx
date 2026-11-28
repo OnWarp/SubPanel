@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../../src/theme/ThemeProvider', () => ({
   useTheme: () => ({ mode: 'light', preference: 'system', setPreference: () => undefined }),
 }))
+import { api, watchApi } from '../../../src/app/api'
+import { invalidateCache } from '../../../src/app/data-cache'
 import { SessionProvider } from '../../../src/app/session'
 import {
   expiringSoonLabel, expiringSoonText, formatPlanDate, planRangeText, planStatusLine, remainingDaysText,
@@ -100,5 +102,48 @@ describe('my plans route rendering', () => {
     expect(html).toContain('套餐详情')
     expect(html).toContain('href="/me/plans"')
     expect(html).toContain('正在加载套餐')
+  })
+})
+
+describe('personal center overview', () => {
+  it('renders the avatar and text placeholders separately from the overview rows on a cold open', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    const html = render(MinePage)
+    const [profile, overview] = html.match(/<section class="upd-mine-(?:profile|overview) upd-mine-skeleton".*?<\/section>/g) ?? []
+    expect(profile).toContain('aria-busy="true"')
+    expect(profile.match(/content-skeleton/g)).toHaveLength(3)
+    expect(overview).toContain('aria-busy="true"')
+    expect(overview.match(/content-skeleton/g)).toHaveLength(5)
+    expect(overview).toContain('href="/me/plans"')
+  })
+
+  it('reads the cached overview on the first render and reflects the revalidated expiry state', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    const path = '/api/me/overview'
+    const options = { cache: 'no-store' } satisfies RequestInit
+    const user = { id: 'member', username: '测试用户', email: null, avatarUrl: null }
+    const active = { ...emptySummary, total: 1, active: 1, accessStatus: 'active', hasPermanentActivePlan: true }
+    const expired = { ...emptySummary, total: 1, expired: 1, accessStatus: 'expired' }
+    const pending = Promise.withResolvers<Response>()
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ user, plans: active })).mockReturnValueOnce(pending.promise)
+    vi.stubGlobal('fetch', fetcher)
+    try {
+      await api(path, options)
+      const apply = vi.fn()
+      const refreshing = watchApi(path, apply, options)
+      const cachedHtml = render(MinePage)
+      expect(cachedHtml).toContain('长期有效')
+      expect(cachedHtml).toContain('1 个有效')
+      expect(cachedHtml).not.toContain('upd-mine-skeleton')
+      pending.resolve(Response.json({ user, plans: expired }))
+      await refreshing
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(fetcher).toHaveBeenLastCalledWith(path, expect.objectContaining(options))
+      expect(apply).toHaveBeenLastCalledWith({ user, plans: expired })
+      expect(render(MinePage)).toContain('1 个已过期')
+    } finally {
+      invalidateCache()
+      vi.unstubAllGlobals()
+    }
   })
 })

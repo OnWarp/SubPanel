@@ -135,7 +135,7 @@ function PlanOverviewCard({ plans, now }: { plans: PlanSummary; now: number }) {
 }
 
 function MyPlansRow({ plans }: { plans?: PlanSummary }) {
-  const countLine = plans === undefined ? '正在加载套餐'
+  const countLine = plans === undefined ? '套餐数量暂不可用'
     : plans.total === 0 ? '暂无套餐'
       : [plans.active ? `${plans.active} 个有效` : '', plans.expired ? `${plans.expired} 个已过期` : '',
         plans.pending ? `${plans.pending} 个待生效` : '', plans.disabled ? `${plans.disabled} 个已停用` : '']
@@ -151,18 +151,34 @@ function MyPlansRow({ plans }: { plans?: PlanSummary }) {
 }
 
 function OverviewSkeleton() {
-  return <section className="upd-mine-overview upd-mine-skeleton" aria-busy="true" aria-label="套餐概览">
-    <div className="upd-mine-overview-top"><Skeleton /></div>
-    <MyPlansRow />
-  </section>
+  return <>
+    <section className="upd-mine-profile upd-mine-skeleton" aria-busy="true" aria-label="账户信息">
+      <Skeleton />
+      <div className="upd-mine-profile-text"><Skeleton /><Skeleton /></div>
+    </section>
+    <section className="upd-mine-overview upd-mine-skeleton" aria-busy="true" aria-label="套餐概览">
+      <div className="upd-mine-overview-top">
+        <Skeleton />
+        <div className="upd-mine-date"><Skeleton /><Skeleton /></div>
+      </div>
+      <Link className="upd-mine-overview-link" to="/me/plans">
+        <div>
+          <p className="upd-mine-caption">我的套餐</p>
+          <Skeleton />
+          <Skeleton />
+        </div>
+        <ChevronRight size={18} aria-hidden="true" />
+      </Link>
+    </section>
+  </>
 }
 
 export function MinePage() {
   const { state, reload } = usePlanOverview()
   return <MineFrame title="个人中心">
     {state.kind === 'ready' ? <>
-      <ProfileHeader overview={state.overview} />
-      <PlanOverviewCard plans={state.overview.plans} now={Date.now()} />
+      <ProfileHeader overview={state.data} />
+      <PlanOverviewCard plans={state.data.plans} now={Date.now()} />
     </> : state.kind === 'error' ? <>
       {/* The account settings and the plans link stay usable when only the
           overview request fails; the retry is local to this card. */}
