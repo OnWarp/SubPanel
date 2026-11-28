@@ -1,6 +1,9 @@
 import { ArrowLeft, Bell, ChevronRight, LifeBuoy, Monitor, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { ApiClientError } from '../../app/api'
+import { Button } from '../../ui/Button'
+import { Dialog } from '../../ui/Dialog'
 import { MobileBarOptions } from '../../app/MobileBarOptions'
 import { useSession } from '../../app/session'
 import { ErrorState } from '../../ui/ErrorState'
@@ -9,7 +12,7 @@ import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { Switch } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
-import { useAccountProfile } from '../accounts/profile'
+import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
@@ -101,16 +104,60 @@ export function MineSettingsPage() {
 }
 
 function ProfileHeader({ overview }: { overview: PlanOverview }) {
-  const { profile } = useAccountProfile()
+  const { profile, update } = useAccountProfile()
+  const { refresh } = useSession()
+  const [editing, setEditing] = useState<'display_name' | 'username' | null>(null)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const username = profile?.user.username ?? overview.user.username
+  const displayName = profile?.user.display_name
+  const email = profile?.user.email ?? overview.user.email
   const avatar = overview.user.avatarUrl ?? profile?.avatar.url
+  const begin = (field: 'display_name' | 'username') => {
+    setValue(field === 'username' ? username : displayName ?? '')
+    setError('')
+    setEditing(field)
+  }
+  const save = async () => {
+    if (!editing) return
+    setBusy(true)
+    setError('')
+    try {
+      await update({ [editing]: value })
+      setEditing(null)
+      if (editing === 'username') void refresh().catch(() => undefined)
+    } catch (cause) {
+      setError(cause instanceof ApiClientError ? cause.message : '保存资料失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const label = editing === 'username' ? '用户名' : '显示名称'
   return <section className="upd-mine-profile" aria-label="账户信息">
     {avatar
       ? <img className="profile-avatar" src={avatar} alt="" width={48} height={48} />
       : <span className="upd-mine-avatar-fallback" aria-hidden="true" />}
     <div className="upd-mine-profile-text">
-      <strong title={overview.user.username}>{overview.user.username}</strong>
-      <span title={overview.user.email ?? undefined}>{overview.user.email ?? '未绑定邮箱'}</span>
+      {displayName && <strong title={displayName}>{displayName}</strong>}
+      <div className="upd-mine-username">
+        {displayName ? <span title={username}>{username}</span> : <strong title={username}>{username}</strong>}
+        {profile?.canChangeUsername && <Button variant="ghost" onClick={() => begin('username')}>改名</Button>}
+      </div>
+      <span title={email ?? undefined}>{email ?? '未绑定邮箱'}</span>
+      {profile?.user.last_login_at && <span>上次登录 {formatProfileDate(profile.user.last_login_at)}</span>}
     </div>
+    {profile && <Button variant="ghost" onClick={() => begin('display_name')}>编辑</Button>}
+    <Dialog open={editing !== null} title={`编辑${label}`} onClose={() => setEditing(null)} busy={busy} size="s"
+      footer={<Button type="submit" form="mine-profile-form" variant="primary" loading={busy}>保存</Button>}>
+      <form id="mine-profile-form" className="page-stack" onSubmit={event => { event.preventDefault(); void save() }}>
+        <label>{label}
+          <input value={value} maxLength={editing === 'username' ? 32 : 80}
+            required={editing === 'username'} onChange={event => setValue(event.target.value)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </Dialog>
   </section>
 }
 

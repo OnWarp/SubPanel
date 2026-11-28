@@ -109,7 +109,8 @@ export async function readAccountsFromD1(db: AppDatabase): Promise<AccountsSnaps
 // Per-entity persistence for a whole snapshot: upsert each user row and
 // delete rows the snapshot no longer contains. The email columns are NOT
 // part of the snapshot shape, so upserts deliberately leave them untouched;
-// only the binding flow (setUserEmail) writes them.
+// only dedicated email writes update them. Existing usernames change through
+// the profile history batch, so a stale snapshot cannot revert a rename.
 export async function persistAccountsSnapshot(db: AppDatabase, snapshot: AccountsSnapshot): Promise<void> {
   const statements: D1PreparedStatement[] = []
   for (const user of snapshot.users) {
@@ -120,7 +121,6 @@ export async function persistAccountsSnapshot(db: AppDatabase, snapshot: Account
            password_salt, password_hash, session_version, deleted_at, created_at, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           username = excluded.username,
            role = excluded.role,
            enabled = excluded.enabled,
            password_algorithm = excluded.password_algorithm,

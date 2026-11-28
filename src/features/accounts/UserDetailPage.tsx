@@ -4,12 +4,12 @@ import { api, type AdminUserDetail } from '../../app/api'
 import { DataTable } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { DetailList } from '../../ui/DetailList'
 import { PageContainer } from '../../ui/PageContainer'
 import { DetailTabs } from '../../ui/SectionTabs'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusPill } from '../../ui/StatusPill'
 import { useBindingDetails } from '../delivery/UserSubscriptionPlan'
+import { UserProfileSettings } from './UserProfileSettings'
 import { UserPlansPanel } from '../plans/UserPlansPanel'
 
 function UserDetail({ id }: { id: string }) {
@@ -47,10 +47,7 @@ function UserDetail({ id }: { id: string }) {
               : !details.data ? <LoadingState label="正在加载操作日志" />
                 : <DataTable rows={details.data.summary.logs} rowKey={row => row.id} empty="暂无操作日志"
                   columns={[{ key: 'action', header: '操作' }, { key: 'createdAt', header: '时间', render: row => new Date(row.createdAt).toLocaleString() }]} />
-            : <DetailList items={[
-              { id: 'username', label: '用户名', value: user.username },
-              { id: 'email', label: '邮箱', value: user.email || '—' },
-            ]} />}
+            : <UserProfileSettings user={user} onSaved={setUser} />}
       </>}
   </PageContainer>
 }

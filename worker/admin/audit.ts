@@ -1,14 +1,15 @@
 import type { MiddlewareHandler } from 'hono'
 import { routePath } from 'hono/route'
 import type { AppEnv } from '../app-env.js'
-export function auditStatement(db: D1Database, actor: string, action: string, targetType: string, targetId: string | null, detail: Record<string,unknown> = {}, now = new Date().toISOString()) {
- return db.prepare('INSERT INTO audit_logs(id,actor_user_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(),actor,action,targetType,targetId,JSON.stringify(detail),now)
+export function auditStatement(db: D1Database, actor: string, action: string, targetType: string, targetId: string | null, detail: Record<string,unknown> = {}, now = new Date().toISOString(), onlyAfterChange = false) {
+ return db.prepare(`INSERT INTO audit_logs(id,actor_user_id,action,target_type,target_id,detail,created_at) SELECT ?,?,?,?,?,?,?${onlyAfterChange ? ' WHERE changes() = 1' : ''}`).bind(crypto.randomUUID(),actor,action,targetType,targetId,JSON.stringify(detail),now)
 }
 export async function logAudit(db: D1Database, actor: string, action: string, targetType: string, targetId: string | null, detail: Record<string,unknown> = {}) {
  await auditStatement(db, actor, action, targetType, targetId, detail).run()
 }
 // Only request metadata is recorded: never passwords, tokens, or mail secrets.
 export const auditAdminMutation: MiddlewareHandler<AppEnv> = async (c,next) => {
+ if (c.req.method === 'PATCH' && /^\/api\/admin\/users\/[^/]+\/permissions\/?$/.test(c.req.path)) return next()
  if (/^\/api\/admin\/redemption-(batches|codes|records)(\/|$)/.test(c.req.path)) return next()
  await next()
  if (!['POST','PUT','PATCH','DELETE'].includes(c.req.method) || c.res.status >= 400) return
