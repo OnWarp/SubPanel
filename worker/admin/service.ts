@@ -6,14 +6,12 @@ export async function recipients(db:D1Database,target:'all'|'active'|'expiring',
  if(target==='all') return (await db.prepare('SELECT id,email,username FROM users WHERE deleted_at IS NULL ORDER BY id').all<Recipient>()).results
  const time=Date.parse(now), end=time+days*86400000
   return (await db.prepare(`WITH windows AS (
-    SELECT b.user_id, CASE WHEN count(*)=count(b.expires_at) THEN max(b.expires_at) END AS expires_at
-    FROM user_template_bindings b JOIN entitlement_templates t ON t.id=b.template_id
-    JOIN user_subscription_access a ON a.user_id=b.user_id
-    LEFT JOIN entitlement_plan_policies ep ON ep.template_id=t.id
-    LEFT JOIN plans p ON p.id=ep.plan_id
-    WHERE b.status='active' AND t.status='enabled' AND a.enabled=1 AND coalesce(p.enabled,1)=1
-      AND b.starts_at<=? AND (b.expires_at IS NULL OR b.expires_at>?)
-    GROUP BY b.user_id
+    SELECT i.user_id, CASE WHEN count(*)=count(i.expires_at) THEN max(i.expires_at) END AS expires_at
+    FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+    WHERE i.status='active' AND p.enabled=1
+      AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
+      AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
+    GROUP BY i.user_id
   )
   SELECT u.id,u.email,u.username,w.expires_at,cast(r.expires_at/1000 AS INTEGER) last_reminded_at,
     '统一' AS plan
@@ -25,7 +23,7 @@ export async function adminStats(db:D1Database,now=new Date().toISOString()) {
   const [stats, active] = await Promise.all([
    db.prepare(`SELECT (SELECT count(*) FROM users WHERE deleted_at IS NULL) users,
      (SELECT count(*) FROM tickets WHERE status='open') pendingTickets,
-     (SELECT count(*) FROM plans) plans,(SELECT count(*) FROM groups) groups,(SELECT count(*) FROM nodes) nodes`).first(),
+     (SELECT count(*) FROM plan_definitions) plans,(SELECT count(*) FROM groups) groups,(SELECT count(*) FROM nodes) nodes`).first(),
    recipients(db,'active',now),
   ])
   const deadline = Date.parse(now) + 7 * 86_400_000
