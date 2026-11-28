@@ -1,9 +1,21 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'phase6 member password 123456'
-const userEmail = 'phase6-member@example.com'
-const planName = '阶段六套餐'
+// Every run creates its own member, source, group and plan. Re-running against
+// a dev server whose state survived the previous run must not collide with the
+// earlier rows, and assertions must never match an older identical name.
+const suffix = randomUUID().slice(0, 8)
+const username = `phase6-member-${suffix}`
+const userEmail = `${username}@example.com`
+const sourceName = `Phase 6 source ${suffix}`
+const groupName = `阶段六节点组 ${suffix}`
+const planName = `阶段六套餐 ${suffix}`
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+}
 
 // Reports whether a plan's expiry boundary reads the same way in the UI and in
 // the API: the card must never call a not-yet-started grant active and must
@@ -19,6 +31,21 @@ async function adminApi(page: Page, path: string, data?: unknown, method = 'POST
   })
   expect(response.ok(), `${method} ${path} -> ${response.status()}`).toBe(true)
   return response.status() === 204 ? null : response.json()
+}
+
+// Plans validate their node groups against D1. A catalog still on the KV
+// backend would accept the source and group writes below but leave D1 empty, so
+// plan creation would fail with GROUP_NOT_FOUND. Detect the backend from the
+// status endpoint and run the app's own catalog import when it is not D1; the
+// import is idempotent and is a no-op when the catalog is already on D1.
+async function ensureCatalogOnD1(page: Page) {
+  const { status } = await adminApi(page, '/system/status', undefined, 'GET') as {
+    status: { modules: Array<{ module: string; backend: 'd1' | 'kv' }> }
+  }
+  const catalog = status.modules.find((module) => module.module === 'catalog')
+  if (catalog?.backend !== 'd1') {
+    await adminApi(page, '/migration/run', { module: 'catalog' })
+  }
 }
 
 test.describe.serial('Phase 6 user plans', () => {
@@ -46,13 +73,14 @@ test.describe.serial('Phase 6 user plans', () => {
     }
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
+    await ensureCatalogOnD1(page)
 
     await adminApi(page, '/system/registration', { mode: 'invite' }, 'PUT')
     const invite = await adminApi(page, '/invites', {}) as { invite: { code: string } }
     const origin = new URL(page.url()).origin
     const registered = await page.request.post('/api/register', {
       headers: { origin, 'content-type': 'application/json' },
-      data: { username: 'phase6-member', password: userPassword, email: userEmail, inviteCode: invite.invite.code },
+      data: { username, password: userPassword, email: userEmail, inviteCode: invite.invite.code },
     })
     expect(registered.ok(), `register -> ${registered.status()} ${await registered.text()}`).toBe(true)
     // Registration signs the new member in, so restore the administrator
@@ -63,11 +91,11 @@ test.describe.serial('Phase 6 user plans', () => {
     })).ok()).toBe(true)
 
     const source = await adminApi(page, '/catalog/sources', {
-      name: 'Phase 6 source', type: 'manual',
+      name: sourceName, type: 'manual',
       content: `ss://${btoa('aes-128-gcm:fixture')}@p6.example.com:8388#P6Node`,
     }) as { source: { id: string } }
     const groups = await adminApi(page, '/catalog/groups', {
-      name: '阶段六节点组', sourceIds: [source.source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
+      name: groupName, sourceIds: [source.source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
     }) as { group: { id: string } }
     const { plan } = await adminApi(page, '/plans', {
       name: planName, description: '阶段六个人中心套餐', nodeGroupIds: [groups.group.id],
@@ -84,7 +112,7 @@ test.describe.serial('Phase 6 user plans', () => {
     test(`renders the empty personal center at 390px and desktop in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.emulateMedia({ colorScheme: theme })
-      await login(page, 'phase6-member', userPassword)
+      await login(page, username, userPassword)
       await expect(page).toHaveURL(/\/home$/)
       await page.goto('/me')
       await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
@@ -114,7 +142,7 @@ test.describe.serial('Phase 6 user plans', () => {
 
   test('redeems a plan and shows the instance on /me and /me/plans', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
 
     await page.goto('/me/plans')
@@ -129,7 +157,7 @@ test.describe.serial('Phase 6 user plans', () => {
     await expect(dialog).toBeHidden()
 
     // The list refreshed to include the new instance.
-    const card = page.getByRole('link', { name: new RegExp(`${planName} 有效`, 'u') })
+    const card = page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })
     await expect(card).toBeVisible()
     const stats = page.locator('.upd-plans-stats')
     await expect(stats.locator('div').filter({ hasText: '有效套餐' }).locator('dd')).toHaveText('1')
@@ -156,11 +184,11 @@ test.describe.serial('Phase 6 user plans', () => {
     await expect(page.getByRole('link', { name: /我的套餐/u })).toBeVisible()
     await page.getByRole('link', { name: /我的套餐/u }).click()
     await expect(page).toHaveURL(/\/me\/plans$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${planName} 有效`, 'u') })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
   })
 
   test('shows a failed redeem without losing the input and keeps filtering server-side', async ({ page }) => {
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
     await page.goto('/me/plans')
     await page.getByRole('button', { name: /兑换套餐/u }).first().click()
@@ -174,19 +202,19 @@ test.describe.serial('Phase 6 user plans', () => {
     // Filter tabs: the active bucket holds the instance, the expired bucket is empty.
     await page.getByRole('button', { name: '有效', exact: true }).click()
     await expect(page).toHaveURL(/status=active$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${planName} 有效`, 'u') })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
     await page.getByRole('button', { name: '已过期', exact: true }).click()
     await expect(page).toHaveURL(/status=expired$/)
     await expect(page.getByText('当前筛选下没有套餐')).toBeVisible()
     await page.getByRole('button', { name: '返回全部', exact: true }).click()
     await expect(page).toHaveURL(/\/me\/plans$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${planName} 有效`, 'u') })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
   })
 
   test('keeps the subscription page readable on a phone in dark mode', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await login(page, 'phase6-member', userPassword)
+    await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
     await page.goto('/subscriptions')
     await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
