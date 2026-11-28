@@ -14,15 +14,16 @@ const username = `phase6-shot-${Date.now().toString(36)}`
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium' })
 const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
 const page = await context.newPage()
+const admin = await browser.newPage({ baseURL })
 
 async function api(path, data, method = "POST") {
-  const origin = new URL(page.url() || baseURL).origin
-  const response = await page.request.fetch(path, { method, data, headers: { origin, 'content-type': 'application/json' } })
+  const origin = new URL(admin.url()).origin
+  const response = await admin.request.fetch(path, { method, data, headers: { origin, 'content-type': 'application/json' } })
   if (!response.ok()) throw new Error(`${method} ${path} -> ${response.status()} ${await response.text()}`)
   return response.status() === 204 ? null : response.json()
 }
 
-async function login(username, password) {
+async function login(page, username, password) {
   await page.goto('/login')
   await page.getByLabel('用户名', { exact: true }).fill(username)
   await page.getByLabel('密码', { exact: true }).fill(password)
@@ -35,25 +36,27 @@ async function shot(name) {
 }
 
 async function seed() {
-  await page.goto('/')
-  const setup = page.getByRole('heading', { name: '初始化管理员' })
-  await setup.or(page.getByRole('button', { name: '登录', exact: true })).waitFor()
+  await admin.goto('/')
+  const setup = admin.getByRole('heading', { name: '初始化管理员' })
+  await setup.or(admin.getByRole('button', { name: '登录', exact: true })).waitFor()
   if (await setup.isVisible()) {
-    await page.getByLabel('管理员用户名').fill('Admin')
-    await page.getByLabel('管理员密码').fill(adminPassword)
-    await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
-    await page.getByRole('button', { name: '创建管理员' }).click()
-    await page.waitForURL(/\/login$/)
+    await admin.getByLabel('管理员用户名').fill('Admin')
+    await admin.getByLabel('管理员密码').fill(adminPassword)
+    const bootstrapSecret = process.env.BOOTSTRAP_SECRET
+    if (!bootstrapSecret || bootstrapSecret.length < 32) throw new Error('Load BOOTSTRAP_SECRET from .dev.vars')
+    await admin.getByLabel('初始化密钥').fill(bootstrapSecret)
+    await admin.getByRole('button', { name: '创建管理员' }).click()
+    await admin.waitForURL(/\/login$/)
   }
-  await login('admin', adminPassword)
+  await login(admin, 'admin', adminPassword)
   const { status } = await api('/api/admin/system/status', undefined, 'GET')
   if (!status.modules.some(module => module.module === 'catalog' && module.backend === 'd1')) {
     await api('/api/admin/migration/run', { module: 'catalog' })
   }
   await api('/api/admin/system/registration', { mode: 'invite' }, 'PUT')
   const invite = await api('/api/admin/invites', {})
-  const registered = await page.request.post('/api/register', {
-    headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' },
+  const registered = await admin.request.post('/api/register', {
+    headers: { origin: new URL(admin.url()).origin, 'content-type': 'application/json' },
     data: { username, password: userPassword, email: `${username}@example.com`, inviteCode: invite.invite.code },
   })
   if (!registered.ok()) throw new Error(`register ${registered.status()}`)
@@ -72,7 +75,8 @@ async function seed() {
   const codes = await api('/api/admin/redeem-codes', {
     planId: plan.id, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
   })
-  await login(username, userPassword)
+  await admin.close()
+  await login(page, username, userPassword)
   const redeemed = await page.request.post('/api/me/plans/redeem', {
     headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' },
     data: { code: codes.codes[0].code, idempotencyKey: crypto.randomUUID() },
