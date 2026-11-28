@@ -173,8 +173,11 @@ it('preserves the original migrated aggregate URL and direct nodes without a gro
   const template = await bindFixtureTemplate(actor, { name: 'Direct only', nodeIds: [nodeIds[2]], startsAt: now })
   const old = await readUserAccess(db, { userId: actor })
   const raw = (await revealUserToken(env, old))!
-  expect((await nodeNames(await publicLink(raw)))).toEqual(['Third'])
+  // The legacy aggregate credential is not served until the 0033 backfill
+  // copies it into subscription_tokens; the old template fallback is gone.
+  expect((await publicLink(raw)).status).toBe(404)
   await run(backfill)
+  expect((await nodeNames(await publicLink(raw)))).toEqual(['Third'])
   const planId = `migration:template:${template.id}`
   const instanceId = `migration:binding:${JSON.stringify([actor, template.id])}`
   const { raw: independent } = await changeToken(env, actor, instanceId, actor, 'copy')
