@@ -25,8 +25,8 @@
 | 工作区 | `/data/workspace/subpanel-plan-refactor-phase7b` |
 | 分支 | `task/plan-refactor-phase7-regression` |
 | 分支基底 | `5d366b1d2`（origin/main 当时） |
-| 本轮提交 | 见 §1.1 提交号 |
-| 上游 | `origin/main`（分支尚未有远端同名分支，本轮新建推送） |
+| 本轮提交 | `9a60e62d2`（Phase 7-B: classify the regression failures and audit the cutover state） |
+| 远端 | `origin/task/plan-refactor-phase7-regression`，已推，指向 `9a60e62d2` |
 
 ### 1.1 本轮文件清单（KB 为 `du -h` 口径）
 
@@ -194,7 +194,7 @@
 - 提交邮箱：`92413270+chuyiyue@users.noreply.github.com`（已核对 `git config user.email`）。
 - 逐个 `git add`（未用 `git add -A`）。
 - 推送命令：`GIT_SSH_COMMAND="ssh -i ~/.ssh/subpanel-deploy -o IdentitiesOnly=yes" git push origin task/plan-refactor-phase7-regression`。
-- 结果：见提交后回填（若被执行风险检查拦下，将原样贴在此处，不硬闯）。
+- 结果：**已推上远端，未被执行风险检查拦下**。`git push origin task/plan-refactor-phase7-regression` 返回 `* [new branch] ... -> task/plan-refactor-phase7-regression`，EXIT=0；`git ls-remote` 核对远端 `refs/heads/task/plan-refactor-phase7-regression` = `9a60e62d2c9e3b59606bd164f34d0563dd408a20`，与本地 HEAD 一致。
 
 ---
 
