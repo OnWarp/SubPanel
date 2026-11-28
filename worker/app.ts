@@ -12,7 +12,7 @@ import { publicAccountRoutes } from './accounts/public-routes.js'
 import { adminRegistrationRoutes, registrationRoutes } from './accounts/registration-routes.js'
 import { catalogRoutes } from './catalog/routes.js'
 import { ApiError } from './platform/api-error.js'
-import { noStore, originGuard, securityHeaders } from './platform/http.js'
+import { noStore, originGuard, securityHeaders, SHELL_CONTENT_SECURITY_POLICY } from './platform/http.js'
 import { entitlementTemplateRoutes } from './delivery/entitlement-template-routes.js'
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
@@ -129,7 +129,10 @@ app.notFound(async (c) => {
     if (shell.ok) {
       const headers = new Headers(shell.headers)
       // The Worker supplies CSP for this document, including the browser domain probe.
-      headers.delete('Content-Security-Policy')
+      // Set it explicitly: the global securityHeaders middleware only adds
+      // a CSP when the response has none, so deleting it here would let the
+      // strict script-src 'self' come back and block the Vite dev preamble.
+      headers.set('Content-Security-Policy', SHELL_CONTENT_SECURITY_POLICY)
       return new Response(shell.body, { status: shell.status, headers })
     }
   }

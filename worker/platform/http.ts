@@ -13,6 +13,15 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: https://www.gravatar.com https://api.dicebear.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://*/api/system/instance https://*/.well-known/subpanel-verify",
 } as const
 
+// The SPA shell served by the Worker for the home routes needs
+// 'unsafe-inline' in script-src so the Vite dev preamble (an inline
+// module script) can run. The production build has no inline scripts,
+// so this is inert there. Other responses keep the strict CSP.
+export const SHELL_CONTENT_SECURITY_POLICY = SECURITY_HEADERS['Content-Security-Policy'].replace(
+  "script-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+)
+
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   try {
     await next()
