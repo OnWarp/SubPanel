@@ -3,8 +3,7 @@ import { subscriptionNotFound } from '../delivery/user-access.js'
 import { DomainService } from '../domains/domain-service.js'
 import { EntitlementNotFound, EntitlementResolver, readPlanUser, type PlanUser } from './entitlements.js'
 import { readPlanSummary, type MyPlanStatus, type PlanBucket } from './me.js'
-import { listActiveTokens } from './service.js'
-import { revealPlanToken } from './tokens.js'
+import { changeToken } from './service.js'
 
 // The plan model owns subscription output once an instance exists. Definition
 // rows alone are not enough: an install that backfilled definitions but never
@@ -90,13 +89,16 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
   ])
   let subscriptionUrl: string | null = null
   if (origin !== null) {
-    // A page load never mints or rotates a credential. Prefer the plan
-    // aggregate token, then the earlier aggregate access token, which the
-    // public route still resolves while no plan aggregate token exists.
-    const tokens = await listActiveTokens(db, userId)
-    const aggregate = tokens.find(token => token.scope === 'aggregate')
-    const raw = aggregate ? await revealPlanToken(env, aggregate) : null
-    subscriptionUrl = raw !== null ? `${origin}/s/${raw}` : null
+    // Mirror the earlier template reader, which creates its access row on
+    // first view: mint the aggregate token once, then reuse it. A failed
+    // reveal (migrated row without ciphertext) leaves the page offering a
+    // reset instead of a copy.
+    try {
+      const { raw } = await changeToken(env, userId, null, userId, 'copy')
+      subscriptionUrl = `${origin}/s/${raw}`
+    } catch {
+      subscriptionUrl = null
+    }
   }
   const packages = rows.results.map(row => ({
     instanceId: row.id,

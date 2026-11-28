@@ -15,14 +15,19 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
 const page = await context.newPage()
 
-async function api(path, data, method = "POST") {
-  const origin = new URL(page.url() || baseURL).origin
-  const response = await page.request.fetch(path, { method, data, headers: { origin, 'content-type': 'application/json' } })
+const origin = () => new URL(page.url() || baseURL).origin
+
+async function api(path, data, method = 'POST') {
+  const response = await page.request.fetch(path, {
+    method, data, headers: { origin: origin(), 'content-type': 'application/json' },
+  })
   if (!response.ok()) throw new Error(`${method} ${path} -> ${response.status()} ${await response.text()}`)
   return response.status() === 204 ? null : response.json()
 }
 
 async function login(username, password) {
+  // A signed-in session redirects /login away, so clear it first.
+  await page.request.post('/api/account/logout', { headers: { origin: origin(), 'content-type': 'application/json' }, data: {} }).catch(() => {})
   await page.goto('/login')
   await page.getByLabel('用户名', { exact: true }).fill(username)
   await page.getByLabel('密码', { exact: true }).fill(password)
@@ -38,17 +43,20 @@ async function shot(name) {
 async function seed() {
   await page.goto('/')
   const setup = page.getByRole('heading', { name: '初始化管理员' })
+  const loginForm = page.getByRole('button', { name: '登录', exact: true })
+  await setup.or(loginForm).waitFor({ state: 'visible', timeout: 30_000 })
   if (await setup.isVisible().catch(() => false)) {
     await page.getByLabel('管理员用户名').fill('Admin')
     await page.getByLabel('管理员密码').fill(adminPassword)
-    await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
+    await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET ?? '')
     await page.getByRole('button', { name: '创建管理员' }).click()
+    await page.waitForURL(/\/login$/)
   }
   await login('admin', adminPassword)
   await api('/api/admin/system/registration', { mode: 'invite' }, 'PUT')
   const invite = await api('/api/admin/invites', {})
   const registered = await page.request.post('/api/register', {
-    headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' },
+    headers: { origin: origin(), 'content-type': 'application/json' },
     data: { username: 'phase6-member', password: userPassword, email: userEmail, inviteCode: invite.invite.code },
   })
   if (!registered.ok() && registered.status() !== 409) throw new Error(`register ${registered.status()}`)
@@ -60,16 +68,16 @@ async function seed() {
   const group = await api('/api/admin/catalog/groups', {
     name: '阶段六节点组', sourceIds: [source.source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
   })
-  const { plan } = await api('/api/admin/plans', {
+  const plan = await api('/api/admin/plans', {
     name: '阶段六套餐', description: '阶段六个人中心套餐', nodeGroupIds: [group.group.id],
     durationSeconds: 30 * 86400, enabled: true, remark: null,
   })
   const codes = await api('/api/admin/redeem-codes', {
-    planId: plan.id, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
+    planId: plan.plan.id, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
   })
   await login('phase6-member', userPassword)
   const redeemed = await page.request.post('/api/me/plans/redeem', {
-    headers: { origin: new URL(page.url()).origin, 'content-type': 'application/json' },
+    headers: { origin: origin(), 'content-type': 'application/json' },
     data: { code: codes.codes[0].code, idempotencyKey: crypto.randomUUID() },
   })
   if (!redeemed.ok()) throw new Error(`redeem ${redeemed.status()} ${await redeemed.text()}`)

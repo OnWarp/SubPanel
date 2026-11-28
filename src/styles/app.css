@@ -88,7 +88,7 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
    Scrolling stays inside the panel; the sidebar nav scrolls on its own. */
 body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); background: var(--color-canvas); }
-.sidebar { display: grid; grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 0; box-shadow: none; background: var(--color-canvas); color: var(--color-text); }
+.sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 0; box-shadow: none; background: var(--color-canvas); color: var(--color-text); }
 .sidebar-brand { display: flex; padding: 4px 0 12px; align-items: center; gap: 10px; }
 .sidebar-brand > div { display: grid; min-width: 0; line-height: 1.25; }
 .sidebar-brand > div strong { font-size: 20px; font-weight: var(--weight-strong); letter-spacing: -.01em; }

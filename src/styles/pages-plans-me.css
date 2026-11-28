@@ -5,7 +5,7 @@
  */
 
 /* Personal center: profile row, overview card, settings list. */
-.upd-mine .page-stack { gap: 0; width: 100%; max-width: 720px; margin-inline: auto; }
+.page-stack.upd-mine { gap: 0; width: 100%; max-width: 720px; margin-inline: auto; }
 
 .upd-mine-profile {
   display: flex;
@@ -371,6 +371,13 @@
   background: var(--color-surface);
 }
 
+.upd-plan-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .upd-plan-range {
   margin: 0;
   color: var(--color-text);
@@ -502,7 +509,7 @@
 .upd-redeem-detail dd { margin: 0; font-weight: var(--weight-medium); }
 
 @media (width < 768px) {
-  .upd-mine .page-stack,
+  .page-stack.upd-mine,
   .upd-plans.page-stack { max-width: none; }
 
   .upd-mine-overview-top { padding: 16px; }

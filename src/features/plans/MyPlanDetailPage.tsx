@@ -53,8 +53,7 @@ export function MyPlanDetailPage() {
       {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
         : !plan ? <DetailSkeleton /> : <>
           <section className="upd-plan-detail" aria-label="套餐详情">
-            <div className="upd-plan-card-head">
-              <strong>{plan.name}</strong>
+            <div className="upd-plan-detail-head">
               <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>
             </div>
             <p className="upd-plan-range">{planRangeText(plan.startsAt, plan.expiresAt)}</p>
