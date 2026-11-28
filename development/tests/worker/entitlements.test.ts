@@ -186,7 +186,15 @@ describe('admin routes and registration trials', () => {
     await linkPlan(plan.id)
     expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'grant',planId: plan.id })).status).toBe(200)
     const detail = await fetchApi('/api/admin/users/usr_1',withCookie(cookie))
-    expect(await detail.json()).toMatchObject({ entitlement: { state: 'active' } })
+    expect(await detail.json()).toMatchObject({ entitlement: { state: 'none', current: null, latest: null } })
+    const definition = await createDefinition(env.DB, {
+      name: 'New plan', description: '', enabled: true, remark: null, durationSeconds: 86400, nodeGroupIds: [],
+    }, 'usr_1')
+    const { instance } = await assignPlan(env, 'usr_1', definition.id, { durationMode: 'inherit' }, 'usr_1')
+    const newDetail = await fetchApi('/api/admin/users/usr_1', withCookie(cookie))
+    expect(await newDetail.json()).toMatchObject({ entitlement: {
+      state: 'active', current: { id: instance.id, expiresAt: expect.any(String), plan: { name: 'New plan', durationDays: 1 } },
+    } })
     expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'renew' })).status).toBe(200)
     expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'revoke' })).status).toBe(200)
     expect((await admin(`/api/admin/plans/${plan.id}`,{},'DELETE')).status).toBe(409)

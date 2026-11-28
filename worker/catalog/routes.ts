@@ -18,11 +18,9 @@ import { catalogSnapshotSchema, groupIdSchema, groupRulesSchema, formatOverrideS
 import { readCatalog, writeCatalog } from './repository.js'
 import { RemoteFetchError } from './remote.js'
 import { detectImport } from '../import/detect.js'
-import { countTemplateGroupReferences } from '../delivery/entitlement-templates.js'
 
 import { CLIENT_IDS, prepareClientRender, renderClient } from '../renderers/index.js'
-import { listPlans } from '../delivery/plans.js'
-import { plansUsingGroup } from '../plans/service.js'
+import { groupPlanReferences, plansUsingGroup } from '../plans/service.js'
 import { resolveGroupCandidates, resolveGroupNodes } from './groups.js'
 import { MAX_NODES } from './repository.js'
 import { logAudit } from '../admin/audit.js'
@@ -347,7 +345,7 @@ catalogRoutes.post('/groups/preview', async (c) => {
     matched: matching.length, disabled: matching.length - nodes.length,
     incompatible: nodes.length - prepared.outputNodes, outputNodes: prepared.outputNodes,
     nodes: nodes.filter((node) => !skipped.has(node.id)).map(({ id, displayName }) => ({ id, displayName })),
-    affectedSubscriptions: groupId ? await countTemplateGroupReferences(c.env.DB, groupId) : 0,
+    affectedSubscriptions: groupId ? (await plansUsingGroup(c.env.DB, groupId)).filter(plan => plan.status !== 'archived').length : 0,
   })
 })
 
@@ -406,18 +404,16 @@ catalogRoutes.delete('/groups/:groupId', async (c) => {
   if (!id.success) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
   const snapshot = await readCatalog(c.env)
   if (!snapshot.groups.some(({ id: groupId }) => groupId === id.data)) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const [plans, templates, definitions] = await Promise.all([
-    listPlans(c.env.DB), countTemplateGroupReferences(c.env.DB, id.data), plansUsingGroup(c.env.DB, id.data),
-  ])
-  const activePlans = plans.filter((plan) => plan.enabled && plan.groupIds.includes(id.data)).length
-  if (templates || activePlans || definitions.length) {
-    const parts = [
-      definitions.length ? `套餐 ${definitions.map((plan) => plan.name).join('、')}` : '',
-      templates ? `${templates} 个订阅模板` : '',
-      activePlans ? `${activePlans} 个启用的旧计划` : '',
-    ].filter(Boolean)
+  const references = await groupPlanReferences(c.env.DB, id.data)
+  if (references.length) {
+    const plans = references.map(({ plan }) => plan)
+    const templates = references.filter(({ source, plan }) => source === 'template' && plan.status !== 'archived').length
+    const activePlans = references.filter(({ source, plan }) => source === 'legacy_plan' && plan.status === 'enabled').length
+    const parts = [`套餐 ${plans.map((plan) => plan.name).join('、')}`]
+    if (templates) parts.push(`${templates} 个订阅模板`)
+    if (activePlans) parts.push(`${activePlans} 个启用的旧计划`)
     throw apiError(409, 'GROUP_IN_USE', `请先解除引用：${parts.join('，')}`, {
-      subscriptions: 0, templates, activePlans, plans: definitions,
+      subscriptions: 0, templates, activePlans, plans,
     })
   }
   await writeCatalog(c.env, { ...snapshot, groups: snapshot.groups.filter(({ id: groupId }) => groupId !== id.data) })

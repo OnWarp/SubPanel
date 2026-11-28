@@ -1,5 +1,5 @@
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { bindFixtureTemplate, setupContractedAdmin, setupContractedPlansAdmin } from './helpers'
+import { bindFixtureTemplate, setupContractedPlansAdmin } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../../worker/accounts/password'
@@ -162,6 +162,13 @@ describe('D1 admin user management (batch 8)', () => {
     expect(pageTwo.body.users).toHaveLength(2)
     expect(pageTwo.body.page).toBe(2)
 
+    const plan = await createDefinition(env.DB, {
+      name: 'Alice plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: ['grp_1'],
+    }, 'usr_1')
+    const { instance } = await assignPlan(env, alice.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
+    await assignPlan(env, alice.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
+    await env.DB.prepare("UPDATE user_plans SET status='revoked' WHERE user_id=? AND id<>?").bind(alice.id, instance.id).run()
+
     const detailResponse = await adminCall(admin, `/api/admin/users/${alice.id}`)
     expect(detailResponse.status).toBe(200)
     const detail = await detailResponse.json() as {
@@ -169,7 +176,10 @@ describe('D1 admin user management (batch 8)', () => {
       subscriptions: Array<{ id: string, groupIds: string[] }>
       invitationRedemptions: Array<{ invitationUsername: string }>
     }
-    expect(detail.user.subscriptionCount).toBe(2)
+    expect(detail.user.subscriptionCount).toBe(1)
+    expect(detail).toMatchObject({ entitlement: { state: 'active', current: {
+      id: instance.id, expiresAt: null, plan: { name: 'Alice plan', groupIds: ['grp_1'] },
+    } } })
     expect(detail.subscriptions).toEqual([])
 
     await env.DB.prepare(
@@ -514,7 +524,7 @@ describe('D1 admin user management (batch 8)', () => {
 
 describe('KV account fallback', () => {
   beforeEach(async () => {
-    await setupContractedAdmin()
+    await setupContractedPlansAdmin()
     await env.DB.prepare('DELETE FROM system_settings WHERE key=?').bind(ACCOUNTS_D1_READY_KEY).run()
     await setupAdmin()
   })
