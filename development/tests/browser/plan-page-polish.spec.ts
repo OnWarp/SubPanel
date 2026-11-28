@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Plan page UI polish: search input width / focus ring + sidebar toggle.
-// Runs against a vite dev server on 4191 (SUBPANEL_EXTERNAL_SERVER=1).
-test.use({ baseURL: 'http://127.0.0.1:4191' })
+// Runs against the configured dev server (SUBPANEL_EXTERNAL_SERVER=1).
 
 const adminPassword = 'correct horse battery staple'
 
