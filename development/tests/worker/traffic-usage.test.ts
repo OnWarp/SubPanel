@@ -6,7 +6,7 @@ import {
   measuredTrafficForSubscription,
   trafficUsageFromMeasurement,
 } from '../../../worker/delivery/traffic-usage'
-import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const gib = (value: number) => value * BYTES_PER_TRAFFIC_GB
 
@@ -45,7 +45,7 @@ describe('traffic usage seam', () => {
 })
 
 describe('user traffic fields stay absent without a meter', () => {
-  beforeEach(setupContractedAdmin)
+  beforeEach(setupContractedPlansAdmin)
 
   it('keeps usedGb and remainingGb off the unified subscription and entitlement summaries', async () => {
     const account = await createFixtureAccount('traffic-user', 'traffic user password')

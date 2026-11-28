@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { hashToken } from '../../../worker/platform/crypto'
 import { shareEntityKey } from '../../../worker/shares/repository'
 import { DEFAULT_SHARE_SETTINGS, type ShareSettings } from '../../../worker/shares/schema'
-import { bindFixtureTemplate, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { bindFixtureTemplate, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 type ShareView = {
   id: string
@@ -31,7 +31,7 @@ type ShareView = {
 
 type ErrorBody = { error: { code: string, message: string } }
 
-beforeEach(setupContractedAdmin)
+beforeEach(setupContractedPlansAdmin)
 
 async function expectError(response: Response, status: number, code: string): Promise<void> {
   expect(response.status).toBe(status)

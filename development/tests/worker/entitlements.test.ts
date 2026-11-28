@@ -6,13 +6,14 @@ import { readUserAccess } from '../../../worker/delivery/user-access'
 import { getSubscriptionPlanSummary, operateSubscriptionPlan, savePlan, deletePlan, listPlans } from '../../../worker/delivery/plans'
 import { setEmailVerificationDeliverer } from '../../../worker/accounts/email'
 import { putSetting, putRegistrationMode } from '../../../worker/db/settings-repository'
-import { bindFixtureTemplate, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { assignPlan, createDefinition, mutateInstance } from '../../../worker/plans/service'
+import { jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch(`${TEST_ORIGIN}${path}`,init)
 let cookie: string
 beforeEach(async () => {
-  await setupContractedAdmin()
+  await setupContractedPlansAdmin()
   cookie = await login()
 })
 afterEach(() => setEmailVerificationDeliverer(null))
@@ -119,10 +120,15 @@ async function download(client: string) {
   return fetchApi(`${new URL(subscriptionUrl).pathname}/${client}`)
 }
 describe('live unified subscription gating', () => {
-  it('delivers groups without a plan and keeps empty output semantics', async () => {
-    expect((await download('generic')).status).toBe(404)
+  it('delivers plan groups and keeps empty output semantics', async () => {
     const groupIds = await deliveryFixture()
-    await bindFixtureTemplate('usr_1', { name: 'Manual authorization', groupIds })
+    const empty = await fetchApi('/api/user/subscription', withCookie(cookie))
+    expect(empty.status).toBe(200)
+    expect(await empty.json()).toMatchObject({ status: 'none', subscriptionUrl: null })
+    const plan = await createDefinition(env.DB, {
+      name: 'Manual authorization', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: groupIds,
+    }, 'usr_1')
+    await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
     const response = await download('mihomo')
     expect(response.status).toBe(200)
     expect(parseYaml(await response.text()).proxies).toHaveLength(2)
@@ -130,17 +136,29 @@ describe('live unified subscription gating', () => {
   })
   it('removes expired and revoked plan nodes from delivery', async () => {
     const groupIds = await deliveryFixture()
-    const plan = await savePlan(env.DB, { name: 'Expiring', groupIds, durationDays: 1 })
-    await linkPlan(plan.id, groupIds)
-    await operate('grant', plan.id, '', NOW)
-    expect((await getSubscriptionPlanSummary(env.DB, 'usr_1')).state).toBe('expired')
-    expect((await download('mihomo')).status).toBe(410)
-    await operate('renew')
+    const plan = await createDefinition(env.DB, {
+      name: 'Expiring', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: groupIds,
+    }, 'usr_1')
+    const now = Date.now()
+    const { instance } = await assignPlan(env, 'usr_1', plan.id, {
+      durationMode: 'custom', startsAt: now - 10_000, expiresAt: now + 60_000,
+    }, 'usr_1')
     const live = await download('mihomo')
     expect(live.status).toBe(200)
     expect(parseYaml(await live.text()).proxies).toHaveLength(2)
-    await operate('revoke')
-    expect((await download('mihomo')).status).toBe(404)
+    await env.DB.prepare('UPDATE user_plans SET expires_at=? WHERE id=?').bind(now - 1000, instance.id).run()
+    expect(await (await fetchApi('/api/user/subscription', withCookie(cookie))).json()).toMatchObject({ status: 'expired' })
+    const expired = await download('mihomo')
+    expect(expired.status).toBe(200)
+    expect(parseYaml(await expired.text()).proxies).toHaveLength(0)
+    await env.DB.prepare('UPDATE user_plans SET expires_at=? WHERE id=?').bind(now + 60_000, instance.id).run()
+    const renewed = await download('mihomo')
+    expect(renewed.status).toBe(200)
+    expect(parseYaml(await renewed.text()).proxies).toHaveLength(2)
+    await mutateInstance(env.DB, instance.id, { action: 'revoke' }, 'usr_1')
+    const revoked = await download('mihomo')
+    expect(revoked.status).toBe(200)
+    expect(parseYaml(await revoked.text()).proxies).toHaveLength(0)
   })
 })
 

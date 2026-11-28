@@ -59,16 +59,12 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     })
     const groupId = String(groupResult.group.id)
 
-    const { template } = await post(page, '/api/admin/subscription-templates', {
-      name: 'Unified browser authorization',
-      config: {
-        groupIds: [groupId], nodeIds: [], duration: { value: 1, unit: 'month' },
-        quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
-      },
+    const { plan } = await post(page, '/api/admin/plan-definitions', {
+      name: 'Unified browser authorization', durationSeconds: null, nodeGroupIds: [groupId],
     })
-    await post(page, `/api/admin/users/${userId}/template-bindings/${template.id}`, {
-      mode: 'assign', requestId: crypto.randomUUID(), expectedRevision: 0, expiry: { type: 'permanent' },
-    }, 'PUT')
+    await post(page, `/api/admin/users/${userId}/plans`, {
+      planId: plan.id, durationMode: 'permanent', idempotencyKey: crypto.randomUUID(),
+    })
 
     await page.locator('.sidebar .admin-account summary').click()
     await page.getByRole('navigation', { name: '管理员账号菜单' }).getByRole('button', { name: '退出登录' }).click()
@@ -85,7 +81,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(link).toHaveText(/\/s\/••••••••$/u)
     await page.getByRole('button', { name: '复制', exact: true }).click()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
-    await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9]{16}$/u)
+    await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
     const originalLink = await clipboard()
     const download = (url: string) => page.request.get(`${new URL(url).pathname}/mihomo`)
     expect((await download(originalLink)).status()).toBe(200)

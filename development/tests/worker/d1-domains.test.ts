@@ -6,6 +6,7 @@ import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getSetting } from '../../../worker/db/settings-repository'
 import { DomainService, invalidateGateCache, normalizeHostname } from '../../../worker/domains/domain-service'
+import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { invalidatePlatformRendererCache } from '../../../worker/domains/service'
 import { applyMigrations } from './d1'
 import {
@@ -14,6 +15,7 @@ import {
   bindFixtureTemplate,
   createFixtureAccount,
   setupContractedAdmin,
+  setupContractedPlansAdmin,
   jsonRequest,
   login,
   resetData,
@@ -465,7 +467,7 @@ describe('domain CRUD and verification rules', () => {
 
 describe('delivery links and share links', () => {
   beforeEach(async () => {
-    await setupContractedAdmin()
+    await setupContractedPlansAdmin()
     await reseedDomains()
     adminCookie = await login()
   })
@@ -478,6 +480,15 @@ describe('delivery links and share links', () => {
     expect(source.status).toBe(201)
     const { nodes } = await (await fetchApi('/api/admin/catalog', auth)).json<{ nodes: { id: string }[] }>()
     const template = await bindFixtureTemplate('usr_1', { name: 'Domain template', nodeIds: [nodes[0].id] })
+    const group = await fetchApi('/api/admin/catalog/groups', jsonRequest({
+      name: 'Domain plan group', sourceIds: [], includedNodeIds: [nodes[0].id], excludedNodeIds: [], nodeOrder: [],
+    }, auth))
+    expect(group.status).toBe(201)
+    const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
+    const plan = await createDefinition(env.DB, {
+      name: 'Domain plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+    }, 'usr_1')
+    await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
     const summary = await fetchApi('/api/user/subscription', auth)
     expect(summary.status).toBe(200)
     const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
