@@ -1,4 +1,4 @@
-import { Network } from 'lucide-react'
+import { Download, Network } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, peekApi, watchApi, type AdminSubscription } from '../../app/api'
@@ -11,6 +11,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { StatCard } from '../../ui/StatCard'
 import { StatusPill } from '../../ui/StatusPill'
 import { QuickEntryCard } from '../../ui/QuickEntryCard'
+import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import { getExpiryState } from '../delivery/expiry'
 import type { Notice } from '../notices/types'
 import { homeTrafficLine } from './home-traffic'
@@ -43,11 +44,16 @@ export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, s
 }
 
 function HomeFrame({ children }: { children: ReactNode }) {
+  const downloadsEnabled = useDownloadsEnabled()
   return (
     <PageContainer width="list">
       <div className="page-stack nav-home upd-page upd-home">
         <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
         {children}
+        <nav className="user-quick-grid" aria-label="快捷入口">
+          <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
+          {downloadsEnabled && <QuickEntryCard icon={<Download />} title="下载客户端" href="/apps" />}
+        </nav>
       </div>
     </PageContainer>
   )
@@ -100,9 +106,6 @@ function LegacyHomePage() {
       {current ? <p className="upd-home-import"><Link to="/subscriptions">导入客户端</Link></p> : null}
     </>}
     <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
-    <nav className="user-quick-grid" aria-label="快捷入口">
-      <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
-    </nav>
   </HomeFrame>
 }
 

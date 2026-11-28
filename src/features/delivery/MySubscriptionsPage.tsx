@@ -13,7 +13,6 @@ import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusPill } from '../../ui/StatusPill'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import { PersonalRedemptions } from '../redemption/PersonalRedemptions'
 import { CreateShareForm } from '../shares/ShareDialog'
 import { subscriptionFormatLink } from '../user/client-import'
@@ -25,7 +24,6 @@ import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnif
 
 function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; reload: () => void }) {
   const [params] = useSearchParams()
-  const downloads = useDownloadsEnabled()
   const [dialog, setDialog] = useState<'import' | 'reset' | 'share' | 'revoke' | 'redeem' | null>(null)
   const [shareUrl, setShareUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,14 +82,8 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
       {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
       <div className="upd-import-actions">
         {entries.length > 0 && summary.hasAvailableNodes && <Button onClick={() => open('import')}>导入客户端</Button>}
-        {summary.shareEnabled && summary.hasAvailableNodes && <Button variant="secondary" onClick={() => open('share')}>分享</Button>}
-        {(link || summary.shareEnabled || downloads) && <details className="diagnostic-disclosure"><summary>更多</summary>
-          <div className="upd-import-actions">
-            {link && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
-            {summary.shareEnabled && <Button variant="secondary" onClick={() => open('revoke')}>撤销全部分享</Button>}
-            {downloads && <Link className="button secondary" to="/apps">下载客户端</Link>}
-          </div>
-        </details>}
+        {summary.shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
+        {link && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
       </div>
     </section>
     {packages.length > 0 ? <section className="content-section upd-sub-packages" aria-labelledby="sub-packages-title">
@@ -112,19 +104,20 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
     <div className="upd-import-actions">
       <Button variant="primary" as="link" to="/me/plans"><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
     </div>
-    <Dialog open={dialog === 'import'} appearance="content" title="导入客户端" onClose={close}>
-      <SubscriptionImports entries={entries} />
+    <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
+      {dialog === 'import' && <SubscriptionImports entries={entries} />}
     </Dialog>
     <Dialog open={dialog === 'redeem'} appearance="content" title="兑换套餐" size="l" onClose={close} busy={busy}>
       {dialog === 'redeem' && <PersonalRedemptions unified onRedeemed={reload} onPending={setBusy} />}
     </Dialog>
-    <Dialog open={dialog === 'share'} appearance="content" title="分享订阅" onClose={close} busy={busy}>
-      {dialog === 'share' && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
+    <Dialog open={summary.shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
+      footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
+      {dialog === 'share' && summary.hasAvailableNodes && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
         : <CreateShareForm scope={{ type: 'unified' }} onCancel={close} onPending={setBusy} onCreated={(_share, url) => setShareUrl(url)} />)}
     </Dialog>
-    <ConfirmDialog open={dialog === 'reset' || dialog === 'revoke'} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
+    <ConfirmDialog open={dialog === 'reset' || (summary.shareEnabled && dialog === 'revoke')} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
       description={error || (dialog === 'reset' ? '旧链接将立即失效，请重新导入客户端' : '现有分享链接将失效')}
-      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={close}
+      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={dialog === 'revoke' ? () => { setDialog('share'); setError('') } : close}
       onConfirm={() => dialog === 'reset' ? submit(`${unifiedSubscriptionPath}/reset-token`, '旧链接已失效') : submit('/api/shares/revoke-all', '已撤销全部分享')} />
     </div>
   </PageContainer>

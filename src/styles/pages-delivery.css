@@ -406,10 +406,11 @@
   min-width: 0;
 }
 
-.subscription-imports details[open] > summary {
-  margin-bottom: var(--space-2);
+.subscription-import-dialog .sp-dialog-panel {
+  max-height: calc(var(--dialog-available-height, var(--dialog-viewport-height, 100dvh)) - 32px);
 }
 
-.subscription-imports details > .upd-import-actions + * {
-  margin-top: var(--space-2);
+.subscription-import-dialog .sp-dialog-body {
+  flex: 0 1 auto;
+  padding-block-start: var(--space-1);
 }

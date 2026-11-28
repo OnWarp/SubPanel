@@ -45,40 +45,30 @@ export function SubscriptionImports({ entries, children, modal = false }: { entr
     <CopyButton value={entry.link} label={`复制 ${entry.label} 链接`} iconOnly={iconOnly}
       onError={() => setFeedback('无法复制链接')} onCopied={() => setFeedback('')} />
   )
-  const importLink = (label: string, href: string, key?: string) => (
-    <a key={key} className="button secondary" href={href} onClick={startImport}>
+  const importLink = (label: string, href: string) => (
+    <a className="button secondary" href={href} onClick={startImport}>
       <ArrowUpRight aria-hidden="true" size={16} />{label}
     </a>
   )
 
   if (!imports.length && !children) return null
+  const rows = [...preferred, ...more].map(entry => <div className="upd-import-actions" key={entry.client}>
+    {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
+  </div>)
+  const warning = feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>
   if (modal) return <>
     <button className="button secondary" type="button" onClick={() => setOpen(true)}>导入客户端</button>
     <Dialog open={open} title="导入客户端" size="m" onClose={() => { cancelAttempt.current?.(); setFeedback(''); setOpen(false) }}>
       <div className="form-stack">
-        {[...preferred, ...more].map(entry => <div className="upd-import-actions" key={entry.client}>
-          {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
-        </div>)}
+        {rows}
         {children}
-        {feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>}
+        {warning}
       </div>
     </Dialog>
   </>
-  return (
-    <div className="subscription-imports">
-      {preferred.length > 0 && <div className="upd-import-actions">
-        {preferred.map(entry => importLink(entry.label, entry.href!, entry.client))}
-      </div>}
-      {(more.length > 0 || children) && <details className="diagnostic-disclosure">
-        <summary>更多导入方式</summary>
-        {more.length > 0 && <div className="upd-import-actions">
-          {more.map(entry => <div className="upd-import-actions" key={entry.client}>
-            {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
-          </div>)}
-        </div>}
-        {children}
-      </details>}
-      {feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>}
-    </div>
-  )
+  return <div className="subscription-imports">
+    {rows}
+    {children}
+    {warning}
+  </div>
 }
