@@ -2,9 +2,10 @@ import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { expiryFromDuration } from '../../../shared/subscription-duration'
 import { createShare, exportShare, readShareMeta } from '../../../worker/shares/service'
-import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { assignPlan, createDefinition } from '../../../worker/plans/service'
+import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
-beforeEach(setupContractedAdmin)
+beforeEach(setupContractedPlansAdmin)
 
 const fetchApi = (path: string, init?: RequestInit) => exports.default.fetch(TEST_ORIGIN + path, init)
 
@@ -35,7 +36,10 @@ it('keeps the unified subscription private to its owner and administrators', asy
   const alice = await owner('alice-p1')
   const bob = await owner('bob-p1')
   const groupId = await createGroup(admin)
-  await bindFixtureTemplate(bob.id, { name: 'Bob binding', groupIds: [groupId] })
+  const plan = await createDefinition(env.DB, {
+    name: 'Bob plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+  }, 'usr_1')
+  await assignPlan(env, bob.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
   const account = '/api/user/subscription'
   const bobAdmin = `/api/admin/users/${bob.id}/subscription/summary`
   expect((await fetchApi(account)).status).toBe(401)

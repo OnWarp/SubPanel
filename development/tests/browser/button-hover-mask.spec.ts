@@ -196,16 +196,14 @@ test.describe('touch tap on icon button', () => {
     await expect(toggle).toBeVisible()
     const box = await toggle.boundingBox()
     expect(box).not.toBeNull()
-    // NOTE: asserting on the *computed background*, not matches(':hover').
-    // A probe proved that on touch, the hover background stays painted after
-    // a tap (computed bg stays at the hover colour) while matches(':hover')
-    // still returns false, so a :hover assertion is a false negative here.
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const beforeTap = await toggle.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),
       bg: getComputedStyle(node).backgroundColor,
     }))
     await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2)
     await page.waitForTimeout(400)
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const afterTap = await toggle.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),
       bg: getComputedStyle(node).backgroundColor,
@@ -221,7 +219,20 @@ test.describe('touch tap on icon button', () => {
     }))
     await toggle.screenshot({ path: join(outDir, 'touch-toggle-after-elsewhere.png') })
     writeFileSync(join(outDir, 'touch-toggle-tap.json'), JSON.stringify({ beforeTap, afterTap, afterElsewhere }, null, 2))
-    expect(afterTap.bg, 'sidebar toggle kept the hover background after tap').toBe(beforeTap.bg)
-    expect(afterElsewhere.bg, 'sidebar toggle kept the hover background after tapping elsewhere').toBe(beforeTap.bg)
+    const collapsedBackground = await toggle.evaluate((node) => {
+      const swatch = document.createElement('span')
+      swatch.style.backgroundColor = 'var(--color-primary-soft)'
+      node.appendChild(swatch)
+      const color = getComputedStyle(swatch).backgroundColor
+      swatch.remove()
+      return color
+    })
+    expect(afterTap.bg).toBe(collapsedBackground)
+    expect(afterTap.bg).not.toBe(beforeTap.bg)
+    expect(afterElsewhere.bg).toBe(afterTap.bg)
+    expect(afterElsewhere.hoverMatches).toBe(false)
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveCSS('background-color', beforeTap.bg)
   })
 })

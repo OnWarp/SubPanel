@@ -5,9 +5,10 @@ import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { createEntitlementTemplate, updateEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
 import { mutateBinding, mutateBindingsByUser, readBindings } from '../../../worker/delivery/bindings'
 import { aggregateBindings, resolveUserSubscription, uniqueConnections } from '../../../worker/delivery/aggregate'
-import { readUserAccess, userSubscriptionPublicReady } from '../../../worker/delivery/user-access'
+import { readUserAccess, revealUserToken, userSubscriptionPublicReady } from '../../../worker/delivery/user-access'
 import { enforceUnifiedOutputLimit, loadUnifiedArtifact } from '../../../worker/delivery/unified-artifacts'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { assignPlan, createDefinition, updateDefinition } from '../../../worker/plans/service'
+import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const userId = 'usr_1'
 const instant = Date.parse('2027-01-31T13:00:00.000Z')
@@ -17,6 +18,7 @@ let templateId: string
 let nodeId: string
 let otherNodeId: string
 let groupId: string
+let planGroupIds: string[]
 
 const config = (nodeIds: string[], quotaBytes: number | null = null) => ({
   groupIds: [], nodeIds, duration: { unit: 'month' as const, value: 1 }, quotaBytes,
@@ -31,8 +33,14 @@ const assign = (expectedRevision: number, startsAt: number, expiresAt: number | 
 })
 const resolve = async (now: number, id = userId) => resolveUserSubscription(env.DB, id, now, await readCatalog(env))
 
+const createPlan = (nodeGroupIds = [planGroupIds[0]]) => createDefinition(env.DB, {
+  name: 'Unified plan fixture', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds,
+}, userId)
+const grantPlan = (planId: string, startsAt: number, expiresAt: number | null) => assignPlan(env, userId, planId,
+  expiresAt === null ? { durationMode: 'permanent', startsAt } : { durationMode: 'custom', startsAt, expiresAt }, userId)
+
 beforeEach(async () => {
-  await setupContractedAdmin()
+  await setupContractedPlansAdmin()
   cookie = await login()
   const create = async (path: string, body: unknown) => {
     const response = await invoke(path, withCookie(cookie, jsonRequest(body)))
@@ -47,6 +55,13 @@ beforeEach(async () => {
   const { group } = await create('/api/admin/catalog/groups', { name: 'Unified group', sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] })
   groupId = group.id
   ;[nodeId, otherNodeId] = (await readCatalog(env)).nodes.map(({ id }) => id)
+  planGroupIds = []
+  for (const id of [nodeId, otherNodeId]) {
+    const { group: nodeGroup } = await create('/api/admin/catalog/groups', {
+      name: `Single node ${id}`, sourceIds: [], includedNodeIds: [id], excludedNodeIds: [], nodeOrder: [],
+    })
+    planGroupIds.push(nodeGroup.id)
+  }
   templateId = (await makeTemplate([nodeId])).id
 })
 
@@ -92,13 +107,13 @@ it('reports administrative summary states and separates permanent and finite gra
   const now = Date.now()
   const expired = now - 1000
   const finite = now + 60_000
-  const first = await mutateBinding(env, userId, templateId, assign(0, now - 10_000, expired), userId, now)
+  const plan = await createPlan()
+  await grantPlan(plan.id, now - 10_000, expired)
   expect(await summary()).toMatchObject({
     status: 'expired', effectiveBindingCount: 0, latestExpiresAt: null, lastExpiredAt: new Date(expired).toISOString(),
   })
-  const other = await makeTemplate([nodeId])
-  const next = await mutateBinding(env, userId, templateId, assign(first.revision, now - 100, finite), userId, now)
-  await mutateBinding(env, userId, other.id, assign(next.revision, now - 100, null), userId, now)
+  await grantPlan(plan.id, now - 100, finite)
+  await grantPlan(plan.id, now - 100, null)
   expect(await summary()).toMatchObject({
     status: 'active', effectiveBindingCount: 2, latestExpiresAt: new Date(finite).toISOString(),
     expiresAt: null, permanent: true, nodes: [{ name: expect.any(String), protocol: expect.any(String) }],
@@ -148,35 +163,48 @@ it('resolves the union across future, permanent, disabled and exact expiry bound
     { ...node, id: 'node_780', transport: { type: 'ws' } }])).toHaveLength(4)
 })
 
-it('validates conditional GET against account and token changes, and invalidates published templates and catalog content', async () => {
+it('validates conditional GET, retains the migrated aggregate link and renders current plan and catalog data', async () => {
   const now = Date.now()
-  const binding = await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
+  await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
+  const legacyAccess = await readUserAccess(env.DB, { userId })
+  const legacyToken = await revealUserToken(env, legacyAccess)
+  expect(legacyToken).toMatch(/^[A-Za-z0-9]{16}$/)
+  const path = `/s/${legacyToken}`
+  expect((await invoke(path)).status).toBe(404)
+  // Copy the legacy credential as 0033 does, then exercise the real public path.
+  await env.DB.prepare(`INSERT INTO subscription_tokens (id,scope,user_id,token_digest,token_ciphertext,created_at)
+    SELECT 'migration:access:' || user_id,'aggregate',user_id,token_hash,encrypted_token,created_at
+    FROM user_subscription_access WHERE user_id=?`).bind(userId).run()
+  const plan = await createPlan()
+  const { instance } = await grantPlan(plan.id, now - 100, null)
   await env.DB.prepare('DELETE FROM system_settings WHERE key=?').bind(userSubscriptionPublicReady).run()
   expect((await invoke('/api/user/subscription', withCookie(cookie))).status).toBe(404)
+  expect((await invoke(path)).status).toBe(404)
   await markModuleReady(env.DB, userSubscriptionPublicReady)
   const summary = await invoke('/api/user/subscription', withCookie(cookie))
   expect(summary.status).toBe(200)
   const url = new URL((await summary.json() as { subscriptionUrl: string }).subscriptionUrl)
-  const response = await invoke(url.pathname)
+  expect(url.pathname).toBe(path)
+  const response = await invoke(path)
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('private, no-store')
   const tag = response.headers.get('etag')!
+  expect(tag).toBeTruthy()
   const conditional = { headers: { 'If-None-Match': tag } }
-  expect((await invoke(url.pathname, conditional)).status).toBe(304)
-  await updateEntitlementTemplate(env.DB, templateId, { config: config([otherNodeId]), expectedRevision: 1 }, userId)
-  const changed = await invoke(url.pathname, conditional)
+  expect((await invoke(path, conditional)).status).toBe(304)
+  await updateDefinition(env.DB, plan.id, 1, { nodeGroupIds: [planGroupIds[1]] }, userId)
+  const changed = await invoke(path, conditional)
   expect(changed.status).toBe(200)
   expect(changed.headers.get('etag')).not.toBe(tag)
-  expect((await readBindings(env.DB, userId))[0].starts_at).toBe(now - 100)
+  expect(await env.DB.prepare('SELECT starts_at FROM user_plans WHERE id=?').bind(instance.id)
+    .first<number>('starts_at')).toBe(now - 100)
   const catalog = await readCatalog(env)
   await writeCatalog(env, { ...catalog, nodes: catalog.nodes.map(node => ({ ...node, displayName: 'Changed node' })) })
-  const access = (await readUserAccess(env.DB, { userId }))!
-  const artifact = await loadUnifiedArtifact(env, userId, access.token_hash!, 'generic')
-  expect(artifact.schemaVersion).toBe(3)
-  expect(artifact.userRevision).toBe(binding.revision)
-  expect(artifact.etag).not.toBe(changed.headers.get('etag'))
+  const changedAgain = await invoke(path, { headers: { 'If-None-Match': changed.headers.get('etag')! } })
+  expect(changedAgain.status).toBe(200)
+  expect(changedAgain.headers.get('etag')).not.toBe(changed.headers.get('etag'))
   expect((await invoke('/api/user/subscription/reset-token', withCookie(cookie, jsonRequest({})))).status).toBe(200)
-  expect((await invoke(url.pathname, conditional)).status).toBe(404)
+  expect((await invoke(path, conditional)).status).toBe(404)
   const current = new URL((await (await invoke('/api/user/subscription', withCookie(cookie))).json() as { subscriptionUrl: string }).subscriptionUrl)
   expect((await invoke(current.pathname)).status).toBe(200)
   await env.DB.prepare('UPDATE users SET enabled=0 WHERE id=?').bind(userId).run()
@@ -233,26 +261,28 @@ it('uses per-user batch transactions and limits artifact lifetime to the next au
   expect(artifact.validUntil).toBe(now + 20_000)
 })
 
-it('keeps an account link before the first binding and exposes only display nodes', async () => {
+it('returns an empty plan view without legacy fallback and exposes only display nodes', async () => {
   await markModuleReady(env.DB, userSubscriptionPublicReady)
   const path = '/api/user/subscription'
-  const summary = async () => (await invoke(path, withCookie(cookie))).json<{
-    subscriptionUrl: string; status: string; nodeCount: number; hasAvailableNodes: boolean
-  }>()
-  const empty = await summary()
-  expect(empty).toMatchObject({ status: 'none', nodeCount: 0, hasAvailableNodes: false })
-  expect(new URL(empty.subscriptionUrl).pathname).toMatch(/^\/s\/[A-Za-z0-9]{16}$/u)
-  expect((await summary()).subscriptionUrl).toBe(empty.subscriptionUrl)
-  const access = await readUserAccess(env.DB, { userId })
+  const summary = async () => (await invoke(path, withCookie(cookie))).json<{ subscriptionUrl: string | null }>()
   const now = Date.now()
-  await mutateBinding(env, userId, templateId, assign(access!.revision!, now - 100, null), userId, now)
+  await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
   expect(await summary()).toMatchObject({
-    status: 'active', nodeCount: 1, hasAvailableNodes: true, subscriptionUrl: empty.subscriptionUrl,
+    source: 'plans', status: 'none', nodeCount: 0, hasAvailableNodes: false, subscriptionUrl: null, packages: [],
   })
+  const plan = await createPlan()
+  await grantPlan(plan.id, now - 100, null)
+  const active = await summary()
+  expect(active).toMatchObject({ status: 'active', nodeCount: 1, hasAvailableNodes: true })
+  expect(new URL(active.subscriptionUrl!).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
+  expect((await summary()).subscriptionUrl).toBe(active.subscriptionUrl)
   const nodes = await invoke(`${path}/nodes`, withCookie(cookie))
   expect(nodes.status).toBe(200)
   expect(nodes.headers.get('cache-control')).toContain('no-store')
   expect(await nodes.json()).toEqual({ nodes: [{ name: expect.any(String), protocol: expect.any(String) }] })
+  const preview = await invoke(`/api/admin/users/${userId}/subscription/preview?client=mihomo`, withCookie(cookie))
+  expect(preview.status).toBe(200)
+  expect(await preview.json()).toMatchObject({ status: 'active', nodeCount: 1, outputNodes: 1, permanent: true, diagnostics: [] })
 })
 
 it('returns a binding conflict when a reviewed revision is stale', async () => {

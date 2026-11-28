@@ -117,19 +117,23 @@ for (const width of [1440, 390]) {
       await expect(trigger).toBeFocused()
     })
 
-    test('redemption confirmation keeps its backdrop policy and focuses the safe action', async ({ page }) => {
-      const batch = {
-        id: 'fixture', name: '测试批次', status: 'active', templateName: '测试模板',
-        templateVersion: 1, quantity: 3, usedCount: 0, remaining: 3, redeemDeadline: Date.UTC(2027, 0, 1),
+    test('plan redemption deletion protects the confirmation dialog', async ({ page }) => {
+      const code = {
+        id: 'fixture', masked: '••••-••••-TEST', tail: 'TEST', planId: 'fixture-plan',
+        planName: '测试套餐', durationMode: 'permanent', durationSeconds: null,
+        validFrom: null, validUntil: null, maxUses: 3, usedCount: 0, perUserLimit: 1,
+        enabled: true, remark: null,
       }
-      await mockPage(page, 'admin', {
-        '/api/admin/redemption-batches/fixture': { batch },
-        '/api/admin/redemption-batches/fixture/codes': { items: [], total: 0 },
-      })
+      await mockPage(page, 'admin', { '/api/admin/redeem-codes': { codes: [code] } })
       await page.goto('/delivery/redemptions?batch=fixture&view=codes')
-      const trigger = page.getByRole('button', { name: '停用批次' })
+      await expect(page.getByRole('heading', { name: '兑换码', exact: true })).toBeVisible()
+      const row = page.getByRole('row').filter({ hasText: code.masked })
+      await expect(row.getByRole('link', { name: '测试套餐' })).toHaveAttribute('href', '/plans/fixture-plan')
+      const trigger = row.getByRole('button', { name: `${code.masked} 的操作` })
       await trigger.click()
-      const dialog = page.getByRole('dialog')
+      await row.getByRole('button', { name: '删除', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '删除兑换码' })
+      await expect(dialog.getByText(/已发出的套餐不受影响/)).toBeVisible()
       await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
       await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, 400)}px`)
       await mkdir(screenshots, { recursive: true })
@@ -139,6 +143,7 @@ for (const width of [1440, 390]) {
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect(trigger).toBeFocused()
+      await expect(row).toBeVisible()
     })
   })
 }

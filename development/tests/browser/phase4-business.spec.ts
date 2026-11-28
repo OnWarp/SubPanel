@@ -6,7 +6,9 @@ const memberPassword = 'phase4 member password'
 const recyclePassword = 'phase4 recycle password'
 const memberName = 'phase4-member'
 const recycleName = 'phase4-recycle'
-const templateName = 'Phase4 模板'
+const planName = 'Phase4 套餐'
+const secondPlanName = 'Phase4 独立套餐'
+const batchPlanName = 'Phase4 批量分配套餐'
 const nodeLine = (host: string, name: string) =>
   `ss://YWVzLTEyOC1nY206cGFzc3dvcmQ@${host}:8388#${name}`
 const outDir = '/data/tmp/sub-uiux2-phase4-grok'
@@ -42,8 +44,10 @@ test('real local API covers authorization, redemption, delivery and shell checks
     rotated: string
     redemptionCode: string
     userId: string
-    templateId: string
-  } = { memberCode: '', recycleCode: '', link: '', rotated: '', redemptionCode: '', userId: '', templateId: '' }
+    planId: string
+    alphaGroupId: string
+    betaGroupId: string
+  } = { memberCode: '', recycleCode: '', link: '', rotated: '', redemptionCode: '', userId: '', planId: '', alphaGroupId: '', betaGroupId: '' }
 
   async function step(id: string, name: string, deps: string[], run: () => Promise<string | void>) {
     if (deps.some((dep) => results.find((item) => item.id === dep)?.status !== 'pass')) {
@@ -101,7 +105,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.goto('/users')
       await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
       await page.goto('/delivery/templates')
-      await expect(page.getByRole('heading', { name: '权益模板' })).toBeVisible()
+      await expect(page).toHaveURL(/\/plans$/)
+      await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
       const registration = await page.evaluate(async () => {
         const response = await fetch('/api/admin/system/registration', {
           method: 'PUT',
@@ -138,20 +143,32 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.getByRole('row', { name: /Beta/ })).toBeVisible()
     })
 
-    await step('template-create', '创建共享模板', ['import'], async () => {
-      await page.goto('/delivery/templates')
-      await page.getByRole('button', { name: '新建模板' }).click()
-      const dialog = page.getByRole('dialog', { name: '新建权益模板' })
-      await dialog.getByLabel('模板名称').fill(templateName)
-      await dialog.getByLabel('期限').fill('7')
-      await dialog.locator('#entitlement-unit').click()
-      await dialog.getByRole('option', { name: '天', exact: true }).click()
-      await dialog.getByRole('checkbox', { name: '开放兑换码发放' }).check()
-      await dialog.getByText('指定节点快照').click()
-      await selectSnapshotNode(dialog, 'Alpha')
-      await dialog.getByRole('button', { name: '保存模板' }).click()
+    await step('plan-create', '创建包含 Alpha 节点组的套餐', ['import'], async () => {
+      const { nodes } = await readJson(page, '/api/admin/catalog') as { nodes: { id: string; displayName: string }[] }
+      const groupFor = async (name: string) => {
+        const node = nodes.find((item) => item.displayName === name)
+        if (!node) throw new Error(`节点 ${name} 未导入`)
+        const { group } = await writeJson(page, '/api/admin/catalog/groups', {
+          name: `Phase4 ${name}`, sourceIds: [], includedNodeIds: [node.id], excludedNodeIds: [], nodeOrder: [],
+        })
+        return String(group.id)
+      }
+      state.alphaGroupId = await groupFor('Alpha')
+      state.betaGroupId = await groupFor('Beta')
+      await page.goto('/plans')
+      await page.getByRole('button', { name: '新建套餐' }).click()
+      const dialog = page.getByRole('dialog', { name: '新建套餐' })
+      await dialog.getByLabel('套餐名称').fill(planName)
+      await dialog.getByRole('checkbox', { name: '节点组 Phase4 Alpha' }).check()
+      await dialog.getByLabel('默认时长').click()
+      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
+      await dialog.getByRole('button', { name: '保存套餐' }).click()
       await expect(dialog).toBeHidden()
-      await expect(page.getByRole('row', { name: new RegExp(templateName) })).toBeVisible()
+      const row = page.getByRole('row').filter({ hasText: planName })
+      await expect(row).toBeVisible()
+      const { plans } = await readJson(page, '/api/admin/plans?limit=50')
+      state.planId = String(plans.find((plan: { name: string }) => plan.name === planName)?.id ?? '')
+      expect(state.planId).not.toBe('')
     })
 
     await step('invite', '生成邀请码并注册用户', ['permissions-admin'], async () => {
@@ -190,245 +207,171 @@ test('real local API covers authorization, redemption, delivery and shell checks
       return `管理接口返回 ${denied}`
     })
 
-    await step('bind', '绑定模板并显示有效授权数', ['template-create', 'invite', 'permissions-user'], async () => {
-      const templates = await readJson(page, '/api/admin/subscription-templates')
-      const template = (templates.templates as { id: string; name: string; ownerUserId: string | null }[])
-        .find((item) => item.name === templateName && !item.ownerUserId)
-      if (!template) throw new Error('共享模板未出现在列表')
-      state.templateId = template.id
+    await step('bind', '分配套餐并显示有效实例数', ['plan-create', 'invite', 'permissions-user'], async () => {
       await openSubscription(page, memberName)
-      await expect(page.getByText('暂无绑定模板')).toBeVisible()
-      const before = await subscriptionSummary(page, state.userId)
-      if (before.status !== 'none' || before.effectiveBindingCount !== 0 || before.lastExpiredAt !== null) {
-        throw new Error(`绑定前摘要不是无授权 ${before.status}/${before.effectiveBindingCount}`)
-      }
-      await bindTemplate(page, templateName, '绑定模板')
-      await expect(page.getByRole('row', { name: new RegExp(templateName) }).getByText('有效', { exact: true })).toBeVisible()
-      const after = await subscriptionSummary(page, state.userId)
-      if (after.status !== 'active' || after.effectiveBindingCount !== 1) {
-        throw new Error(`绑定后有效授权数 ${after.effectiveBindingCount}，状态 ${after.status}`)
-      }
-      return '绑定前无授权且有效授权数为 0，绑定后为 1'
+      await expect(page.getByText('暂无套餐')).toBeVisible()
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({
+        status: 'none', effectiveBindingCount: 0, lastExpiredAt: null,
+      })
+      await assignPlan(page, planName)
+      await expect(page.getByRole('row').filter({ hasText: planName }).getByText('有效', { exact: true })).toBeVisible()
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({ status: 'active', effectiveBindingCount: 1 })
     })
 
-    await step('preview', '节点预览只含已选节点', ['bind'], async () => {
-      await page.getByRole('button', { name: '节点预览' }).click()
-      const dialog = page.getByRole('dialog', { name: '节点预览' })
-      await expect(dialog.getByRole('row', { name: /Alpha/ })).toBeVisible()
-      await expect(dialog.getByRole('row', { name: /Beta/ })).toHaveCount(0)
-      await page.keyboard.press('Escape')
-      await expect(dialog).toBeHidden()
+    await step('preview', '订阅预览只含已选节点', ['bind'], async () => {
+      const summary = await readJson(page, `/api/admin/users/${state.userId}/subscription/summary`)
+      expect(summary.nodes).toEqual([{ name: 'Alpha', protocol: 'shadowsocks' }])
+      const preview = await readJson(page, `/api/admin/users/${state.userId}/subscription/preview?client=mihomo`)
+      expect(preview).toMatchObject({ status: 'active', nodeCount: 1, outputNodes: 1, diagnostics: [] })
     })
 
-    await step('copy', '复制统一订阅链接', ['bind'], async () => {
+    await step('copy', '复制聚合订阅链接', ['bind'], async () => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-      await page.getByRole('button', { name: '复制统一订阅链接' }).click()
-      state.link = await page.evaluate(() => navigator.clipboard.readText())
-      if (!/\/s\/[A-Za-z0-9]{16}$/u.test(state.link)) throw new Error('新订阅链接不是 16 位无分隔符令牌')
-      const downloaded = await fetchSubscription(page, state.link)
-      if (downloaded.status !== 200 || !downloaded.hasAlpha || downloaded.hasBeta) throw new Error('绑定后的下发内容与所选节点不一致')
-      return '新链接为 16 位且下发包含 Alpha'
+      await page.getByRole('button', { name: '复制链接', exact: true }).click()
+      state.link = await readLinkDialog(page)
+      expect(new URL(state.link).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
+      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, hasAlpha: true, hasBeta: false })
     })
 
-    await step('update', '更新绑定为长期有效并保留效果预览', ['bind'], async () => {
-      const row = page.getByRole('row', { name: new RegExp(templateName) })
-      await row.getByRole('button', { name: '更新绑定' }).click()
-      const dialog = page.getByRole('dialog', { name: '更新绑定' })
-      await expect(dialog.getByRole('button', { name: '续期' })).toHaveCount(0)
-      await dialog.locator('#binding-expiry').click()
-      await dialog.getByRole('option', { name: '永久', exact: true }).click()
-      await dialog.getByRole('button', { name: '预览影响' }).click()
-      await expect(dialog.getByLabel('授权影响')).toContainText('长期有效')
-      await dialog.getByRole('button', { name: '确认更新' }).click()
+    await step('update', '修改套餐实例到期时间为永久', ['bind'], async () => {
+      await runRowAction(page, planName, '改到期时间')
+      const dialog = page.getByRole('dialog', { name: '改到期时间' })
+      await expect(dialog.getByLabel('到期时间')).toBeVisible()
+      await dialog.getByRole('checkbox', { name: '永久' }).check()
+      await expect(dialog.getByLabel('到期时间')).toHaveCount(0)
+      await dialog.getByRole('button', { name: '保存' }).click()
       await expect(dialog).toBeHidden()
-      await expect(row.getByText('长期有效')).toBeVisible()
-      const summary = await subscriptionSummary(page, state.userId)
-      if (!summary.permanent) throw new Error('更新后摘要未标记永久授权')
+      await expect(page.getByRole('row').filter({ hasText: planName }).getByText(/永久/)).toBeVisible()
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({ permanent: true })
     })
 
-    await step('pause-resume', '暂停并恢复授权', ['update'], async () => {
-      await runRowAction(page, templateName, '暂停', '暂停授权')
-      await expect(page.getByRole('row', { name: new RegExp(templateName) }).getByText('已暂停')).toBeVisible()
+    await step('pause-resume', '暂停并恢复套餐', ['update'], async () => {
+      await runRowAction(page, planName, '暂停')
+      await expect(page.getByRole('row', { name: new RegExp(planName) }).getByText('已暂停')).toBeVisible()
       const paused = await subscriptionSummary(page, state.userId)
       if (paused.effectiveBindingCount !== 0) throw new Error('暂停后有效授权数未归零')
-      await runRowAction(page, templateName, '恢复', '恢复授权')
-      await expect(page.getByRole('row', { name: new RegExp(templateName) }).getByText('有效', { exact: true })).toBeVisible()
+      await runRowAction(page, planName, '恢复')
+      await expect(page.getByRole('row', { name: new RegExp(planName) }).getByText('有效', { exact: true })).toBeVisible()
       const resumed = await subscriptionSummary(page, state.userId)
       if (resumed.effectiveBindingCount !== 1) throw new Error('恢复后有效授权数不是 1')
     })
 
-    await step('template-version', '模板改动立即作用于已有授权', ['pause-resume'], async () => {
-      await page.goto('/delivery/templates')
-      const row = page.getByRole('row', { name: new RegExp(`^${templateName}`) })
-      await row.getByRole('button', { name: '更多操作' }).click()
-      await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '编辑', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '编辑权益模板' })
-      await dialog.getByText('指定节点快照').click()
-      await selectSnapshotNode(dialog, 'Beta')
-      await expect(dialog.getByText(/已绑定用户立即按最新配置交付/)).toBeVisible()
-      await dialog.getByRole('button', { name: '保存模板' }).click()
+    await step('plan-update', '套餐定义的节点组更新作用于已有实例', ['pause-resume'], async () => {
+      await page.goto('/plans')
+      await runRowAction(page, planName, '编辑')
+      const dialog = page.getByRole('dialog', { name: '编辑套餐' })
+      await expect(dialog.getByRole('checkbox', { name: '节点组 Phase4 Alpha' })).toBeChecked()
+      await dialog.getByRole('checkbox', { name: '节点组 Phase4 Beta' }).check()
+      await expect(dialog.getByRole('status')).toContainText('去重后 2 个节点')
+      await dialog.getByRole('button', { name: '保存套餐' }).click()
       await expect(dialog).toBeHidden()
-      await row.getByRole('button', { name: '更多操作' }).click()
-      await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '版本历史', exact: true }).click()
-      const history = page.getByRole('dialog', { name: /版本历史/ })
-      await expect(history.getByText('已绑定用户读取最新版，这里只展示历史配置')).toBeVisible()
-      await expect(history.getByText(/v2/)).toBeVisible()
-      await page.keyboard.press('Escape')
       await openSubscription(page, memberName)
-      await page.getByRole('button', { name: '节点预览' }).click()
-      const preview = page.getByRole('dialog', { name: '节点预览' })
-      await expect(preview.getByRole('row', { name: /Alpha/ })).toBeVisible()
-      await expect(preview.getByRole('row', { name: /Beta/ })).toBeVisible()
-      await page.keyboard.press('Escape')
-      const downloaded = await fetchSubscription(page, state.link)
-      if (downloaded.status !== 200 || !downloaded.hasAlpha || !downloaded.hasBeta) throw new Error('最新模板版本没有进入现有链接')
+      const summary = await readJson(page, `/api/admin/users/${state.userId}/subscription/summary`)
+      expect(summary.nodes.map((node: { name: string }) => node.name).sort()).toEqual(['Alpha', 'Beta'])
+      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, hasAlpha: true, hasBeta: true })
     })
 
-    await step('exclusive', '专属模板创建后不自动绑定，再单独绑定', ['template-version'], async () => {
-      await page.getByRole('link', { name: '新建专属模板' }).click()
-      const dialog = page.getByRole('dialog', { name: '新建专属模板' })
-      await expect(dialog.getByText('创建后回到订阅授权，需要再绑定才生效')).toBeVisible()
-      await dialog.getByLabel('模板名称').fill(templateName)
-      await dialog.getByText('指定节点快照').click()
-      await selectSnapshotNode(dialog, 'Alpha')
-      await dialog.getByRole('button', { name: '保存模板' }).click()
-      await expect(page).toHaveURL(/tab=subscription/)
-      await expect(page.getByRole('row', { name: /专属/ })).toHaveCount(0)
-      await page.getByRole('button', { name: '绑定模板', exact: true }).click()
-      const binding = page.getByRole('dialog', { name: '绑定模板' })
-      await binding.locator('#binding-template').click()
-      await expect(binding.getByRole('option', { name: /共享/ })).toBeVisible()
-      await expect(binding.getByRole('option', { name: /专属/ })).toBeVisible()
-      await binding.getByRole('option', { name: /专属/ }).click()
-      await binding.getByRole('button', { name: '预览影响' }).click()
-      await binding.getByRole('button', { name: '确认绑定' }).click()
-      await expect(binding).toBeHidden()
-      await expect(page.getByRole('row', { name: /专属/ })).toBeVisible()
-      await expect(page.getByRole('row', { name: /共享/ })).toBeVisible()
-      const summary = await subscriptionSummary(page, state.userId)
-      if (summary.effectiveBindingCount !== 2) throw new Error(`两份绑定后有效授权数是 ${summary.effectiveBindingCount}`)
-    })
-
-    await step('batch-auth', '批量任务暂停共享授权后再恢复', ['exclusive'], async () => {
-      await page.goto('/users')
-      await page.getByRole('button', { name: '批量任务' }).click()
-      const dialog = page.getByRole('dialog', { name: '订阅批量任务' })
-      await dialog.getByLabel('用户编号').fill(state.userId)
-      await dialog.getByLabel('授权模板编号').fill(state.templateId)
-      await dialog.getByLabel('授权操作').click()
-      await dialog.getByRole('option', { name: '暂停授权' }).click()
-      await dialog.getByRole('button', { name: '预览授权' }).click()
-      const confirm = page.getByRole('dialog', { name: '暂停授权' })
-      await expect(confirm).toContainText('预计影响 1 个')
-      await confirm.getByRole('button', { name: '确认并创建任务' }).click()
-      await page.getByRole('button', { name: '执行任务' }).click()
-      await expect(page.getByText(/已完成/)).toBeVisible()
-      await page.keyboard.press('Escape')
-      await openSubscription(page, memberName)
-      await expect(page.getByRole('row', { name: /共享/ }).getByText('已暂停')).toBeVisible()
-      await runRowAction(page, '共享', '恢复', '恢复授权')
-      await expect(page.getByRole('row', { name: /共享/ }).getByText('有效', { exact: true })).toBeVisible()
-    })
-
-    await step('reset', '重置订阅链接后旧链接失效', ['copy', 'batch-auth'], async () => {
-      await page.getByRole('button', { name: '订阅链接更多操作' }).click()
-      await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '重置链接', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '重置订阅链接' })
-      await dialog.getByRole('button', { name: '重置链接' }).click()
-      await expect(dialog).toBeHidden()
-      await page.getByRole('button', { name: '复制统一订阅链接' }).click()
-      state.rotated = await page.evaluate(() => navigator.clipboard.readText())
-      if (!/\/s\/[A-Za-z0-9]{16}$/u.test(state.rotated) || state.rotated === state.link) throw new Error('重置后的链接不是新的 16 位令牌')
-      const oldLink = await fetchSubscription(page, state.link)
-      const newLink = await fetchSubscription(page, state.rotated)
-      if (oldLink.status !== 404 || newLink.status !== 200 || !newLink.hasBeta) throw new Error('重置后新旧链接的下发结果不符合预期')
-    })
-
-    await step('revoke-expire', '撤销授权后写入已过期区间', ['reset'], async () => {
-      await runRowAction(page, '专属', '撤销', '撤销授权')
-      await expect(page.getByRole('row', { name: /专属/ })).toHaveCount(0)
-      // 专属绑定撤销后，剩下的同名授权不再带「共享」
-      await runRowAction(page, templateName, '撤销', '撤销授权')
-      await expect(page.getByRole('row', { name: new RegExp(templateName) })).toHaveCount(0)
-      const cleared = await subscriptionSummary(page, state.userId)
-      if (cleared.status !== 'none' || cleared.effectiveBindingCount !== 0 || cleared.lastExpiredAt !== null) {
-        throw new Error(`撤销后摘要不是无授权 ${cleared.status}/${cleared.effectiveBindingCount}`)
-      }
-      // 更新弹窗把开始时间定为当前，早于开始的到期会被拒绝；已过期区间要显式带上更早的开始时间
-      const listed = await readJson(page, `/api/admin/users/${state.userId}/template-bindings`) as { revision: number }
-      const now = Date.now()
-      const written = await page.evaluate(async ({ path, revision, startsAt, expiresAt }) => {
-        const response = await fetch(path, {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'assign',
-            expectedRevision: revision,
-            requestId: crypto.randomUUID(),
-            startsAt,
-            expiry: { type: 'absolute', expiresAt },
-          }),
-        })
-        return response.status
-      }, {
-        path: `/api/admin/users/${state.userId}/template-bindings/${state.templateId}`,
-        revision: listed.revision,
-        startsAt: now - 10_000,
-        expiresAt: now - 1_000,
+    await step('exclusive', '创建定义后须单独分配才生成第二个实例', ['plan-update'], async () => {
+      await writeJson(page, '/api/admin/plan-definitions', {
+        name: secondPlanName, durationSeconds: null, nodeGroupIds: [state.alphaGroupId],
       })
-      if (written < 200 || written >= 300) throw new Error(`写入已过期授权失败 ${written}`)
-      await page.reload()
-      await expect(page.getByRole('heading', { name: '已绑定模板' })).toBeVisible()
-      await expect(page.getByRole('row', { name: new RegExp(templateName) }).getByText('已过期')).toBeVisible()
-      const summary = await subscriptionSummary(page, state.userId)
-      if (summary.status !== 'expired' || summary.effectiveBindingCount !== 0 || !summary.lastExpiredAt) {
-        throw new Error(`过期摘要不符合预期 ${summary.status}/${summary.effectiveBindingCount}`)
-      }
-      return '撤销后为无授权；写入已结束的起止时间后，状态为已过期并带最后过期时间'
+      await expect(page.getByRole('row').filter({ hasText: secondPlanName })).toHaveCount(0)
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({ effectiveBindingCount: 1 })
+      await assignPlan(page, secondPlanName)
+      await expect(page.getByRole('row').filter({ hasText: secondPlanName })).toBeVisible()
+      await expect(page.getByRole('row').filter({ hasText: planName })).toBeVisible()
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({ effectiveBindingCount: 2 })
     })
 
-    await step('redemption', '生成兑换码并按兑换时刻计算时长', ['revoke-expire'], async () => {
-      await page.goto('/delivery/redemptions')
-      await page.getByRole('button', { name: '生成兑换码' }).click()
-      const dialog = page.getByRole('dialog', { name: '生成兑换码' })
-      await dialog.getByLabel('批次名称').fill('Phase4 兑换')
-      await dialog.locator('#batch-template').click()
-      await dialog.getByRole('option', { name: templateName, exact: true }).click()
-      await expect(dialog.getByText(/从兑换时起算/)).toBeVisible()
-      await dialog.getByLabel('可兑截止时间').fill('2027-12-31T23:59')
-      await dialog.getByRole('button', { name: '生成', exact: true }).click()
-      const issued = page.getByRole('dialog', { name: '兑换码已生成' })
-      const alert = page.getByRole('dialog', { name: '生成兑换码' }).getByRole('alert')
-      await expect(issued.locator('code').or(alert)).toBeVisible()
-      if (await alert.isVisible()) {
-        const message = (await alert.innerText()).replace(/\s+/g, ' ').slice(0, 80)
-        throw new Error(`生成兑换码失败 ${message}`)
+    await step('batch-auth', '向选中的两个用户批量分配套餐', ['exclusive'], async () => {
+      await writeJson(page, '/api/admin/plan-definitions', {
+        name: batchPlanName, durationSeconds: null, nodeGroupIds: [state.alphaGroupId],
+      })
+      await page.goto('/users')
+      for (const name of [memberName, recycleName]) {
+        await page.getByRole('checkbox', { name: `选择用户 ${name}` }).check()
       }
-      state.redemptionCode = (await issued.locator('code').innerText()).trim()
-      if (!/^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){2}$/u.test(state.redemptionCode)) throw new Error('兑换码不是 4-4-4')
-      await issued.getByRole('button', { name: '完成' }).click()
-      await issued.getByRole('button', { name: '确认关闭' }).click()
+      await page.getByRole('button', { name: '分配套餐', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '分配套餐' })
+      const targets = dialog.getByRole('list', { name: '分配结果' })
+      await expect(targets.getByRole('listitem')).toHaveCount(2)
+      await expect(targets).toContainText(memberName)
+      await expect(targets).toContainText(recycleName)
+      await choosePackage(dialog, batchPlanName)
+      for (const name of [recycleName, memberName]) {
+        await openSubscription(page, name)
+        await expect(page.getByRole('row').filter({ hasText: batchPlanName }).getByText('有效', { exact: true })).toBeVisible()
+      }
+    })
+
+    await step('reset', '重置聚合订阅链接后旧链接失效', ['copy', 'batch-auth'], async () => {
+      await page.getByRole('button', { name: '重置链接', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '重置链接', exact: true })
+      await dialog.getByRole('button', { name: '重置链接', exact: true }).click()
+      await expect(dialog).toBeHidden()
+      state.rotated = await readLinkDialog(page)
+      expect(new URL(state.rotated).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
+      expect(state.rotated).not.toBe(state.link)
+      expect((await fetchSubscription(page, state.link)).status).toBe(404)
+      expect(await fetchSubscription(page, state.rotated)).toEqual({ status: 200, hasAlpha: true, hasBeta: true })
+    })
+
+    await step('revoke-expire', '撤销套餐后写入已过期实例', ['reset'], async () => {
+      for (const name of [batchPlanName, secondPlanName, planName]) {
+        await runRowAction(page, name, '撤销')
+        const dialog = page.getByRole('dialog', { name: '撤销套餐' })
+        await dialog.getByRole('button', { name: '撤销', exact: true }).click()
+        await expect(dialog).toBeHidden()
+        await expect(page.getByRole('row').filter({ hasText: name }).getByText('已撤销', { exact: true })).toBeVisible()
+      }
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({
+        status: 'none', effectiveBindingCount: 0, lastExpiredAt: null,
+      })
+      const now = Date.now()
+      await writeJson(page, `/api/admin/users/${state.userId}/plans`, {
+        planId: state.planId, durationMode: 'custom', startsAt: now - 10_000, expiresAt: now - 1000,
+      })
+      await page.reload()
+      await expect(page.getByRole('row').filter({ hasText: planName }).getByText('已过期', { exact: true })).toBeVisible()
+      expect(await subscriptionSummary(page, state.userId)).toMatchObject({
+        status: 'expired', effectiveBindingCount: 0, lastExpiredAt: new Date(now - 1000).toISOString(),
+      })
+    })
+
+    await step('redemption', '生成套餐兑换码并按兑换时刻计算时长', ['revoke-expire'], async () => {
+      await page.goto('/delivery/redemptions')
+      await page.getByRole('button', { name: '生成兑换码', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '生成兑换码' })
+      await dialog.getByLabel('兑换套餐').click()
+      await dialog.getByRole('option', { name: planName, exact: true }).click()
+      await dialog.getByLabel('兑换时长').click()
+      await dialog.getByRole('option', { name: '兑换时读取默认时长' }).click()
+      await dialog.getByRole('button', { name: '生成兑换码', exact: true }).click()
+      const issued = page.getByRole('dialog', { name: '兑换码已生成' })
+      await expect(issued.getByText('明文只显示这一次，关闭后无法再查看')).toBeVisible()
+      await issued.getByRole('list', { name: '明文兑换码' }).getByRole('button', { name: '复制', exact: true }).click()
+      state.redemptionCode = (await page.evaluate(() => navigator.clipboard.readText())).trim()
+      if (!/^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){2}$/u.test(state.redemptionCode)) throw new Error('兑换码格式不符合预期')
+      await issued.getByRole('button', { name: '完成', exact: true }).click()
       await expect(issued).toBeHidden()
       await logout(page)
       await login(page, memberName, memberPassword)
-      await page.goto('/me/redemption')
-      await page.getByLabel('兑换码').fill(state.redemptionCode)
-      await page.getByRole('button', { name: '预览权益' }).click()
-      await expect(page.getByText('7 天')).toBeVisible()
+      await page.goto('/me/plans')
+      await page.getByRole('button', { name: '兑换套餐', exact: true }).first().click()
+      const redeem = page.getByRole('dialog', { name: '兑换套餐' })
+      await redeem.getByLabel('兑换码').fill(state.redemptionCode)
       const before = Date.now()
-      await page.getByRole('button', { name: '确认兑换' }).click()
-      await expect(page.getByText('兑换成功')).toBeVisible()
+      await redeem.getByRole('button', { name: '兑换', exact: true }).click()
+      await expect(redeem.getByText('兑换成功')).toBeVisible()
+      await expect(redeem.getByText(planName, { exact: true })).toBeVisible()
+      await redeem.getByRole('button', { name: '完成', exact: true }).click()
       await logout(page)
       await login(page, 'admin', adminPassword)
       const summary = await subscriptionSummary(page, state.userId)
-      const expiry = Date.parse(summary.latestExpiresAt ?? '')
-      const delta = expiry - before
-      if (summary.status !== 'active' || summary.effectiveBindingCount < 1 || summary.permanent) {
-        throw new Error('兑换后没有恢复有效授权')
-      }
-      if (!(delta > 6 * 86_400_000 && delta < 8 * 86_400_000)) throw new Error('兑换后的到期时间不是从兑换时刻起的 7 天')
-      return '兑换时长从兑换时刻起算 7 天，没有叠在已过期的旧截止时间上'
+      expect(summary).toMatchObject({ status: 'active', effectiveBindingCount: 1, permanent: false })
+      const delta = Date.parse(summary.latestExpiresAt ?? '') - before
+      expect(delta).toBeGreaterThanOrEqual(7 * 86_400_000)
+      expect(delta).toBeLessThan(7 * 86_400_000 + 30_000)
     })
 
     await step('recycle', '批量移入回收站并恢复', ['invite', 'redemption'], async () => {
@@ -456,12 +399,9 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.getByRole('heading', { name: '链接不可用' })).toBeVisible()
       const longToken = 'A'.repeat(43)
       const long = await page.goto(`/s/${longToken}`)
-      if ((long?.status() ?? 0) !== 200) throw new Error(`长令牌页面状态 ${long?.status() ?? 0}`)
-      await expect(page.getByRole('heading', { name: '访问验证' })).toBeVisible()
-      await expect(page.getByRole('button', { name: '验证' })).toBeVisible()
-      const body = await page.locator('body').innerText()
-      if (body.includes('SUBSCRIPTION_NOT_FOUND') || body.includes(longToken)) throw new Error('未知令牌页面仍暴露 JSON 或令牌')
-      return '短令牌显示链接不可用，43 位未知令牌进入访问验证'
+      expect(long?.status()).toBe(404)
+      expect(await long?.json()).toMatchObject({ error: { code: 'SUBSCRIPTION_NOT_FOUND' } })
+      expect(await page.locator('body').innerText()).not.toContain(longToken)
     })
 
     await step('shell', '五档视口、外壳、键盘、焦点、对比度、溢出和触控', ['login', 'redemption'], async () => {
@@ -491,8 +431,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.locator('aside.sidebar')).toBeVisible()
 
       await openSubscription(page, memberName)
-      await page.getByRole('button', { name: '绑定模板', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '绑定模板' })
+      await page.getByRole('button', { name: '添加套餐', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '分配套餐' })
       await expect(dialog).toBeVisible()
       const focusedInside = await dialog.evaluate((element) => element.contains(document.activeElement))
       if (!focusedInside) throw new Error('绑定弹窗打开后焦点不在弹窗内')
@@ -544,12 +484,6 @@ test('real local API covers authorization, redemption, delivery and shell checks
   const failed = results.filter((item) => item.status === 'fail' || item.status === 'blocked')
   expect(failed.map((item) => `${item.id}: ${item.detail}`)).toEqual([])
 })
-
-// 点选后原复选框会卸载并换成「移除节点」，check() 会一直等待原来的控件
-async function selectSnapshotNode(scope: Locator, name: string) {
-  await scope.getByRole('checkbox', { name: `选择节点 ${name}` }).evaluate((element: HTMLInputElement) => element.click())
-  await expect(scope.getByRole('checkbox', { name: `移除节点 ${name}` })).toBeChecked()
-}
 
 async function contrastOf(page: Page, selector: string) {
   return page.evaluate((target) => {
@@ -624,29 +558,46 @@ async function openSubscription(page: Page, username: string) {
   await page.goto('/users')
   const row = page.getByRole('row', { name: new RegExp(username) })
   await row.getByLabel(`${username} 的操作`).click()
-  await row.getByRole('menuitem', { name: '订阅授权' }).click()
+  await row.getByRole('menuitem', { name: '套餐', exact: true }).click()
   await expect(page).toHaveURL(/tab=subscription/)
-  await expect(page.getByRole('heading', { name: '已绑定模板' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加套餐' })).toBeVisible()
 }
 
-async function bindTemplate(page: Page, name: string, dialogName: string) {
-  await page.getByRole('button', { name: '绑定模板', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: dialogName })
-  await dialog.locator('#binding-template').click()
+async function choosePackage(dialog: Locator, name: string) {
+  await dialog.getByLabel('选择套餐').click()
   await dialog.getByRole('option', { name, exact: true }).click()
-  await dialog.getByRole('button', { name: '预览影响' }).click()
-  await expect(dialog.getByLabel('授权影响')).toBeVisible()
-  await dialog.getByRole('button', { name: '确认绑定' }).click()
+  await dialog.getByRole('button', { name: '分配套餐', exact: true }).click()
   await expect(dialog).toBeHidden()
 }
 
-async function runRowAction(page: Page, rowName: string, action: string, confirm: string) {
-  const row = page.getByRole('row', { name: new RegExp(rowName) })
-  await row.getByRole('button', { name: /更多操作/ }).click()
-  await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: action, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: confirm })
-  await dialog.getByRole('button', { name: confirm }).click()
+async function assignPlan(page: Page, name: string) {
+  await page.getByRole('button', { name: '添加套餐' }).click()
+  await choosePackage(page.getByRole('dialog', { name: '分配套餐' }), name)
+}
+
+async function runRowAction(page: Page, rowName: string, action: string) {
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: rowName, exact: true }) })
+  await row.getByRole('button', { name: `${rowName} 的操作` }).click()
+  await row.getByRole('button', { name: action, exact: true }).click()
+}
+
+async function readLinkDialog(page: Page) {
+  const dialog = page.getByRole('dialog', { name: '订阅链接', exact: true })
+  await dialog.getByRole('button', { name: '复制链接', exact: true }).click()
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  await expect(dialog.getByText(url, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '完成' }).click()
   await expect(dialog).toBeHidden()
+  return url
+}
+
+async function writeJson(page: Page, path: string, data: unknown) {
+  const response = await page.request.post(path, {
+    headers: { origin: new URL(page.url()).origin },
+    data,
+  })
+  expect(response.ok(), `POST ${path} -> ${response.status()}`).toBe(true)
+  return response.json()
 }
 
 async function readJson(page: Page, path: string) {
