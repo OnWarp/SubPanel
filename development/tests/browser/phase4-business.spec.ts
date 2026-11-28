@@ -439,6 +439,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.keyboard.press('Tab')
       const stillInside = await dialog.evaluate((element) => element.contains(document.activeElement))
       if (!stillInside) throw new Error('Tab 离开了绑定弹窗')
+      // Tab 落到 ⓘ 按钮会聚焦打开气泡：第一次 Escape 只关气泡，第二次才关弹窗
+      await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
 
