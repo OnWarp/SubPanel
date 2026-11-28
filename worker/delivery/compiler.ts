@@ -1,10 +1,14 @@
-import { findAccountUserById, readAccounts } from '../accounts/repository.js'
+import { readAccounts } from '../accounts/repository.js'
 import { getEffectiveTemplate, isLegacyTemplateVersion } from '../templates/repository.js'
 import { validateTemplate, type Template } from '../templates/validation.js'
 import { apiError } from '../platform/api-error.js'
 import { SPEED_LIMIT_CLIENTS } from './dependencies.js'
 import { subscriptionRowStatus } from './expiry.js'
 import { listPlans } from './plans.js'
+import { EntitlementResolver, instanceDisplayStatus, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { readOwnedInstance } from '../plans/service.js'
+import { readAliasTarget, readPlanToken } from '../plans/tokens.js'
+import { planDefinitions } from '../plans/repository.js'
 import { readCatalog } from '../catalog/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { resolveGroupNodes } from '../catalog/groups.js'
@@ -151,23 +155,37 @@ export async function resolveEntitlement(env: DataEnv, subscription: Subscriptio
   const status = subscriptionRowStatus(subscription, Date.parse(now))
   if (status) return blockedAccess(catalog, status === 'revoked' ? 'disabled' : status)
 
-  if (subscription.userId !== null) {
-    const owner = snapshot?.users
-      ? snapshot.users.find(user => user.id === subscription.userId)
-      : await findAccountUserById(env, subscription.userId)
-    if (!owner || owner.deletedAt || !owner.enabled) return blockedAccess(catalog, 'ownerUnavailable')
+  if (subscription.userId === null) return blockedAccess(catalog, 'unassigned')
+  const db = env.DB
+  const [user, token] = await Promise.all([readPlanUser(db, subscription.userId), readPlanToken(db, subscription.tokenHash)])
+  if (!planUserEnabled(user)) return blockedAccess(catalog, 'ownerUnavailable')
+  const target = token
+    ? token.revoked_at === null ? { userId: token.user_id, instanceId: token.user_plan_id } : null
+    : await readAliasTarget(db, subscription.tokenHash)
+  if (!target || target.userId !== user.id) return blockedAccess(catalog, 'noPlan')
+
+  let authorizedGroupIds: string[]
+  if (target.instanceId !== null) {
+    const instance = await readOwnedInstance(db, target.instanceId, user.id)
+    if (!instance) return blockedAccess(catalog, 'noPlan')
+    const definition = await planDefinitions.get(db, instance.plan_id)
+    if (!definition || definition.archived_at !== null) return blockedAccess(catalog, 'disabled')
+    const state = instanceDisplayStatus({ ...instance, name: definition.name, plan_enabled: definition.enabled }, Date.parse(now))
+    if (state !== 'active') return blockedAccess(catalog, state === 'expired' || state === 'pending' ? state : 'disabled')
+    const groups = await db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
+      .bind(instance.plan_id).all<{ group_id: string }>()
+    authorizedGroupIds = groups.results.map(group => group.group_id)
+  } else {
+    const groups = await db.prepare(`SELECT DISTINCT pg.group_id
+      FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id JOIN plan_node_groups pg ON pg.plan_id=p.id
+      WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
+        AND p.enabled=1 AND p.archived_at IS NULL AND i.status='active'
+        AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?) ORDER BY pg.group_id`)
+      .bind(user.id, Date.parse(now), Date.parse(now)).all<{ group_id: string }>()
+    authorizedGroupIds = groups.results.map(group => group.group_id)
   }
-  const plan = subscription.planId
-    ? (snapshot?.plans ?? await listPlans(env.DB, subscription.planId)).find(p => p.id === subscription.planId)
-    : undefined
-  if (subscription.planId && !plan) return blockedAccess(catalog, 'noPlan')
-  if (plan && !plan.enabled) return blockedAccess(catalog, 'disabled')
-  const groupIds = plan ? subscription.groupIds.filter(id => plan.groupIds.includes(id)) : subscription.groupIds
-  const nodeIds = subscription.planId ? undefined : subscription.nodeIds
-  const nodes = selectedNodes(catalog, { groupIds, nodeIds })
-  const zeroNodeReason: ZeroNodeReason | null = !groupIds.length && !nodeIds?.length ? 'noGroupIntersection'
-    : nodes.some(node => node.enabled) ? null : 'noEnabledNodes'
-  return { catalog, nodes, speed: subscription.speedLimitMbps ?? 0, zeroNodeReason, authorizedGroupIds: groupIds }
+  const { nodes } = await new EntitlementResolver(db).resolve(user, target.instanceId, Date.parse(now))
+  return { catalog, nodes, speed: 0, zeroNodeReason: nodes.length ? null : 'noEnabledNodes' as const, authorizedGroupIds }
 }
 
 function speedLimitedNodes(nodes: ReturnType<typeof selectedNodes>, client: RenderClient, speed: number) {

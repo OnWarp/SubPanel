@@ -1,8 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
-import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
-import { readUserAccess } from '../../../worker/delivery/user-access'
+import { readBindingRevision } from '../../../worker/delivery/bindings'
 import { getSubscriptionPlanSummary, operateSubscriptionPlan, savePlan, deletePlan, listPlans } from '../../../worker/delivery/plans'
 import { setEmailVerificationDeliverer } from '../../../worker/accounts/email'
 import { putSetting, putRegistrationMode } from '../../../worker/db/settings-repository'
@@ -22,12 +21,15 @@ async function linkPlan(planId: string, groupIds: string[] = []) {
     await env.DB.prepare("INSERT OR IGNORE INTO groups (id,name,created_at,updated_at) VALUES ('grp_999','Plan fixture',?,?)").bind(NOW, NOW).run()
     groupIds = ['grp_999']
   }
-  const template = await createEntitlementTemplate(env.DB, {
-    name: 'Plan authorization', description: '', allowRedemption: false,
-    config: { groupIds, nodeIds: [], duration: { unit: 'month', value: 1 }, quotaBytes: null,
-      resetPolicy: 'none', limits: { speedLimitMbps: 0 } },
-  }, 'usr_1')
-  expect((await admin(`/api/admin/plans/${planId}/entitlement-template`, { templateId: template.id }, 'PUT')).status).toBe(200)
+  const templateId = crypto.randomUUID()
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO plan_definitions
+      (id,name,duration_seconds,source_type,source_id,created_at,updated_at)
+      VALUES (?,'Plan authorization',2592000,'template',?,?,?)`).bind(templateId, templateId, NOW, NOW),
+    ...groupIds.map(groupId => env.DB.prepare('INSERT INTO plan_node_groups(plan_id,group_id) VALUES (?,?)')
+      .bind(templateId, groupId)),
+  ])
+  expect((await admin(`/api/admin/plans/${planId}/entitlement-template`, { templateId }, 'PUT')).status).toBe(200)
 }
 async function makePlan(days = 30, linked = true) {
   const plan = await savePlan(env.DB, { name: 'Standard', groupIds: [], durationDays: days, trafficGb: 100, speedLimitMbps: 20, deviceLimit: 3 })
@@ -35,7 +37,7 @@ async function makePlan(days = 30, linked = true) {
   return plan
 }
 async function operationInput() {
-  return { requestId: crypto.randomUUID(), expectedRevision: (await readUserAccess(env.DB, { userId: 'usr_1' }))?.revision ?? 0 }
+  return { requestId: crypto.randomUUID(), expectedRevision: await readBindingRevision(env.DB, 'usr_1') }
 }
 async function operate(action: 'grant' | 'renew' | 'switch' | 'revoke', planId?: string, _note = '', now?: string) {
   const { requestId, expectedRevision } = await operationInput()
@@ -79,7 +81,7 @@ describe('central entitlement decisions and operations', () => {
     const other = await makePlan(7)
     const changed = await operate('switch',other.id,'changed',NOW)
     expect(changed.current?.planId).toBe(other.id)
-    const rows = await env.DB.prepare("SELECT p.plan_id FROM user_template_bindings b JOIN entitlement_plan_policies p ON p.template_id=b.template_id WHERE b.user_id=? AND b.status='active'").bind('usr_1').all<{ plan_id: string }>()
+    const rows = await env.DB.prepare("SELECT plan_id FROM user_plans WHERE user_id=? AND status='active'").bind('usr_1').all<{ plan_id: string }>()
     expect(rows.results).toEqual([{ plan_id: other.id }])
   })
   it('disables plan operations and preserves referenced plans', async () => {
@@ -218,7 +220,7 @@ describe('admin routes and registration trials', () => {
     expect(Date.parse(rights.current!.expiresAt!) - Date.parse(rights.current!.startsAt)).toBe(3 * 86400000)
     const again = await fetchApi('/api/register',jsonRequest({ username: 'trialother',password: 'trial user password 123',email: 'trial@example.com',code }))
     expect(again.status).not.toBe(201)
-    expect((await env.DB.prepare("SELECT count(*) AS count FROM user_template_bindings WHERE user_id=?").bind(user.id).first<{ count: number }>())?.count).toBe(1)
+    expect((await env.DB.prepare("SELECT count(*) AS count FROM user_plans WHERE user_id=?").bind(user.id).first<{ count: number }>())?.count).toBe(1)
   })
   it('disables trial when either setting is empty', async () => {
     const { trialSubscriptionStatements } = await import('../../../worker/delivery/plans')

@@ -4,7 +4,12 @@ import { apiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { durationSchema, entitlementConfigSchema, templateStatusSchema } from './entitlement-templates.js'
-import { accountAvailable, bindingConflict, prepareUserAccess, readUserAccess, subscriptionNotFound } from './user-access.js'
+import { bindingConflict, subscriptionNotFound } from './user-access.js'
+import { findDefinition, planMetadata } from './plans.js'
+import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { type PlanDefinitionRow, type UserPlanRow } from '../plans/repository.js'
+import { definitionStatus, prepareInstanceGrant, requireInBatch, commit } from '../plans/service.js'
+import { revokeTargetCredentials } from '../plans/tokens.js'
 
 export const maxBindings = 32
 const epoch = z.number().int().min(-8_640_000_000_000_000).max(8_640_000_000_000_000)
@@ -49,19 +54,58 @@ export type BindingRow = Binding & Template & {
   plan_device_limit?: number | null
 }
 
-const templateColumns = 't.status AS template_status,t.revision AS template_revision,p.owner_user_id,v.id AS version_id,v.schema_version,v.config_json'
-const versionJoin = `LEFT JOIN private_entitlement_templates p ON p.template_id=t.id
-  LEFT JOIN entitlement_template_versions v ON v.template_id=t.id AND v.version_no=
-    (SELECT max(version_no) FROM entitlement_template_versions WHERE template_id=t.id)`
+async function definitionBinding(db: D1Database, definition: PlanDefinitionRow): Promise<Template> {
+  const metadata = planMetadata(definition.remark)
+  const groups = await db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
+    .bind(definition.id).all<{ group_id: string }>()
+  return {
+    template_status: definitionStatus(definition), template_revision: definition.version,
+    owner_user_id: definition.owner_user_id, version_id: definition.id, schema_version: 1,
+    config_json: JSON.stringify({
+      duration: { unit: 'day', value: Math.max(1, Math.ceil((definition.duration_seconds ?? 0) / 86400)) },
+      quotaBytes: metadata.old_quota_bytes ?? null, resetPolicy: 'none',
+      groupIds: groups.results.map(group => group.group_id), nodeIds: metadata.direct_node_ids ?? [],
+      limits: { speedLimitMbps: definition.source_type === 'template' ? metadata.old_speed_limit_mbps ?? 0 : 0 },
+    }),
+  }
+}
+
+function bindingSnapshot(row: UserPlanRow, templateId = row.plan_id): Binding {
+  return { template_id: templateId, starts_at: row.starts_at, expires_at: row.expires_at,
+    status: row.status, revision: row.version }
+}
+
+async function bindingInstances(db: D1Database, userId: string, includeRevoked = true) {
+  return (await db.prepare(`SELECT i.* FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+    WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
+      ${includeRevoked ? '' : "AND i.status<>'revoked'"} ORDER BY i.updated_at DESC,i.id`)
+    .bind(userId).all<UserPlanRow>()).results
+}
 
 export async function readBindings(db: D1Database, userId: string, includeRevoked = true) {
-  const { results } = await db.prepare(`SELECT b.*, ${templateColumns}, pplan.enabled AS plan_enabled,
-    pplan.traffic_gb AS plan_traffic_gb, pplan.speed_limit_mbps AS plan_speed_mbps, pplan.device_limit AS plan_device_limit
-    FROM user_template_bindings b JOIN entitlement_templates t ON t.id=b.template_id ${versionJoin}
-    LEFT JOIN entitlement_plan_policies policy ON policy.template_id=t.id
-    LEFT JOIN plans pplan ON pplan.id=policy.plan_id
-    WHERE b.user_id=? ${includeRevoked ? '' : "AND b.status IN ('active','paused')"} ORDER BY b.template_id`).bind(userId).all<BindingRow>()
-  return results
+  const rows = await bindingInstances(db, userId, includeRevoked)
+  const definitions = new Map<string, Promise<BindingRow | null>>()
+  const bindings = await Promise.all(rows.map(async row => {
+    let projection = definitions.get(row.plan_id)
+    if (!projection) {
+      projection = (async () => {
+        const definition = await findDefinition(db, row.plan_id)
+        if (!definition) return null
+        const metadata = planMetadata(definition.remark)
+        return {
+          ...await definitionBinding(db, definition), ...bindingSnapshot(row),
+          plan_enabled: Number(definitionStatus(definition) === 'enabled'),
+          plan_traffic_gb: Number(metadata.old_traffic_gb ?? 0),
+          plan_speed_mbps: definition.source_type === 'template' ? 0 : Number(metadata.old_speed_limit_mbps ?? 0),
+          plan_device_limit: Number(metadata.old_device_limit ?? 0),
+        }
+      })()
+      definitions.set(row.plan_id, projection)
+    }
+    const definition = await projection
+    return definition ? { ...definition, ...bindingSnapshot(row) } : null
+  }))
+  return bindings.filter((row): row is NonNullable<typeof row> => row !== null)
 }
 
 export function bindingConfig(template: Template) {
@@ -74,27 +118,26 @@ export function bindingConfig(template: Template) {
 type Operation = z.infer<typeof bindingInput> | z.infer<typeof replaceInput>
   | { mode: 'redeem'; requestId: string; expectedRevision: number; expiry: { type: 'duration'; duration: z.infer<typeof durationSchema> } }
 export type BindingChange = { before: Binding | null; after: Binding }
-function snapshot(row: Binding | undefined): Binding | null {
-  if (!row) return null
-  const { template_id, starts_at, expires_at, status, revision } = row
-  return { template_id, starts_at, expires_at, status, revision }
+export async function readBindingRevision(db: D1Database, userId: string) {
+  return (await db.prepare('SELECT max(revision) AS revision FROM user_binding_requests WHERE user_id=?')
+    .bind(userId).first<number>('revision')) ?? 0
 }
 
-export async function planBinding(
-  db: D1Database, userId: string, templateId: string, input: Operation, now: number,
-) {
-  const access = await readUserAccess(db, { userId })
-  if (!accountAvailable(access)) throw subscriptionNotFound()
-  if (input.expectedRevision !== (access.revision ?? 0)) throw bindingConflict()
-  const rows = await readBindings(db, userId)
-  const before = snapshot(rows.find(row => row.template_id === templateId))
-  const operations = ['assign', 'renew', 'replace', 'replaceAll', 'redeem']
-  const assigning = operations.includes(input.mode)
-  const template = assigning || input.mode === 'resume'
-    ? await db.prepare(`SELECT ${templateColumns} FROM entitlement_templates t ${versionJoin}
-        WHERE t.id=? AND t.status='enabled' AND (p.owner_user_id IS NULL OR p.owner_user_id=?)`)
-      .bind(templateId, userId).first<Template>()
-    : null
+export async function planBinding(db: D1Database, userId: string, templateId: string, input: Operation, now: number) {
+  const [user, revision, instances, definition] = await Promise.all([
+    readPlanUser(db, userId), readBindingRevision(db, userId), bindingInstances(db, userId), findDefinition(db, templateId),
+  ])
+  if (!planUserEnabled(user)) throw subscriptionNotFound()
+  if (input.expectedRevision !== revision) throw bindingConflict()
+  const target = definition?.id ?? templateId
+  const rows = instances.map(row => ({ row, binding: bindingSnapshot(row, row.plan_id === target ? templateId : row.plan_id) }))
+  const candidates = rows.filter(({ row }) => row.plan_id === target)
+  const prior = candidates.find(({ row }) => row.status !== 'revoked') ?? candidates[0]
+  const before = prior?.binding ?? null
+  const assigning = ['assign', 'renew', 'replace', 'replaceAll', 'redeem'].includes(input.mode)
+  const validDefinition = definition && definitionStatus(definition) === 'enabled' &&
+    (definition.owner_user_id === null || definition.owner_user_id === userId)
+  const template = validDefinition && (assigning || input.mode === 'resume') ? definition : null
   if ((assigning || input.mode === 'resume') && !template) throw subscriptionNotFound()
 
   let starts_at = before?.starts_at ?? now
@@ -106,7 +149,6 @@ export async function planBinding(
     if (input.mode !== 'renew' && input.mode !== 'redeem') starts_at = ('startsAt' in input ? input.startsAt : undefined) ?? now
     const preservePermanent = before !== null && before.status !== 'revoked' && before.expires_at === null
     if (preservePermanent) starts_at = Math.min(starts_at, before.starts_at)
-    const config = bindingConfig(template)
     const base = input.mode === 'redeem' ? now
       : input.mode === 'renew' ? Math.max(now, before?.expires_at ?? now) : starts_at
     const rule = input.expiry
@@ -115,7 +157,8 @@ export async function planBinding(
     }
     expires_at = preservePermanent || rule.type === 'permanent'
       ? null : rule.type === 'absolute' ? rule.expiresAt
-        : expiryFromDuration(base, rule.type === 'duration' ? rule.duration : config.duration)
+        : rule.type === 'duration' ? expiryFromDuration(base, rule.duration)
+          : definition?.duration_seconds == null ? null : base + definition.duration_seconds * 1000
     if (!epoch.safeParse(starts_at).success || (expires_at !== null &&
       (!epoch.safeParse(expires_at).success || expires_at <= starts_at))) {
       throw apiError(400, 'BINDING_TIME_INVALID', '授权有效期无效')
@@ -126,69 +169,118 @@ export async function planBinding(
     }
     status = input.mode === 'pause' ? 'paused' : input.mode === 'revoke' ? 'revoked' : 'active'
   }
-  const changes: BindingChange[] = [{ before, after: { template_id: templateId, starts_at, expires_at, status, revision: (before?.revision ?? 0) + 1 } }]
-  const replaced = input.mode === 'replace' ? rows.filter(row => row.template_id === input.oldTemplateId && row.status !== 'revoked')
-    : input.mode === 'replaceAll' ? rows.filter(row => row.template_id !== templateId && row.status !== 'revoked') : []
-  if (input.mode === 'replace' && (replaced.length !== 1 || input.oldTemplateId === templateId)) throw bindingConflict()
-  for (const row of replaced) {
-    const prior = snapshot(row)!
-    changes.push({ before: prior, after: { ...prior, status: 'revoked', revision: prior.revision + 1 } })
+  const changes: BindingChange[] = [{ before, after: { template_id: templateId, starts_at, expires_at, status, revision: (before?.status === 'revoked' && assigning ? 0 : before?.revision ?? 0) + 1 } }]
+  const oldDefinition = input.mode === 'replace' ? await findDefinition(db, input.oldTemplateId) : null
+  const replaced = rows.filter(({ row }) => row.status !== 'revoked' && row.plan_id !== target &&
+    (input.mode === 'replaceAll' || (input.mode === 'replace' && row.plan_id === (oldDefinition?.id ?? input.oldTemplateId))))
+  if (input.mode === 'replace' && replaced.length !== 1) throw bindingConflict()
+  for (const { row, binding } of replaced) {
+    const prior = input.mode === 'replace' ? { ...binding, template_id: input.oldTemplateId } : binding
+    changes.push({ before: prior, after: { ...prior, status: 'revoked', revision: row.version + 1 } })
   }
-  const count = rows.filter(row => row.status !== 'revoked').length
+  const count = instances.filter(row => row.status !== 'revoked').length
     + changes.reduce((delta, { before, after }) => delta + Number(after.status !== 'revoked')
       - Number(before !== null && before.status !== 'revoked'), 0)
   if (count > maxBindings) throw apiError(409, 'BINDING_LIMIT', '授权模板数量超出限制')
-  return { changes, templateRevision: template?.template_revision ?? null }
+  return { changes, templateRevision: template?.version ?? null,
+    targets: [before?.status === 'revoked' && assigning ? null : prior?.row ?? null, ...replaced.map(({ row }) => row)],
+    definition, activeCount: instances.filter(row => row.status !== 'revoked').length,
+  }
 }
 
 type BindingResult = { revision: number; changes: BindingChange[] }
+type PlanOperation = { action: 'grant' | 'renew' | 'switch' | 'revoke'; planId?: string; note: string;
+  requestId: string; expectedRevision: number }
 
-export async function mutateBinding(env: DataEnv, userId: string, templateId: string, input: Operation, actor: string, now = Date.now(),
+export function mutateBinding(env: DataEnv, userId: string, templateId: string, input: Operation, actor: string, now = Date.now(),
   additionalStatements?: (changes: BindingChange[], timestamp: string) => D1PreparedStatement[],
+): Promise<BindingResult> {
+  return commitBinding(env, userId, input, actor, now,
+    () => planBinding(env.DB, userId, templateId, input, now), templateId, additionalStatements,
+    input.mode === 'redeem' ? 'redeem' : 'admin')
+}
+
+export function mutatePlanBinding(env: DataEnv, userId: string, input: PlanOperation, actor: string, now: number) {
+  return commitBinding(env, userId, input, actor, now, async () => {
+    const rows = await bindingInstances(env.DB, userId, false)
+    const [existing] = rows
+    if (rows.length > 1 || (input.action === 'grant' && existing)) {
+      throw apiError(409, 'ENTITLEMENT_EXISTS', '请直接管理用户模板授权')
+    }
+    if (input.action !== 'grant' && !existing) throw apiError(409, 'ENTITLEMENT_MISSING', '没有可操作的订阅计划')
+    const target = input.action === 'renew' || input.action === 'revoke' ? existing.plan_id : input.planId ?? ''
+    const definition = await findDefinition(env.DB, target)
+    if (input.action !== 'revoke') {
+      if (!definition) throw apiError(404, 'PLAN_NOT_FOUND', '计划不存在')
+      if (definitionStatus(definition) !== 'enabled') throw apiError(409, 'PLAN_DISABLED', '计划已停用')
+    }
+    const expiry = { type: 'default' } as const
+    const request = { requestId: input.requestId, expectedRevision: input.expectedRevision }
+    const operation: Operation = input.action === 'revoke' ? { ...request, mode: 'revoke' }
+      : input.action === 'switch' && definition?.id !== existing.plan_id
+        ? { ...request, mode: 'replace', oldTemplateId: existing.plan_id, newTemplateId: target, expiry }
+        : { ...request, mode: input.action === 'grant' ? 'assign' : 'renew', expiry }
+    return planBinding(env.DB, userId, target, operation, now)
+  })
+}
+
+async function commitBinding(env: DataEnv, userId: string, input: Operation | PlanOperation, actor: string, now: number,
+  prepare: () => ReturnType<typeof planBinding>, templateId?: string,
+  additionalStatements?: (changes: BindingChange[], timestamp: string) => D1PreparedStatement[],
+  source: UserPlanRow['source'] = 'admin',
 ): Promise<BindingResult> {
   const { DB: db } = env
   const requestHash = await hashToken(JSON.stringify([actor, templateId, input]))
   const replay = async () => {
     const row = await db.prepare('SELECT request_hash,revision,changes_json FROM user_binding_requests WHERE user_id=? AND request_id=?')
       .bind(userId, input.requestId).first<{ request_hash: string; revision: number; changes_json: string }>()
-    if (!row) return undefined
+    if (!row) return
     if (row.request_hash !== requestHash) throw bindingConflict()
     return { revision: row.revision, changes: JSON.parse(row.changes_json) as BindingChange[] }
   }
   const previous = await replay()
   if (previous) return previous
   try {
-    const { changes, templateRevision } = await planBinding(db, userId, templateId, input, now)
-    const timestamp = new Date(now).toISOString()
-    const expected = input.expectedRevision
-    const revision = Math.max(1, expected) + 1
-    const statements = expected === 0 ? [await prepareUserAccess(env, userId, timestamp)] : []
-    // Force a constraint failure before any bind writes if the access or template changed.
-    statements.push(db.prepare(`INSERT INTO user_binding_requests
-      (user_id,request_id,actor,request_hash,changes_json,revision,created_at)
-      VALUES (?,?,?,?,?, CASE WHEN
-        (${expected === 0 ? 'changes()=1 AND' : ''} EXISTS (
-          SELECT 1 FROM users u JOIN user_subscription_access a ON a.user_id=u.id
-          WHERE u.id=? AND u.enabled=1 AND u.deleted_at IS NULL AND a.revision=?))
-        AND (? IS NULL OR EXISTS (SELECT 1 FROM entitlement_templates WHERE id=? AND revision=? AND status='enabled'))
-        THEN ? END, ?)`).bind(userId, input.requestId, actor, requestHash, JSON.stringify(changes), userId,
-      Math.max(1, expected), templateRevision, templateId, templateRevision, revision, timestamp))
-    for (const { after } of changes) {
-      statements.push(db.prepare(`INSERT INTO user_template_bindings
-        (user_id,template_id,starts_at,expires_at,status,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)
-        ON CONFLICT(user_id,template_id) DO UPDATE SET starts_at=excluded.starts_at,expires_at=excluded.expires_at,
-          status=excluded.status,revision=excluded.revision,updated_at=excluded.updated_at`)
-        .bind(userId, after.template_id, after.starts_at, after.expires_at, after.status, after.revision, timestamp, timestamp))
+    const { changes, targets, templateRevision, definition, activeCount } = await prepare()
+    const stamp = new Date(now).toISOString()
+    const revision = Math.max(1, input.expectedRevision) + 1
+    const statements = [
+      requireInBatch(db, `EXISTS (SELECT 1 FROM users WHERE id=? AND enabled=1 AND deleted_at IS NULL)
+        AND coalesce((SELECT max(revision) FROM user_binding_requests WHERE user_id=?),0)=?
+        AND (SELECT count(*) FROM user_plans WHERE user_id=? AND status<>'revoked')=?`,
+      userId, userId, input.expectedRevision, userId, activeCount),
+    ]
+    if (templateRevision !== null && definition) {
+      statements.push(requireInBatch(db, `EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?
+        AND enabled=1 AND archived_at IS NULL AND (owner_user_id IS NULL OR owner_user_id=?))`,
+      definition.id, templateRevision, userId))
     }
-    statements.push(db.prepare('UPDATE user_subscription_access SET revision=?,updated_at=? WHERE user_id=?')
-      .bind(revision, timestamp, userId))
-    if (additionalStatements) statements.push(...additionalStatements(changes, timestamp))
-    await db.batch(statements)
+    for (const [index, { after }] of changes.entries()) {
+      const prior = targets[index]
+      if (prior) {
+        statements.push(requireInBatch(db, 'EXISTS (SELECT 1 FROM user_plans WHERE id=? AND version=?)', prior.id, prior.version),
+          db.prepare(`UPDATE user_plans SET starts_at=?,expires_at=?,status=?,version=?,updated_at=?,
+            remark=coalesce(?,remark) WHERE id=?`).bind(after.starts_at, after.expires_at, after.status,
+            after.revision, stamp, 'note' in input && index === 0 ? input.note : null, prior.id))
+        if (after.status === 'revoked') statements.push(...revokeTargetCredentials(db, 'package', prior.id, stamp))
+      } else if (definition) {
+        const grant = await prepareInstanceGrant(env, {
+          userId, planId: definition.id, startsAt: after.starts_at, expiresAt: after.expires_at,
+          source, sourceId: input.requestId, remark: 'note' in input ? input.note : null, actor,
+          action: 'plan.instance.assign', detail: { userId, planId: definition.id }, stamp,
+        })
+        statements.push(...grant.statements)
+      }
+    }
+    statements.push(db.prepare(`INSERT INTO user_binding_requests
+      (user_id,request_id,actor,request_hash,changes_json,revision,created_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind(userId, input.requestId, actor, requestHash, JSON.stringify(changes), revision, stamp))
+    if (additionalStatements) statements.push(...additionalStatements(changes, stamp))
+    await commit(db, statements, bindingConflict)
     return { revision, changes }
   } catch (error) {
     const committed = await replay()
     if (committed) return committed
-    if (error instanceof Error && error.message.includes('user_binding_requests.revision')) throw bindingConflict()
     throw error
   }
 }
