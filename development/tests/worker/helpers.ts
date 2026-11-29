@@ -1,6 +1,5 @@
 import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
-import { mutateBinding } from '../../../worker/delivery/bindings'
-import { readUserAccess } from '../../../worker/delivery/user-access'
+import { mutateBinding, readBindingRevision } from '../../../worker/delivery/bindings'
 import { savePlan } from '../../../worker/delivery/plans'
 import { getOrCreateCryptoMaterial } from '../../../worker/platform/crypto'
 import { hashPassword } from '../../../worker/accounts/password'
@@ -164,9 +163,9 @@ export async function bindFixtureTemplate(
       resetPolicy: 'none', limits: { speedLimitMbps: 0 },
     },
   }, 'usr_1', 'enabled')
-  const access = await readUserAccess(env.DB, { userId })
+  const expectedRevision = await readBindingRevision(env.DB, userId)
   const { revision } = await mutateBinding(env, userId, template.id, {
-    mode: 'assign', requestId: crypto.randomUUID(), expectedRevision: access?.revision ?? 0,
+    mode: 'assign', requestId: crypto.randomUUID(), expectedRevision,
     startsAt: options.startsAt ?? Date.now(),
     expiry: options.expiresAt === undefined ? { type: 'permanent' } : { type: 'absolute', expiresAt: options.expiresAt },
   }, 'usr_1')

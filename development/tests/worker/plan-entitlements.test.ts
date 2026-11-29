@@ -7,13 +7,14 @@ import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import backfill from '../../../migrations/0033_plan_backfill.sql?raw'
 import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { DomainService, putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
-import { prepareUserAccess, revealUserToken, readUserAccess } from '../../../worker/delivery/user-access'
-import { hashToken } from '../../../worker/platform/crypto'
+import { readUserAccess } from '../../../worker/delivery/user-access'
+import { createToken } from '../../../worker/delivery/service'
+import { readPlanToken, revealPlanToken } from '../../../worker/plans/tokens'
+import { hashToken, randomToken } from '../../../worker/platform/crypto'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
-import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
@@ -198,28 +199,34 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
 it('preserves the original migrated aggregate URL and direct nodes without a group grant', async () => {
   // Seed the pre-0033 source records so this test exercises the actual migration.
   const stamp = new Date(now).toISOString()
-  const template = await createEntitlementTemplate(db, {
-    name: 'Direct only', description: '', allowRedemption: false,
-    config: {
-      groupIds: [], nodeIds: [nodeIds[2]], duration: { unit: 'day', value: 30 },
-      quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
-    },
-  }, actor, 'enabled')
+  const templateId = 'direct-only-backfill'
+  const raw = randomToken()
+  const { tokenHash, tokenPrefix, encryptedToken } = await createToken(env.DATA, raw)
+  const config = {
+    groupIds: [], nodeIds: [nodeIds[2]], duration: { unit: 'day', value: 30 },
+    quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
+  }
+  // The contracted test schema already creates the historical source tables.
   await db.batch([
-    await prepareUserAccess(env, actor, stamp),
+    db.prepare(`INSERT INTO entitlement_templates
+      (id,name,description,status,allow_redemption,revision,created_by,created_at,updated_at)
+      VALUES (?,'Direct only','','enabled',0,1,?,?,?)`).bind(templateId, actor, stamp, stamp),
+    db.prepare(`INSERT INTO entitlement_template_versions
+      (id,template_id,version_no,schema_version,config_json,created_by,created_at)
+      VALUES (?,?,1,1,?,?,?)`).bind(`${templateId}:v1`, templateId, JSON.stringify(config), actor, stamp),
     db.prepare(`INSERT INTO user_template_bindings
       (user_id,template_id,starts_at,expires_at,status,revision,created_at,updated_at)
-      VALUES (?,?,?,NULL,'active',1,?,?)`).bind(actor, template.id, now, stamp, stamp),
+      VALUES (?,?,?,NULL,'active',1,?,?)`).bind(actor, templateId, now, stamp, stamp),
+    db.prepare(`INSERT INTO user_subscription_access
+      (user_id,token_hash,token_prefix,encrypted_token,enabled,created_at,updated_at)
+      VALUES (?,?,?,?,1,?,?)`).bind(actor, tokenHash, tokenPrefix, JSON.stringify(encryptedToken), stamp, stamp),
   ])
-  const old = await readUserAccess(db, { userId: actor })
-  const raw = (await revealUserToken(env, old))!
-  // The legacy aggregate credential is not served until the 0033 backfill
-  // copies it into subscription_tokens; the old template fallback is gone.
   expect((await publicLink(raw)).status).toBe(404)
   await run(backfill)
-  expect((await nodeNames(await publicLink(raw)))).toEqual(['Third'])
-  const planId = `migration:template:${template.id}`
-  const instanceId = `migration:binding:${JSON.stringify([actor, template.id])}`
+  expect(await readUserAccess(db, { tokenHash })).toMatchObject({ user_id: actor, token_hash: tokenHash })
+  expect(await nodeNames(await publicLink(raw))).toEqual(['Third'])
+  const planId = `migration:template:${templateId}`
+  const instanceId = `migration:binding:${JSON.stringify([actor, templateId])}`
   const { raw: independent } = await changeToken(env, actor, instanceId, actor, 'copy')
   expect(await nodeNames(await publicLink(independent))).toEqual(['Third'])
   expect(await nodeNames(await publicLink(raw))).toEqual(['Third'])
@@ -241,7 +248,8 @@ it('preserves the original migrated aggregate URL and direct nodes without a gro
   expect(reset.status).toBe(200)
   expect((await publicLink(raw)).status).toBe(404)
   const newAccess = await readUserAccess(db, { userId: actor })
-  expect(await nodeNames(await publicLink((await revealUserToken(env, newAccess))!))).toEqual(['Third'])
+  const newToken = await readPlanToken(db, newAccess!.token_hash!)
+  expect(await nodeNames(await publicLink((await revealPlanToken(env, newToken!))!))).toEqual(['Third'])
   expect(await nodeNames(await publicLink(independent))).toEqual(['Third'])
 })
 
@@ -299,7 +307,7 @@ it('serves the new admin and user contracts with session-based permissions', asy
   const duplicate = await admin(`${path}/duplicate`, {})
   expect(duplicate.status).toBe(201)
   expect(await duplicate.json()).toMatchObject({ plan: { nodeGroupIds: [groupIds[0]], version: 1 } })
-  expect((await adminCall('/plans')).status).toBe(200)
+  expect((await adminCall('/plans')).status).toBe(404)
   const assigned = await admin(`/users/${other}/plans`, { planId: plan.id, durationMode: 'inherit' })
   expect(assigned.status).toBe(201)
   const { instance: row, token } = await assigned.json<{ instance: { id: string; starts_at: number; expires_at: number }; token: string }>()

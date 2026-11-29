@@ -487,11 +487,17 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
     })))
   }
   const meta = metaFromSnapshot(snapshot)
+  const hasPlanDefinitions = await db.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='plan_definitions'",
+  ).first()
+  const planImportGuard = hasPlanDefinitions
+    ? "OR EXISTS (SELECT 1 FROM plan_definitions WHERE archived_at IS NULL)"
+    : ''
   const statements: D1PreparedStatement[] = [
     // A stale revision or a legacy import over P2 assignments aborts the whole batch.
     ...(expectedRevision === undefined ? [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
       SELECT 'catalog_import_conflict', NULL, ? WHERE EXISTS (SELECT 1 FROM subscription_nodes)
-        OR EXISTS (SELECT 1 FROM entitlement_templates WHERE status <> 'archived')`).bind(meta.updatedAt)] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
+        ${planImportGuard}`).bind(meta.updatedAt)] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
       SELECT 'catalog_write_conflict', NULL, ?
       WHERE COALESCE((SELECT json_extract(value, '$') FROM system_settings WHERE key = ?), 0) != ?`)
       .bind(meta.updatedAt, CATALOG_SETTING_KEYS.revision, expectedRevision)]),
@@ -522,12 +528,12 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
     ...snapshot.groups.filter((row) => row.rules).map((row) => db.prepare('UPDATE groups SET match_rules = ? WHERE id = ?')
       .bind(row.rules ? JSON.stringify(row.rules) : null, row.id)),
     // Guard group removal within the same transaction as the snapshot write.
-    ...(expectedRevision === undefined ? [] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
+    ...(expectedRevision === undefined || !hasPlanDefinitions ? [] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
       SELECT '', 'null', ?
       WHERE EXISTS (
         SELECT id FROM groups WHERE id NOT IN (SELECT value FROM json_each(?))
         AND id IN (
-          SELECT pg.group_id FROM plan_groups pg JOIN plans p ON p.id = pg.plan_id WHERE p.enabled = 1
+          SELECT group_id FROM plan_node_groups
         )
       )`).bind(meta.updatedAt, JSON.stringify(snapshot.groups.map(({ id }) => id)))]),
     deleteMissing(db, 'groups', converted.rows.groups.map((row) => row.id)),

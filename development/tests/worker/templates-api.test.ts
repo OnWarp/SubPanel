@@ -1,8 +1,8 @@
 import { exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
-import { jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
-beforeEach(setupContractedAdmin)
+beforeEach(setupContractedPlansAdmin)
 
 it('retires delivery template and conversion management while keeping entitlement templates available', async () => {
   const auth = withCookie(await login())
@@ -10,5 +10,5 @@ it('retires delivery template and conversion management while keeping entitlemen
     expect((await exports.default.fetch(TEST_ORIGIN + path, auth)).status).toBe(404)
     expect((await exports.default.fetch(TEST_ORIGIN + path, jsonRequest({}, auth))).status).toBe(404)
   }
-  expect((await exports.default.fetch(TEST_ORIGIN + '/api/admin/subscription-templates', auth)).status).toBe(200)
+  expect((await exports.default.fetch(TEST_ORIGIN + '/api/admin/plan-templates', auth)).status).toBe(200)
 })
