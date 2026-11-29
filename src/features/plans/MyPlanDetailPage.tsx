@@ -1,3 +1,4 @@
+import { PlanMembers } from './PlanMembers'
 import { PlanActivation } from './PlanActivation'
 import { TrafficLedger } from './TrafficLedger'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -85,6 +86,7 @@ export function MyPlanDetailPage() {
               { id: 'source', label: '领取方式', value: planSourceLabel(plan.source) },
             ]} />
           </section>
+          <PlanMembers key={plan.instanceId} instanceId={plan.instanceId} />
           <PlanActivation key={plan.instanceId} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
           <TrafficLedger {...plan} />
           {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">

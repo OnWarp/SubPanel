@@ -1,3 +1,4 @@
+import { PlanMembers } from './PlanMembers'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
@@ -42,6 +43,7 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
+  const [memberInstance, setMemberInstance] = useState<PlanInstance | null>(null)
   const [assigning, setAssigning] = useState(false)
   const [link, setLink] = useState<LinkResult | null>(null)
   const [renewing, setRenewing] = useState<PlanInstance | null>(null)
@@ -136,6 +138,7 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
             return (
               <RowActions label={`${row.name} 的操作`} actions={[
                 { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
+                { label: '成员与审计', onClick: () => setMemberInstance(row) },
                 { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },
                 current === 'paused'
                   ? { label: '恢复', disabled: busy, onClick: () => void mutate(row, '/resume') }
@@ -148,6 +151,9 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
           }}
         />
       </>}
+      <Dialog open={memberInstance !== null} title="成员与审计" appearance="content" size="m" onClose={() => setMemberInstance(null)}>
+        {memberInstance && <PlanMembers key={memberInstance.id} admin instanceId={memberInstance.id} />}
+      </Dialog>
       {assigning ? <AssignPlanDialog targets={[{ id: userId, label: username }]} onClose={() => setAssigning(false)} onAssigned={reload} /> : null}
       <Dialog open={link !== null} title="订阅链接" appearance="content" size="m" onClose={() => setLink(null)} footer={(close) => <button className="button primary" type="button" onClick={close}>完成</button>}>
         {link ? <div className="form-stack"><p>链接只在这里完整显示</p><p>{link.subscriptionUrl}</p><CopyButton value={link.subscriptionUrl} label="复制链接" /></div> : null}

@@ -1,3 +1,4 @@
+import { SharedPlans } from './PlanMembers'
 import { PlanActivation } from './PlanActivation'
 import { ArrowLeft, ChevronRight, Ticket } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
@@ -142,6 +143,7 @@ export function MyPlansPage() {
               <button type="button" disabled={!nextCursor} onClick={nextPage}>下一页</button>
             </nav> : null}
           </>}
+    <SharedPlans />
     <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => { refresh() }} />
   </PlansFrame>
 }

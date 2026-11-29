@@ -386,3 +386,116 @@ it('shares gated plan nodes only after activation and while the instance remains
   await mutateInstance(db, result.instance.id, { action: 'pause' }, actor)
   expect((await call(path, withCookie(cookie))).status).toBe(404)
 })
+
+it('gates sharing on the snapshot and authorizes only the named member and the owner instance', async () => {
+  const plan = await def([groupIds[0]])
+  const { instance } = await grant(plan.id)
+  const password = 'a synthetic test password'
+  const memberCookie = await login('member', password)
+  const key = () => ({ idempotencyKey: crypto.randomUUID() })
+  const invitePath = `/api/me/plans/${instance.id}/members`
+  const post = (path: string, session: string, body: unknown, method = 'POST') =>
+    call(path, withCookie(session, jsonRequest(body, { method })))
+  const send = (memberUserId: string, request = key()) => post(invitePath,cookie,{ memberUserId, ...request })
+  const action = (id: string, name: string, session: string, request = key()) =>
+    post(`/api/me/shared-plans/${id}/${name}`,session,request)
+  expect(await (await send(other)).json()).toMatchObject({ error: { code: 'SHARING_DISABLED' } })
+  expect((await call(invitePath, withCookie(memberCookie))).status).toBe(404)
+  const snapshotId = crypto.randomUUID()
+  await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at,sharing_allowed)
+    VALUES (?,?,1,?,?,1)`).bind(snapshotId,plan.id,JSON.stringify({
+    name: 'Fixed sharing', groupIds: [groupIds[0]], nodeIds: [], duration: null, quotaKind: 'unknown', quotaBytes: null,
+    templateId: null, templateVersionId: null,
+  }),Date.now()).run()
+  await db.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(snapshotId,instance.id).run()
+  const stamp = new Date().toISOString()
+  await db.batch([
+    db.prepare(`INSERT INTO domains (id,hostname,verification_status,verified_at,created_at,updated_at)
+      VALUES ('member-origin','subs.test','verified',?,?,?)`).bind(stamp,stamp,stamp),
+    db.prepare(`INSERT INTO domain_bindings(id,domain_id,purpose,enabled,is_primary,created_at,updated_at)
+      VALUES ('member-origin','member-origin','subscription',1,1,?,?)`).bind(stamp,stamp),
+  ])
+  await grant((await def([groupIds[1]])).id, other)
+  const inviteKey = key()
+  const invited = await send(other, inviteKey)
+  expect(invited.status).toBe(201)
+  const first = await invited.json<{ membershipId: string; invitedAt: number; inviteExpiresAt: number }>()
+  expect(first.inviteExpiresAt - first.invitedAt).toBe(7 * 86400_000)
+  const replay = await send(other, inviteKey)
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toEqual(first)
+  expect((await action(first.membershipId,'accept',cookie)).status).toBe(404)
+  expect(await (await action(first.membershipId,'decline',memberCookie)).json()).toMatchObject({ status: 'declined' })
+  const next = await (await send(other)).json<{ membershipId: string }>()
+  const acceptance = key()
+  expect(await (await action(next.membershipId,'accept',memberCookie,acceptance)).json()).toMatchObject({ status: 'active' })
+  expect(await (await action(next.membershipId,'accept',memberCookie,acceptance)).json()).toMatchObject({ status: 'active' })
+  const issued = await action(next.membershipId,'subscription-link',memberCookie)
+  expect(issued.headers.get('cache-control')).toBe('private, no-store')
+  const { subscriptionUrl } = await issued.json<{ subscriptionUrl: string }>()
+  const path = `${new URL(subscriptionUrl).pathname}/clash`
+  const fetched = await call(path)
+  const etag = fetched.headers.get('etag')!
+  expect(await nodeNames(fetched)).toEqual(['Same'])
+  expect(await resolve(other)).toEqual([nodeIds[1]])
+  const conditional = () => call(path, { headers: { 'If-None-Match': etag } })
+  expect((await conditional()).status).toBe(304)
+  await mutateInstance(db,instance.id,{ action: 'pause' },actor)
+  expect((await conditional()).status).toBe(404)
+  await mutateInstance(db,instance.id,{ action: 'resume' },actor)
+  expect((await conditional()).status).toBe(304)
+  expect(await (await action(next.membershipId,'leave',memberCookie)).json()).toMatchObject({ status: 'removed' })
+  expect((await conditional()).status).toBe(404)
+  const third = await (await send(other)).json<{ membershipId: string }>()
+  expect((await action(third.membershipId,'accept',memberCookie)).status).toBe(200)
+  const tokenFor = async (membership: string) => (await (await action(membership,'subscription-link',memberCookie))
+    .json<{ subscriptionUrl: string }>()).subscriptionUrl
+  const thirdUrl = await tokenFor(third.membershipId)
+  expect(thirdUrl).not.toBe(subscriptionUrl)
+  expect((await post(`${invitePath}/${third.membershipId}`,cookie,key(),'DELETE')).status).toBe(200)
+  expect((await call(new URL(thirdUrl).pathname)).status).toBe(404)
+  const fourth = await (await send(other)).json<{ membershipId: string }>()
+  expect((await action(fourth.membershipId,'accept',memberCookie)).status).toBe(200)
+  const fourthUrl = await tokenFor(fourth.membershipId)
+  await mutateInstance(db,instance.id,{ action: 'patch', expiresAt: Date.now() - 1 },actor)
+  expect((await call(new URL(fourthUrl).pathname)).status).toBe(404)
+  await mutateInstance(db,instance.id,{ action: 'revoke' },actor)
+  expect((await call(new URL(fourthUrl).pathname)).status).toBe(404)
+  expect(await db.prepare('SELECT revoked_at FROM p5_membership_tokens WHERE membership_id=?').bind(fourth.membershipId).first('revoked_at')).toBeTypeOf('number')
+})
+
+it('caps invitations at five and frees expired invitation slots', async () => {
+  const { inviteMember, changeMembership, listMembers } = await import('../../../worker/plans/memberships')
+  const plan = await def([])
+  const { instance } = await grant(plan.id)
+  const snapshot = crypto.randomUUID()
+  await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at,sharing_allowed)
+    VALUES (?,?,1,?,?,1)`).bind(snapshot,plan.id,JSON.stringify({
+    name: 'Shared', groupIds: [], nodeIds: [], duration: null, quotaKind: 'unknown', quotaBytes: null,
+    templateId: null, templateVersionId: null,
+  }),Date.now()).run()
+  await db.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(snapshot,instance.id).run()
+  const ids = [other]
+  for (let index = 1; index <= 5; index++) {
+    const { user } = await (await createFixtureAccount(`extra-member-${index}`, 'a synthetic test password')).json<{ user: { id: string } }>()
+    ids.push(user.id)
+  }
+  const change = (user: string) => ({ actor: user, key: crypto.randomUUID(), requestId: crypto.randomUUID() })
+  const first = await inviteMember(db,instance.id,other,change(actor))
+  for (const id of ids.slice(1,5)) await inviteMember(db,instance.id,id,change(actor))
+  await expect(inviteMember(db,instance.id,ids[5],change(actor))).rejects.toMatchObject({ status: 409, code: 'MEMBER_LIMIT' })
+  await expect(inviteMember(db,instance.id,other,change(actor))).rejects.toMatchObject({ status: 409, code: 'MEMBER_ALREADY_INVITED' })
+  const end = Date.now() - 1
+  await db.prepare('UPDATE p5_subscription_memberships SET invited_at=?,invite_expires_at=? WHERE id=?')
+    .bind(end-7*86400_000,end,first.result.membershipId).run()
+  await expect(changeMembership(env,first.result.membershipId,'accept',change(other))).rejects.toMatchObject({ status: 409, code: 'INVITATION_EXPIRED' })
+  const sixth = await inviteMember(db,instance.id,ids[5],change(actor))
+  expect((await listMembers(db,instance.id,actor)).members.filter(row => row.status === 'invited')).toHaveLength(5)
+  const removal = await call(`/api/admin/user-plans/${instance.id}/members/${sixth.result.membershipId}`,
+    withCookie(cookie,jsonRequest({ reason: 'Fixture emergency removal', idempotencyKey: crypto.randomUUID() }, { method: 'DELETE' })))
+  expect(removal.status).toBe(200)
+  expect(await removal.json()).toMatchObject({ status: 'removed' })
+  expect((await listMembers(db,instance.id,null)).audit).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: 'plan.membership.admin_remove', target_id: sixth.result.membershipId }),
+  ]))
+})

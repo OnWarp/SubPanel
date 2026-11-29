@@ -1,3 +1,4 @@
+import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
 import { assignmentPage, assignmentPreview, assignmentSubmit, cancelAssignment, listAssignmentVersions,
   previewAssignment, readAssignment, runAssignments, submitAssignment } from './assignments.js'
 import { limitPlanRequest } from './redeem-limits.js'
@@ -296,6 +297,52 @@ function parsePlanList(query: Record<string, string>): { status: PlanFilter; lim
   const { offset } = readPlanPage(parsed.data)
   return { status: parsed.data.status, limit: parsed.data.limit, offset, search: parsed.data.search || undefined }
 }
+
+const membershipInput = z.strictObject({ idempotencyKey: z.uuid() })
+const inviteInput = membershipInput.extend({ memberUserId: id })
+const ownerRemoveInput = z.strictObject({ idempotencyKey: z.uuid().optional() })
+const adminRemoveInput = ownerRemoveInput.extend({ reason: z.string().trim().min(1).max(2000) })
+
+async function membershipChange(c: Context<AppEnv>, key?: string) {
+  const actor = c.get('principal').id
+  await limitPlanRequest(c.env.DB, 'plan_membership_change', actor, 10)
+  return { actor, key: key ?? crypto.randomUUID(), requestId: crypto.randomUUID() }
+}
+
+adminPhase3Routes.get('/user-plans/:instanceId/members', async c =>
+  c.json(await listMembers(c.env.DB, c.req.param('instanceId'), null)))
+adminPhase3Routes.delete('/user-plans/:instanceId/members/:membershipId', async c => {
+  const body = await readJson(c, adminRemoveInput, 400)
+  return c.json(await changeMembership(c.env, c.req.param('membershipId'), 'admin_remove',
+    await membershipChange(c, body.idempotencyKey), c.req.param('instanceId'), body.reason))
+})
+userPhase3Routes.get('/plans/:instanceId/members', async c =>
+  c.json(await listMembers(c.env.DB, c.req.param('instanceId'), c.get('principal').id)))
+userPhase3Routes.post('/plans/:instanceId/members', async c => {
+  const body = await readJson(c, inviteInput, 400)
+  const { result, replayed } = await inviteMember(c.env.DB, c.req.param('instanceId'), body.memberUserId,
+    await membershipChange(c, body.idempotencyKey))
+  return c.json(result, replayed ? 200 : 201)
+})
+userPhase3Routes.delete('/plans/:instanceId/members/:membershipId', async c => {
+  const body = c.req.raw.body === null ? {} : await readJson(c, ownerRemoveInput, 400)
+  return c.json(await changeMembership(c.env, c.req.param('membershipId'), 'remove',
+    await membershipChange(c, body.idempotencyKey), c.req.param('instanceId')))
+})
+userPhase3Routes.get('/shared-plans', async c => c.json(await listSharedPlans(c.env.DB, c.get('principal').id)))
+for (const action of ['accept', 'decline', 'leave'] as const) {
+  userPhase3Routes.post(`/shared-plans/:membershipId/${action}`, async c => {
+    const body = await readJson(c, membershipInput, 400)
+    return c.json(await changeMembership(c.env, c.req.param('membershipId'), action,
+      await membershipChange(c, body.idempotencyKey)))
+  })
+}
+userPhase3Routes.post('/shared-plans/:membershipId/subscription-link', async c => {
+  await membershipChange(c)
+  return c.json(await memberLink(c.env, c.req.param('membershipId'), c.get('principal').id))
+})
+userPhase3Routes.get('/shared-plans/:membershipId/nodes', async c =>
+  c.json(await memberNodes(c.env.DB, c.req.param('membershipId'), c.get('principal').id)))
 
 userPhase3Routes.get('/overview', async c =>
   c.json(await readOverview(c.env, c.get('principal').id)))

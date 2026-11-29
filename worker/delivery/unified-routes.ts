@@ -1,3 +1,4 @@
+import { readMemberScope } from '../plans/memberships.js'
 import { activationAllowed } from '../plans/activation-state.js'
 import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { readPlanSummary } from '../plans/me.js'
@@ -322,7 +323,8 @@ function etagMatches(c: Context<AppEnv>, etag: string) {
     .some(value => value.trim().replace(/^W\//u, '') === etag)
 }
 
-async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: string | null) {
+async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: string | null,
+  member?: { memberId: string; digest: string }) {
   const db = c.env.DB
   const user = await readPlanUser(db, userId)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
@@ -330,7 +332,8 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     const instance = await readOwnedInstance(db, instanceId, userId)
     if (!instance || instance.status === 'revoked') throw subscriptionNotFound()
   }
-  if (!await allowSubscriptionFetch(db, 'subscription', `user:${userId}`, undefined, 'unified_subscription')) throw publicRateLimited(c)
+  const key = `user:${member?.memberId ?? userId}`
+  if (!await allowSubscriptionFetch(db, 'subscription', key, undefined, 'unified_subscription')) throw publicRateLimited(c)
   const now = Date.now()
   const access = await readUserAccess(db, { userId })
   const client = await publicClient(c, access?.default_client)
@@ -340,6 +343,7 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     const artifact = await renderResolvedSubscription(c.env, { id: null, revision: access?.revision ?? 1 }, client,
       { catalog, nodes, speed: 0, zeroNodeReason: nodes.length ? null : 'noEnabledNodes' }, new Date(now).toISOString())
     enforceUnifiedOutputLimit(artifact.body)
+    if (member && !await readMemberScope(db, member.digest)) throw subscriptionNotFound()
     c.header('Cache-Control', 'private, no-store')
     c.header('Referrer-Policy', 'no-referrer')
     c.header('Content-Type', artifact.contentType)
@@ -358,7 +362,6 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     if (error instanceof ApiError) status = error.status
     throw error
   } finally {
-    const key = `user:${userId}`
     stageSubscriptionFetch(key, {
       at: new Date().toISOString(), platform: client, ok: status < 400, status, durationMs: Date.now() - now,
     })
@@ -371,11 +374,13 @@ unifiedPublicRoutes.get('/sub/:token/:client?', async c => {
   if (!tokenPattern.test(raw) || !await planStorageAvailable(c.env.DB)) return c.notFound()
   const digest = await hashToken(raw)
   if (!await allowSubscriptionFetch(c.env.DB, 'subscription', `token:${digest}`, undefined, 'unified_subscription')) throw publicRateLimited(c)
-  const target = await readAliasTarget(c.env.DB, digest)
+  const member = await readMemberScope(c.env.DB, digest)
+  const alias = member ? null : await readAliasTarget(c.env.DB, digest)
+  const target = member ? { userId: member.ownerId, instanceId: member.instanceId } : alias
   if (!target) return c.notFound()
   try {
     await requireUnifiedSubscription(c.env.DB, true)
-    return await renderPlanLink(c, target.userId, target.instanceId)
+    return await renderPlanLink(c, target.userId, target.instanceId, member ? { memberId: member.memberId, digest } : undefined)
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return c.notFound()
     throw error

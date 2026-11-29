@@ -1,3 +1,4 @@
+import { revokeMemberStatements } from './memberships.js'
 import { activationAllowed, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { auditStatement } from '../admin/audit.js'
 import { readCatalogFromD1 } from '../catalog/d1-repository.js'
@@ -459,7 +460,10 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
         WHERE instance_id=? AND closed_at IS NULL AND revoked_at IS NULL`)
         .bind(mutation.action === 'revoke' ? now : row.expires_at, id),
     ] : []),
-    ...(mutation.action === 'revoke' ? revokeTargetCredentials(db, 'package', id, changed.updated_at) : []),
+    ...(mutation.action === 'revoke' ? [
+      ...revokeTargetCredentials(db, 'package', id, changed.updated_at),
+      ...await revokeMemberStatements(db, id, actor, now),
+    ] : []),
     auditStatement(db, actor, `plan.instance.${mutation.action}`, 'user_plan', id),
   ])
   return changed
