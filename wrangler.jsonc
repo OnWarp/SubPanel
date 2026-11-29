@@ -31,7 +31,6 @@
     }
   ],
   "observability": {
-    // Wrangler from the lockfile forwards this setting to Workers Observability.
     "redact_query_string": true,
     "enabled": true,
     "logs": { "invocation_logs": false }

@@ -53,3 +53,7 @@ Playwright 可发现 3 个用例，0 个实际执行。直接启动时，现有�
   - screenshots/home-fix/desktop-light.png、desktop-dark.png、mobile-light.png、mobile-dark.png（桌面 1280x720、移动 390x844）
   - screenshots/subsc-720-pagination/desktop-light.png、desktop-dark.png、mobile-light.png、mobile-dark.png
 - 密钥由运行期生成（43 字符 base64url），未写入仓库；工作树无 .dev.vars；0043 已恢复，工作树除截图与本报告外干净。
+
+## 部署修正（2026-11-29 协调员）
+
+- wrangler.jsonc 里 Codex 加的注释行（// Wrangler from the lockfile forwards ...）已删：redeploy_subpanel.py 用 json.load 读该文件，不支持 JSONC 注释，首轮部署因此在注入 routes 前失败、生产未动。字段 redact_query_string: true 本身保留，结论不变。
