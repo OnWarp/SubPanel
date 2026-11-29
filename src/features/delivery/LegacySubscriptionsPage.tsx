@@ -195,8 +195,6 @@ export function LegacySubscriptionsPage() {
           }}
         />} />
 
-      <div className="upd-secondary-actions">
-      </div>
       {message ? <StatusMessage tone="success">{message}</StatusMessage> : null}
       {error ? <div className="inline-alert"><StatusMessage tone="error">{error}</StatusMessage><Button variant="secondary" onClick={() => { load().catch(() => undefined) }}><RefreshCw aria-hidden="true" size={16} />重试</Button></div> : null}
 

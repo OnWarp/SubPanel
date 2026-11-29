@@ -171,13 +171,6 @@
   gap: var(--space-2);
 }
 
-/* Subscription detail cards lean on the same shell. Copy stays visible. */
-.upd-secondary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .upd-subs.page-stack { width: min(100%, 720px); }
 
 .upd-subs .upd-sub-primary,
