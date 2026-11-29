@@ -80,7 +80,7 @@ function idsByPosition(rows: { position: number, id: string }[]): string[] {
 
 export async function clearDeliveryStorage(db: AppDatabase): Promise<void> {
   await batch(db, [
-    db.prepare('DELETE FROM subscriptions'),
+    db.prepare('DELETE FROM delivery_subscriptions'),
   ])
   await deleteSettings(db, DELIVERY_META_KEYS)
 }
@@ -93,7 +93,7 @@ export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnaps
         ELSE coalesce(sc.source_type, 'legacy') END AS source_type,
         origin.version_id AS entitlement_version_id, origin.version_no AS entitlement_version_no,
         origin.template_name AS entitlement_template_name
-        FROM subscriptions s LEFT JOIN subscription_creation sc ON sc.subscription_id = s.id
+        FROM delivery_subscriptions s LEFT JOIN subscription_creation sc ON sc.subscription_id = s.id
         LEFT JOIN delivery_template_provenance origin ON origin.subscription_id = s.id`),
       db.prepare('SELECT subscription_id, group_id, position FROM delivery_group_order ORDER BY subscription_id, position'),
       db.prepare(`SELECT key, value FROM system_settings WHERE key IN (${placeholders})`).bind(...DELIVERY_META_KEYS),
@@ -183,10 +183,9 @@ export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnaps
   }
 }
 
-export function subscriptionInsert(
+function subscriptionInsert(
   db: AppDatabase,
-  row: Omit<SubscriptionRow, 'id'>,
-  target: { id: string } | { where: string; bindings: string[] },
+  row: SubscriptionRow,
 ): D1PreparedStatement {
   const values = [
     row.user_id, row.name, row.token_hash, row.token_prefix, row.encrypted_token,
@@ -195,7 +194,7 @@ export function subscriptionInsert(
     row.plan_revoked, row.last_reminded_at,
   ]
   const placeholders = values.map(() => '?').join(', ')
-  const source = 'id' in target ? `VALUES (?, ${placeholders})
+  const source = `VALUES (?, ${placeholders})
     ON CONFLICT(id) DO UPDATE SET
       user_id = excluded.user_id,
       name = excluded.name,
@@ -216,19 +215,15 @@ export function subscriptionInsert(
       plan_source = excluded.plan_source,
       plan_note = excluded.plan_note,
       plan_revoked = excluded.plan_revoked,
-      last_reminded_at = CASE WHEN subscriptions.expires_at IS excluded.expires_at
-        THEN subscriptions.last_reminded_at ELSE excluded.last_reminded_at END`
-    : `SELECT 'sub_' || max(
-      coalesce((SELECT max(cast(substr(id, 5) AS INTEGER)) + 1 FROM subscriptions), 1),
-      coalesce((SELECT cast(value AS INTEGER) FROM system_settings WHERE key='next_subscription_id'), 1)
-    ), ${placeholders} WHERE ${target.where}`
+      last_reminded_at = CASE WHEN delivery_subscriptions.expires_at IS excluded.expires_at
+        THEN delivery_subscriptions.last_reminded_at ELSE excluded.last_reminded_at END`
   return db.prepare(
-    `INSERT INTO subscriptions (
+    `INSERT INTO delivery_subscriptions (
       id, user_id, name, token_hash, token_prefix, encrypted_token,
       enabled, default_client, revision, starts_at, expires_at, created_at, updated_at,
       plan_id, traffic_gb, speed_limit_mbps, device_limit, plan_source, plan_note, plan_revoked, last_reminded_at
     ) ${source}`,
-  ).bind(...('id' in target ? [target.id, ...values] : [...values, ...target.bindings]))
+  ).bind(row.id, ...values)
 }
 
 function groupInsert(db: AppDatabase, row: SubscriptionGroupRow): D1PreparedStatement {
@@ -255,8 +250,8 @@ export async function persistDeliverySnapshot(
   const idJson = JSON.stringify(ids)
   const statements: D1PreparedStatement[] = [
     ...userAnchorStatements(db, users, converted.rows.subscriptions.flatMap((row) => row.user_id ? [row.user_id] : [])),
-    db.prepare('DELETE FROM subscriptions WHERE id NOT IN (SELECT value FROM json_each(?))').bind(idJson),
-    ...converted.rows.subscriptions.map((row) => subscriptionInsert(db, row, { id: row.id })),
+    db.prepare('DELETE FROM delivery_subscriptions WHERE id NOT IN (SELECT value FROM json_each(?))').bind(idJson),
+    ...converted.rows.subscriptions.map((row) => subscriptionInsert(db, row)),
     ...(request ? [db.prepare(`INSERT INTO subscription_creation
       (subscription_id, source_type, request_key_hash, request_fingerprint) VALUES (?, 'manual', ?, ?)`)
       .bind(request.id, request.keyHash, request.fingerprint)] : []),

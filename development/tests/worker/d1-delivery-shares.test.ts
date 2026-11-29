@@ -355,7 +355,7 @@ describe('shares D1 repository and import', () => {
     const report = await runModuleImport(env, 'shares', LATER)
     expect(report.ready).toBe(true)
     expect(await counts('shares')).toBe(1)
-    expect(await counts('subscriptions')).toBe(0)
+    expect(await counts('delivery_subscriptions')).toBe(0)
     expect(await readShare(env, orphan.tokenHash)).toEqual(orphan)
   })
 

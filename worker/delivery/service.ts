@@ -298,17 +298,17 @@ async function applyPlanOperation(env: DataEnv, id: string, now: string, operati
   const time = Date.parse(now)
   const days = (plan?.durationDays ?? 0) * 86_400_000
   const statement = action === 'revoke'
-    ? db.prepare("UPDATE subscriptions SET plan_revoked=1, plan_note=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=? AND plan_id=? AND plan_revoked=0")
+    ? db.prepare("UPDATE delivery_subscriptions SET plan_revoked=1, plan_note=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=? AND plan_id=? AND plan_revoked=0")
       .bind(note, now, id, userId, previousPlanId)
     : action === 'renew'
-    ? db.prepare(`UPDATE subscriptions SET expires_at=max(coalesce(expires_at,?),?)+?,
+    ? db.prepare(`UPDATE delivery_subscriptions SET expires_at=max(coalesce(expires_at,?),?)+?,
         enabled=CASE WHEN expires_at <= ? THEN 1 ELSE enabled END,
         plan_note=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=? AND plan_id=? AND plan_revoked=0`)
       .bind(time, time, days, time, note, now, id, userId, previousPlanId)
-    : db.prepare(`UPDATE subscriptions SET plan_id=?, traffic_gb=?, speed_limit_mbps=?, device_limit=?,
+    : db.prepare(`UPDATE delivery_subscriptions SET plan_id=?, traffic_gb=?, speed_limit_mbps=?, device_limit=?,
         starts_at=?, expires_at=?, plan_note=?, plan_source='admin', last_reminded_at=NULL, revision=revision+1, updated_at=?
         WHERE id=? AND user_id=? AND plan_id IS ? AND plan_revoked=0
-        AND (? IS NOT NULL OR NOT EXISTS (SELECT 1 FROM subscriptions WHERE user_id=? AND plan_id IS NOT NULL AND plan_revoked=0))`)
+        AND (? IS NOT NULL OR NOT EXISTS (SELECT 1 FROM delivery_subscriptions WHERE user_id=? AND plan_id IS NOT NULL AND plan_revoked=0))`)
       .bind(plan!.id, plan!.trafficGb, plan!.speedLimitMbps, plan!.deviceLimit, time, time+days, note, now,
         id, userId, previousPlanId, previousPlanId, userId)
   const [result] = await batch(db, [statement, bumpDeliveryRevision(db, now, true)])
@@ -436,7 +436,7 @@ export async function decryptSubscriptionToken(env: DataEnv, subscription: Subsc
   const data = await createToken(env.DATA, token)
   const now = new Date().toISOString()
   const [result] = await batch(env.DB, [
-    env.DB.prepare(`UPDATE subscriptions SET token_hash=?, token_prefix=?, encrypted_token=?, revision=revision+1
+    env.DB.prepare(`UPDATE delivery_subscriptions SET token_hash=?, token_prefix=?, encrypted_token=?, revision=revision+1
       WHERE id=? AND user_id IS ? AND token_hash=? AND encrypted_token='{}'`)
       .bind(data.tokenHash, data.tokenPrefix, JSON.stringify(data.encryptedToken), subscription.id, subscription.userId, subscription.tokenHash),
     bumpDeliveryRevision(env.DB, now, true),

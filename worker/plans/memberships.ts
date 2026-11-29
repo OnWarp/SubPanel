@@ -162,9 +162,9 @@ async function memberToken(env: DataEnv, membership: string, now: number) {
   const raw = randomToken()
   const { tokenHash, encryptedToken } = await createToken(env.DATA,raw)
   const db = env.DB
-  const hasDelivery = await db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='subscriptions'").first()
+  const hasDelivery = await db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='delivery_subscriptions'").first()
   return [
-    ...(hasDelivery ? [requireInBatch(db, 'NOT EXISTS (SELECT 1 FROM subscriptions WHERE token_hash=?)', tokenHash)] : []),
+    ...(hasDelivery ? [requireInBatch(db, 'NOT EXISTS (SELECT 1 FROM delivery_subscriptions WHERE token_hash=?)', tokenHash)] : []),
     db.prepare(`INSERT INTO p5_membership_tokens(id,membership_id,token_digest,token_ciphertext,created_at)
       VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),membership,tokenHash,JSON.stringify(encryptedToken),now),
   ]
