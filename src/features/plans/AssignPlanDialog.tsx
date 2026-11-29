@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
+import { api, jsonBody, type UserSummary } from '../../app/api'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
+import { useAssignmentUserSearch } from './use-assignment-user-search'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { DAY_SECONDS, errorText, type PlanDefinition } from './model'
@@ -25,7 +26,7 @@ export function AssignPlanDialog({
   const [days, setDays] = useState('30')
   const [note, setNote] = useState('')
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<UserSummary[]>([])
+  const found = useAssignmentUserSearch(query, targets.length === 0)
   const [picked, setPicked] = useState<Target[]>([])
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [results, setResults] = useState<Record<string, RowResult>>({})
@@ -51,19 +52,6 @@ export function AssignPlanDialog({
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()
   }, [fixedPlanId])
-
-  useEffect(() => {
-    if (targets.length) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ page: '1', pageSize: '20', deleted: 'active' })
-      if (query.trim()) params.set('q', query.trim())
-      void api<AdminUsersResponse>(`/api/admin/users?${params}`, { signal: controller.signal })
-        .then((result) => { if (!controller.signal.aborted) setFound(result.users) })
-        .catch(() => { if (!controller.signal.aborted) setFound([]) })
-    }, 250)
-    return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [query, targets.length])
 
   const addUser = (user: UserSummary) => {
     setPicked((current) => current.some((item) => item.id === user.id) ? current : [...current, { id: user.id, label: user.username }])

@@ -1,3 +1,6 @@
+import { assignmentPage, assignmentPreview, assignmentSubmit, cancelAssignment, listAssignmentVersions,
+  previewAssignment, readAssignment, runAssignments, submitAssignment } from './assignments.js'
+import { limitPlanRequest } from './redeem-limits.js'
 import { activateInstance } from './activation.js'
 import { activationView, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { readTrafficLedgers, revokeTrafficGrant } from './traffic-grants.js'
@@ -86,6 +89,34 @@ export async function archiveDefinitionResponse(c: Context<AppEnv>, planId: stri
 }
 
 export const adminPhase3Routes = new Hono<AppEnv>()
+
+function wakeAssignments(c: Context<AppEnv>) {
+  c.executionCtx.waitUntil(runAssignments(c.env).catch(() => console.warn('plan_assignment_runner_failed')))
+}
+
+adminPhase3Routes.get('/plan-definitions/:id/assignment-versions', async c =>
+  c.json(await listAssignmentVersions(c.env.DB, c.req.param('id'))))
+adminPhase3Routes.post('/plan-assignments/preview', async c =>
+  c.json(await previewAssignment(c.env.DB, await readJson(c, assignmentPreview, 400))))
+adminPhase3Routes.post('/plan-assignments', async c => {
+  const result = await submitAssignment(c.env.DB, c.get('principal').id, await readJson(c, assignmentSubmit, 400), crypto.randomUUID())
+  wakeAssignments(c)
+  return c.json(result.job, result.replayed ? 200 : 202)
+})
+adminPhase3Routes.get('/plan-assignments/:id', async c => {
+  const actor = c.get('principal').id
+  const { limit, cursor } = parsePage(assignmentPage, c.req.query())
+  await limitPlanRequest(c.env.DB, 'plan_assignment_query', actor, 60)
+  const result = await readAssignment(c.env.DB, actor, c.req.param('id'), limit, cursor)
+  if (result.state === 'queued' || result.state === 'running') wakeAssignments(c)
+  return c.json(result)
+})
+adminPhase3Routes.post('/plan-assignments/:id/cancel', async c => {
+  const result = await cancelAssignment(c.env.DB, c.get('principal').id, c.req.param('id'), crypto.randomUUID())
+  wakeAssignments(c)
+  return c.json(result)
+})
+
 
 function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
   adminPhase3Routes.post(`${prefix}/preview`, async c =>

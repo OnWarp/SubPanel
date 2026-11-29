@@ -67,3 +67,9 @@ export async function limitPlanOperation(db: D1Database, user: string, operation
   const result = await consume(db, [`plan_redeem_${operation}`, user, limit, seconds], now).run()
   if (result.meta.changes !== 1) throw limited(seconds - now % seconds)
 }
+
+export async function limitPlanRequest(db: D1Database, bucket: string, actor: string, limit: number) {
+  const now = Math.floor(Date.now() / 1000)
+  const result = await consume(db, [bucket, actor, limit, 60], now).run()
+  if (result.meta.changes !== 1) throw apiError(429, 'RATE_LIMITED', '操作过于频繁，请稍后重试', { retryAfter: 60 - now % 60 })
+}

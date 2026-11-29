@@ -1,5 +1,6 @@
+import { BatchAssignment } from './BatchAssignment'
 import { Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
@@ -187,24 +188,22 @@ function PlanDetail({ id }: { id: string }) {
   const [plan, setPlan] = useState<PlanDefinition | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   const [editing, setEditing] = useState(false)
   const [assigning, setAssigning] = useState(false)
+  const refreshAssignments = useCallback(() => setRevision(value => value + 1), [])
   const base = `/plans/${encodeURIComponent(id)}`
   const tabs = [
     { to: base, label: '概览' },
     { to: `${base}?tab=groups`, label: '节点组' },
-    { to: `${base}?tab=instances`, label: '已分配' },
+    { to: `${base}?tab=instances`, label: '用户' },
   ]
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
     void api<{ plan: PlanDefinition }>(`/api/admin/plans/${encodeURIComponent(id)}`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) { setPlan(result.plan); setError('') } })
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [id, revision])
 
@@ -231,7 +230,7 @@ function PlanDetail({ id }: { id: string }) {
         </> : undefined}
       />
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
-        : loading || !plan ? <p role="status">正在加载套餐</p> : <>
+        : !plan ? <p role="status">正在加载套餐</p> : <>
           <DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />
           {tab === 'groups' ? (
             <>
@@ -248,19 +247,22 @@ function PlanDetail({ id }: { id: string }) {
               />
             </>
           ) : tab === 'instances' ? (
-            <DataTable
-              rows={instances}
-              rowKey={(row) => row.id}
-              empty="暂无分配"
-              columns={[
-                { key: 'user', header: '用户', render: (row) => <Link to={`/users/${encodeURIComponent(row.user_id)}?tab=subscription`}>{row.username || row.user_id}</Link> },
-                { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
-                { key: 'start', header: '开始', render: (row) => formatInstant(row.starts_at) },
-                { key: 'end', header: '到期', render: (row) => formatInstant(row.expires_at) },
-                { key: 'status', header: '状态', render: (row) => { const current = instanceStatus(row); return <StatusBadge tone={instanceTone(current)} size="sm">{instanceStatusLabel(current)}</StatusBadge> } },
-                { key: 'nodes', header: '节点数', render: (row) => row.nodeCount },
-              ]}
-            />
+            <>
+              <BatchAssignment planId={id} onAssigned={refreshAssignments} />
+              <DataTable
+                rows={instances}
+                rowKey={(row) => row.id}
+                empty="暂无分配"
+                columns={[
+                  { key: 'user', header: '用户', render: (row) => <Link to={`/users/${encodeURIComponent(row.user_id)}?tab=subscription`}>{row.username || row.user_id}</Link> },
+                  { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
+                  { key: 'start', header: '开始', render: (row) => formatInstant(row.starts_at) },
+                  { key: 'end', header: '到期', render: (row) => formatInstant(row.expires_at) },
+                  { key: 'status', header: '状态', render: (row) => { const current = instanceStatus(row); return <StatusBadge tone={instanceTone(current)} size="sm">{instanceStatusLabel(current)}</StatusBadge> } },
+                  { key: 'nodes', header: '节点数', render: (row) => row.nodeCount },
+                ]}
+              />
+            </>
           ) : (
             <DetailList items={[
               { id: 'description', label: '说明', value: plan.description || '—' },

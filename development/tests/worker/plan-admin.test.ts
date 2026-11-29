@@ -184,3 +184,59 @@ it('blocks permanent deletion while an unused redeem code references the definit
   expect((await call('/api/admin/redeem-codes/fixture-code', adminCookie, undefined, 'DELETE')).status).toBe(204)
   expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
 })
+
+it('validates batch input, resumes queued items and gives each item at most one instance', async () => {
+  const { previewAssignment, submitAssignment, runAssignments, readAssignment, cancelAssignment } =
+    await import('../../../worker/plans/assignments')
+  const created = await call('/api/admin/plans', adminCookie, { name: '批量', nodeGroupIds: [groupId], durationSeconds: 60 })
+  const { plan } = await created.json<{ plan: { id: string } }>()
+  const snapshotId = crypto.randomUUID()
+  await db.prepare('INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,template_version_id,config_json,created_at) VALUES (?,?,1,NULL,?,?)')
+    .bind(snapshotId, plan.id, JSON.stringify({ name: '批量', groupIds: [groupId], nodeIds: [],
+      duration: { unit: 'second', value: 60 }, quotaKind: 'unknown', quotaBytes: null,
+      templateId: null, templateVersionId: null }), Date.now()).run()
+  const { user: other } = await (await createFixtureAccount('batch-disabled', password)).json<{ user: { id: string } }>()
+  await db.prepare('UPDATE users SET enabled=0 WHERE id=?').bind(other.id).run()
+  const input = { planId: plan.id, templateVersionId: snapshotId, userIds: [member.id, other.id, member.id], idempotencyKey: crypto.randomUUID() }
+  expect(await previewAssignment(db, input)).toMatchObject({ summary: { total: 2, eligible: 1, excluded: 1 },
+    candidates: expect.arrayContaining([{ userId: other.id, username: 'batch-disabled', exclusionReason: 'USER_UNAVAILABLE' }]) })
+  await expect(previewAssignment(db, { ...input, userIds: Array.from({ length: 101 }, (_, index) => String(index)) })).rejects.toMatchObject({ status: 400 })
+  await expect(previewAssignment(db, { ...input, userIds: ['unknown'] })).rejects.toMatchObject({ status: 400 })
+  const actor = (await db.prepare("SELECT id FROM users WHERE role='admin'").first<string>('id'))!
+  const requestId = crypto.randomUUID()
+  const { job } = await submitAssignment(db, actor, input, requestId)
+  expect(await submitAssignment(db, actor, { ...input, userIds: [other.id, member.id] }, requestId)).toMatchObject({ replayed: true, job })
+  await expect(submitAssignment(db, actor, { ...input, remark: 'changed' }, requestId)).rejects.toMatchObject({ status: 409 })
+  const pending = await submitAssignment(db, actor, { ...input, idempotencyKey: crypto.randomUUID() }, requestId)
+  expect(await cancelAssignment(db, actor, pending.job.jobId, requestId)).toMatchObject({ state: 'cancelled' })
+  await db.prepare("UPDATE p5_assignment_jobs SET state='running' WHERE id=?").bind(job.jobId).run()
+  await Promise.all([runAssignments(env), runAssignments(env)])
+  expect(await readAssignment(db, actor, job.jobId, 20)).toMatchObject({ state: 'completed', counts: { success: 1, failed: 1 } })
+  expect(await readAssignment(db, actor, pending.job.jobId, 20)).toMatchObject({ counts: { cancelled: 2 } })
+  expect(await db.prepare('SELECT count(*) AS count FROM user_plans WHERE p5_snapshot_id=?').bind(snapshotId).first('count')).toBe(1)
+})
+
+it('returns batch HTTP status codes for first submission, replay and changed input', async () => {
+  const { exports } = await import('cloudflare:workers')
+  const created = await call('/api/admin/plans', adminCookie, { name: '批量 API', nodeGroupIds: [], durationSeconds: 60 })
+  const { plan } = await created.json<{ plan: { id: string } }>()
+  const snapshotId = crypto.randomUUID()
+  await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at)
+    VALUES (?,?,1,?,?)`).bind(snapshotId,plan.id,JSON.stringify({ name: '批量 API', groupIds: [], nodeIds: [],
+    duration: { unit: 'second', value: 60 }, quotaKind: 'unknown', quotaBytes: null,
+    templateId: null, templateVersionId: null }),Date.now()).run()
+  const path = '/api/admin/plan-assignments'
+  const input = { planId: plan.id, templateVersionId: snapshotId, userIds: [member.id], idempotencyKey: crypto.randomUUID() }
+  const submit = (body: unknown) => exports.default.fetch(new URL(path, TEST_ORIGIN), withCookie(adminCookie,jsonRequest(body)))
+  const response = await submit(input)
+  expect(response.status).toBe(202)
+  const { jobId } = await response.json<{ jobId: string }>()
+  const replay = await submit(input)
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toMatchObject({ jobId })
+  expect((await submit({ ...input, remark: 'changed' })).status).toBe(409)
+  expect((await submit({ ...input, userIds: [] })).status).toBe(400)
+  const status = await exports.default.fetch(new URL(`${path}/${jobId}?limit=1`, TEST_ORIGIN),withCookie(adminCookie))
+  expect(status.status).toBe(200)
+  expect(await status.json()).toMatchObject({ jobId, items: [{ user_id: member.id }] })
+})
