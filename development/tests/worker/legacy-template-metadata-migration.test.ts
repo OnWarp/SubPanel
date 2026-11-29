@@ -5,8 +5,8 @@ import planBackfill from '../../../migrations/0033_plan_backfill.sql?raw'
 import { persistDeliverySnapshot, readDeliveryFromD1 } from '../../../worker/delivery/d1-repository.js'
 import { expiryForSnapshot, readSnapshotDefinition } from '../../../worker/plans/snapshots.js'
 import {
-  applyBackfillMigration, applyContraction, applyMigrations, applyShareFkRetirement, installP5Schema,
-  replayTemplateMetadataMigration, splitSqlStatements,
+  applyBackfillMigration, applyContraction, applyMigrations, applyShareFkRetirement, emptyDatabase,
+  installP5Schema, replayTemplateMetadataMigration, splitSqlStatements,
 } from './d1.js'
 
 const db = env.DB
@@ -133,6 +133,9 @@ it('replays 0043 and preserves Delivery ordering, issue-time provenance and P5 c
 })
 
 it('backfills the PR6 archive with empty origins and preserves data after the legacy drops', async () => {
+  // The preceding replay fixture renames subscriptions in the shared test database.
+  // PR6 needs the original schema and migration history.
+  await emptyDatabase(db)
   await applyContraction()
   expect(await rows("SELECT name FROM sqlite_schema WHERE name='subscriptions'")).toEqual([])
   await run(`
