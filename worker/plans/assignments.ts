@@ -29,8 +29,8 @@ function targets(input: Input) {
   return ids
 }
 
-const privateOwner = `(SELECT owner_user_id FROM private_entitlement_templates
-  WHERE template_id=json_extract(s.config_json,'$.templateId'))`
+const privateOwner = `(SELECT owner_user_id FROM plan_definitions
+  WHERE source_type='template' AND source_id=json_extract(s.config_json,'$.templateId'))`
 
 export async function listAssignmentVersions(db: D1Database, planId: string) {
   const { results } = await db.prepare(`SELECT id,definition_version,template_version_id,created_at

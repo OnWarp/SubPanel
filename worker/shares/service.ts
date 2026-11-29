@@ -449,10 +449,10 @@ async function resolveShareScope(env: DataEnv, share: Pick<ShareRecord, 'scope' 
   if (!share.scope || !await unifiedOperationsEnabled(env.DB)) throw notFound()
   const scope = share.scope.type === 'template' ? share.scope.templateId : undefined
   const { DB: db } = env
-  const aggregate = await resolveUserSubscription(db, share.ownerUserId, now, await readArtifactCatalog(env), scope)
-  if (!accountAvailable(aggregate.access) || (aggregate.access.revision !== null && aggregate.access.enabled !== 1) || aggregate.diagnostics.length) throw notFound()
   const activationStorage = await db.prepare(`SELECT 1 AS present FROM sqlite_schema
     WHERE type='table' AND name='p5_instance_activations'`).first()
+  const aggregate = await resolveUserSubscription(db, share.ownerUserId, now, await readArtifactCatalog(env), scope, Boolean(activationStorage))
+  if (!accountAvailable(aggregate.access) || (aggregate.access.revision !== null && aggregate.access.enabled !== 1) || aggregate.diagnostics.length) throw notFound()
   if (activationStorage) {
     const user = await readPlanUser(db, share.ownerUserId)
     if (!planUserEnabled(user)) throw notFound()

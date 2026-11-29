@@ -183,7 +183,8 @@ it('blocks permanent deletion while an unused redeem code references the definit
 it('validates batch input, resumes queued items and gives each item at most one instance', async () => {
   const { previewAssignment, submitAssignment, runAssignments, readAssignment, cancelAssignment } =
     await import('../../../worker/plans/assignments')
-  const created = await call('/api/admin/plans', adminCookie, { name: '批量', nodeGroupIds: [groupId], durationSeconds: 60 })
+  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量', nodeGroupIds: [groupId], durationSeconds: 60 })
+  expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
   const snapshotId = crypto.randomUUID()
   await db.prepare('INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,template_version_id,config_json,created_at) VALUES (?,?,1,NULL,?,?)')
@@ -213,7 +214,8 @@ it('validates batch input, resumes queued items and gives each item at most one 
 
 it('returns batch HTTP status codes for first submission, replay and changed input', async () => {
   const { exports } = await import('cloudflare:workers')
-  const created = await call('/api/admin/plans', adminCookie, { name: '批量 API', nodeGroupIds: [], durationSeconds: 60 })
+  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量 API', nodeGroupIds: [], durationSeconds: 60 })
+  expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
   const snapshotId = crypto.randomUUID()
   await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at)

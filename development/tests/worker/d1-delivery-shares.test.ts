@@ -41,7 +41,7 @@ import {
   writeShareSettings,
 } from '../../../worker/shares/repository'
 import { DEFAULT_SHARE_SETTINGS, type ShareRecord, type ShareSettings } from '../../../worker/shares/schema'
-import { applyMigrations } from './d1'
+import { applyBackfillMigration, applyMigrations, installP5Schema } from './d1'
 import { createDeliveryFixturePlan, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-07-23T00:00:00.000Z'
@@ -425,6 +425,8 @@ describe('subscription compile on D1 matches KV', () => {
     const fixture = deliveryFixture()
     const enabledFixture = fixture.subscriptions.find((item) => item.id === 'sub_1')!
     const plan = await createDeliveryFixturePlan(enabledFixture.groupIds)
+    await applyBackfillMigration(env.DB)
+    await installP5Schema(env.DB)
     const { users } = await readAccounts(env)
     await env.DB.batch(userAnchorStatements(env.DB, users, [USER_ID]))
     const grant = await assignPlan(env, USER_ID, plan.id, {
@@ -446,7 +448,8 @@ describe('subscription compile on D1 matches KV', () => {
 
     await markModuleReady(env.DB, CATALOG_D1_READY_KEY, LATER)
     await markModuleReady(env.DB, DELIVERY_D1_READY_KEY, LATER)
-    await writeDelivery(env, { ...saved, revision: 0 }, LATER)
+    const { revision } = await readDelivery(env)
+    await writeDelivery(env, { ...saved, revision }, LATER)
     const fromD1 = (await readDelivery(env)).subscriptions.find((item) => item.id === 'sub_1')
     expect(fromD1).toEqual(enabled)
     const d1Artifacts = await Promise.all(CLIENT_IDS.map(client => renderEntitledSubscription(env, fromD1!, client, COMPILE_NOW)))

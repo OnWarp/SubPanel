@@ -1,4 +1,3 @@
-import { getSubscription, DeliveryError } from '../delivery/service.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { z } from 'zod'
@@ -9,6 +8,7 @@ import { readJson } from '../platform/http.js'
 import { DomainService } from '../domains/domain-service.js'
 import { readShareSettings } from './repository.js'
 import {
+  adminCreateShareSchema,
   adminShareQuerySchema,
   createShareSchema,
   shareSettingsSchema,
@@ -194,15 +194,23 @@ shareRoutes.get('/:token/export', async (c) => {
 export const adminShareRoutes = new Hono<AppEnv>()
 
 adminShareRoutes.post('/shares', async (c) => {
-  const input = await readJson(c, createShareSchema)
-  if (!input.subscriptionId) throw apiError(422, 'SHARE_SCOPE_REQUIRED', '请选择订阅')
-  const subscription = await getSubscription(c.env, input.subscriptionId).catch(error => {
-    if (error instanceof DeliveryError) throw apiError(404, 'SUBSCRIPTION_NOT_FOUND', '订阅不存在')
-    throw error
-  })
-  const ownerUserId = subscription.userId
-  if (!ownerUserId) throw apiError(409, 'SUBSCRIPTION_UNASSIGNED', '请先分配订阅')
-  const result = await run(() => createShare(c.env, ownerUserId, input, undefined, c.get('principal').role))
+  const { userId, subscriptionId, scope, ...options } = await readJson(c, adminCreateShareSchema)
+  const target = userId && scope ? { ownerUserId: userId, scope } : null
+  const legacy = subscriptionId ? await c.env.DB.prepare(`
+    SELECT r.user_id, p.id AS plan_id
+    FROM redemptions r JOIN redeem_codes c ON c.id=r.code_id
+    JOIN plan_definitions p ON p.id=c.plan_id
+    WHERE r.issued_subscription_id=?
+    GROUP BY r.user_id, p.id LIMIT 2
+  `).bind(subscriptionId).all<{ user_id: string; plan_id: string }>() : null
+  const matched = legacy?.results.length === 1 ? legacy.results[0] : null
+  const resolved = target ?? (matched ? {
+    ownerUserId: matched.user_id, scope: { type: 'template' as const, templateId: matched.plan_id },
+  } : null)
+  if (!resolved) throw apiError(404, 'SUBSCRIPTION_NOT_FOUND', '订阅不存在')
+  const result = await run(() => createShare(c.env, resolved.ownerUserId, {
+    ...options, scope: resolved.scope,
+  }, undefined, c.get('principal').role))
   const linkBaseUrl = await new DomainService(c.env.DB).getOrigin('subscription')
   return c.json({ ...result, linkBaseUrl }, 201)
 })

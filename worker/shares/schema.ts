@@ -101,6 +101,12 @@ export const createShareSchema = z.object({
   }
 })
 
+export const adminCreateShareSchema = createShareSchema.safeExtend({
+  userId: userIdSchema.optional(),
+}).refine(({ userId, scope }) => Boolean(userId) === Boolean(scope), {
+  path: ['userId'], message: '请选择分享用户',
+})
+
 export const updateShareSchema = z.object({
   remark: z.string().trim().max(200).optional(),
   expiresAt: z.iso.datetime().optional(),

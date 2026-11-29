@@ -70,7 +70,7 @@ const effectivePaths = `
     AND (? IS NULL OR i.id=?) AND p.enabled=1 AND i.status='active'
     AND ${activationAllowed('i.id')} AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
     AND (?=0 OR EXISTS (SELECT 1 FROM p5_instance_activations a WHERE a.instance_id=i.id AND a.activated_at IS NOT NULL))
-    AND (? IS NULL OR json_extract(s.config_json,'$.templateId')=?)
+    AND (? IS NULL OR i.plan_id=? OR json_extract(s.config_json,'$.templateId')=?)
   )
   SELECT e.id AS instance_id, 'group' AS kind, g.id
   FROM effective e JOIN plan_node_groups pg ON pg.plan_id=e.plan_id
@@ -106,7 +106,7 @@ export class EntitlementResolver {
     // each distinct referenced group once using the canonical catalog matcher.
     const paths = await this.db.prepare(effectivePaths)
       .bind(user.id, instanceId, instanceId, now, now, Number(shareScope !== undefined),
-        shareScope?.templateId ?? null, shareScope?.templateId ?? null).all<Path>()
+        shareScope?.templateId ?? null, shareScope?.templateId ?? null, shareScope?.templateId ?? null).all<Path>()
     const catalog = paths.results.length ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
     const enabled = new Map(catalog.nodes.filter(node => node.enabled).map(node => [node.id, node]))
     const groupIds = new Map<string, string[]>()
