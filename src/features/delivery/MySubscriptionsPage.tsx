@@ -1,3 +1,4 @@
+import { TrafficLedger } from '../plans/TrafficLedger'
 import { Ticket } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -105,10 +106,11 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
           <div>
             <strong>{item.name}</strong>
             <span className={`upd-plan-status is-${item.bucket === 'active' ? 'success' : item.bucket === 'expired' ? 'muted' : 'warning'}`}>
-              {subscriptionStatus[item.status as keyof typeof subscriptionStatus] ?? item.status}
+              {item.activationStatus === 'pending' ? '待激活' : item.activationStatus === 'activationExpired' ? '激活期限已过' : subscriptionStatus[item.status as keyof typeof subscriptionStatus] ?? item.status}
             </span>
           </div>
           <p>{item.permanent ? '长期有效' : item.expiresAt === null ? '—' : `到期 ${formatExpiryTime(item.expiresAt)}`} · {item.nodeCount} 个节点</p>
+          <TrafficLedger {...item} />
           <Link className="button ghost" to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>查看套餐</Link>
         </li>)}
       </ul>

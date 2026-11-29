@@ -1,3 +1,4 @@
+import { activationView, type ActivationFields } from './activation-state.js'
 import { resolveAvatar } from '../accounts/avatar.js'
 import { findAccountUserById } from '../accounts/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
@@ -14,18 +15,19 @@ export const expiringSoonWindowMs = 7 * 86_400_000
 const statusExpression = `CASE
   WHEN i.status='revoked' THEN 'revoked'
   WHEN p.id IS NOT NULL AND p.enabled=0 THEN 'plan_disabled'
-  WHEN i.expires_at IS NOT NULL AND i.expires_at<=? THEN 'expired'
+  WHEN i.expires_at IS NOT NULL AND i.expires_at<=? OR (a.activated_at IS NULL AND a.deadline_at<=?) THEN 'expired'
   WHEN i.status='paused' THEN 'paused'
-  WHEN i.starts_at>? THEN 'pending'
+  WHEN i.starts_at>? OR (a.deadline_at IS NOT NULL AND a.activated_at IS NULL) THEN 'pending'
   ELSE 'active' END`
 
 const classified = `WITH rows AS (
   SELECT i.id, i.plan_id, i.starts_at, i.expires_at, i.status AS stored_status, i.source, i.remark,
-    i.created_at, i.updated_at,
+    i.created_at, i.updated_at, a.deadline_at, a.activated_at,
     p.id AS definition_id, p.name AS plan_name, p.description AS plan_description, p.enabled AS plan_enabled,
     (SELECT count(*) FROM plan_node_groups pg WHERE pg.plan_id=i.plan_id) AS node_group_count,
     ${statusExpression} AS display_status
   FROM user_plans i LEFT JOIN plan_definitions p ON p.id=i.plan_id
+  LEFT JOIN p5_instance_activations a ON a.instance_id=i.id
   WHERE i.user_id=? AND i.status<>'revoked'
     AND (p.id IS NULL OR p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
 ), classified AS (
@@ -40,7 +42,7 @@ export type MyPlanStatus = Exclude<InstanceStatus, 'revoked'>
 export type PlanFilter = 'all' | PlanBucket
 export const planFilters = ['all', 'active', 'pending', 'expired', 'disabled'] as const
 
-type ClassifiedRow = {
+type ClassifiedRow = ActivationFields & {
   id: string
   plan_id: string
   starts_at: number
@@ -119,7 +121,7 @@ export async function readPlanSummary(db: D1Database, userId: string, now = Date
       max(CASE WHEN bucket='expired' THEN expires_at END) AS last_expired,
       max(CASE WHEN bucket='active' AND expires_at IS NULL THEN 1 ELSE 0 END) AS has_permanent,
       sum(CASE WHEN bucket='active' AND expires_at IS NOT NULL AND expires_at - ? <= ? THEN 1 ELSE 0 END) AS expiring_soon
-    FROM classified`).bind(now, now, userId, now, expiringSoonWindowMs).first<AggregateRow>()
+    FROM classified`).bind(now, now, now, userId, now, expiringSoonWindowMs).first<AggregateRow>()
   const total = count(row?.total)
   const counts = {
     total,
@@ -207,7 +209,7 @@ export async function listMyPlans(db: D1Database, userId: string, page: PlanList
       CASE WHEN bucket='disabled' THEN updated_at END DESC,
       id
     LIMIT ? OFFSET ?`)
-    .bind(now, now, userId, filterValue, filterValue, search, search, search,
+    .bind(now, now, now, userId, filterValue, filterValue, search, search, search,
       page.limit + 1, page.offset)
     .all<ClassifiedRow>()
   const rows = result.results.slice(0, page.limit)
@@ -217,7 +219,7 @@ export async function listMyPlans(db: D1Database, userId: string, page: PlanList
   return { rows, nextCursor }
 }
 
-export function planListItem(row: ClassifiedRow): PlanListItem {
+export function planListItem(row: ClassifiedRow, now = Date.now()): PlanListItem & ReturnType<typeof activationView> {
   return {
     instanceId: row.id,
     id: row.id,
@@ -228,8 +230,9 @@ export function planListItem(row: ClassifiedRow): PlanListItem {
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
-    nodeGroupCount: row.node_group_count,
+    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
     source: row.source,
+    ...activationView(row, now),
   }
 }
 
@@ -249,7 +252,7 @@ export type PlanGroupRef = { id: string; name: string; enabled: boolean }
 
 export async function readMyPlanDetail(db: D1Database, userId: string, instanceId: string, now = Date.now()) {
   const row = await db.prepare(`${classified}
-    SELECT * FROM classified WHERE id=?`).bind(now, now, userId, instanceId).first<ClassifiedRow>()
+    SELECT * FROM classified WHERE id=?`).bind(now, now, now, userId, instanceId).first<ClassifiedRow>()
   if (!row) throw subscriptionNotFound()
   const groups = await db.prepare(`SELECT g.id, g.name, g.enabled FROM plan_node_groups pg
     LEFT JOIN groups g ON g.id=pg.group_id WHERE pg.plan_id=? ORDER BY pg.group_id`)
@@ -270,8 +273,9 @@ export async function readMyPlanDetail(db: D1Database, userId: string, instanceI
     updatedAt: row.updated_at,
     remainingSeconds: row.expires_at === null ? null : Math.max(0, Math.floor((row.expires_at - now) / 1000)),
     source: row.source,
-    nodeGroupCount: row.node_group_count,
-    nodeGroups,
+    ...activationView(row, now),
+    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
+    nodeGroups: row.deadline_at != null && row.activated_at == null ? [] : nodeGroups,
   }
 }
 

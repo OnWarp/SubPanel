@@ -1,3 +1,4 @@
+import type { ActivationState } from './my-plan-model'
 import { ApiClientError } from '../../app/api'
 
 export const DAY_SECONDS = 86400
@@ -48,7 +49,8 @@ export type PlanDefinition = {
   updated_at: string
 }
 
-export type PlanInstance = {
+export type PlanInstance = ActivationState & {
+  activation_redemption_id?: string | null
   id: string
   user_id: string
   plan_id: string
@@ -76,6 +78,8 @@ export type AggregateSubscription = {
 export type RedeemPurpose = 'create' | 'renew' | 'traffic'
 
 export type RedeemCode = {
+  trafficBytes?: number | null
+  activationWindowSeconds?: number | null
   purpose: RedeemPurpose
   renewMonths: number | null
   reconciliationPending: boolean
@@ -98,6 +102,9 @@ export type RedeemCode = {
 }
 
 export type CodeRedemption = {
+  grantId?: string | null
+  addedBytes?: number | null
+  revokedAt?: number | null
   purpose: RedeemPurpose
   beforeExpiry: number | null
   afterExpiry: number | null
@@ -149,12 +156,12 @@ export function planStatusLabel(status: PlanStatus) {
   return planStatusLabels[status]
 }
 
-export function instanceStatus(row: Pick<PlanInstance, 'status' | 'plan_enabled' | 'starts_at' | 'expires_at'>, now = Date.now()): InstanceStatus {
+export function instanceStatus(row: Pick<PlanInstance, 'status' | 'plan_enabled' | 'starts_at' | 'expires_at' | 'activationStatus'>, now = Date.now()): InstanceStatus {
   if (row.status === 'revoked') return 'revoked'
   if (!row.plan_enabled) return 'plan_disabled'
-  if (row.expires_at !== null && row.expires_at <= now) return 'expired'
+  if (row.activationStatus === 'activationExpired' || (row.expires_at !== null && row.expires_at <= now)) return 'expired'
   if (row.status === 'paused') return 'paused'
-  if (row.starts_at > now) return 'pending'
+  if (row.starts_at > now || row.activationStatus === 'pending') return 'pending'
   return 'active'
 }
 

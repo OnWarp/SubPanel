@@ -361,3 +361,122 @@ it('serializes two renewal codes on one target and rolls back if the renewal aud
     await db.prepare('DROP TRIGGER p5_test_reject_audit').run()
   }
 })
+
+it('adds traffic, preserves the receipt on replay and revokes without returning a code use', async () => {
+  const definition = await plan()
+  await db.prepare("UPDATE plan_definitions SET source_type='legacy_plan', source_id='traffic-test', remark=? WHERE id=?")
+    .bind(JSON.stringify({ old_traffic_gb: 2 }), definition.id).run()
+  const target = (await redeem((await issue(definition.id)).code)).instance.id
+  const pack = await issue(definition.id, { purpose: 'traffic', trafficBytes: 512 })
+  const body = { code: pack.code, idempotencyKey: crypto.randomUUID(), targetInstanceId: target }
+  const preview = await call('/api/me/plans/redeem/preview', member.cookie, { code: pack.code, targetInstanceId: target })
+  expect(preview.status).toBe(200)
+  expect(await preview.json()).toMatchObject({
+    purpose: 'traffic', prediction: { beforeQuotaBytes: 2 * 1024 ** 3, quotaBytes: 2 * 1024 ** 3 + 512 },
+  })
+  const first = await call('/api/me/plans/redeem', member.cookie, body)
+  expect(first.status).toBe(201)
+  const { effect } = await first.json<{ effect: { grantId: string; addedBytes: number; quotaBytes: number } }>()
+  expect(effect).toMatchObject({ addedBytes: 512, quotaBytes: 2 * 1024 ** 3 + 512 })
+  const path = `/api/admin/traffic-grants/${effect.grantId}/revoke`
+  const revoke = { reason: 'fixture correction', idempotencyKey: crypto.randomUUID() }
+  expect((await call(path, member.cookie, revoke)).status).toBe(403)
+  const revoked = await call(path, adminCookie, revoke)
+  expect(revoked.status).toBe(200)
+  const retry = await call(path, adminCookie, revoke)
+  expect(retry.status).toBe(200)
+  expect(await retry.json()).toEqual(await revoked.json())
+  expect((await call(path, adminCookie, { ...revoke, idempotencyKey: crypto.randomUUID() })).status).toBe(409)
+  const replay = await call('/api/me/redeem', member.cookie, body)
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toMatchObject({ replayed: true, effect })
+  const detail = await call(`/api/me/plans/${target}`, member.cookie, undefined, 'GET')
+  expect(await detail.json()).toMatchObject({ plan: { quotaBytes: 2 * 1024 ** 3, trafficGrants: [{ id: effect.grantId, effective: false }] } })
+  expect((await counts(pack.id)).used).toBe(1)
+})
+
+it.each([
+  [0, 1, 'QUOTA_UNLIMITED'],
+  [null, 1, 'QUOTA_UNKNOWN'],
+  [1, Number.MAX_SAFE_INTEGER, 'QUOTA_LIMIT'],
+])('rejects ineligible traffic quota %s without consuming the code', async (legacyGb, added, errorCode) => {
+  const definition = await plan()
+  await db.prepare("UPDATE plan_definitions SET source_type='legacy_plan', source_id='quota-test', remark=? WHERE id=?")
+    .bind(JSON.stringify({ old_traffic_gb: legacyGb }), definition.id).run()
+  const target = (await redeem((await issue(definition.id)).code)).instance.id
+  const pack = await issue(definition.id, { purpose: 'traffic', trafficBytes: added })
+  const request = redeemForUser(bindings, member.id, pack.code, crypto.randomUUID(), undefined, 0, undefined, target)
+  expect(await failure(request)).toBe(errorCode)
+  expect((await counts(pack.id)).used).toBe(0)
+})
+
+it('requires explicit activation for package links, aggregate nodes and redemption receipts', async () => {
+  const definition = await plan()
+  const code = await issue(definition.id, { activationWindowSeconds: 3600 })
+  const body = { code: code.code, idempotencyKey: crypto.randomUUID() }
+  const first = await call('/api/me/plans/redeem', member.cookie, body)
+  expect(first.status).toBe(201)
+  const result = await first.json<{ instance: { id: string; activationDeadline: number; startsAt: number } }>()
+  const { id } = result.instance
+  expect(result).not.toHaveProperty('token')
+  expect(result.instance).toMatchObject({ activationStatus: 'pending', status: 'pending', nodeCount: 0,
+    activationDeadline: result.instance.startsAt + 3600000 })
+  const user = (await readPlanUser(db, member.id))!
+  const resolver = new EntitlementResolver(db)
+  expect((await resolver.resolve(user, id, Date.now())).nodes).toEqual([])
+  expect((await resolver.resolve(user, null, Date.now())).nodes).toEqual([])
+  expect((await call('/api/me/subscriptions/copy', member.cookie, { instanceId: id })).status).toBe(409)
+  const path = `/api/me/plans/${id}/activate`
+  const activation = { idempotencyKey: crypto.randomUUID() }
+  expect((await call(path, other.cookie, activation)).status).toBe(404)
+  const activated = await call(path, member.cookie, activation)
+  expect(activated.status).toBe(200)
+  const response = await activated.json()
+  expect(response).toMatchObject({ activationStatus: 'activated' })
+  expect(await (await call(path, member.cookie, activation)).json()).toEqual(response)
+  expect((await resolver.resolve(user, id, Date.now())).nodes).toHaveLength(1)
+  expect((await resolver.resolve(user, null, Date.now())).nodes).toHaveLength(1)
+  const replay = await (await call('/api/me/redeem', member.cookie, body)).json()
+  expect(replay).not.toHaveProperty('token')
+  expect(replay).toMatchObject({ replayed: true, instance: { activationStatus: 'activated' } })
+  expect(await db.prepare("SELECT count(*) AS count FROM audit_logs WHERE action='plan.instance.activate' AND target_id=?")
+    .bind(id).first<number>('count')).toBe(1)
+})
+
+it('expires activation at the exclusive subscription boundary while retaining the redemption', async () => {
+  const { activateInstance } = await import('../../../worker/plans/activation')
+  const definition = await plan(10)
+  const code = await issue(definition.id, { activationWindowSeconds: 3600 })
+  const start = Date.now() - 20000
+  const grant = await redeemForUser(bindings, member.id, code.code, crypto.randomUUID(), undefined, 0, start)
+  const { id, expires_at: end } = grant.instance
+  expect(grant.instance.deadline_at).toEqual(end)
+  expect(await failure(activateInstance(db, member.id, id, crypto.randomUUID(), end!))).toBe('ACTIVATION_EXPIRED')
+  expect((await counts(code.id)).used).toBe(1)
+  const detail = await call(`/api/me/plans/${id}`, member.cookie, undefined, 'GET')
+  expect(await detail.json()).toMatchObject({ plan: { activationStatus: 'activationExpired', status: 'expired' } })
+})
+
+it('keeps traffic through early renewal and pause, and closes traffic on an expired instance correction', async () => {
+  const { mutateInstance } = await import('../../../worker/plans/service')
+  const definition = await plan()
+  await db.prepare("UPDATE plan_definitions SET source_type='legacy_plan', source_id='expiry-test', remark=? WHERE id=?")
+    .bind(JSON.stringify({ old_traffic_gb: 1 }), definition.id).run()
+  const target = (await redeem((await issue(definition.id)).code)).instance.id
+  const pack = await issue(definition.id, { purpose: 'traffic', trafficBytes: 512 })
+  await redeemForUser(bindings, member.id, pack.code, crypto.randomUUID(), undefined, 0, undefined, target)
+  const currentQuota = async () => {
+    const response = await call(`/api/me/plans/${target}`, member.cookie, undefined, 'GET')
+    return (await response.json<{ plan: { quotaBytes: number } }>()).plan.quotaBytes
+  }
+  const early = await mutateInstance(db, target, { action: 'renew', durationSeconds: 60 }, actor)
+  expect(await currentQuota()).toBe(1024 ** 3 + 512)
+  await mutateInstance(db, target, { action: 'pause' }, actor)
+  expect(await currentQuota()).toBe(1024 ** 3)
+  await mutateInstance(db, target, { action: 'resume' }, actor)
+  expect(await currentQuota()).toBe(1024 ** 3 + 512)
+  await mutateInstance(db, target, { action: 'renew', durationSeconds: 60 }, actor, undefined, early.expires_at!)
+  expect(await currentQuota()).toBe(1024 ** 3)
+  expect(await db.prepare('SELECT closed_at FROM p5_traffic_grants WHERE instance_id=?')
+    .bind(target).first<number>('closed_at')).toBe(early.expires_at)
+})

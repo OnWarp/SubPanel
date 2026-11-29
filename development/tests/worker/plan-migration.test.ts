@@ -194,6 +194,16 @@ describe('Phase 2 plan data on D1', () => {
       await expect(batch.bind(invalid).run()).rejects.toThrow(/CHECK/)
     }
     await batch.bind(1).run()
+    const p5Batch = db.prepare(`INSERT INTO p5_redeem_batches
+      (id,plan_snapshot_id,purpose,created_by,created_at,traffic_bytes,activation_window_seconds)
+      VALUES (?,'snap',?,'usr_1',0,?,?)`)
+    await expect(p5Batch.bind('traffic', 'traffic', null, null).run()).rejects.toThrow(/byte quantity/)
+    await expect(p5Batch.bind('traffic', 'traffic', 1, 3600).run()).rejects.toThrow(/create batches/)
+    await expect(p5Batch.bind('create', 'create', null, 3599).run()).rejects.toThrow(/CHECK/)
+    await p5Batch.bind('traffic', 'traffic', 1024, null).run()
+    await p5Batch.bind('create', 'create', null, 3600).run()
+    expect(await count('p5_traffic_grants')).toBe(0)
+    expect(await count('p5_instance_activations')).toBe(0)
     expect((await db.prepare('PRAGMA foreign_key_check').all()).results).toEqual([])
   })
 })

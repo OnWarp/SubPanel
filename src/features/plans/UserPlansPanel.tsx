@@ -104,6 +104,12 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
     { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
     { key: 'window', header: '开始 / 到期', render: (row) => `${formatInstant(row.starts_at)} / ${formatInstant(row.expires_at)}` },
     { key: 'status', header: '状态', render: (row) => { const current = instanceStatus(row); return <StatusBadge tone={tone(current)} size="sm">{instanceStatusLabel(current)}</StatusBadge> } },
+    { key: 'activation', header: '首次激活', render: row => row.activationStatus
+      ? <div>
+        <div>{row.activationStatus === 'pending' ? '待激活' : row.activationStatus === 'activationExpired' ? '激活超时' : '已激活'}</div>
+        <div>{formatInstant(row.activatedAt ?? row.activationDeadline ?? null)}</div>
+        {row.activation_redemption_id && <small>收据 {row.activation_redemption_id}</small>}
+      </div> : '—' },
     { key: 'nodes', header: '节点数', render: (row) => row.nodeCount },
   ]
 
@@ -129,13 +135,13 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
             const current = instanceStatus(row)
             return (
               <RowActions label={`${row.name} 的操作`} actions={[
-                { label: '复制链接', disabled: busy, onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
+                { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
                 { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },
                 current === 'paused'
                   ? { label: '恢复', disabled: busy, onClick: () => void mutate(row, '/resume') }
                   : { label: '暂停', disabled: busy || current === 'revoked', onClick: () => void mutate(row, '/pause') },
                 { label: '改到期时间', disabled: busy || current === 'revoked', onClick: () => setExpiry({ instance: row, permanent: row.expires_at === null, local: localInput(row.expires_at) }) },
-                { label: '重置链接', disabled: busy, onClick: () => setConfirm({ kind: 'reset', instance: row }) },
+                { label: '重置链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => setConfirm({ kind: 'reset', instance: row }) },
                 { label: '撤销', danger: true, disabled: busy || current === 'revoked', onClick: () => setConfirm({ kind: 'revoke', instance: row }) },
               ]} />
             )

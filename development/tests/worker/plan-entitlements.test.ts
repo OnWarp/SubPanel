@@ -329,3 +329,60 @@ it('honors group source eligibility, dynamic rules, exclusions and node disablem
   await db.prepare('UPDATE nodes SET enabled=0 WHERE id=?').bind(node.id).run()
   expect(await resolve()).toEqual([nodeIds[0]])
 })
+
+it('filters protected nodes from package and aggregate pulls, aliases and conditional requests', async () => {
+  const { toBase64Url } = await import('../../../worker/platform/crypto')
+  const { generateRedeemCodes, generateRedeemInput, redeemForUser } = await import('../../../worker/plans/redeem')
+  const { activateInstance } = await import('../../../worker/plans/activation')
+  const bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
+  const ordinary = await def([groupIds[0]])
+  const protectedPlan = await def([groupIds[2]])
+  await grant(ordinary.id)
+  const { raw: aggregate } = await changeToken(env, actor, null, actor, 'copy')
+  const { codes } = await generateRedeemCodes(bindings, actor,
+    generateRedeemInput.parse({ planId: protectedPlan.id, activationWindowSeconds: 3600 }))
+  const result = await redeemForUser(bindings, actor, codes[0].code, crypto.randomUUID(), undefined, 0)
+  const alias = 'pendingPlanAlias'
+  await db.prepare("INSERT INTO legacy_subscription_routes VALUES (?,'package',?,NULL)")
+    .bind(await hashToken(alias), result.instance.id).run()
+  const aggregateBefore = await publicLink(aggregate)
+  const staleEtag = aggregateBefore.headers.get('etag')!
+  expect(staleEtag).toBeTruthy()
+  expect(await nodeNames(aggregateBefore)).toEqual(['Same'])
+  const pending = await call(`/sub/${alias}/clash`, { headers: { 'If-None-Match': staleEtag } })
+  expect(pending.headers.get('etag')).toBeNull()
+  expect(await nodeNames(pending)).toEqual([])
+  expect(await db.prepare('SELECT activated_at FROM p5_instance_activations WHERE instance_id=?')
+    .bind(result.instance.id).first()).toEqual({ activated_at: null })
+  await activateInstance(db, actor, result.instance.id, crypto.randomUUID())
+  expect(await nodeNames(await call(`/sub/${alias}/clash`))).toEqual(['Third'])
+  const aggregateAfter = await call(`/s/${aggregate}/clash`, { headers: { 'If-None-Match': staleEtag } })
+  expect(aggregateAfter.headers.get('etag')).not.toBe(staleEtag)
+  expect(await nodeNames(aggregateAfter)).toEqual(['Same', 'Third'])
+})
+
+it('shares gated plan nodes only after activation and while the instance remains effective', async () => {
+  const { toBase64Url } = await import('../../../worker/platform/crypto')
+  const { generateRedeemCodes, generateRedeemInput, redeemForUser } = await import('../../../worker/plans/redeem')
+  const { activateInstance } = await import('../../../worker/plans/activation')
+  const { createShare } = await import('../../../worker/shares/service')
+  const { SHARES_D1_READY_KEY, markModuleReady } = await import('../../../worker/db/module-switch')
+  await markModuleReady(db, SHARES_D1_READY_KEY)
+  const bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
+  const plan = await def([groupIds[0]])
+  const { codes } = await generateRedeemCodes(bindings, actor,
+    generateRedeemInput.parse({ planId: plan.id, activationWindowSeconds: 3600 }))
+  const result = await redeemForUser(bindings, actor, codes[0].code, crypto.randomUUID(), undefined, 0)
+  const create = () => createShare(env, actor, { scope: { type: 'unified' }, showNodeNames: true }, new Date(), 'admin')
+  await expect(create()).rejects.toMatchObject({ code: 'SHARE_NOT_FOUND' })
+  await activateInstance(db, actor, result.instance.id, crypto.randomUUID())
+  const { token } = await create()
+  const path = `/api/shares/${token}/meta`
+  const meta = await call(path, withCookie(cookie))
+  expect(meta.status).toBe(200)
+  expect(await meta.json()).toMatchObject({ meta: { nodeCount: 1, nodeNames: ['Same'] } })
+  await mutateInstance(db, result.instance.id, { action: 'pause' }, actor)
+  expect((await call(path, withCookie(cookie))).status).toBe(404)
+})

@@ -1,3 +1,5 @@
+import { readTrafficLedgers, type TrafficLedger } from './traffic-grants.js'
+import { activationView, type ActivationFields } from './activation-state.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { DomainService } from '../domains/domain-service.js'
@@ -17,7 +19,7 @@ export async function ownsPlanInstances(db: D1Database, userId: string) {
   }
 }
 
-export type PlanSubscriptionPackage = {
+export type PlanSubscriptionPackage = ReturnType<typeof activationView> & {
   instanceId: string
   planId: string
   name: string
@@ -28,7 +30,7 @@ export type PlanSubscriptionPackage = {
   permanent: boolean
   nodeGroupCount: number
   nodeCount: number
-}
+} & Partial<TrafficLedger>
 
 export type PlanSubscriptionSummary = {
   status: 'active' | 'expired' | 'pending' | 'disabled' | 'none'
@@ -56,9 +58,9 @@ async function aggregateNodes(db: D1Database, user: PlanUser, now: number) {
 
 const packageStatus = `CASE
   WHEN p.id IS NOT NULL AND p.enabled=0 THEN 'plan_disabled'
-  WHEN i.expires_at IS NOT NULL AND i.expires_at<=? THEN 'expired'
+  WHEN i.expires_at IS NOT NULL AND i.expires_at<=? OR (a.activated_at IS NULL AND a.deadline_at<=?) THEN 'expired'
   WHEN i.status='paused' THEN 'paused'
-  WHEN i.starts_at>? THEN 'pending'
+  WHEN i.starts_at>? OR (a.deadline_at IS NOT NULL AND a.activated_at IS NULL) THEN 'pending'
   ELSE 'active' END`
 
 const bucketOf = (status: MyPlanStatus): PlanBucket =>
@@ -73,18 +75,20 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
   const [summary, nodes, rows, origin] = await Promise.all([
     readPlanSummary(db, userId, now),
     aggregateNodes(db, user, now),
-    db.prepare(`SELECT i.id, i.plan_id, i.starts_at, i.expires_at, p.name AS plan_name,
+    db.prepare(`SELECT i.id, i.plan_id, i.starts_at, i.expires_at, p.name AS plan_name, a.deadline_at, a.activated_at,
       (SELECT count(*) FROM plan_node_groups pg WHERE pg.plan_id=i.plan_id) AS node_group_count,
       ${packageStatus} AS display_status
       FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+      LEFT JOIN p5_instance_activations a ON a.instance_id=i.id
       WHERE i.user_id=? AND i.status<>'revoked' AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
-      ORDER BY i.id`).bind(now, now, userId)
-      .all<{ id: string; plan_id: string; starts_at: number; expires_at: number | null; plan_name: string;
+      ORDER BY i.id`).bind(now, now, now, userId)
+      .all<ActivationFields & { id: string; plan_id: string; starts_at: number; expires_at: number | null; plan_name: string;
         node_group_count: number; display_status: MyPlanStatus }>(),
     new DomainService(db).getOrigin('subscription'),
   ])
   let subscriptionUrl: string | null = null
-  if (origin !== null && (summary.total > 0 || await ownsPlanInstances(db, userId))) {
+  const onlyActivationGated = rows.results.length > 0 && rows.results.every(row => row.deadline_at != null && row.activated_at == null)
+  if (origin !== null && !onlyActivationGated && (summary.total > 0 || await ownsPlanInstances(db, userId))) {
     // Token reset uses the plan path once the account has an instance.
     // Migrated credentials without ciphertext require a reset before copying.
     try {
@@ -94,7 +98,11 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
       subscriptionUrl = null
     }
   }
+  const ledgers = await readTrafficLedgers(db, userId,
+    rows.results.map(row => ({ id: row.id, effective: row.display_status === 'active' })))
   const packages = rows.results.map(row => ({
+    ...activationView(row, now),
+    ...ledgers.get(row.id),
     instanceId: row.id,
     planId: row.plan_id,
     name: row.plan_name,
@@ -103,7 +111,7 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
     permanent: row.expires_at === null,
-    nodeGroupCount: row.node_group_count,
+    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
     nodeCount: nodes.nodeCounts.get(row.id) ?? 0,
   }))
   return {

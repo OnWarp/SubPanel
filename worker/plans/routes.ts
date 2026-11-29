@@ -1,3 +1,6 @@
+import { activateInstance } from './activation.js'
+import { activationView, hasOnlyActivationGatedPlans } from './activation-state.js'
+import { readTrafficLedgers, revokeTrafficGrant } from './traffic-grants.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -98,14 +101,17 @@ function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
   adminPhase3Routes.get(`${prefix}/:id/users`, async c => {
     const page = parsePage(instanceFilters, c.req.query())
     const plan = await definitionDetail(c.env.DB, c.req.param('id'))
-    const instances = await listInstances(c.env.DB, { planId: plan.id }, page)
+    const now = Date.now()
+    const instances = await listInstances(c.env.DB, { planId: plan.id }, page, now)
     const userIds = [...new Set(instances.map(row => row.user_id))]
     const names = userIds.length
       ? await c.env.DB.prepare('SELECT id, username FROM users WHERE id IN (SELECT value FROM json_each(?))')
         .bind(JSON.stringify(userIds)).all<{ id: string; username: string }>()
       : { results: [] as { id: string; username: string }[] }
     const usernames = new Map(names.results.map(user => [user.id, user.username]))
-    return c.json({ instances: instances.map(row => ({ ...row, nodeCount: plan.nodeCount, username: usernames.get(row.user_id) ?? row.user_id })), plan: {
+    return c.json({ instances: instances.map(row => ({ ...row, ...activationView(row, now),
+      nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : plan.nodeCount,
+      username: usernames.get(row.user_id) ?? row.user_id })), plan: {
       id: plan.id, name: plan.name, nodeCount: plan.nodeCount, instanceCount: plan.instanceCount, userCount: plan.userCount, stats: plan.stats,
     } })
   })
@@ -139,13 +145,17 @@ adminPhase3Routes.get('/users/:id/plans', async c => {
   const links = new Map(tokens.map(token => [token.user_plan_id, token.token_ciphertext !== null]))
   const origin = await new DomainService(c.env.DB).getOrigin('subscription')
   const masked = origin ? `${origin}/s/••••••••` : null
+  const aggregateGated = await hasOnlyActivationGatedPlans(c.env.DB, user.id)
+  const aggregateMasked = aggregateGated ? null : masked
   let aggregateNodes = 0
   if (planUserEnabled(user)) {
     aggregateNodes = (await resolveForApi(c.env.DB, user, null, now)).nodes.length
   }
   return c.json({
-    aggregate: { subscriptionUrl: masked, issued: links.has(null), copyable: links.get(null) ?? true, nodeCount: aggregateNodes },
-    instances: instances.map(row => ({ ...row, nodeCount: nodeCounts.get(row.plan_id) ?? 0, copyable: links.get(row.id) ?? true })),
+    aggregate: { subscriptionUrl: aggregateMasked, issued: !aggregateGated && links.has(null), copyable: !aggregateGated && (links.get(null) ?? true), nodeCount: aggregateNodes },
+    instances: instances.map(row => ({ ...row, ...activationView(row, now),
+      nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : nodeCounts.get(row.plan_id) ?? 0,
+      copyable: (row.deadline_at == null || row.activated_at != null) && (links.get(row.id) ?? true) })),
   })
 })
 adminPhase3Routes.post('/users/:id/plans', async c => {
@@ -206,6 +216,10 @@ adminPhase3Routes.delete('/redeem-codes/:id', async c => {
   const result = await archiveRedeemCode(c.env.DB, c.req.param('id'), c.get('principal').id)
   return result.archived ? c.json(result) : c.body(null, 204)
 })
+adminPhase3Routes.post('/traffic-grants/:id/revoke', async c => {
+  const body = await readJson(c, z.strictObject({ reason: z.string().trim().min(1).max(2000), idempotencyKey: z.uuid() }))
+  return c.json(await revokeTrafficGrant(c.env.DB, c.req.param('id'), c.get('principal').id, body.idempotencyKey, body.reason))
+})
 adminPhase3Routes.get('/redeem-codes/:id/redemptions', async c => {
   const page = parsePage(redeemPurposeFilters, c.req.query())
   return c.json({ redemptions: await listCodeRedemptions(c.env.DB, c.req.param('id'), page) })
@@ -264,13 +278,21 @@ userPhase3Routes.get('/plans', async c => {
     listMyPlans(c.env.DB, user.id, page, now),
     readPlanSummary(c.env.DB, user.id, now),
   ])
-  return c.json({ items: rows.map(planListItem), nextCursor, summary, serverTime: new Date(now).toISOString() })
+  return c.json({ items: rows.map(row => planListItem(row, now)), nextCursor, summary, serverTime: new Date(now).toISOString() })
 })
 
 userPhase3Routes.get('/plans/:instanceId', async c => {
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  return c.json({ plan: await readMyPlanDetail(c.env.DB, user.id, c.req.param('instanceId')) })
+  const now = Date.now()
+  const plan = await readMyPlanDetail(c.env.DB, user.id, c.req.param('instanceId'), now)
+  const traffic = await readTrafficLedgers(c.env.DB, user.id, [{ id: plan.instanceId, effective: plan.status === 'active' }])
+  return c.json({ plan: { ...plan, ...traffic.get(plan.instanceId) } })
+})
+
+userPhase3Routes.post('/plans/:instanceId/activate', async c => {
+  const { idempotencyKey } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid() }))
+  return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey))
 })
 
 userPhase3Routes.get('/subscriptions', async c => {
@@ -286,26 +308,33 @@ userPhase3Routes.get('/subscriptions', async c => {
   ])
   const links = new Map(tokens.map(token => [token.user_plan_id, token.token_ciphertext !== null]))
   const masked = origin ? `${origin}/s/••••••••` : null
+  const aggregateGated = await hasOnlyActivationGatedPlans(c.env.DB, user.id)
+  const aggregateMasked = aggregateGated ? null : masked
+  const packages = instances.filter(row => row.status !== 'revoked')
+  const ledgers = await readTrafficLedgers(c.env.DB, user.id,
+    packages.map(row => ({ id: row.id, effective: instanceDisplayStatus(row, now) === 'active' })))
   return c.json({
     plans: summary,
     aggregate: {
-      subscriptionUrl: masked,
-      issued: links.has(null),
-      copyable: links.get(null) ?? true,
+      subscriptionUrl: aggregateMasked,
+      issued: !aggregateGated && links.has(null),
+      copyable: !aggregateGated && (links.get(null) ?? true),
       nodeCount: nodes.length,
       hasAvailableNodes: nodes.length > 0,
     },
-    packages: instances.filter(row => row.status !== 'revoked').map(row => ({
+    packages: packages.map(row => ({
       instanceId: row.id,
       planId: row.plan_id,
       name: row.name,
       status: instanceDisplayStatus(row, now),
       startsAt: row.starts_at,
       expiresAt: row.expires_at,
-      nodeGroupCount: groupCounts.get(row.id) ?? 0,
-      subscriptionUrl: masked,
-      issued: links.has(row.id),
-      copyable: links.get(row.id) ?? true,
+      nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : groupCounts.get(row.id) ?? 0,
+      ...activationView(row, now),
+      ...ledgers.get(row.id),
+      subscriptionUrl: row.deadline_at != null && row.activated_at == null ? null : masked,
+      issued: (row.deadline_at == null || row.activated_at != null) && links.has(row.id),
+      copyable: (row.deadline_at == null || row.activated_at != null) && (links.get(row.id) ?? true),
       nodeCount: nodeCounts.get(row.id) ?? 0,
     })),
   })

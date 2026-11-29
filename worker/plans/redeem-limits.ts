@@ -59,3 +59,11 @@ export async function limitPlanCodeGeneration(db: D1Database, actor: string) {
   const result = await consume(db, ['plan_redeem_generation', actor, planRedeemLimits.generation, planRedeemLimits.generationWindow], now).run()
   if (result.meta.changes !== 1) throw limited(planRedeemLimits.generationWindow - now % planRedeemLimits.generationWindow)
 }
+
+export async function limitPlanOperation(db: D1Database, user: string, operation: 'activation' | 'revoke') {
+  const now = Math.floor(Date.now() / 1000)
+  const limit = planRedeemLimits[`${operation}User`]
+  const seconds = planRedeemLimits[`${operation}Window`]
+  const result = await consume(db, [`plan_redeem_${operation}`, user, limit, seconds], now).run()
+  if (result.meta.changes !== 1) throw limited(seconds - now % seconds)
+}

@@ -1,3 +1,4 @@
+import { formatQuotaBytes } from './traffic-model'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -40,7 +41,12 @@ export function RedeemCodesPage() {
   const toast = useToast()
   const [query, setQuery] = useState('')
   const [purposeFilter, setPurposeFilter] = useState<'all' | RedeemPurpose>('all')
-  const [purpose, setPurpose] = useState<'create' | 'renew'>('create')
+  const [purpose, setPurpose] = useState<RedeemPurpose>('create')
+  const [trafficGB, setTrafficGB] = useState('1')
+  const [activationHours, setActivationHours] = useState('')
+  const [reissueReceipt, setReissueReceipt] = useState('')
+  const [revocation, setRevocation] = useState<{ grantId: string; key: string } | null>(null)
+  const [revokeReason, setRevokeReason] = useState('')
   const [renewMonths, setRenewMonths] = useState('1')
   const [status, setStatus] = useState<'all' | RedeemStatus>('all')
   const [page, setPage] = useState(1)
@@ -83,6 +89,7 @@ export function RedeemCodesPage() {
   const reload = () => setRevision((value) => value + 1)
 
   const openGenerate = () => {
+    setReissueReceipt('')
     setGenerating(true)
     setIssued(null)
     setFormError('')
@@ -98,6 +105,12 @@ export function RedeemCodesPage() {
     if (!planId) { setFormError('请选择套餐'); return }
     if (!Number.isInteger(count) || count < 1 || count > 100) { setFormError('数量为 1 到 100'); return }
     if (!Number.isInteger(uses) || uses < 1) { setFormError('请填写可用次数'); return }
+    const bytes = Number(trafficGB) * 1024 ** 3
+    if (purpose === 'traffic' && (!Number.isSafeInteger(bytes) || bytes <= 0)) { setFormError('请输入可精确换算为整数且不超上限的 GB 数'); return }
+    const windowSeconds = Number(activationHours) * 3600
+    if (purpose === 'create' && activationHours.trim() && (!Number.isInteger(windowSeconds) || windowSeconds < 3600 || windowSeconds > 2592000)) {
+      setFormError('首次激活窗口为 1 到 720 小时'); return
+    }
     const months = Number(renewMonths)
     if (purpose === 'renew' && (!Number.isInteger(months) || months < 1 || months > 36)) { setFormError('自然月数为 1 到 36'); return }
     if (purpose === 'create' && durationMode === 'fixed' && (!Number.isInteger(customDays) || customDays <= 0)) { setFormError('请填写大于 0 的天数'); return }
@@ -105,6 +118,9 @@ export function RedeemCodesPage() {
     setFormError('')
     const body: Record<string, unknown> = { planId, purpose, quantity: count, maxUses: uses, remark: note.trim() || null }
     if (purpose === 'renew') body.renewMonths = months
+    if (purpose === 'traffic') body.trafficBytes = bytes
+    if (purpose === 'create' && windowSeconds > 0) body.activationWindowSeconds = windowSeconds
+    if (purpose !== 'renew' && reissueReceipt.trim()) body.originalRedemptionId = reissueReceipt.trim()
     else {
       body.durationMode = durationMode
       if (durationMode === 'fixed') body.durationSeconds = customDays * DAY_SECONDS
@@ -182,11 +198,28 @@ export function RedeemCodesPage() {
       .catch((cause) => toast.notifyError(errorText(cause, '加载兑换记录失败')))
   }
 
+  const revokeGrant = async () => {
+    if (!revocation || !revokeReason.trim()) return
+    setBusy(true)
+    try {
+      const result = await api<{ revokedAt: number }>(`/api/admin/traffic-grants/${encodeURIComponent(revocation.grantId)}/revoke`, {
+        method: 'POST', body: jsonBody({ reason: revokeReason.trim(), idempotencyKey: revocation.key }),
+      })
+      setRedemptions(rows => rows.map(row => row.grantId === revocation.grantId ? { ...row, revokedAt: result.revokedAt } : row))
+      setRevocation(null)
+      toast.notify('加额已撤销')
+    } catch (cause) {
+      toast.notifyError(errorText(cause, '撤销加额失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const columns: Array<DataTableColumn<RedeemCode>> = [
     { key: 'code', header: '兑换码', render: (code) => code.masked },
     { key: 'plan', header: '套餐', render: (code) => code.planName ? <Link to={`/plans/${encodeURIComponent(code.planId)}`}>{code.planName}</Link> : code.planId },
     { key: 'purpose', header: '用途', render: (code) => code.reconciliationPending ? `${purposeLabels[code.purpose]} · 待对账` : purposeLabels[code.purpose] },
-    { key: 'duration', header: '时长', render: (code) => code.purpose === 'renew' ? `${code.renewMonths} 个自然月` : redeemDuration(code) },
+    { key: 'duration', header: '时长 / 额度', render: (code) => code.purpose === 'renew' ? `${code.renewMonths} 个自然月` : code.purpose === 'traffic' ? formatQuotaBytes(code.trafficBytes ?? 0) : redeemDuration(code) },
     { key: 'uses', header: '已用 / 总数', render: (code) => `${code.usedCount} / ${code.maxUses}` },
     { key: 'until', header: '兑换截止', render: (code) => code.validUntil === null ? '不限' : formatInstant(code.validUntil) },
     { key: 'status', header: '状态', render: (code) => { const current = redeemStatus(code); return <StatusBadge tone={tone(current)} size="sm">{redeemStatusLabel(current)}</StatusBadge> } },
@@ -204,6 +237,7 @@ export function RedeemCodesPage() {
             <option value="all">全部用途</option>
             <option value="create">新建</option>
             <option value="renew">续期</option>
+            <option value="traffic">流量</option>
           </FormSelect>
         </label>
         <label className="filter-field">
@@ -272,11 +306,16 @@ export function RedeemCodesPage() {
               <FormSelect id="issue-purpose" value={purpose} onChange={(event) => setPurpose(event.currentTarget.value as typeof purpose)}>
                 <option value="create">新建</option>
                 <option value="renew">续期</option>
+                <option value="traffic">流量</option>
               </FormSelect>
             </FormField>
             {purpose === 'renew' ? <FormField label="续期自然月数" htmlFor="renew-months">
               <Input id="renew-months" type="number" min={1} max={36} step={1} value={renewMonths} onChange={(event) => setRenewMonths(event.currentTarget.value)} />
-            </FormField> : <FormField label="时长" hintTip="默认时长在发码时固定">
+            </FormField> : purpose === 'traffic'
+              ? <FormField label="流量额度 (GB)" htmlFor="traffic-gb" hintTip="1 GB = 1,073,741,824 字节">
+                <Input id="traffic-gb" type="number" min={0} step="any" value={trafficGB} onChange={event => setTrafficGB(event.currentTarget.value)} />
+              </FormField>
+              : <FormField label="时长" hintTip="默认时长在发码时固定">
 
               <FormSelect aria-label="兑换时长" value={durationMode} onChange={(event) => setDurationMode(event.currentTarget.value as DurationMode)}>
                 <option value="snapshot">按当前默认时长</option>
@@ -284,6 +323,12 @@ export function RedeemCodesPage() {
                 <option value="permanent">永久</option>
               </FormSelect>
               {durationMode === 'fixed' ? <Input aria-label="指定天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
+            </FormField>}
+            {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="有效期从兑换成功起算。用户须在此窗口内且在套餐到期前手动激活。">
+              <Input id="activation-hours" type="number" min={1} max={720} value={activationHours} onChange={event => setActivationHours(event.currentTarget.value)} />
+            </FormField>}
+            {purpose !== 'renew' && <FormField label="补发关联原收据（可选）" htmlFor="reissue-receipt">
+              <Input id="reissue-receipt" value={reissueReceipt} onChange={event => setReissueReceipt(event.currentTarget.value)} />
             </FormField>}
             <FormField label="备注" htmlFor="redeem-note"><Textarea id="redeem-note" aria-label="兑换码备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} /></FormField>
             {formError ? <StatusMessage tone="error">{formError}</StatusMessage> : null}
@@ -302,9 +347,25 @@ export function RedeemCodesPage() {
             { key: 'status', header: '实例状态', render: (row) => row.instanceStatus || '—' },
             { key: 'before', header: '原到期', render: (row) => formatInstant(row.beforeExpiry) },
             { key: 'expires', header: '兑换后到期', render: (row) => formatInstant(row.afterExpiry ?? row.expiresAt) },
+            ...(detail?.purpose === 'traffic' ? [
+              { key: 'bytes', header: '加额', render: (row: CodeRedemption) => row.addedBytes == null ? '—' : formatQuotaBytes(row.addedBytes) },
+              { key: 'revoke', header: '撤销', render: (row: CodeRedemption) => row.revokedAt != null ? formatInstant(row.revokedAt)
+                : row.grantId && <button type="button" onClick={() => {
+                  setRevocation({ grantId: row.grantId!, key: crypto.randomUUID() })
+                  setRevokeReason('')
+                }}>撤销加额</button> },
+            ] : []),
             { key: 'at', header: '兑换时间', render: (row) => formatStamp(row.redeemedAt) },
           ]}
         />
+      </Dialog>
+      <Dialog appearance="content" open={revocation !== null} title="确认撤销加额"
+        description="撤销后此笔加额不再计入总额度，原兑换次数保留。" busy={busy}
+        onClose={() => { if (!busy) setRevocation(null) }}
+        footer={<button type="button" className="button danger" disabled={busy || !revokeReason.trim()} onClick={() => void revokeGrant()}>确认撤销</button>}>
+        <FormField label="撤销原因" htmlFor="revoke-reason">
+          <Textarea id="revoke-reason" maxLength={2000} value={revokeReason} onChange={event => setRevokeReason(event.currentTarget.value)} />
+        </FormField>
       </Dialog>
       <ConfirmDialog appearance="content" open={disablingBatch !== null} danger busy={busy}
         title="停用兑换批次" description="此批次的兑换码将停止使用。已完成的兑换保留。"

@@ -1,0 +1,34 @@
+import { useRef, useState } from 'react'
+import { api, jsonBody } from '../../app/api'
+import { errorText, formatPlanTime, type ActivationState } from './my-plan-model'
+
+export function PlanActivation({ instanceId, activation, onActivated }: {
+  instanceId: string
+  activation: ActivationState
+  onActivated: () => void
+}) {
+  const key = useRef(crypto.randomUUID())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (activation.activationStatus === 'activationExpired') return <p>激活期限已过，请联系管理员</p>
+  if (activation.activationStatus !== 'pending') return null
+  async function activate() {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/api/me/plans/${encodeURIComponent(instanceId)}/activate`, {
+        method: 'POST', body: jsonBody({ idempotencyKey: key.current }),
+      })
+      onActivated()
+    } catch (cause) {
+      setError(errorText(cause, '激活失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div>
+    <p>待激活 · 截止 {formatPlanTime(activation.activationDeadline ?? null)}</p>
+    <button className="button primary" type="button" disabled={busy} onClick={() => void activate()}>{busy ? '激活中' : '激活套餐'}</button>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}

@@ -1,7 +1,10 @@
+import { PlanActivation } from './PlanActivation'
+import { TrafficLedger } from './TrafficLedger'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '../../app/api'
+import { copyToClipboard } from '../../app/clipboard'
+import { api, jsonBody } from '../../app/api'
 import { RedeemPlanDialog } from './RedeemPlanDialog'
 import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
@@ -36,6 +39,20 @@ export function MyPlanDetailPage() {
   const [error, setError] = useState('')
   const [redeemOpen, setRedeemOpen] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [copyStatus, setCopyStatus] = useState({ instanceId: '', busy: false, message: '' })
+  async function copyPackageLink() {
+    setCopyStatus({ instanceId, busy: true, message: '' })
+    try {
+      const { subscriptionUrl } = await api<{ subscriptionUrl: string | null }>('/api/me/subscriptions/copy', {
+        method: 'POST', body: jsonBody({ instanceId }),
+      })
+      if (!subscriptionUrl) throw new Error('未配置订阅域名')
+      await copyToClipboard(subscriptionUrl)
+      setCopyStatus({ instanceId, busy: false, message: '链接已复制' })
+    } catch (cause) {
+      setCopyStatus({ instanceId, busy: false, message: errorText(cause, '复制套餐链接失败') })
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -54,7 +71,7 @@ export function MyPlanDetailPage() {
         actions={<button className="button secondary" type="button" onClick={() => setRedeemOpen(true)}>兑换套餐</button>}
         leading={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>} />
       {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
-        : !plan ? <DetailSkeleton /> : <>
+        : !plan || plan.instanceId !== instanceId ? <DetailSkeleton /> : <>
           <section className="upd-plan-detail" aria-label="套餐详情">
             <div className="upd-plan-detail-head">
               <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>
@@ -68,14 +85,21 @@ export function MyPlanDetailPage() {
               { id: 'source', label: '领取方式', value: planSourceLabel(plan.source) },
             ]} />
           </section>
-          <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
+          <PlanActivation key={plan.instanceId} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
+          <TrafficLedger {...plan} />
+          {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
             <h2 id="plan-groups-title">包含节点组 ({plan.nodeGroupCount})</h2>
             {plan.nodeGroups.length === 0 ? <p className="upd-plan-empty">这个套餐没有关联节点组</p>
               : <ul className="upd-plan-group-list">
                 {plan.nodeGroups.map(group => <li key={group.id}><span>{group.name}</span>{group.enabled ? null : <span className="upd-plan-group-off">已停用</span>}</li>)}
               </ul>}
-          </section>
+          </section>}
           <div className="upd-plan-actions">
+            {plan.status === 'active' && plan.activationStatus === 'activated' && <>
+              <button className="button secondary" type="button" disabled={copyStatus.instanceId === instanceId && copyStatus.busy}
+                onClick={() => void copyPackageLink()}>复制此套餐链接</button>
+              {copyStatus.instanceId === instanceId && copyStatus.message && <p role="status">{copyStatus.message}</p>}
+            </>}
             {blocked
               ? <p className="upd-plan-blocked" role="note">{blocked}</p>
               : <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>

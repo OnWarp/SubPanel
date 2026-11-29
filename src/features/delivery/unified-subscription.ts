@@ -1,10 +1,12 @@
+import type { ActivationState } from '../plans/my-plan-model'
+import type { TrafficLedgerData } from '../plans/traffic-model'
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiClientError } from '../../app/api'
 
 export const unifiedSubscriptionPath = '/api/user/subscription'
 export const subscriptionStatus = { active: '有效', expired: '已过期', pending: '待生效', disabled: '已停用', none: '未开通' }
 
-export type PlanSubscriptionPackage = {
+export type PlanSubscriptionPackage = ActivationState & TrafficLedgerData & {
   instanceId: string
   planId: string
   name: string

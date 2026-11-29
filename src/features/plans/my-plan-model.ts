@@ -1,3 +1,4 @@
+import type { TrafficLedgerData } from './traffic-model'
 import { ApiClientError } from '../../app/api'
 
 export const PLAN_PAGE_SIZE = 20
@@ -28,7 +29,13 @@ export type PlanOverview = {
   serverTime: string
 }
 
-export type PlanListItem = {
+export type ActivationState = {
+  activationStatus?: 'pending' | 'activated' | 'activationExpired'
+  activationDeadline?: number
+  activatedAt?: number | null
+}
+
+export type PlanListItem = ActivationState & {
   instanceId: string
   planId: string
   name: string
@@ -49,7 +56,7 @@ export type PlanListResponse = {
 
 export type PlanGroupRef = { id: string; name: string; enabled: boolean }
 
-export type PlanDetail = {
+export type PlanDetail = ActivationState & TrafficLedgerData & {
   instanceId: string
   planId: string
   name: string

@@ -1,3 +1,5 @@
+import trafficSql from '../../../migrations/0038_p5_traffic_grants.sql?raw'
+import activationSql from '../../../migrations/0039_p5_first_activation.sql?raw'
 import profileSql from '../../../migrations/0035_user_profiles.sql?raw'
 import permissionSql from '../../../migrations/0036_feature_permissions.sql?raw'
 import p5Sql from '../../../migrations/0037_p5_redemption_renewal.sql?raw'
@@ -265,13 +267,18 @@ export const templateEnhancementsMigration = {
 
 const triggerPattern = /CREATE TRIGGER [\s\S]*?\nEND;/gu
 export async function installP5Schema(db: D1Database) {
-  const triggers = p5Sql.match(triggerPattern) ?? []
-  const statements = splitSqlStatements(p5Sql.replace(triggerPattern, ''))
-  await db.batch([...statements, ...triggers].map(statement => db.prepare(statement)))
+  for (const sql of [p5Sql, trafficSql, activationSql]) {
+    const triggers = sql.match(triggerPattern) ?? []
+    const statements = splitSqlStatements(sql.replace(triggerPattern, ''))
+    await db.batch([...statements, ...triggers].map(statement => db.prepare(statement)))
+  }
 }
 
 export function planFixtureReset(schemaDown: string) {
-  return `DROP TABLE IF EXISTS p5_redemption_effects;
+  return `DROP TABLE IF EXISTS p5_instance_activations;
+DROP TABLE IF EXISTS p5_traffic_revocations;
+DROP TABLE IF EXISTS p5_traffic_grants;
+DROP TABLE IF EXISTS p5_redemption_effects;
 ${schemaDown.replace('DROP TABLE IF EXISTS plan_definitions;', `DROP TABLE IF EXISTS p5_redeem_batches;
 DROP TABLE IF EXISTS p5_plan_snapshots;
 DROP TABLE IF EXISTS plan_definitions;`)}`

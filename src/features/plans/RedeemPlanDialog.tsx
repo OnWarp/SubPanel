@@ -1,3 +1,5 @@
+import { formatQuotaBytes } from './traffic-model'
+import type { ActivationState } from './my-plan-model'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { formatCode } from '../../../shared/redemption-code'
@@ -6,16 +8,19 @@ import { Dialog } from '../../ui/Dialog'
 import { FormSelect, Input } from '../../ui/Controls'
 import { FormActions, FormField } from '../../ui/FormField'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { formatPlanDate } from './my-plan-model'
+import { formatPlanDate, formatPlanTime } from './my-plan-model'
 
-type RedeemedInstance = { id: string; planId: string; name: string; status: string; startsAt: number; expiresAt: number | null; nodeCount: number }
+type RedeemedInstance = ActivationState & { id: string; planId: string; name: string; status: string; startsAt: number; expiresAt: number | null; nodeCount: number }
 type RenewalDates = { beforeExpiry: number; afterExpiry: number }
-type RedeemResponse = { instance: RedeemedInstance; effect?: RenewalDates }
+type TrafficEstimate = { addedBytes: number; beforeQuotaBytes: number; quotaBytes: number }
+type RedeemResponse = { instance: RedeemedInstance; effect?: RenewalDates | Omit<TrafficEstimate, 'beforeQuotaBytes'> }
 type Preview = {
-  purpose: 'create' | 'renew'
+  purpose: 'create' | 'renew' | 'traffic'
   summary: { name: string }
   renewMonths?: number
-  candidates: Array<{ id: string; name: string } & RenewalDates>
+  trafficBytes?: number
+  activationWindowSeconds?: number
+  candidates: Array<{ id: string; name: string } & (RenewalDates | TrafficEstimate)>
 }
 
 // One user-facing sentence per backend code. Codes are stable; anything else
@@ -52,7 +57,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   const [preview, setPreview] = useState<Preview>()
   const [target, setTarget] = useState('')
   const candidate = preview?.candidates.find(item => item.id === target)
-  const canSubmit = Boolean(code.trim()) && (preview?.purpose !== 'renew' || Boolean(candidate))
+  const canSubmit = Boolean(code.trim()) && (!preview || preview.purpose === 'create' || Boolean(candidate))
   // The key is generated once per attempt so a network retry of the same
   // submission cannot create a second instance.
   const idempotencyKey = useRef<string>(crypto.randomUUID())
@@ -108,8 +113,14 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
       <StatusMessage tone="success">兑换成功</StatusMessage>
       <dl className="upd-redeem-detail">
         <div><dt>套餐</dt><dd>{result.instance.name}</dd></div>
-        {result.effect && <div><dt>原到期时间</dt><dd>{formatPlanDate(result.effect.beforeExpiry)}</dd></div>}
-        <div><dt>有效期至</dt><dd>{result.instance.expiresAt === null ? '长期有效' : formatPlanDate(result.effect?.afterExpiry ?? result.instance.expiresAt)}</dd></div>
+        {result.effect && 'beforeExpiry' in result.effect && <div><dt>原到期时间</dt><dd>{formatPlanDate(result.effect.beforeExpiry)}</dd></div>}
+        {result.effect && 'quotaBytes' in result.effect && <div><dt>加额后额度</dt><dd>{formatQuotaBytes(result.effect.quotaBytes)}</dd></div>}
+        {result.instance.activationStatus === 'pending' && <div><dt>待激活</dt><dd>截止 {formatPlanTime(result.instance.activationDeadline ?? null)}</dd></div>}
+        {result.instance.activationStatus === 'activationExpired' && <div><dt>激活期限已过</dt><dd>请联系管理员</dd></div>}
+        <div><dt>有效期至</dt><dd>{result.instance.activationStatus
+          ? formatPlanTime(result.instance.expiresAt)
+          : result.instance.expiresAt === null ? '长期有效'
+          : formatPlanDate(result.effect && 'afterExpiry' in result.effect ? result.effect.afterExpiry : result.instance.expiresAt)}</dd></div>
       </dl>
       <FormActions>
         <button className="button primary" type="button" onClick={() => { close(); navigate(`/me/plans/${encodeURIComponent(result.instance.id)}`) }}>查看套餐详情</button>
@@ -132,24 +143,26 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
             if (trimmed.length > 0 && /^[0-9A-Za-z]{12}$/u.test(trimmed)) setCode(formatted)
           }} />
       </FormField>
-      {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : '新建套餐'}</p>}
-      {preview?.purpose === 'renew' && (preview.candidates.length ? <>
-        <FormField label="续期套餐" htmlFor="redeem-plan-target">
+      {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : preview.purpose === 'traffic' ? `加额 ${formatQuotaBytes(preview.trafficBytes ?? 0)}` : '新建套餐'}</p>}
+      {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算。</p>}
+      {preview && preview.purpose !== 'create' && (preview.candidates.length ? <>
+        <FormField label={preview.purpose === 'traffic' ? '加额套餐' : '续期套餐'} htmlFor="redeem-plan-target">
           <FormSelect id="redeem-plan-target" value={target} disabled={busy} onChange={event => {
             setTarget(event.target.value)
             idempotencyKey.current = crypto.randomUUID()
           }}>
             <option value="">选择套餐</option>
             {preview.candidates.map(item => <option key={item.id} value={item.id}>
-              {item.name} · {formatPlanDate(item.beforeExpiry)} · {item.id.slice(-8)}
+              {item.name} · {'beforeExpiry' in item ? formatPlanDate(item.beforeExpiry) : formatQuotaBytes(item.beforeQuotaBytes)} · {item.id.slice(-8)}
             </option>)}
           </FormSelect>
         </FormField>
-        {candidate && <dl className="upd-redeem-detail">
+        {candidate && 'beforeExpiry' in candidate && <dl className="upd-redeem-detail">
           <div><dt>原到期时间</dt><dd>{formatPlanDate(candidate.beforeExpiry)}</dd></div>
           <div><dt>预计到期时间</dt><dd>{formatPlanDate(candidate.afterExpiry)}</dd></div>
         </dl>}
-      </> : <StatusMessage tone="warning">没有符合续期条件的套餐</StatusMessage>)}
+        {candidate && 'quotaBytes' in candidate && <p>额度记录 · {formatQuotaBytes(candidate.beforeQuotaBytes)} → {formatQuotaBytes(candidate.quotaBytes)} · 该实例有效期内</p>}
+      </> : <StatusMessage tone="warning">没有符合兑换条件的套餐</StatusMessage>)}
       {message ? <StatusMessage tone="error">{message}</StatusMessage> : null}
       <FormActions>
         <button className="button primary" type="submit" disabled={busy || !canSubmit}>{busy ? '处理中' : preview ? '确认兑换' : '预览兑换'}</button>

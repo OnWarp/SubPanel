@@ -1,3 +1,4 @@
+import { PlanActivation } from './PlanActivation'
 import { ArrowLeft, ChevronRight, Ticket } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -42,6 +43,7 @@ function PlanStatsRow({ summary }: { summary: PlanSummary }) {
 function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
   const soon = plan.status === 'active' && isExpiringSoon(plan.expiresAt, now)
   const expiry = plan.expiresAt === null ? '长期有效'
+    : plan.activationStatus === 'pending' ? `激活截止 ${formatPlanTime(plan.activationDeadline ?? null)}`
     : plan.status === 'pending' ? `生效 ${formatPlanTime(plan.startsAt)}`
       : `到期 ${formatPlanDate(plan.expiresAt)}`
   const muted = plan.bucket === 'expired' || plan.bucket === 'disabled'
@@ -49,7 +51,7 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
     aria-label={`${plan.name} ${planStatusLabel(plan.status)}`}>
     <div className="upd-plan-card-head">
       <strong>{plan.name}</strong>
-      <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>
+      <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{plan.activationStatus === 'pending' ? '待激活' : plan.activationStatus === 'activationExpired' ? '激活期限已过' : planStatusLabel(plan.status)}</span>
     </div>
     <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
     <div className="upd-plan-card-foot">
@@ -129,7 +131,10 @@ export function MyPlansPage() {
           </EmptyState>)
           : <>
             <div className="upd-plan-list">
-              {items.map(plan => <PlanCard key={plan.instanceId} plan={plan} now={now} />)}
+              {items.map(plan => <div key={plan.instanceId}>
+                <PlanCard plan={plan} now={now} />
+                {plan.activationStatus === 'pending' && <PlanActivation instanceId={plan.instanceId} activation={plan} onActivated={refresh} />}
+              </div>)}
             </div>
             {(pageIndex > 0 || nextCursor) ? <nav className="upd-plan-pager" aria-label="套餐分页">
               <button type="button" disabled={pageIndex === 0} onClick={previousPage}>上一页</button>

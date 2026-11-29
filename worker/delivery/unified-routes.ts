@@ -1,3 +1,4 @@
+import { activationAllowed } from '../plans/activation-state.js'
 import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { readPlanSummary } from '../plans/me.js'
 import { resolveForApi } from '../plans/routes.js'
@@ -191,7 +192,7 @@ async function resolveAdminSubscription(db: D1Database, userId: string, now: num
       min(CASE WHEN i.starts_at>?1 THEN i.starts_at END) AS nextStart,
       max(CASE WHEN i.starts_at<=?1 THEN i.expires_at END) AS latestExpiry
       FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
-      WHERE i.user_id=?2 AND i.status='active' AND p.enabled=1
+      WHERE i.user_id=?2 AND i.status='active' AND p.enabled=1 AND ${activationAllowed('i.id')}
         AND (i.expires_at IS NULL OR i.expires_at>max(i.starts_at, ?1))
         AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)`)
       .bind(now, userId).first<{ nextStart: number | null; latestExpiry: number | null }>(),

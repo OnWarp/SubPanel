@@ -1,7 +1,8 @@
-import { resolveUserSubscription } from '../delivery/aggregate.js'
+import { EntitlementResolver, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { connectionIdentity, resolveUserSubscription, uniqueConnections } from '../delivery/aggregate.js'
 import { readArtifactCatalog } from '../delivery/artifacts.js'
 import { renderResolvedSubscription } from '../delivery/compiler.js'
-import { unifiedOperationsEnabled } from '../delivery/user-access.js'
+import { accountAvailable, unifiedOperationsEnabled } from '../delivery/user-access.js'
 import { SHARES_D1_READY_KEY, isModuleReady } from '../db/module-switch.js'
 import type { Principal } from '../app-env.js'
 import type { User } from '../accounts/schema.js'
@@ -407,7 +408,7 @@ export async function exportShare(
   const nowIso = now.toISOString()
   const resolvedClient = parsed.data.type !== 'link' && resolveShareClient(parsed.data.client ?? '')
   if (!resolvedClient) throw notFound()
-  const artifact = await renderResolvedSubscription(env, { id: null, revision: guarded.aggregate.access!.revision! },
+  const artifact = await renderResolvedSubscription(env, { id: null, revision: guarded.aggregate.access?.revision ?? 1 },
     resolvedClient, guarded.aggregate, nowIso)
   if (!artifact.available) throw notFound()
   const current = await resolveShareScope(env, guarded.share, Date.now())
@@ -447,8 +448,26 @@ export async function adminChangeStatus(
 async function resolveShareScope(env: DataEnv, share: Pick<ShareRecord, 'scope' | 'ownerUserId'>, now: number) {
   if (!share.scope || !await unifiedOperationsEnabled(env.DB)) throw notFound()
   const scope = share.scope.type === 'template' ? share.scope.templateId : undefined
-  const aggregate = await resolveUserSubscription(env.DB, share.ownerUserId, now, await readArtifactCatalog(env), scope)
-  if (aggregate.status !== 'active' || aggregate.diagnostics.length || !aggregate.nodes.length) throw notFound()
+  const { DB: db } = env
+  const aggregate = await resolveUserSubscription(db, share.ownerUserId, now, await readArtifactCatalog(env), scope)
+  if (!accountAvailable(aggregate.access) || (aggregate.access.revision !== null && aggregate.access.enabled !== 1) || aggregate.diagnostics.length) throw notFound()
+  const activationStorage = await db.prepare(`SELECT 1 AS present FROM sqlite_schema
+    WHERE type='table' AND name='p5_instance_activations'`).first()
+  if (activationStorage) {
+    const user = await readPlanUser(db, share.ownerUserId)
+    if (!planUserEnabled(user)) throw notFound()
+    // The existing share scopes can include explicitly activated P5 grants.
+    // Ordinary legacy grants continue to resolve through their own bindings.
+    const plans = await new EntitlementResolver(db).resolve(user, null, now, { templateId: scope ?? null })
+    if (plans.nodes.length) {
+      const nodes = uniqueConnections([...aggregate.nodes, ...plans.nodes])
+      if (nodes.length > 2000) throw notFound()
+      const templateRevision = await hashToken(JSON.stringify([aggregate.templateRevision, plans.catalog.revision,
+        nodes.map(node => [node.displayName, connectionIdentity(node)])]))
+      return { ...aggregate, nodes, status: 'active' as const, zeroNodeReason: null, templateRevision }
+    }
+  }
+  if (aggregate.status !== 'active' || !aggregate.nodes.length) throw notFound()
   return aggregate
 }
 

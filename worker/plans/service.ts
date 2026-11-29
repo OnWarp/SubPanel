@@ -1,3 +1,4 @@
+import { activationAllowed, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { auditStatement } from '../admin/audit.js'
 import { readCatalogFromD1 } from '../catalog/d1-repository.js'
 import { resolveGroupNodes } from '../catalog/groups.js'
@@ -155,17 +156,29 @@ function nodesForGroups(snapshot: Awaited<ReturnType<typeof readCatalogFromD1>> 
 async function usageByPlan(db: D1Database, planIds: string[], now = Date.now()) {
   const usage = new Map<string, PlanStats>()
   if (!planIds.length) return usage
-  const rows = await db.prepare(`SELECT plan_id,
-    count(*) AS total,
-    count(DISTINCT CASE WHEN status<>'revoked' THEN user_id END) AS users,
-    sum(CASE WHEN status<>'revoked' THEN 1 ELSE 0 END) AS instances,
-    sum(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked,
-    sum(CASE WHEN status<>'revoked' AND expires_at IS NOT NULL AND expires_at<=? THEN 1 ELSE 0 END) AS expired,
-    sum(CASE WHEN status='paused' AND (expires_at IS NULL OR expires_at>?) THEN 1 ELSE 0 END) AS paused,
-    sum(CASE WHEN status='active' AND starts_at>? AND (expires_at IS NULL OR expires_at>?) THEN 1 ELSE 0 END) AS pending,
-    sum(CASE WHEN status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN 1 ELSE 0 END) AS active
-    FROM user_plans WHERE plan_id IN (SELECT value FROM json_each(?)) GROUP BY plan_id`)
-    .bind(now, now, now, now, now, now, JSON.stringify(planIds))
+  const rows = await db.prepare(`WITH instances AS (
+      SELECT i.plan_id,i.user_id,i.status,i.starts_at,i.expires_at,
+        a.deadline_at, a.deadline_at IS NOT NULL AND a.activated_at IS NULL AS activation_pending
+      FROM user_plans i LEFT JOIN p5_instance_activations a ON a.instance_id=i.id
+      WHERE i.plan_id IN (SELECT value FROM json_each(?2))
+    ), classified AS (
+      SELECT *, CASE
+        WHEN status='revoked' THEN 'revoked'
+        WHEN expires_at<=?1 OR (activation_pending AND deadline_at<=?1) THEN 'expired'
+        WHEN status='paused' THEN 'paused'
+        WHEN starts_at>?1 OR activation_pending THEN 'pending' ELSE 'active' END AS display_status
+      FROM instances
+    )
+    SELECT plan_id, count(*) AS total,
+      count(DISTINCT CASE WHEN status<>'revoked' THEN user_id END) AS users,
+      sum(status<>'revoked') AS instances,
+      sum(display_status='revoked') AS revoked,
+      sum(display_status='expired') AS expired,
+      sum(display_status='paused') AS paused,
+      sum(display_status='pending') AS pending,
+      sum(display_status='active') AS active
+    FROM classified GROUP BY plan_id`)
+    .bind(now, JSON.stringify(planIds))
     .all<{ plan_id: string; total: number; users: number; instances: number; revoked: number; expired: number; paused: number; pending: number; active: number }>()
   for (const row of rows.results) {
     const count = (value: number | null) => Number(value ?? 0)
@@ -431,11 +444,21 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
     case 'resume': changed.status = 'active'; break
     case 'revoke': changed.status = 'revoked'; break
   }
+  if (row.expires_at !== null && row.expires_at <= now && (changed.expires_at === null || changed.expires_at > now)
+    && await db.prepare(`SELECT 1 AS pending FROM p5_instance_activations
+      WHERE instance_id=? AND activated_at IS NULL AND deadline_at>?`).bind(id, now).first()) {
+    throw apiError(409, 'ACTIVATION_EXPIRED', '激活期限已过，请通过原收据补发')
+  }
   checkWindow(changed.starts_at, changed.expires_at)
   await commit(db, [
     requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND version=? AND ${ownedPlan})`, id, row.version),
     db.prepare(`UPDATE user_plans SET starts_at=?,expires_at=?,status=?,remark=?,version=?,updated_at=? WHERE id=?`)
       .bind(changed.starts_at, changed.expires_at, changed.status, changed.remark, changed.version, changed.updated_at, id),
+    ...(row.expires_at !== null && row.expires_at <= now || mutation.action === 'revoke' ? [
+      db.prepare(`UPDATE p5_traffic_grants SET closed_at=max(granted_at,?)
+        WHERE instance_id=? AND closed_at IS NULL AND revoked_at IS NULL`)
+        .bind(mutation.action === 'revoke' ? now : row.expires_at, id),
+    ] : []),
     ...(mutation.action === 'revoke' ? revokeTargetCredentials(db, 'package', id, changed.updated_at) : []),
     auditStatement(db, actor, `plan.instance.${mutation.action}`, 'user_plan', id),
   ])
@@ -456,12 +479,18 @@ export async function changeToken(env: DataEnv, userId: string, instanceId: stri
   mode: 'copy' | 'reset', legacyRevision?: number) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
+  if (instanceId === null && await hasOnlyActivationGatedPlans(db, userId)) {
+    throw apiError(409, 'ACTIVATION_REQUIRED', '请先激活套餐')
+  }
   const scope = instanceId === null ? 'aggregate' : 'package'
   const target = instanceId ?? userId
   const column = instanceId === null ? 'user_id' : 'user_plan_id'
   if (instanceId !== null) {
     const row = await readOwnedInstance(db, instanceId, userId)
     if (!row || row.status === 'revoked') throw subscriptionNotFound()
+    if (!await db.prepare(`SELECT 1 AS allowed WHERE ${activationAllowed('?')}`).bind(instanceId).first()) {
+      throw apiError(409, 'ACTIVATION_REQUIRED', '请先激活此套餐')
+    }
   }
   const active = `FROM subscription_tokens WHERE scope=? AND ${column}=? AND revoked_at IS NULL`
   const previous = await db.prepare(`SELECT * ${active}`).bind(scope, target).first<SubscriptionTokenRow>()
@@ -479,7 +508,7 @@ export async function changeToken(env: DataEnv, userId: string, instanceId: stri
   await commit(db, [
     requireInBatch(db, `${usableUser} AND (SELECT id ${active}) IS ?`, userId, scope, target, previous?.id ?? null),
     ...(instanceId === null ? [] : [requireInBatch(db,
-      `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND user_id=? AND status<>'revoked' AND ${ownedPlan})`, instanceId, userId)]),
+      `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND user_id=? AND status<>'revoked' AND ${ownedPlan} AND ${activationAllowed('user_plans.id')})`, instanceId, userId)]),
     ...(legacyRevision === undefined ? [] : [requireInBatch(db,
       'EXISTS (SELECT 1 FROM user_subscription_access WHERE user_id=? AND revision=? AND enabled=1)', userId, legacyRevision)]),
     ...(mode === 'reset' ? revokeTargetCredentials(db, scope, target, stamp) : []),

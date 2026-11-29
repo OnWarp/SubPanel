@@ -40,8 +40,8 @@ export async function readSnapshotDefinition(db: D1Database, id: string) {
   const direct = ids.safeParse(metadata.direct_node_ids ?? [])
   if (!direct.success) throw notAssignable()
   const quota = template?.data?.quotaBytes ?? null
-  const legacyBytes = typeof metadata.old_traffic_gb === 'number' ? metadata.old_traffic_gb * 1024 ** 3 : null
-  const bytes = quota ?? (legacyBytes !== null && Number.isSafeInteger(legacyBytes) && legacyBytes > 0 ? legacyBytes : null)
+  const legacyBytes = row.source_type === 'legacy_plan' && typeof metadata.old_traffic_gb === 'number' ? metadata.old_traffic_gb * 1024 ** 3 : null
+  const bytes = template?.success ? quota : (legacyBytes !== null && Number.isSafeInteger(legacyBytes) && legacyBytes > 0 ? legacyBytes : null)
   const config: SnapshotConfig = {
     name: row.name, groupIds: ids.parse(JSON.parse(row.groups_json)), nodeIds: direct.data,
     duration: row.duration_seconds === null ? null : { value: row.duration_seconds, unit: 'second' },
