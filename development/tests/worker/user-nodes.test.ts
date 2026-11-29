@@ -1,9 +1,8 @@
-import { createFixtureAccount } from './helpers'
-import { exports } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { catalogSnapshotSchema, type CatalogSnapshot, type Node } from '../../../worker/catalog/schema'
 import { collectUserNodes, type UserNodeSubscription } from '../../../worker/delivery/user-nodes'
-import { bindFixtureTemplate, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-06-01T00:00:00.000Z'
 const NOW_MS = Date.parse(NOW)
@@ -40,14 +39,10 @@ function expectWhitelist(nodes: UserNode[]): void {
   }
 }
 
-async function provisionUser(adminCookie: string, username: string, password: string): Promise<{ id: string, cookie: string }> {
-  const redeemed = await createFixtureAccount(username, password)
-  expect(redeemed.status).toBe(201)
-  const users = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/users`, withCookie(adminCookie))).json() as {
-    users: Array<{ id: string, username: string }>
-  }
-  const user = users.users.find((item) => item.username === username)
-  if (!user) throw new Error(`missing user ${username}`)
+async function provisionUser(username: string, password: string): Promise<{ id: string, cookie: string }> {
+  const created = await createFixtureAccount(username, password)
+  expect(created.status).toBe(201)
+  const { user } = await created.json<{ user: { id: string } }>()
   return { id: user.id, cookie: await login(username, password) }
 }
 
@@ -74,7 +69,11 @@ async function createGroup(adminCookie: string, name: string, sourceIds: string[
 }
 
 async function bindTemplate(userId: string, name: string, groupIds: string[], extra: { paused?: boolean; expiresAt?: number; startsAt?: number } = {}): Promise<string> {
-  return (await bindFixtureTemplate(userId, { name, groupIds, ...extra })).id
+  const template = await bindFixtureTemplate(userId, { name, groupIds, ...extra })
+  const instance = await env.DB.prepare('SELECT id FROM user_plans WHERE user_id=? AND plan_id=?')
+    .bind(userId, template.id).first<string>('id')
+  if (!instance) throw new Error(`missing plan instance for ${template.id}`)
+  return instance
 }
 
 async function listNodes(cookie: string): Promise<UserNode[]> {
@@ -140,7 +139,7 @@ function subscription(overrides: Partial<UserNodeSubscription> = {}): UserNodeSu
   }
 }
 
-beforeEach(setupContractedAdmin)
+beforeEach(setupContractedPlansAdmin)
 
 describe('GET /api/user/nodes', () => {
   it('requires a signed-in user', async () => {
@@ -153,8 +152,8 @@ describe('GET /api/user/nodes', () => {
 
   it('returns only the signed-in user subscription nodes', async () => {
     const admin = await login()
-    const alice = await provisionUser(admin, 'alice', 'alice user password')
-    const bob = await provisionUser(admin, 'bob', 'bob user password')
+    const alice = await provisionUser('alice', 'alice user password')
+    const bob = await provisionUser('bob', 'bob user password')
     const shared = await importSource(admin, 'Shared source', [ssLine('共用节点', 'shared.example')])
     const privateSource = await importSource(admin, 'Bob source', [ssLine('鲍勃专属', 'bob.example')])
     const sharedGroup = await createGroup(admin, '共用分组', [shared.sourceId], [], shared.nodes.map((node) => node.id))
@@ -181,7 +180,7 @@ describe('GET /api/user/nodes', () => {
 
   it('excludes disabled subscriptions, disabled nodes, and a group whose source is disabled', async () => {
     const admin = await login()
-    const user = await provisionUser(admin, 'node-user', 'node user password')
+    const user = await provisionUser('node-user', 'node user password')
     const live = await importSource(admin, 'Live source', [ssLine('保留节点', 'keep.example'), ssLine('停用节点', 'hide.example')])
     const off = await importSource(admin, 'Off source', [ssLine('停用订阅节点', 'off.example')])
     const quiet = await importSource(admin, 'Quiet source', [ssLine('停用来源节点', 'quiet.example')])
@@ -215,7 +214,7 @@ describe('GET /api/user/nodes', () => {
 
   it('excludes expired and not-yet-started subscriptions', async () => {
     const admin = await login()
-    const user = await provisionUser(admin, 'expiry-user', 'expiry user password')
+    const user = await provisionUser('expiry-user', 'expiry user password')
     const live = await importSource(admin, 'Live source', [ssLine('留存节点', 'stay.example')])
     const expired = await importSource(admin, 'Expired source', [ssLine('过期节点', 'expired.example')])
     const pending = await importSource(admin, 'Pending source', [ssLine('未生效节点', 'pending.example')])
@@ -237,7 +236,7 @@ describe('GET /api/user/nodes', () => {
 
   it('deduplicates a node shared by subscriptions and merges every affiliation', async () => {
     const admin = await login()
-    const user = await provisionUser(admin, 'merge-user', 'merge user password')
+    const user = await provisionUser('merge-user', 'merge user password')
     const east = await importSource(admin, 'East source', [ssLine('共用节点', 'shared-a.example'), ssLine('东部节点', 'east.example')])
     const shared = east.nodes.find((node) => node.displayName === '共用节点')
     const eastOnly = east.nodes.find((node) => node.displayName === '东部节点')
@@ -302,7 +301,7 @@ async function listPagedNodes(cookie: string, queryString: string): Promise<Page
 
 describe('GET /api/user/nodes pagination', () => {
   async function provisionPagedUser(adminCookie: string) {
-    const user = await provisionUser(adminCookie, 'page-user', 'page user password')
+    const user = await provisionUser('page-user', 'page user password')
     const main = await importSource(adminCookie, 'Main source', [
       ssLine('节点甲', 'a.example'),
       ssLine('节点乙', 'b.example'),

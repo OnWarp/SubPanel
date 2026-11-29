@@ -8,8 +8,6 @@ import { encryptText, getOrCreateCryptoMaterial, hashToken, readCryptoMaterial, 
 import { batch } from '../db/db.js'
 import { apiError } from '../platform/api-error.js'
 import { bumpDeliveryRevision, getPlan, requirePlanStorage, type Plan } from './plans.js'
-import { subscriptionInsert } from './d1-repository.js'
-import { subscriptionToColumns } from '../migration/delivery.js'
 import { expiryFromDuration, type SubscriptionDuration } from './expiry.js'
 import { deleteFetchStats } from './fetch-stats.js'
 import { deleteCompiledArtifacts } from './repository.js'
@@ -267,40 +265,6 @@ export async function createSubscription(
     throw error
   }
   return { subscription, token: prepared.token }
-}
-
-// Registration appends these statements immediately after the guarded account insert.
-export async function preparePlanSubscription(
-  env: DataEnv, userId: string, plan: Plan, days: number, source: 'admin' | 'trial', note: string, now: string,
-) {
-  const start = Date.parse(now)
-  const { subscription } = await prepareSubscription(env, {
-    userId, name: plan.name, groupIds: plan.groupIds, startsAt: start, expiresAt: start + days * 86_400_000,
-    ...subscriptionEntitlementFields(plan, {}),
-  }, now, 'legacy')
-  const { tokenHash } = subscription
-  const row = subscriptionToColumns({ ...subscription, planId: plan.id, planSource: source, planNote: note })
-  const guard = source === 'trial'
-    ? 'changes() = 1'
-    : `NOT EXISTS (SELECT 1 FROM subscriptions WHERE user_id=? AND plan_id IS NOT NULL AND plan_revoked=0)`
-  return [
-    subscriptionInsert(env.DB, row, {
-      where: `${guard} AND EXISTS (SELECT 1 FROM plans WHERE id=? AND enabled=1 AND updated_at=?)`,
-      bindings: [...(source === 'admin' ? [userId] : []), plan.id, plan.updatedAt],
-    }),
-    bumpDeliveryRevision(env.DB, now, true),
-    env.DB.prepare(`INSERT INTO subscription_groups (subscription_id, group_id, position)
-      SELECT s.id, pg.group_id, pg.position FROM subscriptions s JOIN plan_groups pg ON pg.plan_id=s.plan_id
-      WHERE s.token_hash=?`).bind(tokenHash),
-    env.DB.prepare(`INSERT INTO system_settings (key,value,updated_at)
-      SELECT 'next_subscription_id', cast(substr(id,5) AS INTEGER)+1, ? FROM subscriptions WHERE token_hash=?
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`).bind(now, tokenHash),
-    env.DB.prepare(`INSERT INTO system_settings (key,value,updated_at)
-      SELECT 'delivery_entity_order', json_insert(coalesce(
-        (SELECT value FROM system_settings WHERE key='delivery_entity_order' AND json_valid(value)), '[]'
-      ), '$[#]', id), ? FROM subscriptions WHERE token_hash=?
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`).bind(now, tokenHash),
-  ]
 }
 
 export async function listSubscriptionsForUser(env: DataEnv, userId: string): Promise<PublicSubscription[]> {

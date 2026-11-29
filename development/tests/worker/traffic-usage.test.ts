@@ -61,7 +61,7 @@ describe('user traffic fields stay absent without a meter', () => {
     await bindFixtureTemplate(user.id, { name: 'Unmetered entitlement', nodeIds: [nodes[0].id] })
     const userCookie = await login('traffic-user', 'traffic user password')
 
-    for (const path of ['/api/user/subscription', '/api/account/entitlement']) {
+    for (const path of ['/api/user/subscription', '/api/me/plans']) {
       const response = await exports.default.fetch(TEST_ORIGIN + path, withCookie(userCookie))
       expect(response.status).toBe(200)
       const summary = await response.json()

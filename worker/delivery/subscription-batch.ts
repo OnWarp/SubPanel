@@ -1,5 +1,6 @@
 import { mutateBinding, planBinding, bindingInput } from './bindings.js'
 import { unifiedOperationsEnabled } from './user-access.js'
+import { findDefinition } from './plans.js'
 import { auditStatement } from '../admin/audit.js'
 import { z } from 'zod'
 import { batch } from '../db/db.js'
@@ -33,10 +34,9 @@ const isUnified = (action: Action): action is UnifiedAction => 'templateId' in a
 type Input = z.infer<typeof batchInput>
 export type Operation = { input: Action; target: string | null }
 async function targetVersion(db: D1Database, action: UnifiedAction) {
-  const row = await db.prepare('SELECT CAST(revision AS TEXT) AS version FROM entitlement_templates WHERE id=?')
-    .bind(action.templateId).first<{ version: string }>()
+  const row = await findDefinition(db, action.templateId)
   if (!row) throw apiError(409, 'BATCH_TARGET_UNAVAILABLE', '目标计划或配置不可用，请重新选择')
-  return row.version
+  return JSON.stringify([row.id, row.version])
 }
 
 export async function reviewBatch(env: DataEnv, input: Input, actor: string, previewId: string = crypto.randomUUID()) {
@@ -103,8 +103,9 @@ async function reviewUnifiedBatch(env: DataEnv, action: UnifiedAction, ids: stri
     throw apiError(422, 'BATCH_ITEM_INVALID', '请选择最多 32 位用户')
   }
   const target = await targetVersion(env.DB, action)
-  const found = await env.DB.prepare(`SELECT u.id,coalesce(a.revision,0) AS revision
-    FROM users u LEFT JOIN user_subscription_access a ON a.user_id=u.id
+  const found = await env.DB.prepare(`SELECT u.id,coalesce((SELECT max(r.revision)
+      FROM user_binding_requests r WHERE r.user_id=u.id),0) AS revision
+    FROM users u
     WHERE u.enabled=1 AND u.deleted_at IS NULL AND u.id IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(ids)).all<{ id: string; revision: number }>()
   const revisions = new Map(found.results.map(row => [row.id, row.revision]))
@@ -138,10 +139,10 @@ async function applyUnifiedItem(env: DataEnv, job: Lease, item: BatchItem, actio
   await mutateBinding(env, item.id, action.templateId,
     unifiedOperation(action, Number(item.reviewed_state), job.id), job.actor, Date.parse(now), changes => [
       db.prepare(`INSERT INTO system_settings(key,value,updated_at)
-        SELECT 'subscription_batch_conflict',NULL,? WHERE NOT (
-          ${leaseGuard} AND EXISTS (SELECT 1 FROM entitlement_templates WHERE id=? AND revision=?)
+        SELECT 'subscription_batch_conflict',NULL,?2 WHERE NOT (
+          ${leaseGuard} AND EXISTS (SELECT 1 FROM plan_definitions WHERE id=json_extract(?1,'$[0]') AND version=json_extract(?1,'$[1]'))
           AND EXISTS (SELECT 1 FROM compile_job_items WHERE job_id=? AND subscription_id=? AND outcome IS NULL))`)
-        .bind(now, job.id, job.lease, Date.now(), action.templateId, Number(target), job.id, item.id),
+        .bind(target, now, job.id, job.lease, Date.now(), job.id, item.id),
       db.prepare(`UPDATE compile_job_items SET outcome='applied' WHERE job_id=? AND subscription_id=?`).bind(job.id,item.id),
       auditStatement(db, job.actor, 'subscription_batch.binding', 'user', item.id,
         { userId: item.id, templateId: action.templateId, requestId: job.id, changes }, now),
