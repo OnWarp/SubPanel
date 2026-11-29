@@ -19,7 +19,7 @@ import {
 import { clearSharesStorage } from '../../../worker/shares/d1-repository'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
 import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
-import { applyContraction, applyMigrations, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
+import { applyContraction, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groupMetadata from '../../../migrations/0032_group_metadata.sql?raw'
@@ -91,10 +91,13 @@ export const withCookie = (cookie: string, init: RequestInit = {}): RequestInit 
 })
 
 // Delivery fixtures attach a plan to each subscription that can serve nodes.
-export async function createDeliveryFixturePlan(groupIds: string[], now = new Date().toISOString()) {
-  await applyMigrations()
-  for (const groupId of groupIds) await env.DB.prepare('INSERT OR IGNORE INTO groups(id,name,created_at,updated_at) VALUES(?,?,?,?)').bind(groupId,groupId,now,now).run()
-  return savePlan(env.DB,{ name: 'Delivery fixture',groupIds,durationDays: 3650 })
+export async function createDeliveryFixturePlan(groupIds: string[]) {
+  await env.DB.batch(splitSqlStatements(planSchema).map(statement => env.DB.prepare(statement)))
+  const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
+  if (!columns.results.some(column => column.name === 'enabled')) {
+    await env.DB.batch(splitSqlStatements(groupMetadata).map(statement => env.DB.prepare(statement)))
+  }
+  return savePlan(env.DB, { name: 'Delivery fixture', groupIds, durationDays: 3650 })
 }
 
 // Non-registration suites need an account fixture in either KV or D1 mode.
@@ -112,32 +115,8 @@ export async function createFixtureAccount(username: string, password: string): 
 // Run active subscription API tests against the same schema as the PR6 release.
 export async function setupContractedAdmin(): Promise<void> {
   await resetData()
+  await emptyDatabase()
   await applyContraction()
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM user_subscription_shares'),
-    env.DB.prepare('DELETE FROM binding_redemption_records'),
-    env.DB.prepare('DELETE FROM redemption_records'),
-    env.DB.prepare('DELETE FROM redemption_codes'),
-    env.DB.prepare('DELETE FROM redemption_batches'),
-    env.DB.prepare('DELETE FROM rate_limits'),
-    env.DB.prepare('DELETE FROM audit_logs'),
-    env.DB.prepare('DELETE FROM invitation_redemptions'),
-    env.DB.prepare('DELETE FROM invitations'),
-    env.DB.prepare('DELETE FROM system_settings WHERE key IN ("trial_plan_id", "trial_days")'),
-    env.DB.prepare('DELETE FROM user_binding_requests'),
-    env.DB.prepare('DELETE FROM user_template_bindings'),
-    env.DB.prepare('DELETE FROM user_subscription_access'),
-    env.DB.prepare('DELETE FROM unified_subscription_mappings'),
-    env.DB.prepare('DELETE FROM unified_subscription_checkpoints'),
-    env.DB.prepare('DELETE FROM legacy_subscriptions_archive'),
-    env.DB.prepare('DELETE FROM entitlement_plan_policies'),
-    env.DB.prepare('DELETE FROM plans'),
-    env.DB.prepare("UPDATE entitlement_templates SET status='archived' WHERE status<>'archived'"),
-  ])
-  await clearCatalogStorage(env.DB)
-  await clearSharesStorage(env.DB)
-  await env.DB.prepare("UPDATE users SET email=NULL,email_normalized=NULL,email_verified_at=NULL WHERE id='usr_1'").run()
-  await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)
   await setupAdmin()
 }
 

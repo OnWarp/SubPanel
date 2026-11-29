@@ -1,4 +1,8 @@
 import { createFixtureAccount } from './helpers'
+import { readAccounts } from '../../../worker/accounts/repository'
+import { userAnchorStatements } from '../../../worker/db/ensure-users'
+import { createToken } from '../../../worker/delivery/service'
+import { assignPlan } from '../../../worker/plans/service'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
@@ -504,23 +508,30 @@ describe('subscription compile on D1 matches KV', () => {
   it('compiles every client to the same artifact after delivery and catalog move to D1', async () => {
     await setupAdmin()
     await writeCatalog(env, catalogFixture(), NOW)
+    await runModuleImport(env, 'catalog', LATER)
     const fixture = deliveryFixture()
     const enabledFixture = fixture.subscriptions.find((item) => item.id === 'sub_1')!
-    const plan = await createDeliveryFixturePlan(enabledFixture.groupIds, NOW)
+    const plan = await createDeliveryFixturePlan(enabledFixture.groupIds)
+    const { users } = await readAccounts(env)
+    await env.DB.batch(userAnchorStatements(env.DB, users, [USER_ID]))
+    const grant = await assignPlan(env, USER_ID, plan.id, {
+      durationMode: 'permanent', startsAt: Date.parse(NOW),
+    }, USER_ID, Date.parse(NOW))
+    const credential = await createToken(env.DATA, grant.token!)
     const saved = await writeDelivery(env, {
       ...fixture,
-      subscriptions: fixture.subscriptions.map(subscription => subscription.enabled ? {
-        ...subscription, planId: plan.id, trafficGb: 0, speedLimitMbps: 0, deviceLimit: 0,
-        planSource: null, planNote: '', planRevoked: false, lastRemindedAt: null,
-      } : subscription),
+      subscriptions: fixture.subscriptions.map(subscription => subscription.id === enabledFixture.id
+        ? { ...subscription, ...credential }
+        : subscription),
     }, NOW)
+    await deleteSettings(env.DB, [CATALOG_D1_READY_KEY])
     const enabled = saved.subscriptions.find((item) => item.id === 'sub_1')
     expect(enabled?.enabled).toBe(true)
     const kvArtifacts = await Promise.all(CLIENT_IDS.map(client => renderEntitledSubscription(env, enabled!, client, COMPILE_NOW)))
     expect(kvArtifacts.map((artifact) => artifact.client)).toEqual([...CLIENT_IDS])
     expect(kvArtifacts.every((artifact) => artifact.outputNodes === 1 && artifact.body.length > 0)).toBe(true)
 
-    await runModuleImport(env, 'catalog', LATER)
+    await markModuleReady(env.DB, CATALOG_D1_READY_KEY, LATER)
     await runModuleImport(env, 'delivery', LATER)
     const fromD1 = (await readDelivery(env)).subscriptions.find((item) => item.id === 'sub_1')
     expect(fromD1).toEqual(enabled)

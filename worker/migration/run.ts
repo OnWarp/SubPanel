@@ -180,7 +180,7 @@ async function importDelivery(env: DataEnv, now: string): Promise<MigrationRepor
   }
   const counts = await deliveryCounts(env.DB)
   const countsMatch = counts.subscriptions === converted.rows.subscriptions.length
-    && counts.subscriptionGroups === converted.rows.subscription_groups.length
+    && counts.subscriptionGroups === converted.rows.groupAssignments.length
   const relationsMatch = stored !== null && sameJson(stored, snapshot)
   const report: MigrationReport = {
     module: 'delivery',

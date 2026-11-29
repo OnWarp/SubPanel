@@ -55,18 +55,14 @@ it('rejects over-budget JSON and YAML before schema validation or composition', 
   expect(() => assertYamlBudget('['.repeat(65) + '0' + ']'.repeat(65))).toThrow('YAML nesting budget exceeded')
 })
 
-it('uses a stable authenticated redemption gate while leaving history available', async () => {
+it('requires authentication and validates the request on the plan redemption endpoint', async () => {
   const cookie = await login()
-  const base = TEST_ORIGIN + '/api/me/redemptions'
-  env.REDEMPTION_ROLLOUT_PERCENT = '0'
-  try {
-    const response = await exports.default.fetch(base + '/preview', jsonRequest({}, withCookie(cookie)))
-    expect(response.status).toBe(503)
-    expect(await response.json()).toMatchObject({ error: { code: 'REDEMPTION_ROLLOUT_PENDING' } })
-    expect((await exports.default.fetch(base, withCookie(cookie))).status).toBe(200)
-  } finally {
-    delete env.REDEMPTION_ROLLOUT_PERCENT
-  }
+  const url = TEST_ORIGIN + '/api/me/plans/redeem'
+  const input = { code: '' }
+  expect((await exports.default.fetch(url, jsonRequest(input))).status).toBe(401)
+  const response = await exports.default.fetch(url, jsonRequest(input, withCookie(cookie)))
+  expect(response.status).toBe(422)
+  expect(await response.json()).toMatchObject({ error: { code: 'VALIDATION_FAILED' } })
 })
 
 it('atomically limits concurrent share password attempts', async () => {

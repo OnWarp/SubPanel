@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import { readBindingRevision } from '../../../worker/delivery/bindings'
-import { getSubscriptionPlanSummary, operateSubscriptionPlan, savePlan, deletePlan, listPlans } from '../../../worker/delivery/plans'
+import { getSubscriptionPlanSummary, operateSubscriptionPlan, savePlan, deletePlan } from '../../../worker/delivery/plans'
 import { setEmailVerificationDeliverer } from '../../../worker/accounts/email'
 import { putSetting, putRegistrationMode } from '../../../worker/db/settings-repository'
 import { assignPlan, createDefinition, mutateInstance } from '../../../worker/plans/service'
@@ -16,25 +16,8 @@ beforeEach(async () => {
   cookie = await login()
 })
 afterEach(() => setEmailVerificationDeliverer(null))
-async function linkPlan(planId: string, groupIds: string[] = []) {
-  if (!groupIds.length) {
-    await env.DB.prepare("INSERT OR IGNORE INTO groups (id,name,created_at,updated_at) VALUES ('grp_999','Plan fixture',?,?)").bind(NOW, NOW).run()
-    groupIds = ['grp_999']
-  }
-  const templateId = crypto.randomUUID()
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO plan_definitions
-      (id,name,duration_seconds,source_type,source_id,created_at,updated_at)
-      VALUES (?,'Plan authorization',2592000,'template',?,?,?)`).bind(templateId, templateId, NOW, NOW),
-    ...groupIds.map(groupId => env.DB.prepare('INSERT INTO plan_node_groups(plan_id,group_id) VALUES (?,?)')
-      .bind(templateId, groupId)),
-  ])
-  expect((await admin(`/api/admin/plans/${planId}/entitlement-template`, { templateId }, 'PUT')).status).toBe(200)
-}
-async function makePlan(days = 30, linked = true) {
-  const plan = await savePlan(env.DB, { name: 'Standard', groupIds: [], durationDays: days, trafficGb: 100, speedLimitMbps: 20, deviceLimit: 3 })
-  if (linked) await linkPlan(plan.id)
-  return plan
+async function makePlan(days = 30) {
+  return savePlan(env.DB, { name: 'Standard', groupIds: [], durationDays: days, trafficGb: 100, speedLimitMbps: 20, deviceLimit: 3 })
 }
 async function operationInput() {
   return { requestId: crypto.randomUUID(), expectedRevision: await readBindingRevision(env.DB, 'usr_1') }
@@ -134,7 +117,7 @@ describe('live unified subscription gating', () => {
     const response = await download('mihomo')
     expect(response.status).toBe(200)
     expect(parseYaml(await response.text()).proxies).toHaveLength(2)
-    expect(await (await fetchApi('/api/account/entitlement', withCookie(cookie))).json()).toMatchObject({ state: 'none' })
+    expect(await (await fetchApi('/api/user/subscription', withCookie(cookie))).json()).toMatchObject({ status: 'active', nodeCount: 2 })
   })
   it('removes expired and revoked plan nodes from delivery', async () => {
     const groupIds = await deliveryFixture()
@@ -165,44 +148,39 @@ describe('live unified subscription gating', () => {
 })
 
 describe('admin routes and registration trials', () => {
-  it('exposes only enabled public plan fields in management order and requires authentication', async () => {
-    expect((await fetchApi('/api/account/plans')).status).toBe(401)
-    const later = await savePlan(env.DB,{ name: 'Later', groupIds: [], durationDays: 30, sortOrder: 20 })
-    const first = await savePlan(env.DB,{ name: 'First', description: 'Public description', groupIds: [], durationDays: 7, sortOrder: -1 })
-    await savePlan(env.DB,{ name: 'Hidden', groupIds: [], durationDays: 1, enabled: false })
-    const result = await fetchApi('/api/account/plans',withCookie(cookie))
+  it('filters enabled plan definitions and protects the management list', async () => {
+    const path = '/api/admin/plan-definitions?status=enabled'
+    expect((await fetchApi(path)).status).toBe(401)
+    const later = await savePlan(env.DB, { name: 'Later', groupIds: [], durationDays: 30 })
+    const first = await savePlan(env.DB, { name: 'First', description: 'Plan description', groupIds: [], durationDays: 7 })
+    await savePlan(env.DB, { name: 'Hidden', groupIds: [], durationDays: 1, enabled: false })
+    const result = await fetchApi(path, withCookie(cookie))
     expect(result.status).toBe(200)
-    const body = await result.json() as { plans: Array<Record<string, unknown>> }
-    expect(body.plans.map((plan) => plan.id)).toEqual([first.id,later.id])
-    expect(Object.keys(body.plans[0]).sort()).toEqual(['id','name','description','durationDays','trafficGb','speedLimitMbps','deviceLimit'].sort())
-    expect(body.plans[0]).toMatchObject({ description: 'Public description', durationDays: 7 })
-    expect((await fetchApi('/api/account/plans',withCookie(cookie,jsonRequest({}, { method: 'POST' })))).status).toBe(404)
-    await savePlan(env.DB,{ ...first, enabled: false },first.id)
-    expect(await (await fetchApi('/api/account/plans',withCookie(cookie))).json()).toMatchObject({ plans: [{ id: later.id }] })
+    const { plans } = await result.json<{ plans: { id: string }[] }>()
+    expect(plans.map(plan => plan.id).sort()).toEqual([first.id, later.id].sort())
+    expect(plans.find(plan => plan.id === first.id)).toMatchObject({ description: 'Plan description', duration_seconds: 7 * 86400 })
+    await savePlan(env.DB, { ...first, enabled: false }, first.id)
+    expect(await (await fetchApi(path, withCookie(cookie))).json()).toMatchObject({ plans: [{ id: later.id }] })
   })
-  it('protects plan management and supports CRUD and entitlement actions', async () => {
-    expect((await fetchApi('/api/admin/plans')).status).toBe(401)
-    const created = await admin('/api/admin/plans',{ name: 'Plan',durationDays: 30,groupIds: [] })
+
+  it('protects plan management and supports definition and instance actions', async () => {
+    const collection = '/api/admin/plan-definitions'
+    expect((await fetchApi(collection)).status).toBe(401)
+    const created = await admin(collection, { name: 'New plan', durationSeconds: 86400, nodeGroupIds: [] })
     expect(created.status).toBe(201)
-    const plan = ((await created.json()) as { plan: { id: string } }).plan
-    await linkPlan(plan.id)
-    expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'grant',planId: plan.id })).status).toBe(200)
-    const detail = await fetchApi('/api/admin/users/usr_1',withCookie(cookie))
-    expect(await detail.json()).toMatchObject({ entitlement: { state: 'none', current: null, latest: null } })
-    const definition = await createDefinition(env.DB, {
-      name: 'New plan', description: '', enabled: true, remark: null, durationSeconds: 86400, nodeGroupIds: [],
-    }, 'usr_1')
-    const { instance } = await assignPlan(env, 'usr_1', definition.id, { durationMode: 'inherit' }, 'usr_1')
-    const newDetail = await fetchApi('/api/admin/users/usr_1', withCookie(cookie))
-    expect(await newDetail.json()).toMatchObject({ entitlement: {
+    const { plan } = await created.json<{ plan: { id: string; version: number } }>()
+    const assigned = await admin('/api/admin/users/usr_1/plans', { planId: plan.id, durationMode: 'inherit' })
+    expect(assigned.status).toBe(201)
+    const { instance } = await assigned.json<{ instance: { id: string; version: number } }>()
+    const detail = await fetchApi('/api/admin/users/usr_1', withCookie(cookie))
+    expect(await detail.json()).toMatchObject({ entitlement: {
       state: 'active', current: { id: instance.id, expiresAt: expect.any(String), plan: { name: 'New plan', durationDays: 1 } },
     } })
-    expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'renew' })).status).toBe(200)
-    expect((await admin(`/api/admin/users/usr_1/entitlement`,{ ...await operationInput(), action: 'revoke' })).status).toBe(200)
-    expect((await admin(`/api/admin/plans/${plan.id}`,{},'DELETE')).status).toBe(409)
-    const unused = await makePlan(30, false)
-    await deletePlan(env.DB,unused.id)
-    expect((await listPlans(env.DB)).some((p) => p.id === unused.id)).toBe(false)
+    const path = `/api/admin/user-plans/${instance.id}`
+    expect((await admin(`${path}/renew`, { durationSeconds: 86400, version: instance.version })).status).toBe(200)
+    expect((await admin(path, {}, 'DELETE')).status).toBe(204)
+    expect((await admin(`${collection}/${plan.id}`, { version: plan.version }, 'DELETE')).status).toBe(204)
+    expect(await (await fetchApi(`${collection}/${plan.id}`, withCookie(cookie))).json()).toMatchObject({ plan: { status: 'archived' } })
   })
   it('grants a configured trial atomically on successful registration', async () => {
     const plan = await makePlan(30)

@@ -58,7 +58,7 @@ describe('delivery converter', () => {
     expect(result.report.anomalies).toHaveLength(0)
     expect(result.report.skipped).toBe(0)
     expect(result.rows.subscriptions).toHaveLength(2)
-    expect(result.rows.subscription_groups).toHaveLength(3) // 2 + 1
+    expect(result.rows.groupAssignments).toHaveLength(3) // 2 + 1
 
     // Check subscription conversion
     const sub1 = result.rows.subscriptions.find(s => s.id === 'sub_1')
@@ -81,7 +81,7 @@ describe('delivery converter', () => {
     expect(sub2!.expires_at).toBeNull()
 
     // Check subscription_groups conversion
-    const groups = result.rows.subscription_groups
+    const groups = result.rows.groupAssignments
     const sub1Groups = groups.filter(g => g.subscription_id === 'sub_1')
     expect(sub1Groups).toHaveLength(2)
     expect(sub1Groups.map(g => g.group_id).sort()).toEqual(['grp_1', 'grp_2'])
@@ -130,7 +130,7 @@ describe('delivery converter', () => {
       ).run()
     }
 
-    for (const sg of result.rows.subscription_groups) {
+    for (const sg of result.rows.groupAssignments) {
       await db.prepare(`
         INSERT INTO subscription_groups (subscription_id, group_id, position)
         VALUES (?, ?, ?)

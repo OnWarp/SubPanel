@@ -334,13 +334,17 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
   const now = new Date().toISOString()
   const userId = target.id
   if (await accountsUseD1(c.env)) {
-    // D1 first: the cascade clears every foreign key that RESTRICTs the
-    // users row, so the snapshot write below can drop the row cleanly.
+    // D1 first so a retained reference can abort the purge before KV cleanup.
     const accountUser = await findAccountUserById(c.env, userId)
     await purgeUserFromD1(c.env.DB, {
       id: userId,
       username: target.username,
       emailNormalized: accountUser?.emailNormalized ?? null,
+    }).catch(error => {
+      if (error instanceof Error && error.message.includes('FOREIGN KEY constraint failed')) {
+        throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
+      }
+      throw error
     })
     const removedKv = await scrubKvDelivery(c.env.DATA, userId, now)
     await scrubKvShares(c.env.DATA, userId, new Set([

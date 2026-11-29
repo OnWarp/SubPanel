@@ -3,11 +3,12 @@ import { beforeEach, expect, it } from 'vitest'
 import { markModuleReady } from '../../../worker/db/module-switch'
 import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { createEntitlementTemplate, updateEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
-import { mutateBinding, mutateBindingsByUser, readBindings } from '../../../worker/delivery/bindings'
+import { mutateBinding, mutateBindingsByUser, readBindingRevision, readBindings } from '../../../worker/delivery/bindings'
 import { aggregateBindings, resolveUserSubscription, uniqueConnections } from '../../../worker/delivery/aggregate'
-import { readUserAccess, revealUserToken, userSubscriptionPublicReady } from '../../../worker/delivery/user-access'
+import { readUserAccess, userSubscriptionPublicReady } from '../../../worker/delivery/user-access'
 import { enforceUnifiedOutputLimit, loadUnifiedArtifact } from '../../../worker/delivery/unified-artifacts'
-import { assignPlan, createDefinition, updateDefinition } from '../../../worker/plans/service'
+import { assignPlan, changeToken, createDefinition, updateDefinition } from '../../../worker/plans/service'
+import { createToken } from '../../../worker/delivery/service'
 import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const userId = 'usr_1'
@@ -72,7 +73,7 @@ it('replays the same request, upserts a single binding, and leaves its token sta
     mutateBinding(env, userId, templateId, first, userId, instant),
   ])
   expect(result).toEqual(duplicate)
-  expect(result.changes[0].after.expires_at).toBe(Date.parse('2027-02-28T13:00:00.000Z'))
+  expect(result.changes[0].after.expires_at).toBe(instant + 30 * 86400_000)
   const tokenBefore = (await readUserAccess(env.DB, { userId }))!.token_hash
   const reassigned = await mutateBinding(env, userId, templateId, assign(result.revision, instant + 1, null), userId, instant + 1)
   const renewed = await mutateBinding(env, userId, templateId, {
@@ -120,14 +121,13 @@ it('reports administrative summary states and separates permanent and finite gra
   })
 })
 
-it('enforces private scope in SQL and resolves concurrent replacement without partial writes', async () => {
+it('enforces private plan ownership and resolves concurrent replacement without partial writes', async () => {
   await createFixtureAccount('other', crypto.randomUUID())
   const privateTemplate = await makeTemplate([otherNodeId], undefined, userId)
   const base = await mutateBinding(env, userId, templateId, assign(0, instant, null), userId, instant)
-  await expect(env.DB.prepare(`INSERT INTO user_template_bindings
-    (user_id,template_id,starts_at,status,created_at,updated_at) VALUES (?,?,?,'active',?,?)`)
-    .bind('usr_2', privateTemplate.id, instant, new Date(instant).toISOString(), new Date(instant).toISOString()).run())
-    .rejects.toThrow('ENTITLEMENT_OWNER_MISMATCH')
+  await expect(mutateBinding(env, 'usr_2', privateTemplate.id, assign(0, instant, null), userId, instant))
+    .rejects.toMatchObject({ status: 404, code: 'SUBSCRIPTION_NOT_FOUND' })
+  expect(await readBindings(env.DB, 'usr_2')).toEqual([])
   const next = await makeTemplate([otherNodeId])
   const [a, b] = await Promise.allSettled([
     mutateBinding(env, userId, next.id, {
@@ -165,16 +165,14 @@ it('resolves the union across future, permanent, disabled and exact expiry bound
 
 it('validates conditional GET, retains the migrated aggregate link and renders current plan and catalog data', async () => {
   const now = Date.now()
-  await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
-  const legacyAccess = await readUserAccess(env.DB, { userId })
-  const legacyToken = await revealUserToken(env, legacyAccess)
-  expect(legacyToken).toMatch(/^[A-Za-z0-9]{16}$/)
+  const legacyToken = 'LegacyToken12345'
+  const { tokenHash, encryptedToken } = await createToken(env.DATA, legacyToken)
   const path = `/s/${legacyToken}`
   expect((await invoke(path)).status).toBe(404)
-  // Copy the legacy credential as 0033 does, then exercise the real public path.
+  // Seed the credential in the shape produced by the plan backfill.
   await env.DB.prepare(`INSERT INTO subscription_tokens (id,scope,user_id,token_digest,token_ciphertext,created_at)
-    SELECT 'migration:access:' || user_id,'aggregate',user_id,token_hash,encrypted_token,created_at
-    FROM user_subscription_access WHERE user_id=?`).bind(userId).run()
+    VALUES (?,'aggregate',?,?,?,?)`)
+    .bind(`migration:access:${userId}`, userId, tokenHash, JSON.stringify(encryptedToken), new Date(now).toISOString()).run()
   const plan = await createPlan()
   const { instance } = await grantPlan(plan.id, now - 100, null)
   await env.DB.prepare('DELETE FROM system_settings WHERE key=?').bind(userSubscriptionPublicReady).run()
@@ -226,7 +224,10 @@ it('uses built-in conversion and keeps user artifacts isolated', async () => {
   await createFixtureAccount('other', crypto.randomUUID())
   await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
   await mutateBinding(env, 'usr_2', other.id, assign(0, now - 100, null), userId, now)
+  const emptyPlan = await createPlan([])
+  await grantPlan(emptyPlan.id, now - 100, null)
   await markModuleReady(env.DB, userSubscriptionPublicReady)
+  await Promise.all([userId, 'usr_2'].map(id => changeToken(env, id, null, id, 'copy')))
   const [one, two] = await Promise.all([userId, 'usr_2'].map(async id => (await readUserAccess(env.DB, { userId: id }))!))
   const a = await loadUnifiedArtifact(env, userId, one.token_hash!, 'mihomo')
   const b = await loadUnifiedArtifact(env, 'usr_2', two.token_hash!, 'mihomo')
@@ -254,19 +255,20 @@ it('uses per-user batch transactions and limits artifact lifetime to the next au
   expect(await mutateBindingsByUser(env, [batch[0]], userId)).toEqual([results[0]])
   expect(await readBindings(env.DB, 'usr_2')).toHaveLength(0)
 
+  const bindingRevision = await readBindingRevision(env.DB, userId)
+  await mutateBinding(env, userId, other.id, assign(bindingRevision, now + 20_000, null), userId, now)
+  await changeToken(env, userId, null, userId, 'copy')
   const access = (await readUserAccess(env.DB, { userId }))!
-  await mutateBinding(env, userId, other.id, assign(access.revision!, now + 20_000, null), userId, now)
   await markModuleReady(env.DB, userSubscriptionPublicReady)
   const artifact = await loadUnifiedArtifact(env, userId, access.token_hash!, 'generic')
   expect(artifact.validUntil).toBe(now + 20_000)
 })
 
-it('returns an empty plan view without legacy fallback and exposes only display nodes', async () => {
+it('returns an empty plan view before a grant and exposes only display nodes', async () => {
   await markModuleReady(env.DB, userSubscriptionPublicReady)
   const path = '/api/user/subscription'
   const summary = async () => (await invoke(path, withCookie(cookie))).json<{ subscriptionUrl: string | null }>()
   const now = Date.now()
-  await mutateBinding(env, userId, templateId, assign(0, now - 100, null), userId, now)
   expect(await summary()).toMatchObject({
     source: 'plans', status: 'none', nodeCount: 0, hasAvailableNodes: false, subscriptionUrl: null, packages: [],
   })
