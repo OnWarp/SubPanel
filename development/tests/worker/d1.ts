@@ -2,6 +2,7 @@ import membershipSql from '../../../migrations/0041_p5_subscription_memberships.
 import assignmentSql from '../../../migrations/0040_p5_batch_assignments.sql?raw'
 import trafficSql from '../../../migrations/0038_p5_traffic_grants.sql?raw'
 import activationSql from '../../../migrations/0039_p5_first_activation.sql?raw'
+import shareFkRetirementSql from '../../../migrations/0042_drop_legacy_share_fk.sql?raw'
 import profileSql from '../../../migrations/0035_user_profiles.sql?raw'
 import permissionSql from '../../../migrations/0036_feature_permissions.sql?raw'
 import p5Sql from '../../../migrations/0037_p5_redemption_renewal.sql?raw'
@@ -362,16 +363,28 @@ export async function listTables(db: D1Database = env.DB): Promise<string[]> {
 export async function emptyDatabase(db: D1Database = env.DB): Promise<void> {
   const names = await listTables(db)
   if (names.length === 0) return
-  const sql = [
-    'PRAGMA foreign_keys = OFF',
-    'DROP VIEW IF EXISTS all_redemption_records',
-    'DROP VIEW IF EXISTS conversion_effective_bindings',
-    'DROP VIEW IF EXISTS conversion_profile_catalog',
-    'DROP VIEW IF EXISTS conversion_profile_outputs',
-    ...names.map((name) => `DROP TABLE IF EXISTS "${name.replaceAll('"', '""')}"`),
-    'PRAGMA foreign_keys = ON',
-  ].join(';\n')
-  await db.exec(sql)
+  const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
+  const objects = await db.prepare(
+    "SELECT type, name FROM sqlite_master WHERE type IN ('view', 'trigger')",
+  ).all<{ type: 'view' | 'trigger'; name: string }>()
+  const dependencies = new Map(await Promise.all(names.map(async (name) => {
+    const foreignKeys = await db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all<{ table: string }>()
+    return [name, foreignKeys.results.map((key) => key.table).filter((parent) => parent !== name)] as const
+  })))
+  const dropOrder: string[] = []
+  while (dependencies.size) {
+    const parents = new Set([...dependencies.values()].flat())
+    const leaves = [...dependencies.keys()].filter((name) => !parents.has(name))
+    if (!leaves.length) throw new Error('Test schema contains a foreign key cycle')
+    for (const name of leaves) {
+      dropOrder.push(name)
+      dependencies.delete(name)
+    }
+  }
+  await db.batch([
+    ...objects.results.map(({ type, name }) => db.prepare(`DROP ${type} ${quote(name)}`)),
+    ...dropOrder.map((name) => db.prepare(`DROP TABLE ${quote(name)}`)),
+  ])
 }
 
 export async function applyUnifiedMigration(db: D1Database = env.DB) {
@@ -391,9 +404,20 @@ export async function applyBackfillMigration(db: D1Database = env.DB) {
   ] }])
 }
 
+export async function applyShareFkRetirement(db: D1Database = env.DB) {
+  await applyD1Migrations(db, [{
+    name: '0042_drop_legacy_share_fk.sql',
+    queries: [
+      ...splitSqlStatements(shareFkRetirementSql.replace(triggerPattern, '')),
+      ...(shareFkRetirementSql.match(triggerPattern) ?? []),
+    ],
+  }])
+}
+
 export async function applyContraction(db: D1Database = env.DB) {
   await applyMigrations(db)
   await applyBackfillMigration(db)
+  await applyShareFkRetirement(db)
   const flags = [
     'accounts_d1_ready', 'apps_d1_ready', 'catalog_d1_ready', 'delivery_d1_ready',
     'shares_d1_ready', 'unified_subscription_ready', 'unified_subscription_public_ready',

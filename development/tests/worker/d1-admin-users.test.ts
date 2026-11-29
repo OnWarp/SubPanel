@@ -100,34 +100,13 @@ async function seedGroup(id: string): Promise<void> {
     .bind(id, `Group ${id}`, NOW, NOW).run()
 }
 
-async function seedSubscription(id: string, userId: string, name = 'Seeded'): Promise<void> {
-  await env.DB.prepare(
-    `INSERT INTO legacy_subscriptions_archive (
-       id, user_id, name, token_hash, token_prefix, encrypted_token, enabled,
-       default_client, revision, starts_at, expires_at, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, 1, 'mihomo', 1, NULL, NULL, ?, ?)`,
-  ).bind(id, userId, name, `hash-${id}`, `pre-${id}`, ENCRYPTED, NOW, NOW).run()
-}
-
 async function countRows(sql: string, ...binds: Array<string>): Promise<number> {
   const row = await env.DB.prepare(sql).bind(...binds).first<{ count: number }>()
   return Number(row?.count ?? 0)
 }
 
-async function wipeModuleTables(): Promise<void> {
-  for (const table of [
-    'subscription_groups', 'shares', 'legacy_subscriptions_archive', 'invitation_redemptions',
-    'invitations', 'groups', 'email_verifications', 'email_change_requests', 'rate_limits',
-  ]) {
-    await env.DB.prepare(`DELETE FROM ${table}`).run()
-  }
-}
-
 describe('D1 admin user management (batch 8)', () => {
-  beforeEach(async () => {
-    await setupContractedPlansAdmin()
-    await wipeModuleTables()
-  })
+  beforeEach(setupContractedPlansAdmin)
 
   it('lists users with search, filters, pagination and aggregated subscription counts', async () => {
     const admin = await login()
@@ -483,15 +462,24 @@ describe('D1 admin user management (batch 8)', () => {
     expect(invite.status).toBe(201)
   })
 
-  it('keeps accounts with archived subscription history in the recycle bin', async () => {
+  it('keeps accounts with retained subscription shares in the recycle bin', async () => {
     const admin = await login()
     const account = await createAccountUser('historical', 'historical password')
-    await seedSubscription('sub_archived', account.id)
+    const share: ShareRecord = {
+      schemaVersion: 1, id: 'shr_1', ownerUserId: account.id, subscriptionId: null, scope: { type: 'unified' },
+      tokenHash: 'H'.repeat(43), tokenPrefix: 'History1', tokenEncrypted: JSON.parse(ENCRYPTED),
+      remark: '', status: 'revoked', accessControl: { mode: 'none' }, expiresAt: NOW,
+      allowOriginalLink: false, showSubscriptionName: false, showGroups: false, showExpiry: false,
+      showNodeNames: false, requireLogin: false, maxAccessCount: null, accessCount: 0,
+      lastAccessedAt: null, lastOriginalRevealAt: null, createdAt: NOW, updatedAt: NOW,
+    }
+    await env.DB.prepare(`INSERT INTO user_subscription_shares (id,user_id,token_hash,record_json)
+      VALUES (?,?,?,?)`).bind(share.id, account.id, share.tokenHash, JSON.stringify(share)).run()
     expect((await deleteCall(admin, `/api/admin/users/${account.id}`)).status).toBe(200)
     const purge = await adminCall(admin, `/api/admin/users/${account.id}/purge`, jsonRequest({}))
     expect(purge.status).toBe(409)
     expect(await purge.json()).toMatchObject({ error: { code: 'USER_SUBSCRIPTION_HISTORY_RETAINED' } })
-    expect(await countRows('SELECT COUNT(*) AS count FROM legacy_subscriptions_archive WHERE user_id=?', account.id)).toBe(1)
+    expect(await countRows('SELECT COUNT(*) AS count FROM user_subscription_shares WHERE user_id=?', account.id)).toBe(1)
   })
 
   it('reset-password reveals the temporary password once and rotates the session', async () => {

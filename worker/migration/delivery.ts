@@ -9,7 +9,7 @@ export interface ConversionReport {
 export interface DeliveryConversionResult {
   rows: {
     subscriptions: SubscriptionRow[]
-    subscription_groups: SubscriptionGroupRow[]
+    groupAssignments: SubscriptionGroupRow[]
   }
   report: ConversionReport
 }
@@ -76,11 +76,11 @@ export function convertDelivery(kvValue: unknown): DeliveryConversionResult {
   // Convert subscriptions
   const subscriptions = snapshot.subscriptions.map((sub) => ({ id: sub.id, ...subscriptionToColumns(sub) }))
 
-  // Convert subscription_groups
-  const subscription_groups: SubscriptionGroupRow[] = []
+  // Preserve each subscription’s group order.
+  const groupAssignments: SubscriptionGroupRow[] = []
   for (const sub of snapshot.subscriptions) {
     for (let i = 0; i < sub.groupIds.length; i++) {
-      subscription_groups.push({
+      groupAssignments.push({
         subscription_id: sub.id,
         group_id: sub.groupIds[i],
         position: i,
@@ -88,7 +88,7 @@ export function convertDelivery(kvValue: unknown): DeliveryConversionResult {
     }
   }
 
-  report.converted = subscriptions.length + subscription_groups.length
+  report.converted = subscriptions.length + groupAssignments.length
 
-  return { rows: { subscriptions, subscription_groups }, report }
+  return { rows: { subscriptions, groupAssignments }, report }
 }

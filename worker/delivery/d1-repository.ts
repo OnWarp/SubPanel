@@ -289,7 +289,7 @@ export async function persistDeliverySnapshot(
     )),
     db.prepare('DELETE FROM subscription_creation WHERE subscription_id IS NULL AND request_key_hash IS NULL'),
     db.prepare('DELETE FROM subscription_groups WHERE subscription_id IN (SELECT value FROM json_each(?))').bind(idJson),
-    ...converted.rows.subscription_groups.map((row) => groupInsert(db, row)),
+    ...converted.rows.groupAssignments.map((row) => groupInsert(db, row)),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.schemaVersion, snapshot.schemaVersion, snapshot.updatedAt),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.revision, snapshot.revision, snapshot.updatedAt),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.updatedAt, snapshot.updatedAt, snapshot.updatedAt),

@@ -21,7 +21,8 @@ async function loadInputs(env: DataEnv, userId: string, tokenHash: string, clien
   const catalog = await readArtifactCatalog(env)
   const aggregate = await resolveUserSubscription(env.DB, userId, now, catalog)
   const { access } = aggregate
-  if (!accountAvailable(access) || access.enabled !== 1 || access.token_hash !== tokenHash) throw subscriptionNotFound()
+  if (!accountAvailable(access) || access.enabled !== 1 || access.token_hash === null ||
+    access.token_hash !== tokenHash) throw subscriptionNotFound()
   if (aggregate.diagnostics.length) throw apiError(409, 'PLAN_POLICY_UNVERIFIED', '授权限制需要管理员处理')
   if (aggregate.status === 'expired') throw apiError(410, 'SUB_EXPIRED', '订阅已过期')
   if (aggregate.status === 'pending') throw apiError(403, 'SUB_NOT_STARTED', '订阅尚未生效')
