@@ -5,19 +5,16 @@ import { planDefinitions, type PlanDefinitionRow } from '../plans/repository.js'
 import { commit, definitionStatus, requireInBatch } from '../plans/service.js'
 import { planMetadata } from './plans.js'
 import { apiError } from '../platform/api-error.js'
+import { durationSchema } from './duration-schema.js'
 
 export const bytesPerGiB = 1024 ** 3
-export const durationSchema = z.object({
-  value: z.number().int().min(1).max(36_500),
-  unit: z.enum(['day', 'week', 'month', 'year']),
-}).strict()
 
 function uniqueIds(schema: typeof nodeIdSchema) {
   return z.array(schema).max(MAX_NODES).refine((ids) => new Set(ids).size === ids.length, '重复选择')
 }
 
 export const directNodeIdsSchema = uniqueIds(nodeIdSchema)
-export const entitlementConfigSchema = z.object({
+export const bindingConfigSchema = z.object({
   duration: durationSchema,
   quotaBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable(),
   resetPolicy: z.literal('none'),
@@ -26,7 +23,11 @@ export const entitlementConfigSchema = z.object({
   limits: z.object({
     speedLimitMbps: z.number().int().nonnegative().max(1_000_000),
   }).strict(),
-}).strict().refine((config) => config.groupIds.length + config.nodeIds.length > 0, '请选择节点或动态分组')
+}).strict()
+
+export const entitlementConfigSchema = bindingConfigSchema.refine(
+  (config) => config.groupIds.length + config.nodeIds.length > 0, '请选择节点或动态分组',
+)
 
 export const templateStatusSchema = z.enum(['enabled', 'disabled', 'archived'])
 export const templateInputSchema = z.object({

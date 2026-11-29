@@ -440,7 +440,7 @@ async function redeemPayload(c: Context<AppEnv>, grant: RedeemedGrant) {
 }
 
 async function redeemHandler(c: Context<AppEnv>) {
-  const body = await readJson(c, redeemBody)
+  const body = await readJson(c, redeemBody, 422, { includeValidationDetails: false })
   const principal = c.get('principal')
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
   const grant = await redeemForUser(c.env, principal.id, body.code, idempotencyKey(c.req.header('Idempotency-Key'), body.idempotencyKey),

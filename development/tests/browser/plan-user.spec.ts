@@ -33,19 +33,12 @@ async function adminApi(page: Page, path: string, data?: unknown, method = 'POST
   return response.status() === 204 ? null : response.json()
 }
 
-// Plans validate their node groups against D1. A catalog still on the KV
-// backend would accept the source and group writes below but leave D1 empty, so
-// plan creation would fail with GROUP_NOT_FOUND. Detect the backend from the
-// status endpoint and run the app's own catalog import when it is not D1; the
-// import is idempotent and is a no-op when the catalog is already on D1.
-async function ensureCatalogOnD1(page: Page) {
+async function expectCatalogOnD1(page: Page) {
   const { status } = await adminApi(page, '/system/status', undefined, 'GET') as {
     status: { modules: Array<{ module: string; backend: 'd1' | 'kv' }> }
   }
-  const catalog = status.modules.find((module) => module.module === 'catalog')
-  if (catalog?.backend !== 'd1') {
-    await adminApi(page, '/migration/run', { module: 'catalog' })
-  }
+  expect(status.modules.find((module) => module.module === 'catalog')?.backend,
+    'The browser test requires a test server with its D1 catalog ready').toBe('d1')
 }
 
 test.describe.serial('Phase 6 user plans', () => {
@@ -73,7 +66,7 @@ test.describe.serial('Phase 6 user plans', () => {
     }
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
-    await ensureCatalogOnD1(page)
+    await expectCatalogOnD1(page)
 
     await adminApi(page, '/system/registration', { mode: 'invite' }, 'PUT')
     const invite = await adminApi(page, '/invites', {}) as { invite: { code: string } }

@@ -5,18 +5,12 @@ import { batch, type AppDatabase } from '../db/db.js'
 import { userAnchorStatements } from '../db/ensure-users.js'
 import {
   DELIVERY_SETTING_KEYS,
-  countRows,
   deleteSettings,
   upsertSettingStatement,
 } from '../db/module-switch.js'
 import { decodeSettingJson } from '../db/settings-repository.js'
 import { convertDelivery, type SubscriptionGroupRow, type SubscriptionRow } from '../migration/delivery.js'
 import { deliverySnapshotSchema, emptyDeliverySnapshot, type DeliverySnapshot } from './schema.js'
-
-export type DeliveryCounts = {
-  subscriptions: number
-  subscriptionGroups: number
-}
 
 type SubscriptionGroupSql = {
   subscription_id: string
@@ -86,18 +80,9 @@ function idsByPosition(rows: { position: number, id: string }[]): string[] {
 
 export async function clearDeliveryStorage(db: AppDatabase): Promise<void> {
   await batch(db, [
-    db.prepare('DELETE FROM subscription_groups'),
     db.prepare('DELETE FROM subscriptions'),
   ])
   await deleteSettings(db, DELIVERY_META_KEYS)
-}
-
-export async function deliveryCounts(db: AppDatabase): Promise<DeliveryCounts> {
-  const [subscriptions, subscriptionGroups] = await Promise.all([
-    countRows(db, 'subscriptions'),
-    countRows(db, 'subscription_groups'),
-  ])
-  return { subscriptions, subscriptionGroups }
 }
 
 export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnapshot> {
@@ -262,8 +247,8 @@ export async function persistDeliverySnapshot(
   db: AppDatabase,
   snapshot: DeliverySnapshot,
   users: readonly User[],
+  expectedRevision: number,
   bindingStatement?: D1PreparedStatement,
-  expectedRevision?: number,
   request?: DeliveryCreationRequest,
   policy?: DeliveryNodePolicyWrite,
   additionalStatements: D1PreparedStatement[] = [],
@@ -272,11 +257,6 @@ export async function persistDeliverySnapshot(
   const ids = converted.rows.subscriptions.map((row) => row.id)
   const idJson = JSON.stringify(ids)
   const statements: D1PreparedStatement[] = [
-    ...(expectedRevision === undefined ? [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
-      SELECT 'delivery_import_conflict', NULL, ?
-      WHERE EXISTS (SELECT 1 FROM subscription_template_origins) OR EXISTS (SELECT 1 FROM subscription_nodes)
-        OR EXISTS (SELECT 1 FROM redemption_records WHERE subscription_id IS NOT NULL)`)
-      .bind(snapshot.updatedAt)] : []),
     ...userAnchorStatements(db, users, converted.rows.subscriptions.flatMap((row) => row.user_id ? [row.user_id] : [])),
     db.prepare('DELETE FROM subscriptions WHERE id NOT IN (SELECT value FROM json_each(?))').bind(idJson),
     ...converted.rows.subscriptions.map((row) => subscriptionInsert(db, row, { id: row.id })),
@@ -315,15 +295,13 @@ export async function persistDeliverySnapshot(
     )
   }
   statements.push(...additionalStatements)
-  if (expectedRevision !== undefined) {
-    // Updating the metadata in this guard would itself overwrite a concurrent
-    // writer. A NULL value instead aborts the batch when the snapshot changed.
-    statements.unshift(db.prepare(`
-      INSERT INTO system_settings (key, value, updated_at)
-      VALUES (?, CASE WHEN COALESCE((SELECT value FROM system_settings WHERE key=?), '0')=? THEN ? ELSE NULL END, ?)
-      ON CONFLICT(key) DO NOTHING
-    `).bind(DELIVERY_SETTING_KEYS.revision, DELIVERY_SETTING_KEYS.revision, String(expectedRevision), String(expectedRevision), snapshot.updatedAt))
-  }
+  // Updating the metadata in this guard would itself overwrite a concurrent
+  // writer. A NULL value instead aborts the batch when the snapshot changed.
+  statements.unshift(db.prepare(`
+    INSERT INTO system_settings (key, value, updated_at)
+    VALUES (?, CASE WHEN COALESCE((SELECT value FROM system_settings WHERE key=?), '0')=? THEN ? ELSE NULL END, ?)
+    ON CONFLICT(key) DO NOTHING
+  `).bind(DELIVERY_SETTING_KEYS.revision, DELIVERY_SETTING_KEYS.revision, String(expectedRevision), String(expectedRevision), snapshot.updatedAt))
   try {
     await batch(db, statements)
   } catch (error) {

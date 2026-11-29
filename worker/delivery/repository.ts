@@ -70,7 +70,7 @@ export async function writeDelivery(
     const accounts = await readAccounts(env)
     if (binding?.mode === 'specific') await requirePublished(env.DB, binding.templateId)
     const statement = binding && mutation ? bindingWrite(env.DB, mutation.id, binding, now, true) : cleanup
-    await persistDeliverySnapshot(env.DB, next, accounts.users, statement, snapshot.revision, request, policy, additionalStatements).catch(rethrowBindingError)
+    await persistDeliverySnapshot(env.DB, next, accounts.users, snapshot.revision, statement, request, policy, additionalStatements).catch(rethrowBindingError)
     return next
   }
   if ((workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true' || policy || additionalStatements) throw apiError(409, 'SUBSCRIPTION_STORAGE_NOT_READY', '请先完成订阅 D1 迁移')

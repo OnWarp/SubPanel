@@ -78,6 +78,7 @@ export async function readJson<TSchema extends z.ZodType>(
   c: Context<AppEnv>,
   schema: TSchema,
   validationStatus: 400 | 422 = 422,
+  { includeValidationDetails = true } = {},
 ): Promise<z.infer<TSchema>> {
   if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/json')) {
     throw apiError(415, 'JSON_REQUIRED', '请求必须使用 JSON')
@@ -120,7 +121,7 @@ export async function readJson<TSchema extends z.ZodType>(
 
   const result = schema.safeParse(value)
   if (!result.success) {
-    throw apiError(validationStatus, 'VALIDATION_FAILED', '输入校验失败', result.error.flatten())
+    throw apiError(validationStatus, 'VALIDATION_FAILED', '输入校验失败', includeValidationDetails ? result.error.flatten() : undefined)
   }
   c.set('validatedBody', result.data)
   return result.data
