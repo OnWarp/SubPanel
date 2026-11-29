@@ -57,9 +57,6 @@ it('rejects non-admins and uses the plan definition collection', async () => {
   }))).code).toBe('ADMIN_REQUIRED')
   expect((await errorOf(await call('/api/admin/redeem-codes', member.cookie, undefined, 'GET'))).code).toBe('ADMIN_REQUIRED')
 
-  expect((await call('/api/admin/plans', adminCookie, undefined, 'GET')).status).toBe(404)
-  expect((await call('/api/admin/plans', adminCookie, { name: '旧计划', durationDays: 30, groupIds: [] })).status).toBe(404)
-
   const created = await call('/api/admin/plan-definitions', adminCookie, {
     name: '标准套餐', description: '说明', remark: '内部备注', nodeGroupIds: [groupId], durationSeconds: 7 * 86400, enabled: true,
   })
@@ -127,6 +124,36 @@ it('rejects non-admins and uses the plan definition collection', async () => {
   expect(await (await previewGroup()).json()).toMatchObject({ affectedSubscriptions: 0 })
   expect(await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE')))
     .toMatchObject({ status: 409, details: { plans: [{ id: plan.id, status: 'archived' }] } })
+})
+
+it('lists, creates and archives plan definitions through the plans routes', async () => {
+  const plans = '/api/admin/plans'
+  const definitions = '/api/admin/plan-definitions'
+  const body = { name: '兼容套餐', nodeGroupIds: [groupId], durationSeconds: 86400 }
+  expect((await call(plans, adminCookie, { name: '旧计划', durationDays: 30, groupIds: [] })).status).toBe(404)
+
+  const created = await call(plans, adminCookie, body)
+  expect(created.status).toBe(201)
+  const { plan } = await created.json<{ plan: { id: string; version: number } }>()
+  expect(plan).toMatchObject({ name: '兼容套餐', nodeGroupIds: [groupId], status: 'enabled', version: 1 })
+
+  for (const query of ['', '?limit=1&status=enabled']) {
+    const listed = await call(plans + query, adminCookie, undefined, 'GET')
+    expect(listed.status).toBe(200)
+    const canonical = await call(definitions + query, adminCookie, undefined, 'GET')
+    const result = await listed.json()
+    expect(result).toEqual(await canonical.json())
+    expect(result).toMatchObject({ plans: [{ id: plan.id }] })
+  }
+
+  const path = `${plans}/${plan.id}`
+  expect((await call(path, adminCookie, undefined, 'DELETE')).status).toBe(404)
+  expect((await call(path, adminCookie, { version: String(plan.version) }, 'DELETE')).status).toBe(404)
+  expect(await errorOf(await call(path, adminCookie, { version: plan.version + 1 }, 'DELETE')))
+    .toMatchObject({ status: 409, code: 'CONFLICT' })
+  expect((await call(path, adminCookie, { version: plan.version }, 'DELETE')).status).toBe(204)
+  const detail = await call(`${definitions}/${plan.id}`, adminCookie, undefined, 'GET')
+  expect(await detail.json()).toMatchObject({ plan: { id: plan.id, status: 'archived' } })
 })
 
 async function deletionFixture() {
