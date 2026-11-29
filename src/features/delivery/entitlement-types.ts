@@ -1,4 +1,4 @@
-export const entitlementTemplatesPath = '/api/admin/subscription-templates'
+export const entitlementTemplatesPath = '/api/admin/plan-templates'
 export const BYTES_PER_GIB = 1024 ** 3
 export const MAX_QUOTA_GIB = Number.MAX_SAFE_INTEGER / BYTES_PER_GIB
 export const TERM_UNITS = { day: '天', week: '周', month: '自然月', year: '自然年' } as const

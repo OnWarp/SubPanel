@@ -4,7 +4,7 @@ import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { readPlanSummary } from '../plans/me.js'
 import { resolveForApi } from '../plans/routes.js'
 import { changeToken, listActiveTokens, readOwnedInstance } from '../plans/service.js'
-import { hasPlanAggregate, planStorageAvailable, readAliasTarget, readPlanToken, revealPlanToken } from '../plans/tokens.js'
+import { planStorageAvailable, readAliasTarget, readPlanToken, revealPlanToken } from '../plans/tokens.js'
 import { ownsPlanInstances, readPlanSubscriptionSummary } from '../plans/subscription-summary.js'
 import { tokenPattern } from './subscription-token.js'
 import { readShare, readShareSettings } from '../shares/repository.js'
@@ -21,11 +21,12 @@ import { readJson } from '../platform/http.js'
 import { clientAliases, clientFromUserAgent } from './public-client.js'
 import { bindingInput, mutateBinding, planBinding, readBindingRevision, readBindings, replaceInput, type Binding, type BindingChange } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
+import { entitlementTemplateRoutes } from './entitlement-template-routes.js'
 import { createEntitlementTemplate, templateInputSchema } from './entitlement-templates.js'
 import { allowSubscriptionFetch } from './public-rate-limit.js'
 import { clientIdSchema } from './schema.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
-import { accountAvailable, readUserAccess, requireUnifiedSubscription, resetUserToken, subscriptionNotFound, unifiedOperationsEnabled } from './user-access.js'
+import { accountAvailable, bindingConflict, readUserAccess, requireUnifiedSubscription, subscriptionNotFound, unifiedOperationsEnabled } from './user-access.js'
 
 const resetInput = z.strictObject({ expectedRevision: z.number().int().positive() })
 const removeInput = resetInput.extend({ requestId: z.string().min(1).max(128) })
@@ -88,24 +89,16 @@ unifiedUserRoutes.get('/nodes', async c => {
 
 unifiedUserRoutes.post('/reset-token', async c => {
   const user = c.get('principal').id
-  if (await ownsPlanInstances(c.env.DB, user)) {
-    const access = await readUserAccess(c.env.DB, { userId: user })
-    // A plan-only account may have no legacy access row; changeToken then
-    // creates the aggregate token without a legacy revision precondition.
-    await changeToken(c.env, user, null, user, 'reset', access?.revision ?? undefined)
-    return c.json({ ok: true })
-  }
   const access = await readUserAccess(c.env.DB, { userId: user })
-  if (!accountAvailable(access) || access.revision === null) throw subscriptionNotFound()
-  if (await planStorageAvailable(c.env.DB) && await hasPlanAggregate(c.env.DB, user)) {
-    await changeToken(c.env, user, null, user, 'reset', access.revision)
-  } else {
-    await resetUserToken(c.env, user, access.revision, user)
+  if (!accountAvailable(access) || (access.revision === null && !await ownsPlanInstances(c.env.DB, user))) {
+    throw subscriptionNotFound()
   }
+  await changeToken(c.env, user, null, user, 'reset', access.revision ?? undefined)
   return c.json({ ok: true })
 })
 
 export const unifiedAdminRoutes = new Hono<AppEnv>()
+unifiedAdminRoutes.route('/plan-templates', entitlementTemplateRoutes)
 const bindings = '/users/:id/template-bindings'
 const subscription = '/users/:id/subscription'
 unifiedAdminRoutes.use(bindings, privateResponse)
@@ -177,11 +170,11 @@ unifiedAdminRoutes.post(`${subscription}/reset-token`, async c => {
   const input = await readJson(c, resetInput)
   const id = c.req.param('id')
   const actor = c.get('principal').id
-  if (await planStorageAvailable(c.env.DB) && await hasPlanAggregate(c.env.DB, id)) {
-    await changeToken(c.env, id, null, actor, 'reset', input.expectedRevision)
-    return c.json({ revision: input.expectedRevision + 1 })
-  }
-  return c.json(await resetUserToken(c.env, id, input.expectedRevision, actor))
+  const access = await readUserAccess(c.env.DB, { userId: id })
+  if (!accountAvailable(access) || access.revision === null) throw subscriptionNotFound()
+  if (access.revision !== input.expectedRevision) throw bindingConflict()
+  await changeToken(c.env, id, null, actor, 'reset', input.expectedRevision)
+  return c.json({ revision: input.expectedRevision + 1 })
 })
 
 async function resolveAdminSubscription(db: D1Database, userId: string, now: number) {
@@ -221,6 +214,7 @@ unifiedAdminRoutes.get(`${subscription}/summary`, async c => {
     latestExpiresAt: iso(timeline?.latestExpiry ?? null), lastExpiredAt: iso(summary.lastExpiredAt),
     nodes: entitlement.nodes.map(node => ({ name: node.displayName, protocol: node.protocol })),
     subscriptionUrl,
+    tokenRevision: (await readUserAccess(db, { userId }))?.revision ?? null,
     logs: logs.results,
   })
 })

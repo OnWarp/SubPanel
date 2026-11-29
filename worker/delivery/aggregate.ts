@@ -35,7 +35,7 @@ export function uniqueConnections(nodes: Iterable<Node>) {
 }
 
 export function aggregateBindings(access: UserAccess | null, rows: BindingRow[], now: number, catalog: CatalogSnapshot) {
-  const enabled = accountAvailable(access) && access.enabled === 1
+  const enabled = accountAvailable(access)
   const relevant = rows.filter(row => row.status !== 'revoked')
   if (relevant.length > maxBindings) throw apiError(409, 'UNIFIED_RESOURCE_LIMIT', '授权资源数量超出限制')
   const eligible = enabled ? relevant.filter(row => row.status === 'active' && row.template_status === 'enabled' && row.plan_enabled !== 0
@@ -43,7 +43,7 @@ export function aggregateBindings(access: UserAccess | null, rows: BindingRow[],
   const effective = eligible.filter(row => row.starts_at <= now && (row.expires_at === null || now < row.expires_at))
   const future = eligible.filter(row => now < row.starts_at)
   const expired = eligible.filter(row => row.expires_at !== null && row.expires_at <= now)
-  const status = !accountAvailable(access) || (access.revision !== null && !enabled) ? 'disabled'
+  const status = !enabled ? 'disabled'
     : effective.length ? 'active' : future.length ? 'pending' : expired.length ? 'expired'
       : relevant.length ? 'disabled' : 'none'
   const permanent = effective.some(row => row.expires_at === null)
@@ -90,8 +90,11 @@ export function aggregateBindings(access: UserAccess | null, rows: BindingRow[],
 export async function resolveUserSubscription(db: D1Database, userId: string, now: number, catalog: CatalogSnapshot, templateId?: string) {
   const [access, rows] = await Promise.all([readUserAccess(db, { userId }), readBindings(db, userId, false)])
   const all = aggregateBindings(access, rows, now, catalog)
+  const definition = templateId ? await db.prepare(
+    'SELECT id FROM plan_definitions WHERE id=?1 OR source_id=?1 ORDER BY id=?1 DESC LIMIT 1',
+  ).bind(templateId).first<string>('id') : null
   const resolved = templateId && !all.diagnostics.length
-    ? aggregateBindings(access, rows.filter(row => row.template_id === templateId), now, catalog)
+    ? aggregateBindings(access, rows.filter(row => row.template_id === definition), now, catalog)
     : all
   const templateRevision = await hashToken(JSON.stringify(resolved.dependencies))
   return { ...resolved, access, templateRevision }

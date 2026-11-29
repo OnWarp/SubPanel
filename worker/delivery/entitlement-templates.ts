@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { groupIdSchema, MAX_NODES, nodeIdSchema } from '../catalog/schema.js'
-import { batch, type AppDatabase } from '../db/db.js'
+import { auditStatement } from '../admin/audit.js'
+import { planDefinitions, type PlanDefinitionRow } from '../plans/repository.js'
+import { commit, definitionStatus, requireInBatch } from '../plans/service.js'
+import { planMetadata } from './plans.js'
 import { apiError } from '../platform/api-error.js'
 
 export const bytesPerGiB = 1024 ** 3
@@ -45,176 +48,160 @@ export const templatePatchSchema = z.object({
 type TemplateInput = z.infer<typeof templateInputSchema>
 type TemplatePatch = z.infer<typeof templatePatchSchema>
 type Status = z.infer<typeof templateStatusSchema>
-type VersionRow = {
-  version_id: string
-  version_no: number
-  schema_version: number
-  config_json: string
-  version_created_by: string
-  version_created_at: string
-}
-type TemplateRow = VersionRow & {
-  id: string
-  name: string
-  description: string
-  status: Status
-  allow_redemption: number
-  revision: number
-  created_by: string
-  created_at: string
-  updated_at: string
-  subscription_count: number
-  bound_user_count: number
-  owner_user_id: string | null
-}
+const durationSeconds = { day: 86400, week: 604800, month: 2592000, year: 31536000 }
+const missing = () => apiError(404, 'ENTITLEMENT_TEMPLATE_NOT_FOUND', '订阅模板不存在')
+const conflict = () => apiError(409, 'ENTITLEMENT_TEMPLATE_CONFLICT', '模板已更新，请刷新后重试')
 
-const versionColumns = `v.id AS version_id, v.version_no, v.schema_version, v.config_json,
-  v.created_by AS version_created_by, v.created_at AS version_created_at`
-const currentVersionJoin = `JOIN entitlement_template_versions v ON v.template_id = t.id
-  AND v.version_no = (SELECT max(version_no) FROM entitlement_template_versions WHERE template_id = t.id)`
-const versionSubscriptionCount = `(
-  (SELECT count(*) FROM subscription_template_origins o WHERE o.version_id = v.id)
-  + (SELECT count(*) FROM redemption_batches b
-    JOIN redemption_codes c ON c.batch_id = b.id
-    JOIN redemption_records r ON r.code_id = c.id
-    WHERE b.template_version_id = v.id AND r.subscription_id IS NOT NULL)
-)`
-const templateSelect = `SELECT t.*, ${versionColumns}, (
-  SELECT sum(${versionSubscriptionCount}) FROM entitlement_template_versions v WHERE v.template_id = t.id
-) AS subscription_count,
-  (SELECT count(*) FROM user_template_bindings b WHERE b.template_id=t.id AND b.status!='revoked') AS bound_user_count,
-  (SELECT owner_user_id FROM private_entitlement_templates p WHERE p.template_id=t.id) AS owner_user_id
-  FROM entitlement_templates t ${currentVersionJoin}`
-
-function versionDto(row: VersionRow) {
-  if (row.schema_version !== 1) throw new Error('Unsupported entitlement template schema')
+async function templateDto(db: D1Database, row: PlanDefinitionRow) {
+  const metadata = planMetadata(row.remark)
+  const [groups, counts] = await Promise.all([
+    db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
+      .bind(row.id).all<{ group_id: string }>(),
+    db.prepare(`SELECT count(*) AS instances,
+      count(DISTINCT CASE WHEN status<>'revoked' THEN user_id END) AS users
+      FROM user_plans WHERE plan_id=?`).bind(row.id).first<{ instances: number; users: number }>(),
+  ])
+  const config = {
+    duration: durationSchema.parse(metadata.template_duration ??
+      { unit: 'day', value: Math.min(36500, Math.max(1, Math.ceil((row.duration_seconds ?? 0) / 86400))) }),
+    groupIds: groups.results.map(group => group.group_id),
+    nodeIds: directNodeIdsSchema.parse(metadata.direct_node_ids ?? []),
+    quotaBytes: Number(metadata.old_quota_bytes) || null,
+    resetPolicy: 'none' as const,
+    limits: { speedLimitMbps: Number(metadata.old_speed_limit_mbps ?? 0) },
+  }
+  const createdBy = String(metadata.template_created_by ?? '')
   return {
-    id: row.version_id,
-    number: row.version_no,
-    schemaVersion: row.schema_version,
-    config: entitlementConfigSchema.parse(JSON.parse(row.config_json)),
-    createdBy: row.version_created_by,
-    createdAt: row.version_created_at,
+    id: row.id, name: row.name, description: row.description, status: definitionStatus(row),
+    allowRedemption: row.owner_user_id === null && Boolean(metadata.allow_redemption),
+    revision: row.version, ownerUserId: row.owner_user_id, createdBy, createdAt: row.created_at, updatedAt: row.updated_at,
+    subscriptionCount: counts?.instances ?? 0, boundUserCount: counts?.users ?? 0,
+    currentVersion: {
+      id: typeof metadata.template_version_id === 'string' ? metadata.template_version_id : row.id,
+      number: row.version, schemaVersion: 1, config, createdBy, createdAt: row.updated_at,
+    },
   }
 }
 
-function templateDto(row: TemplateRow) {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    status: row.status,
-    allowRedemption: row.allow_redemption === 1,
-    revision: row.revision,
-    createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    subscriptionCount: row.subscription_count,
-    boundUserCount: row.bound_user_count,
-    ownerUserId: row.owner_user_id,
-    currentVersion: versionDto(row),
-  }
+async function findTemplate(db: D1Database, id: string) {
+  return db.prepare(`SELECT * FROM plan_definitions WHERE source_type='template'
+    AND (id=?1 OR source_id=?1) ORDER BY id=?1 DESC LIMIT 1`).bind(id).first<PlanDefinitionRow>()
 }
 
-export async function listEntitlementTemplates(db: AppDatabase, status?: Status) {
-  const statement = status ? db.prepare(`${templateSelect} WHERE t.status = ? ORDER BY t.updated_at DESC, t.id`).bind(status)
-    : db.prepare(`${templateSelect} ORDER BY t.updated_at DESC, t.id`)
-  return (await statement.all<TemplateRow>()).results.map(templateDto)
+export async function listEntitlementTemplates(db: D1Database, status?: Status) {
+  const { results } = await db.prepare(`SELECT * FROM plan_definitions WHERE source_type='template'
+    ORDER BY updated_at DESC,id`).all<PlanDefinitionRow>()
+  return Promise.all(results.filter(row => !status || definitionStatus(row) === status).map(row => templateDto(db, row)))
 }
 
-export async function getEntitlementTemplate(db: AppDatabase, id: string) {
-  const row = await db.prepare(`${templateSelect} WHERE t.id = ?`).bind(id).first<TemplateRow>()
-  if (!row) throw apiError(404, 'ENTITLEMENT_TEMPLATE_NOT_FOUND', '订阅模板不存在')
-  return templateDto(row)
+export async function getEntitlementTemplate(db: D1Database, id: string) {
+  const row = await findTemplate(db, id)
+  if (!row) throw missing()
+  return templateDto(db, row)
 }
 
-export async function listEntitlementVersions(db: AppDatabase, id: string) {
-  await getEntitlementTemplate(db, id)
-  const { results } = await db.prepare(`SELECT ${versionColumns},
-    ${versionSubscriptionCount} AS subscription_count
-    FROM entitlement_template_versions v WHERE v.template_id = ? ORDER BY v.version_no DESC`)
-    .bind(id).all<VersionRow & { subscription_count: number }>()
-  return results.map((row) => ({ ...versionDto(row), subscriptionCount: row.subscription_count }))
+export async function listEntitlementVersions(db: D1Database, id: string) {
+  const template = await getEntitlementTemplate(db, id)
+  return [{ ...template.currentVersion, subscriptionCount: template.subscriptionCount }]
 }
 
 export function versionUnavailable(): never {
   throw apiError(409, 'ENTITLEMENT_VERSION_UNAVAILABLE', '模板已更新、停用或归档，请重新选择模板')
 }
 
-export async function getIssuableVersion(db: AppDatabase, id: string) {
-  const row = await db.prepare(`SELECT t.name, ${versionColumns} FROM entitlement_templates t
-    ${currentVersionJoin} WHERE v.id = ? AND t.status = 'enabled'`).bind(id).first<VersionRow & { name: string }>()
+export async function getIssuableVersion(db: D1Database, id: string) {
+  const row = await db.prepare(`SELECT * FROM plan_definitions WHERE source_type='template'
+    AND (id=?1 OR json_extract(remark,'$.template_version_id')=?1) AND enabled=1 AND archived_at IS NULL`)
+    .bind(id).first<PlanDefinitionRow>()
   if (!row) versionUnavailable()
-  return { ...versionDto(row), name: row.name }
+  const template = await templateDto(db, row)
+  return { ...template.currentVersion, name: row.name }
 }
 
-export async function getRedemptionVersion(db: AppDatabase, id: string, name: string) {
-  const row = await db.prepare(`SELECT ${versionColumns}
-    FROM entitlement_template_versions v WHERE v.id = ?`).bind(id).first<VersionRow>()
-  if (!row) versionUnavailable()
-  return { ...versionDto(row), name }
+export async function getRedemptionVersion(db: D1Database, id: string, name: string) {
+  return { ...await getIssuableVersion(db, id), name }
 }
 
-async function assertAvailableNodes(db: AppDatabase, nodes: string[]) {
-  const row = await db.prepare(`SELECT count(*) AS total FROM nodes WHERE enabled = 1
-    AND id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(nodes)).first<number>('total')
-  if (row !== nodes.length) throw apiError(422, 'ENTITLEMENT_NODE_UNAVAILABLE', '请选择当前可用的节点')
+function selectionGuards(db: D1Database, config: TemplateInput['config']) {
+  const groups = JSON.stringify(config.groupIds)
+  const nodes = JSON.stringify(config.nodeIds)
+  return [
+    requireInBatch(db, '(SELECT count(*) FROM groups WHERE id IN (SELECT value FROM json_each(?)))=?',
+      groups, config.groupIds.length),
+    requireInBatch(db, '(SELECT count(*) FROM nodes WHERE enabled=1 AND id IN (SELECT value FROM json_each(?)))=?',
+      nodes, config.nodeIds.length),
+  ]
 }
 
-function addVersion(db: AppDatabase, id: string, number: number, config: TemplateInput['config'], actor: string, now: string, guarded = false) {
-  return db.prepare(`INSERT INTO entitlement_template_versions
-    (id, template_id, version_no, schema_version, config_json, created_by, created_at)
-    SELECT ?, ?, ?, 1, ?, ?, ? WHERE ${guarded ? 'changes() = 1' : 'true'}`)
-    .bind(crypto.randomUUID(), id, number, JSON.stringify(config), actor, now)
+function writeGroups(db: D1Database, id: string, groupIds: string[]) {
+  return db.prepare('INSERT INTO plan_node_groups(plan_id,group_id) SELECT ?,value FROM json_each(?)')
+    .bind(id, JSON.stringify(groupIds))
 }
 
-function mapVersionError(error: unknown): never {
-  if (error instanceof Error && error.message.includes('ENTITLEMENT_IN_USE')) {
-    throw apiError(409, 'ENTITLEMENT_IN_USE', '请先处理模板的授权关系')
-  }
-  if (error instanceof Error && error.message.includes('REDEMPTION_PRIVATE_TEMPLATE')) {
-    throw apiError(409, 'REDEMPTION_PRIVATE_TEMPLATE', '专属模板不可兑换')
-  }
-  if (error instanceof Error && error.message.includes('ENTITLEMENT_GROUP_MISSING')) {
-    throw apiError(422, 'ENTITLEMENT_GROUP_MISSING', '所选分组已删除，请重新选择')
-  }
-  if (error instanceof Error && error.message.includes('ENTITLEMENT_NODE_MISSING')) {
-    throw apiError(422, 'ENTITLEMENT_NODE_UNAVAILABLE', '请选择当前可用的节点')
-  }
-  throw error
+function templateMetadata(input: TemplateInput, actor: string, previous?: PlanDefinitionRow) {
+  const metadata = planMetadata(previous?.remark ?? null)
+  return JSON.stringify({
+    ...metadata,
+    template_created_by: metadata.template_created_by ?? actor,
+    template_version_id: crypto.randomUUID(),
+    allow_redemption: input.allowRedemption,
+    template_duration: input.config.duration,
+    direct_node_ids: input.config.nodeIds,
+    old_quota_bytes: input.config.quotaBytes,
+    old_speed_limit_mbps: input.config.limits.speedLimitMbps,
+  })
 }
 
-export async function createEntitlementTemplate(db: AppDatabase, input: TemplateInput, actor: string, status: 'enabled' | 'disabled' = 'enabled', ownerUserId?: string) {
+export async function createEntitlementTemplate(db: D1Database, input: TemplateInput, actor: string,
+  status: 'enabled' | 'disabled' = 'enabled', ownerUserId?: string) {
   if (ownerUserId && input.allowRedemption) {
     throw apiError(422, 'REDEMPTION_PRIVATE_TEMPLATE', '专属模板不可兑换')
   }
-  await assertAvailableNodes(db, input.config.nodeIds)
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
-  await batch(db, [
-    db.prepare(`INSERT INTO entitlement_templates (id, name, description, status, allow_redemption, revision, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`).bind(id, input.name, input.description, status, Number(input.allowRedemption), actor, now, now),
-    ...(ownerUserId ? [db.prepare('INSERT INTO private_entitlement_templates (template_id,owner_user_id) VALUES (?,?)').bind(id, ownerUserId)] : []),
-    addVersion(db, id, 1, input.config, actor, now),
-  ]).catch(mapVersionError)
+  await commit(db, [
+    ...selectionGuards(db, input.config),
+    planDefinitions.prepareCreate(db, {
+      id, name: input.name, description: input.description, remark: templateMetadata(input, actor),
+      duration_seconds: input.config.duration.value * durationSeconds[input.config.duration.unit],
+      enabled: status === 'enabled' ? 1 : 0, owner_user_id: ownerUserId ?? null, archived_at: null,
+      source_type: 'template', source_id: id, version: 1, created_at: now, updated_at: now,
+    }),
+    writeGroups(db, id, input.config.groupIds),
+    auditStatement(db, actor, 'plan.definition.create', 'plan_definition', id),
+  ])
   return getEntitlementTemplate(db, id)
 }
 
-export async function updateEntitlementTemplate(db: AppDatabase, id: string, input: TemplatePatch, actor: string) {
-  const current = await getEntitlementTemplate(db, id)
-  if (current.revision !== input.expectedRevision) throw apiError(409, 'ENTITLEMENT_TEMPLATE_CONFLICT', '模板已更新，请刷新后重试')
-  if (current.status === 'archived') throw apiError(409, 'ENTITLEMENT_TEMPLATE_ARCHIVED', '模板已归档')
-  const configChanged = input.config && JSON.stringify(input.config) !== JSON.stringify(current.currentVersion.config)
-  const now = new Date().toISOString()
+export async function updateEntitlementTemplate(db: D1Database, id: string, input: TemplatePatch, actor: string) {
+  const row = await findTemplate(db, id)
+  if (!row) throw missing()
+  if (row.version !== input.expectedRevision) throw conflict()
+  if (row.archived_at !== null) throw apiError(409, 'ENTITLEMENT_TEMPLATE_ARCHIVED', '模板已归档')
+  const current = await templateDto(db, row)
+  const config = input.config ?? current.currentVersion.config
+  const template = {
+    config, name: input.name ?? row.name, description: input.description ?? row.description,
+    allowRedemption: input.allowRedemption ?? current.allowRedemption,
+  }
+  if (row.owner_user_id && template.allowRedemption) {
+    throw apiError(422, 'REDEMPTION_PRIVATE_TEMPLATE', '专属模板不可兑换')
+  }
   const status = input.status ?? current.status
-  if (configChanged && input.config) await assertAvailableNodes(db, input.config.nodeIds)
-  const [result] = await batch(db, [
-    db.prepare(`UPDATE entitlement_templates SET name = ?, description = ?, status = ?, allow_redemption = ?,
-      revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?`)
-      .bind(input.name ?? current.name, input.description ?? current.description, status,
-        Number(input.allowRedemption ?? current.allowRedemption), now, id, current.revision),
-    ...(configChanged && input.config ? [addVersion(db, id, current.currentVersion.number + 1, input.config, actor, now, true)] : []),
-  ]).catch(mapVersionError)
-  if (result.meta.changes !== 1) throw apiError(409, 'ENTITLEMENT_TEMPLATE_CONFLICT', '模板已更新，请刷新后重试')
-  return getEntitlementTemplate(db, id)
+  const now = new Date().toISOString()
+  await commit(db, [
+    requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', row.id, row.version),
+    ...(input.config ? selectionGuards(db, input.config) : []),
+    db.prepare(`UPDATE plan_definitions SET name=?,description=?,remark=?,duration_seconds=?,enabled=?,
+      archived_at=?,updated_at=?,version=version+1 WHERE id=?`).bind(template.name, template.description,
+      templateMetadata(template, actor, row),
+      input.config ? config.duration.value * durationSeconds[config.duration.unit] : row.duration_seconds,
+      Number(status === 'enabled'), status === 'archived' ? now : null, now, row.id),
+    ...(input.config ? [
+      db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(row.id),
+      writeGroups(db, row.id, config.groupIds),
+    ] : []),
+    auditStatement(db, actor, 'plan.definition.update', 'plan_definition', row.id),
+  ], conflict)
+  return getEntitlementTemplate(db, row.id)
 }

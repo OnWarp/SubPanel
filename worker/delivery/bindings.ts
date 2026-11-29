@@ -62,7 +62,8 @@ async function definitionBinding(db: D1Database, definition: PlanDefinitionRow):
     template_status: definitionStatus(definition), template_revision: definition.version,
     owner_user_id: definition.owner_user_id, version_id: definition.id, schema_version: 1,
     config_json: JSON.stringify({
-      duration: { unit: 'day', value: Math.max(1, Math.ceil((definition.duration_seconds ?? 0) / 86400)) },
+      duration: metadata.template_duration ??
+        { unit: 'day', value: Math.min(36500, Math.max(1, Math.ceil((definition.duration_seconds ?? 0) / 86400))) },
       quotaBytes: metadata.old_quota_bytes ?? null, resetPolicy: 'none',
       groupIds: groups.results.map(group => group.group_id), nodeIds: metadata.direct_node_ids ?? [],
       limits: { speedLimitMbps: definition.source_type === 'template' ? metadata.old_speed_limit_mbps ?? 0 : 0 },
