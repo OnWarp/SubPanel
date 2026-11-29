@@ -19,7 +19,7 @@ let bindings: Env
 beforeEach(async () => {
   await setupContractedPlansAdmin()
   oldKey = newKey()
-  bindings = { ...env, REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: oldKey } }) }
+  bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: newKey(), REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: oldKey } }) }
 })
 
 function call(path: string, cookie: string, body?: object, method?: string) {

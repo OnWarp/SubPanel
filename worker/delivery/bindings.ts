@@ -77,15 +77,16 @@ function bindingSnapshot(row: UserPlanRow, templateId = row.plan_id): Binding {
     status: row.status, revision: row.version }
 }
 
-async function bindingInstances(db: D1Database, userId: string, includeRevoked = true) {
+async function bindingInstances(db: D1Database, userId: string, includeRevoked = true, liveDefinitionsOnly = false) {
   return (await db.prepare(`SELECT i.* FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
     WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
+      ${liveDefinitionsOnly ? 'AND i.p5_snapshot_id IS NULL' : ''}
       ${includeRevoked ? '' : "AND i.status<>'revoked'"} ORDER BY i.updated_at DESC,i.id`)
     .bind(userId).all<UserPlanRow>()).results
 }
 
-export async function readBindings(db: D1Database, userId: string, includeRevoked = true) {
-  const rows = await bindingInstances(db, userId, includeRevoked)
+export async function readBindings(db: D1Database, userId: string, includeRevoked = true, liveDefinitionsOnly = false) {
+  const rows = await bindingInstances(db, userId, includeRevoked, liveDefinitionsOnly)
   const definitions = new Map<string, Promise<BindingRow | null>>()
   const bindings = await Promise.all(rows.map(async row => {
     let projection = definitions.get(row.plan_id)

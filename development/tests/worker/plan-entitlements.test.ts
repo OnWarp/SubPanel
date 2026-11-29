@@ -401,6 +401,12 @@ it('shares gated plan nodes only after activation and while the instance remains
   const create = () => createShare(env, actor, { scope: { type: 'unified' }, showNodeNames: true }, new Date(), 'admin')
   await expect(create()).rejects.toMatchObject({ code: 'SHARE_NOT_FOUND' })
   await activateInstance(db, actor, result.instance.id, crypto.randomUUID())
+  const created = await admin('/shares', { userId: actor, scope: { type: 'template', templateId: plan.id }, showNodeNames: true })
+  expect(created.status).toBe(201)
+  const { token: adminToken } = await created.json<{ token: string }>()
+  const adminMeta = await call(`/api/shares/${adminToken}/meta`, withCookie(cookie))
+  expect(adminMeta.status).toBe(200)
+  expect(await adminMeta.json()).toMatchObject({ meta: { nodeCount: 1, nodeNames: ['Same'] } })
   const { token } = await create()
   const path = `/api/shares/${token}/meta`
   const meta = await call(path, withCookie(cookie))

@@ -87,8 +87,11 @@ export function aggregateBindings(access: UserAccess | null, rows: BindingRow[],
   }
 }
 
-export async function resolveUserSubscription(db: D1Database, userId: string, now: number, catalog: CatalogSnapshot, templateId?: string) {
-  const [access, rows] = await Promise.all([readUserAccess(db, { userId }), readBindings(db, userId, false)])
+export async function resolveUserSubscription(db: D1Database, userId: string, now: number, catalog: CatalogSnapshot,
+  templateId?: string, liveDefinitionsOnly = false) {
+  const [access, rows] = await Promise.all([
+    readUserAccess(db, { userId }), readBindings(db, userId, false, liveDefinitionsOnly),
+  ])
   const all = aggregateBindings(access, rows, now, catalog)
   const definition = templateId ? await db.prepare(
     'SELECT id FROM plan_definitions WHERE id=?1 OR source_id=?1 ORDER BY id=?1 DESC LIMIT 1',
