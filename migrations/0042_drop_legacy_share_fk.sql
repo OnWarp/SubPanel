@@ -29,7 +29,7 @@ BEGIN
 END;
 
 -- Restore P5 share and token guards after the table name is available.
-CREATE TRIGGER  BEFORE INSERT ON p5_membership_tokens
+CREATE TRIGGER p5_membership_token_namespace BEFORE INSERT ON p5_membership_tokens
 WHEN EXISTS (SELECT 1 FROM subscription_tokens WHERE token_digest=NEW.token_digest)
   OR EXISTS (SELECT 1 FROM legacy_subscription_routes WHERE legacy_token_digest=NEW.token_digest)
   OR EXISTS (SELECT 1 FROM user_subscription_access WHERE token_hash=NEW.token_digest)
@@ -40,13 +40,13 @@ BEGIN
   SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
 END;
 
-CREATE TRIGGER  BEFORE INSERT ON user_subscription_shares
+CREATE TRIGGER p5_member_guard_user_subscription_shares_insert BEFORE INSERT ON user_subscription_shares
 WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.token_hash)
 BEGIN
   SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
 END;
 
-CREATE TRIGGER  BEFORE UPDATE OF token_hash ON user_subscription_shares
+CREATE TRIGGER p5_member_guard_user_subscription_shares_update BEFORE UPDATE OF token_hash ON user_subscription_shares
 WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.token_hash)
 BEGIN
   SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');

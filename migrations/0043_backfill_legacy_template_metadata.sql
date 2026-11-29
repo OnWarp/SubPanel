@@ -248,13 +248,17 @@ CREATE INDEX user_entitlements_user ON user_entitlements_legacy(user_id, created
 -- Aggregate tokens from the old access table were imported by 0033,
 -- including revoked tokens. Legacy aliases and mappings retain their own
 -- digest reservations.
-CREATE TRIGGER  BEFORE INSERT ON unified_subscription_mappings
+-- Contracted fixtures also apply this section directly after 0041, where
+-- the mapping guards already exist.
+DROP TRIGGER IF EXISTS p5_member_guard_unified_subscription_mappings_insert;
+CREATE TRIGGER p5_member_guard_unified_subscription_mappings_insert BEFORE INSERT ON unified_subscription_mappings
 WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.source_token_hash)
 BEGIN
   SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
 END;
 
-CREATE TRIGGER  BEFORE UPDATE OF source_token_hash ON unified_subscription_mappings
+DROP TRIGGER IF EXISTS p5_member_guard_unified_subscription_mappings_update;
+CREATE TRIGGER p5_member_guard_unified_subscription_mappings_update BEFORE UPDATE OF source_token_hash ON unified_subscription_mappings
 WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.source_token_hash)
 BEGIN
   SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
