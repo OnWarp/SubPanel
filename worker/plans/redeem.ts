@@ -195,11 +195,10 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
   const statements = [
     ...(input.originalRedemptionId ? [requireInBatch(db, reissueGuard, ...reissueArgs)] : []),
     requireInBatch(db, `EXISTS (SELECT 1 FROM (${snapshotDefinitionSql}) current
-      WHERE version=? AND remark IS ? AND duration_seconds IS ? AND groups_json=? AND template_version_id IS ?
-      AND template_config IS ?)`, plan.id, plan.version, plan.remark, plan.duration_seconds, plan.groups_json,
-      plan.template_version_id, plan.template_config),
+      WHERE version=? AND remark IS ? AND duration_seconds IS ? AND groups_json=?)`,
+      plan.id, plan.version, plan.remark, plan.duration_seconds, plan.groups_json),
     db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,template_version_id,config_json,created_at)
-      VALUES (?,?,?,?,?,?)`).bind(snapshotId, plan.id, plan.version, plan.template_version_id, JSON.stringify(config), now),
+      VALUES (?,?,?,?,?,?)`).bind(snapshotId, plan.id, plan.version, config.templateVersionId, JSON.stringify(config), now),
     db.prepare(`INSERT INTO p5_redeem_batches(id,plan_snapshot_id,purpose,created_by,created_at,renew_months,traffic_bytes,activation_window_seconds)
       VALUES (?,?,?,?,?,?,?,?)`).bind(batchId, snapshotId, input.purpose, actor, now, input.renewMonths ?? null, input.trafficBytes ?? null, input.activationWindowSeconds ?? null),
     db.prepare(`INSERT INTO redeem_codes

@@ -89,16 +89,13 @@ export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnaps
   try {
     const placeholders = DELIVERY_META_KEYS.map(() => '?').join(', ')
     const [subscriptions, groups, metadata, nodes] = await batch(db, [
-      db.prepare(`SELECT s.*, CASE WHEN r.id IS NOT NULL THEN 'redemption' ELSE coalesce(sc.source_type, 'legacy') END AS source_type,
-        v.id AS entitlement_version_id, v.version_no AS entitlement_version_no, coalesce(rb.template_name, t.name) AS entitlement_template_name
+      db.prepare(`SELECT s.*, CASE WHEN origin.redeemed=1 THEN 'redemption'
+        ELSE coalesce(sc.source_type, 'legacy') END AS source_type,
+        origin.version_id AS entitlement_version_id, origin.version_no AS entitlement_version_no,
+        origin.template_name AS entitlement_template_name
         FROM subscriptions s LEFT JOIN subscription_creation sc ON sc.subscription_id = s.id
-        LEFT JOIN subscription_template_origins o ON o.subscription_id = s.id
-        LEFT JOIN redemption_records r ON r.subscription_id = s.id
-        LEFT JOIN redemption_codes rc ON rc.id = r.code_id
-        LEFT JOIN redemption_batches rb ON rb.id = rc.batch_id
-        LEFT JOIN entitlement_template_versions v ON v.id = coalesce(o.version_id, rb.template_version_id)
-        LEFT JOIN entitlement_templates t ON t.id = v.template_id`),
-      db.prepare('SELECT subscription_id, group_id, position FROM subscription_groups ORDER BY subscription_id, position'),
+        LEFT JOIN delivery_template_provenance origin ON origin.subscription_id = s.id`),
+      db.prepare('SELECT subscription_id, group_id, position FROM delivery_group_order ORDER BY subscription_id, position'),
       db.prepare(`SELECT key, value FROM system_settings WHERE key IN (${placeholders})`).bind(...DELIVERY_META_KEYS),
       db.prepare('SELECT subscription_id, node_id FROM subscription_nodes ORDER BY subscription_id, position'),
     ])
@@ -236,7 +233,7 @@ export function subscriptionInsert(
 
 function groupInsert(db: AppDatabase, row: SubscriptionGroupRow): D1PreparedStatement {
   return db.prepare(
-    `INSERT INTO subscription_groups (subscription_id, group_id, position) VALUES (?, ?, ?)`,
+    `INSERT INTO delivery_group_order (subscription_id, group_id, position) VALUES (?, ?, ?)`,
   ).bind(row.subscription_id, row.group_id, row.position)
 }
 
@@ -268,7 +265,7 @@ export async function persistDeliverySnapshot(
       snapshot.subscriptions.filter((row) => row.sourceType === 'manual').map(({ id }) => id),
     )),
     db.prepare('DELETE FROM subscription_creation WHERE subscription_id IS NULL AND request_key_hash IS NULL'),
-    db.prepare('DELETE FROM subscription_groups WHERE subscription_id IN (SELECT value FROM json_each(?))').bind(idJson),
+    db.prepare('DELETE FROM delivery_group_order WHERE subscription_id IN (SELECT value FROM json_each(?))').bind(idJson),
     ...converted.rows.groupAssignments.map((row) => groupInsert(db, row)),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.schemaVersion, snapshot.schemaVersion, snapshot.updatedAt),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.revision, snapshot.revision, snapshot.updatedAt),
@@ -278,8 +275,15 @@ export async function persistDeliverySnapshot(
   ]
   if (bindingStatement) statements.push(bindingStatement)
   if (policy?.templateVersionId) {
-    statements.push(db.prepare('INSERT INTO subscription_template_origins (subscription_id, version_id) VALUES (?, ?)')
-      .bind(policy.id, policy.templateVersionId))
+    const subscription = snapshot.subscriptions.find(({ id }) => id === policy.id)
+    statements.push(db.prepare(`INSERT INTO delivery_template_provenance
+      (subscription_id, version_id, version_no, template_name, redeemed)
+      VALUES (?, (SELECT json_extract(remark,'$.template_version_id') FROM plan_definitions
+        WHERE source_type='template' AND enabled=1 AND archived_at IS NULL AND owner_user_id IS NULL
+          AND (id=?2 OR json_extract(remark,'$.template_version_id')=?2)
+          AND json_extract(remark,'$.template_version_id')=?3), ?, ?, 0)`)
+      .bind(policy.id, policy.templateVersionId, subscription?.templateVersionId ?? null,
+        subscription?.entitlementVersionNumber ?? null, subscription?.entitlementTemplateName ?? null))
   }
   if (policy?.nodeIds) {
     const nodes = JSON.stringify(policy.nodeIds)
@@ -308,7 +312,7 @@ export async function persistDeliverySnapshot(
     if (error instanceof Error && error.message.includes('NOT NULL constraint failed: system_settings.value')) {
       throw apiError(409, bindingStatement ? 'TEMPLATE_CONFLICT' : 'SUBSCRIPTION_CONFLICT', '订阅已被修改，请刷新后重试')
     }
-    if (error instanceof Error && error.message.includes('ENTITLEMENT_VERSION_UNAVAILABLE')) versionUnavailable()
+    if (error instanceof Error && error.message.includes('NOT NULL constraint failed: delivery_template_provenance.version_id')) versionUnavailable()
     if (error instanceof Error && error.message.includes('SUBSCRIPTION_NODE_UNAVAILABLE')) {
       throw apiError(422, 'SUBSCRIPTION_NODE_UNAVAILABLE', '请选择当前可用的节点')
     }

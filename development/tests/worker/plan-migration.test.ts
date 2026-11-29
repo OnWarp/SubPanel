@@ -176,7 +176,7 @@ describe('Phase 2 plan data on D1', () => {
     const codeId = 'migration:code:code_1'
     const planId = 'migration:template:template_1'
     const instanceId = 'migration:binding:["usr_2","template_3"]'
-    await installP5Schema(db)
+    await installP5Schema(db, { historical: true })
     expect(await db.prepare('SELECT batch_id, p5_batch_id, p5_snapshot_id FROM redeem_codes WHERE id=?').bind(codeId).first())
       .toEqual({ batch_id: 'batch_1', p5_batch_id: null, p5_snapshot_id: null })
     expect(await db.prepare('SELECT p5_snapshot_id FROM user_plans WHERE id=?').bind(instanceId).first())

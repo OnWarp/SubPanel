@@ -41,7 +41,7 @@ import {
   writeShareSettings,
 } from '../../../worker/shares/repository'
 import { DEFAULT_SHARE_SETTINGS, type ShareRecord, type ShareSettings } from '../../../worker/shares/schema'
-import { applyBackfillMigration, applyMigrations, installP5Schema } from './d1'
+import { applyBackfillMigration, applyDeliveryMetadataFixture, applyMigrations, installP5Schema } from './d1'
 import { createDeliveryFixturePlan, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-07-23T00:00:00.000Z'
@@ -220,6 +220,7 @@ async function counts(table: string): Promise<number> {
 beforeEach(async () => {
   await resetData()
   await applyMigrations()
+  await applyDeliveryMetadataFixture()
   await clearSharesStorage(env.DB)
   await clearDeliveryStorage(env.DB)
   await clearCatalogStorage(env.DB)

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearDeliveryStorage, readDeliveryFromD1 } from '../../../worker/delivery/d1-repository'
-import { applyMigrations } from './d1'
+import { applyDeliveryMetadataFixture, applyMigrations } from './d1'
 import { resetData } from './helpers'
 
 const NOW = '2026-07-23T00:00:00.000Z'
@@ -46,6 +46,7 @@ async function readIds(): Promise<string[]> {
 beforeEach(async () => {
   await resetData()
   await applyMigrations()
+  await applyDeliveryMetadataFixture()
   await clearDeliveryStorage(env.DB)
   await seedSnapshot()
 })
