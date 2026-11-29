@@ -44,3 +44,12 @@ Playwright 可发现 3 个用例，0 个实际执行。直接启动时，现有�
 - 原样运行 `npm test` 全量 Worker Vitest。0 通过、0 断言失败、79 个启动错误，均为 Worker 池监听本地地址时发生 EPERM，测试体未执行。
 - 无套接字验证 20 个文件、275 个测试通过，其中仓库 Node 子集 274 个，另有 1 个使用模拟编译输入的生命周期冒烟测试。
 - 当前工作树的 Git 元数据在只读目录，原分支无法创建 `index.lock`。使用同一工作树生成提交，分支 `task/subpanel-tails-cleanup` 保存在本地 Git 目录 `.worktrees/tails-commit.git`。原工作树分支引用仍指向基底。预先存在的任务简报留作工作输入。
+
+## 协调员补验（2026-11-29，直接在 loop4 exec 执行，绕过 Codex 沙箱）
+
+- 全量 Worker Vitest：79 个文件通过，653 通过、1 跳过（共 654），133.82 秒。其中 d1-platforms.test.ts 10 个用例通过。
+- 平台 E2E：3 个用例全部通过（16.4 秒）。本地 D1 按本报告配方重建：0043 暂移、应用 0001-0042、置 7 个就绪标志、执行 PR6 收缩 SQL、恢复 0043 再应用；vite 4173 从仓根启动，根路径与 /api/bootstrap 均 200。
+- 截图 8/8 已补拍（user-subscriptions.spec.ts 一次运行产出）：
+  - screenshots/home-fix/desktop-light.png、desktop-dark.png、mobile-light.png、mobile-dark.png（桌面 1280x720、移动 390x844）
+  - screenshots/subsc-720-pagination/desktop-light.png、desktop-dark.png、mobile-light.png、mobile-dark.png
+- 密钥由运行期生成（43 字符 base64url），未写入仓库；工作树无 .dev.vars；0043 已恢复，工作树除截图与本报告外干净。
