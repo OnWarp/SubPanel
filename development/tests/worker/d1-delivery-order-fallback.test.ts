@@ -14,7 +14,7 @@ const ENCRYPTED = {
 
 async function insertSubscription(id: string, tokenHash: string, tokenPrefix: string): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO subscriptions (
+    `INSERT INTO delivery_subscriptions (
       id, user_id, name, token_hash, token_prefix, encrypted_token,
       enabled, default_client, revision, starts_at, expires_at, created_at, updated_at
     ) VALUES (?, NULL, ?, ?, ?, ?, 1, 'mihomo', 1, NULL, NULL, ?, ?)`,

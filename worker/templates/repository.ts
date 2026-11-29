@@ -61,7 +61,7 @@ export function bindingWrite(db: D1Database, id: string, input: BindingInput, no
       AND (? IS NULL OR EXISTS (
         SELECT 1 FROM subscription_templates WHERE id=? AND archived=0 AND published_id IS NOT NULL
       ))
-      AND (? = 0 OR EXISTS (SELECT 1 FROM subscriptions WHERE id=?))
+      AND (? = 0 OR EXISTS (SELECT 1 FROM delivery_subscriptions WHERE id=?))
       THEN ? ELSE NULL END, ?)
     ON CONFLICT(subscription_id) DO UPDATE SET
       mode=excluded.mode, template_id=excluded.template_id,

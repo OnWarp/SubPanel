@@ -290,8 +290,16 @@ function orderedMigrationQueries(sql: string) {
 }
 
 export async function applyDeliveryMetadataFixture(db: D1Database = env.DB) {
-  // These Delivery fixtures intentionally stop before the plan and P5 schema.
-  await db.batch(orderedMigrationQueries(deliveryMetadataSql).map(query => db.prepare(query)))
+  // Stage the PR6 parent name without contracting the template fixtures.
+  await applyBackfillMigration(db)
+  // These Delivery fixtures stop before the plan and P5 schema.
+  await applyD1Migrations(db, [{
+    name: 'fixture-delivery-metadata',
+    queries: [
+      'ALTER TABLE subscriptions RENAME TO legacy_subscriptions_archive',
+      ...orderedMigrationQueries(deliveryMetadataSql),
+    ],
+  }])
 }
 
 export async function replayTemplateMetadataMigration(db: D1Database = env.DB) {
@@ -426,19 +434,17 @@ export async function applyBackfillMigration(db: D1Database = env.DB) {
 }
 
 export async function applyShareFkRetirement(db: D1Database = env.DB) {
-  await applyD1Migrations(db, [{
-    name: '0042_drop_legacy_share_fk.sql',
-    queries: [
-      ...splitSqlStatements(shareFkRetirementSql.replace(triggerPattern, '')),
-      ...(shareFkRetirementSql.match(triggerPattern) ?? []),
-    ],
-  }])
+  await db.batch(orderedMigrationQueries(shareFkRetirementSql).map(query => db.prepare(query)))
 }
 
 export async function applyContraction(db: D1Database = env.DB) {
   await applyMigrations(db)
   await applyBackfillMigration(db)
-  await applyShareFkRetirement(db)
+  // This historical fixture applies PR6 before P5 exists.
+  const preP5ShareSql = shareFkRetirementSql.split('-- Restore P5 share and token guards')[0]
+  await applyD1Migrations(db, [{
+    name: '0042_drop_legacy_share_fk.sql', queries: orderedMigrationQueries(preP5ShareSql),
+  }])
   const flags = [
     'accounts_d1_ready', 'apps_d1_ready', 'catalog_d1_ready', 'delivery_d1_ready',
     'shares_d1_ready', 'unified_subscription_ready', 'unified_subscription_public_ready',
