@@ -1,9 +1,6 @@
-import { randomSubscriptionToken } from './subscription-token.js'
 import { apiError } from '../platform/api-error.js'
-import { decryptText, encryptedValueSchema, hashToken, readCryptoMaterial } from '../platform/crypto.js'
-import { ACCOUNTS_D1_READY_KEY, CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
+import { ACCOUNTS_D1_READY_KEY, CATALOG_D1_READY_KEY, isModuleReady } from '../db/module-switch.js'
 import type { RenderClient } from '../renderers/index.js'
-import { createToken } from './service.js'
 
 export const userSubscriptionReady = 'unified_subscription_ready'
 export const userSubscriptionPublicReady = 'unified_subscription_public_ready'
@@ -31,47 +28,21 @@ export type UserAccess = {
 
 export function readUserAccess(db: D1Database, identity: { userId: string } | { tokenHash: string }) {
   return db.prepare(`SELECT u.id AS user_id, u.enabled AS account_enabled, u.deleted_at,
-    a.token_hash, a.encrypted_token, a.enabled, a.default_client, a.revision
-    FROM users u LEFT JOIN user_subscription_access a ON a.user_id=u.id
-    WHERE ${'userId' in identity ? 'u.id' : 'a.token_hash'}=?`)
-    .bind('userId' in identity ? identity.userId : identity.tokenHash).first<UserAccess>()
+    t.token_digest AS token_hash, t.token_ciphertext AS encrypted_token, NULL AS default_client,
+    CASE WHEN t.id IS NOT NULL THEN (SELECT count(*) FROM subscription_tokens h
+      WHERE h.user_id=u.id AND h.scope='aggregate') END AS revision,
+    EXISTS (SELECT 1 FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
+      WHERE i.user_id=u.id AND i.status='active' AND p.enabled=1 AND p.archived_at IS NULL
+        AND (p.owner_user_id IS NULL OR p.owner_user_id=u.id)
+        AND i.starts_at<=?1 AND (i.expires_at IS NULL OR i.expires_at>?1)) AS enabled
+    FROM users u LEFT JOIN subscription_tokens t
+      ON t.user_id=u.id AND t.scope='aggregate' AND t.revoked_at IS NULL
+    WHERE ${'userId' in identity ? 'u.id' : 't.token_digest'}=?2`)
+    .bind(Date.now(), 'userId' in identity ? identity.userId : identity.tokenHash).first<UserAccess>()
 }
 
 export function accountAvailable(access: UserAccess | null): access is UserAccess {
   return access !== null && access.account_enabled === 1 && access.deleted_at === null
-}
-
-export async function prepareUserAccess(env: DataEnv, userId: string, now: string) {
-  const token = await createToken(env.DATA, randomSubscriptionToken())
-  return env.DB.prepare(`INSERT INTO user_subscription_access
-    (user_id,token_hash,token_prefix,encrypted_token,enabled,created_at,updated_at)
-    SELECT id,?,?,?,1,?,? FROM users WHERE id=? AND enabled=1 AND deleted_at IS NULL
-    ON CONFLICT(user_id) DO NOTHING`)
-    .bind(token.tokenHash, token.tokenPrefix, JSON.stringify(token.encryptedToken), now, now, userId)
-}
-
-export async function resetUserToken(env: DataEnv, userId: string, expectedRevision: number, actor: string) {
-  const { tokenHash, tokenPrefix, encryptedToken } = await createToken(env.DATA, randomSubscriptionToken())
-  const now = new Date().toISOString()
-  const [result] = await env.DB.batch([
-    env.DB.prepare(`UPDATE user_subscription_access SET token_hash=?,token_prefix=?,encrypted_token=?,
-      revision=revision+1,updated_at=? WHERE user_id=? AND revision=? AND enabled=1
-      AND EXISTS (SELECT 1 FROM users WHERE id=? AND enabled=1 AND deleted_at IS NULL)`)
-      .bind(tokenHash, tokenPrefix, JSON.stringify(encryptedToken), now, userId, expectedRevision, userId),
-    env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,action,target_type,target_id,detail,created_at)
-      SELECT ?,?,'subscription.user_token_reset','user',?,'{}',? WHERE changes()=1`)
-      .bind(crypto.randomUUID(), actor, userId, now),
-  ])
-  if (result.meta.changes !== 1) throw bindingConflict()
-  return { revision: expectedRevision + 1 }
-}
-
-export async function revealUserToken(env: DataEnv, access: UserAccess | null) {
-  if (!accountAvailable(access) || access.enabled !== 1 || !access.encrypted_token) return null
-  const encrypted = encryptedValueSchema.parse(JSON.parse(access.encrypted_token))
-  const token = await decryptText(encrypted, (await readCryptoMaterial(env.DATA)).encryptionKey)
-  if (await hashToken(token) !== access.token_hash) throw subscriptionNotFound()
-  return token
 }
 
 export async function unifiedOperationsEnabled(db: D1Database) {

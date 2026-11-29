@@ -1,8 +1,6 @@
-import { adminRedemptionRoutes, userRedemptionRoutes } from './redemption/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
 import { adminManagementRoutes } from './admin/routes.js'
 import { auditAdminMutation } from './admin/audit.js'
-import { adminPlanRoutes, userPlanRoutes } from './delivery/plan-routes.js'
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from './app-env.js'
 import { accountRoutes } from './accounts/account-routes.js'
@@ -13,7 +11,6 @@ import { adminRegistrationRoutes, registrationRoutes } from './accounts/registra
 import { catalogRoutes } from './catalog/routes.js'
 import { ApiError } from './platform/api-error.js'
 import { noStore, originGuard, securityHeaders, SHELL_CONTENT_SECURITY_POLICY } from './platform/http.js'
-import { entitlementTemplateRoutes } from './delivery/entitlement-template-routes.js'
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
@@ -50,8 +47,6 @@ app.route('/api', registrationRoutes)
 app.use('/api/account', requireAuth)
 app.use('/api/account/*', requireAuth)
 app.route('/api/account', accountRoutes)
-app.use('/api/me/redemptions/*', requireAuth)
-app.route('/api/me/redemptions', userRedemptionRoutes)
 app.route('/api/me', userPhase3Routes)
 app.use('/api/subscriptions', requireAuth)
 app.use('/api/subscriptions/*', requireAuth)
@@ -79,11 +74,8 @@ app.get('/api/admin/operations/status', async c => {
   return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
 })
 app.route('/api/admin', adminManagementRoutes)
-app.route('/api/admin', adminRedemptionRoutes)
 app.route('/api/admin', adminAccountRoutes)
-app.route('/api/admin', adminPlanRoutes)
 app.route('/api/admin', adminPhase3Routes)
-app.route('/api/account', userPlanRoutes)
 app.route('/api/admin', adminRegistrationRoutes)
 app.route('/api/admin', migrationRoutes)
 app.route('/api/admin', adminSystemRoutes)
@@ -95,7 +87,6 @@ app.route('/api/account', userDomainRoutes)
 app.route('/api', publicSystemRoutes)
 app.route('/', domainProbeRoutes)
 app.route('/api/admin/catalog', catalogRoutes)
-app.route('/api/admin/subscription-templates', entitlementTemplateRoutes)
 app.route('/api/admin/compile-jobs', compileJobRoutes)
 app.route('/api/user/nodes', userNodeRoutes)
 app.route('/api/shares', shareRoutes)

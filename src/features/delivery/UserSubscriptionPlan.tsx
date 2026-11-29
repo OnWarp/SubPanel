@@ -31,6 +31,7 @@ export type AdminSubscriptionSummary = {
   permanent: boolean
   nodes: SubscriptionNode[]
   subscriptionUrl: string | null
+  tokenRevision: number | null
   logs: { id: string; action: string; createdAt: string }[]
 }
 const bindingStatus = { active: '有效', paused: '已暂停', revoked: '已撤销' }
@@ -272,7 +273,8 @@ export function UserSubscriptionPlan({ user, details }: { user: UserSummary; det
     const expectedRevision = list.revision
     try {
       if (action.mode === 'reset') {
-        await api(`${summaryPath}/reset-token`, { method: 'POST', body: jsonBody({ expectedRevision }) })
+        if (summary.tokenRevision === null) return
+        await api(`${summaryPath}/reset-token`, { method: 'POST', body: jsonBody({ expectedRevision: summary.tokenRevision }) })
       } else {
         await api(`${path}/${encodeURIComponent(action.templateId ?? '')}`, {
           method: 'PUT', body: jsonBody({ expectedRevision, mode: action.mode, requestId: action.requestId }),
@@ -307,7 +309,7 @@ export function UserSubscriptionPlan({ user, details }: { user: UserSummary; det
         label="复制统一订阅链接" variant="secondary" onError={() => setCopyError(true)} onCopied={() => setCopyError(false)} />}
       <Button variant="secondary" onClick={() => setPreview(true)}>节点预览</Button>
       {summary.subscriptionUrl && <RowActions label="订阅链接更多操作" actions={[
-        { label: '重置链接', danger: true, disabled: actionsUnavailable, onClick: () => start('reset') },
+        { label: '重置链接', danger: true, disabled: actionsUnavailable || summary.tokenRevision == null, onClick: () => start('reset') },
       ]} />}
     </div>}>
       {summary.subscriptionUrl ? null : <p>订阅链接暂不可用</p>}

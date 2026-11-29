@@ -480,7 +480,7 @@ export async function listActiveTokens(db: D1Database, userId: string) {
 }
 
 export async function changeToken(env: DataEnv, userId: string, instanceId: string | null, actor: string,
-  mode: 'copy' | 'reset', legacyRevision?: number) {
+  mode: 'copy' | 'reset', expectedRevision?: number) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
   if (instanceId === null && await hasOnlyActivationGatedPlans(db, userId)) {
@@ -513,16 +513,11 @@ export async function changeToken(env: DataEnv, userId: string, instanceId: stri
     requireInBatch(db, `${usableUser} AND (SELECT id ${active}) IS ?`, userId, scope, target, previous?.id ?? null),
     ...(instanceId === null ? [] : [requireInBatch(db,
       `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND user_id=? AND status<>'revoked' AND ${ownedPlan} AND ${activationAllowed('user_plans.id')})`, instanceId, userId)]),
-    ...(legacyRevision === undefined ? [] : [requireInBatch(db,
-      'EXISTS (SELECT 1 FROM user_subscription_access WHERE user_id=? AND revision=? AND enabled=1)', userId, legacyRevision)]),
+    ...(expectedRevision === undefined ? [] : [requireInBatch(db,
+      `(SELECT count(*) FROM subscription_tokens WHERE scope=? AND ${column}=?)=?`,
+      scope, target, expectedRevision)]),
     ...(mode === 'reset' ? revokeTargetCredentials(db, scope, target, stamp) : []),
     subscriptionTokens.prepareCreate(db, row),
-    ...(scope === 'aggregate' ? [db.prepare(`INSERT INTO user_subscription_access
-      (user_id,token_hash,token_prefix,encrypted_token,enabled,created_at,updated_at)
-      VALUES (?,?,'',?,1,?,?)
-      ON CONFLICT(user_id) DO UPDATE SET token_hash=excluded.token_hash,token_prefix='',
-        encrypted_token=excluded.encrypted_token,enabled=1,revision=revision+1,updated_at=excluded.updated_at`)
-      .bind(userId, row.token_digest, row.token_ciphertext, stamp, stamp)] : []),
     auditStatement(db, actor, `plan.token.${mode === 'copy' ? 'create' : 'reset'}`,
       scope === 'aggregate' ? 'user' : 'user_plan', target),
   ])
