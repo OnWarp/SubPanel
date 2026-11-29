@@ -163,7 +163,22 @@ adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
   return c.body(null, 204)
 })
 mountPlanCollection('/plan-definitions')
-// /plans collection GET, POST and DELETE stay on the legacy catalog router and dispatch here when the request is a definition.
+adminPhase3Routes.get('/plans', listDefinitionsResponse)
+adminPhase3Routes.post('/plans', async c => {
+  const body = await readJson(c, z.unknown())
+  if (body && typeof body === 'object' && !Array.isArray(body) && 'nodeGroupIds' in body) {
+    return createDefinitionResponse(c, body)
+  }
+  return c.notFound()
+})
+adminPhase3Routes.delete('/plans/:id', async c => {
+  if (!c.req.raw.body) return c.notFound()
+  const body = await readJson(c, z.unknown())
+  if (body && typeof body === 'object' && !Array.isArray(body) && 'version' in body && typeof body.version === 'number') {
+    return archiveDefinitionResponse(c, c.req.param('id'), body)
+  }
+  return c.notFound()
+})
 mountPlanCollection('/plans')
 
 adminPhase3Routes.get('/users/:id/plans', async c => {
