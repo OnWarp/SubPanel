@@ -1,5 +1,4 @@
-import { createFixtureAccount } from './helpers'
-import { env, exports } from 'cloudflare:workers'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearAppsStorage } from '../../../worker/apps/d1-repository'
 import { readApps, writeApps } from '../../../worker/apps/repository'
@@ -15,7 +14,7 @@ import {
 } from '../../../worker/db/module-switch'
 import { runModuleImport } from '../../../worker/migration/run'
 import { applyMigrations } from './d1'
-import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { resetData } from './helpers'
 
 const NOW = '2026-07-23T00:00:00.000Z'
 const LATER = '2026-07-23T01:00:00.000Z'
@@ -302,42 +301,5 @@ describe('apps D1 repository and import', () => {
     expect(stored.platforms.map((platform) => platform.id)).toEqual(['plt_1', 'plt_2'])
     expect(stored.platforms[0].documentationUrl).toBe('https://example.com/docs/ios')
     expect(stored.platforms[1].documentationUrl).toBeUndefined()
-  })
-})
-
-describe('POST /api/admin/migration/run', () => {
-  it('requires an administrator and imports the requested module', async () => {
-    await setupAdmin()
-    const saved = await writeCatalog(env, catalogFixture(), NOW)
-    const anonymous = await exports.default.fetch(`${TEST_ORIGIN}/api/admin/migration/run`, jsonRequest({ module: 'catalog' }))
-    expect(anonymous.status).toBe(401)
-
-    const admin = await login()
-    await createFixtureAccount('migrator', 'migrator-password')
-    const user = await login('migrator', 'migrator-password')
-    const forbidden = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'catalog' }, withCookie(user)),
-    )
-    expect(forbidden.status).toBe(403)
-
-    const response = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'catalog' }, withCookie(admin)),
-    )
-    expect(response.status).toBe(200)
-    const body = await response.json() as { ready: boolean, module: string, anomalies: string[] }
-    expect(body.module).toBe('catalog')
-    expect(body.ready).toBe(true)
-    expect(body.anomalies).toEqual([])
-    expect(await readCatalog(env)).toEqual(saved)
-
-    const repeated = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'catalog' }, withCookie(admin)),
-    )
-    expect(repeated.status).toBe(200)
-    expect(await counts('sources')).toBe(3)
-    expect(await counts('nodes')).toBe(2)
   })
 })

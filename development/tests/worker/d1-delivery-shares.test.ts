@@ -1,17 +1,16 @@
-import { createFixtureAccount } from './helpers'
 import { readAccounts } from '../../../worker/accounts/repository'
 import { userAnchorStatements } from '../../../worker/db/ensure-users'
 import { createToken } from '../../../worker/delivery/service'
 import { assignPlan } from '../../../worker/plans/service'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
+import { writeCatalog } from '../../../worker/catalog/repository'
 import type { CatalogSnapshot } from '../../../worker/catalog/schema'
 import { clearAppsStorage } from '../../../worker/apps/d1-repository'
 import { clearCatalogStorage } from '../../../worker/catalog/d1-repository'
 import { renderEntitledSubscription } from '../../../worker/delivery/compiler'
 import { clearDeliveryStorage } from '../../../worker/delivery/d1-repository'
-import { DELIVERY_KEY, readDelivery, writeDelivery } from '../../../worker/delivery/repository'
+import { readDelivery, writeDelivery } from '../../../worker/delivery/repository'
 import type { DeliverySnapshot } from '../../../worker/delivery/schema'
 import {
   APPS_D1_READY_KEY,
@@ -218,13 +217,6 @@ async function counts(table: string): Promise<number> {
   return Number(row?.count ?? 0)
 }
 
-async function groupIdsFor(subscriptionId: string): Promise<string[]> {
-  const rows = await env.DB.prepare(
-    'SELECT group_id FROM subscription_groups WHERE subscription_id = ? ORDER BY position',
-  ).bind(subscriptionId).all<{ group_id: string }>()
-  return rows.results.map((row) => row.group_id)
-}
-
 beforeEach(async () => {
   await resetData()
   await applyMigrations()
@@ -240,100 +232,21 @@ beforeEach(async () => {
   ).run()
 })
 
-describe('delivery D1 repository and import', () => {
-  it('keeps KV until the flag is set and then reads the same snapshot from D1', async () => {
-    await setupAdmin()
-    const catalog = await writeCatalog(env, catalogFixture(), NOW)
-    const saved = await writeDelivery(env, deliveryFixture(), NOW)
-    expect(await readDelivery(env)).toEqual(saved)
-    expect(await counts('subscriptions')).toBe(0)
-    expect(await counts('subscription_groups')).toBe(0)
-    const kvRaw = await env.DATA.get(DELIVERY_KEY)
-    expect(kvRaw).not.toBeNull()
-
-    await expect(runModuleImport(env, 'delivery', LATER)).rejects.toThrow('订阅迁移校验未通过')
-    expect(await isModuleReady(env.DB, DELIVERY_D1_READY_KEY)).toBe(false)
-    expect(await readDelivery(env)).toEqual(saved)
-    expect(await counts('subscriptions')).toBe(0)
-
-    await runModuleImport(env, 'catalog', LATER)
-    expect(await readCatalog(env)).toEqual(catalog)
-    const report = await runModuleImport(env, 'delivery', LATER)
-    expect(report).toMatchObject({
-      module: 'delivery',
-      skipped: 0,
-      anomalies: [],
-      ready: true,
-      counts: { subscriptions: 2, subscriptionGroups: 2 },
-    })
-    expect(report.converted).toBe(4)
-    expect(await isModuleReady(env.DB, DELIVERY_D1_READY_KEY)).toBe(true)
-    expect(await readDelivery(env)).toEqual(saved)
-    const stored = await readDelivery(env)
-    expect(stored.subscriptions.map((item) => item.id)).toEqual(['sub_2', 'sub_1'])
-    const active = stored.subscriptions.find((item) => item.id === 'sub_1')
-    const stopped = stored.subscriptions.find((item) => item.id === 'sub_2')
-    expect(active?.groupIds).toEqual(['grp_2', 'grp_1'])
-    expect(await groupIdsFor('sub_1')).toEqual(['grp_2', 'grp_1'])
-    expect(active).toMatchObject({
-      tokenHash: HASH_SUB_1,
-      tokenPrefix: 'tokpre01',
-      encryptedToken: ENCRYPTED,
-      enabled: true,
-      revision: 2,
-      startsAt: 1_700_000_000_000,
-      expiresAt: 1_800_000_000_000,
-    })
-    expect(stopped).toMatchObject({
-      tokenHash: HASH_SUB_2,
-      enabled: false,
-      startsAt: null,
-      expiresAt: null,
-      groupIds: [],
-    })
-
-    const renamed = {
-      ...saved,
-      subscriptions: saved.subscriptions.map((item) => item.id === 'sub_1' ? { ...item, name: '改名' } : item),
-    }
-    const updated = await writeDelivery(env, renamed, LATER)
-    expect(updated.subscriptions.find((item) => item.id === 'sub_1')?.name).toBe('改名')
-    expect(updated.revision).toBe(saved.revision + 1)
-    expect(await readDelivery(env)).toEqual(updated)
-    expect(await env.DATA.get(DELIVERY_KEY)).toBe(kvRaw)
-    expect(await counts('subscriptions')).toBe(2)
-
-    const again = await runModuleImport(env, 'delivery', LATER)
-    expect(again.counts).toEqual(report.counts)
-    expect(await counts('subscriptions')).toBe(2)
-    expect(await counts('subscription_groups')).toBe(2)
-    expect(await readDelivery(env)).toEqual(saved)
-    expect(await groupIdsFor('sub_1')).toEqual(['grp_2', 'grp_1'])
-  })
-
-  it('rejects a corrupt KV snapshot without setting the flag', async () => {
-    await env.DATA.put(DELIVERY_KEY, '{}')
-    await expect(runModuleImport(env, 'delivery')).rejects.toThrow('订阅快照无法读取')
-    expect(await isModuleReady(env.DB, DELIVERY_D1_READY_KEY)).toBe(false)
-    expect(await counts('subscriptions')).toBe(0)
-  })
-
-  it('rejects a subscription group that is not in D1 and leaves readers on KV', async () => {
-    await setupAdmin()
-    await writeCatalog(env, catalogFixture(), NOW)
-    await runModuleImport(env, 'catalog', NOW)
-    const saved = await writeDelivery(env, {
-      ...deliveryFixture(),
-      subscriptions: deliveryFixture().subscriptions.map((item) => item.id === 'sub_1'
-        ? { ...item, groupIds: ['grp_9'] }
-        : item),
-    }, NOW)
-    await expect(runModuleImport(env, 'delivery', LATER)).rejects.toThrow('订阅迁移校验未通过')
-    expect(await isModuleReady(env.DB, DELIVERY_D1_READY_KEY)).toBe(false)
-    expect(await readDelivery(env)).toEqual(saved)
-    expect(await counts('subscriptions')).toBe(0)
-    expect(await counts('subscription_groups')).toBe(0)
-  })
+it('preserves subscription and group order through a D1 snapshot update', async () => {
+  await setupAdmin()
+  await markModuleReady(env.DB, CATALOG_D1_READY_KEY, NOW)
+  await writeCatalog(env, { ...catalogFixture(), revision: 0 }, NOW)
+  await markModuleReady(env.DB, DELIVERY_D1_READY_KEY, NOW)
+  const saved = await writeDelivery(env, { ...deliveryFixture(), revision: 0 }, NOW)
+  expect(await readDelivery(env)).toEqual(saved)
+  expect(saved.subscriptions.map(({ id }) => id)).toEqual(['sub_2', 'sub_1'])
+  expect(saved.subscriptions.find(({ id }) => id === 'sub_1')?.groupIds).toEqual(['grp_2', 'grp_1'])
+  const updated = await writeDelivery(env, {
+    ...saved,
+    subscriptions: saved.subscriptions.map((item) => item.id === 'sub_1' ? { ...item, name: '改名' } : item),
+  }, LATER)
+  expect(updated.revision).toBe(saved.revision + 1)
+  expect(await readDelivery(env)).toEqual(updated)
 })
 
 describe('shares D1 repository and import', () => {
@@ -532,7 +445,8 @@ describe('subscription compile on D1 matches KV', () => {
     expect(kvArtifacts.every((artifact) => artifact.outputNodes === 1 && artifact.body.length > 0)).toBe(true)
 
     await markModuleReady(env.DB, CATALOG_D1_READY_KEY, LATER)
-    await runModuleImport(env, 'delivery', LATER)
+    await markModuleReady(env.DB, DELIVERY_D1_READY_KEY, LATER)
+    await writeDelivery(env, { ...saved, revision: 0 }, LATER)
     const fromD1 = (await readDelivery(env)).subscriptions.find((item) => item.id === 'sub_1')
     expect(fromD1).toEqual(enabled)
     const d1Artifacts = await Promise.all(CLIENT_IDS.map(client => renderEntitledSubscription(env, fromD1!, client, COMPILE_NOW)))
@@ -540,66 +454,15 @@ describe('subscription compile on D1 matches KV', () => {
   })
 })
 
-describe('POST /api/admin/migration/run delivery and shares', () => {
-  it('requires an administrator, rejects delivery import, and still imports shares', async () => {
-    await setupAdmin()
-    const catalog = await writeCatalog(env, catalogFixture(), NOW)
-    await writeDelivery(env, deliveryFixture(), NOW)
-    const share = shareRecord()
-    await writeShare(env, share)
-    await writeShareSettings(env, shareSettingsFixture())
-    await env.DATA.put(SHARE_SEQ_KEY, JSON.stringify({ next: 4 }))
-
-    const anonymous = await exports.default.fetch(`${TEST_ORIGIN}/api/admin/migration/run`, jsonRequest({ module: 'delivery' }))
-    expect(anonymous.status).toBe(401)
-    const anonymousShares = await exports.default.fetch(`${TEST_ORIGIN}/api/admin/migration/run`, jsonRequest({ module: 'shares' }))
-    expect(anonymousShares.status).toBe(401)
-
-    const admin = await login()
-    await createFixtureAccount('migrator', 'migrator-password')
-    const user = await login('migrator', 'migrator-password')
-    const forbidden = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'delivery' }, withCookie(user)),
-    )
-    expect(forbidden.status).toBe(403)
-    const forbiddenShares = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'shares' }, withCookie(user)),
-    )
-    expect(forbiddenShares.status).toBe(403)
-
-    const catalogResponse = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'catalog' }, withCookie(admin)),
-    )
-    expect(catalogResponse.status).toBe(200)
-    expect(await readCatalog(env)).toEqual(catalog)
-
+it('returns 404 to an administrator for each retired module import', async () => {
+  await setupAdmin()
+  const admin = await login()
+  for (const module of ['catalog', 'apps', 'delivery', 'shares']) {
     const response = await exports.default.fetch(
       `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'delivery' }, withCookie(admin)),
+      jsonRequest({ module }, withCookie(admin)),
     )
-    expect(response.status).toBe(422)
-    expect(await counts('subscriptions')).toBe(0)
-
-    const sharesResponse = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'shares' }, withCookie(admin)),
-    )
-    expect(sharesResponse.status).toBe(200)
-    const sharesBody = await sharesResponse.json() as { ready: boolean, module: string, anomalies: string[] }
-    expect(sharesBody.module).toBe('shares')
-    expect(sharesBody.ready).toBe(true)
-    expect(sharesBody.anomalies).toEqual([])
-    expect(await readShare(env, share.tokenHash)).toEqual(share)
-    expect(await readShareSettings(env)).toEqual(shareSettingsFixture())
-
-    const repeatedShares = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/migration/run`,
-      jsonRequest({ module: 'shares' }, withCookie(admin)),
-    )
-    expect(repeatedShares.status).toBe(200)
-    expect(await counts('shares')).toBe(1)
-  })
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ error: { code: 'NOT_FOUND' } })
+  }
 })

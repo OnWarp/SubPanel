@@ -15,7 +15,6 @@ import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
 import { readCronStatus } from './operations/cron.js'
-import { migrationRoutes } from './migration/routes.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
 import { adminDomainRoutes, domainProbeRoutes, publicSystemRoutes, userDomainRoutes } from './domains/routes.js'
@@ -77,7 +76,6 @@ app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', adminAccountRoutes)
 app.route('/api/admin', adminPhase3Routes)
 app.route('/api/admin', adminRegistrationRoutes)
-app.route('/api/admin', migrationRoutes)
 app.route('/api/admin', adminSystemRoutes)
 app.route('/api/admin', adminDomainRoutes)
 app.route('/api/admin', adminTicketRoutes)

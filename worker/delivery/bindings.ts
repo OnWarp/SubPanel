@@ -3,7 +3,8 @@ import { expiryFromDuration } from '../../shared/subscription-duration.js'
 import { apiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { durationSchema, entitlementConfigSchema, templateStatusSchema } from './entitlement-templates.js'
+import { durationSchema } from './duration-schema.js'
+import { bindingConfigSchema, type templateStatusSchema } from './entitlement-templates.js'
 import { bindingConflict, subscriptionNotFound } from './user-access.js'
 import { findDefinition, planMetadata } from './plans.js'
 import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
@@ -113,7 +114,7 @@ export function bindingConfig(template: Template) {
   if (template.schema_version !== 1 || !template.config_json) {
     throw apiError(409, 'ENTITLEMENT_VERSION_UNAVAILABLE', '模板版本不可用')
   }
-  return entitlementConfigSchema.parse(JSON.parse(template.config_json))
+  return bindingConfigSchema.parse(JSON.parse(template.config_json))
 }
 
 type Operation = z.infer<typeof bindingInput> | z.infer<typeof replaceInput>

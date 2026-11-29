@@ -9,16 +9,8 @@ import {
 } from '../catalog/d1-repository.js'
 import { readCatalogKv } from '../catalog/repository.js'
 import {
-  deliveryCounts,
-  persistDeliverySnapshot,
-  readDeliveryFromD1,
-  type DeliveryCounts,
-} from '../delivery/d1-repository.js'
-import { readDeliveryKv } from '../delivery/repository.js'
-import {
   APPS_D1_READY_KEY,
   CATALOG_D1_READY_KEY,
-  DELIVERY_D1_READY_KEY,
   SHARES_D1_READY_KEY,
   markModuleReady,
   type DataEnv,
@@ -35,17 +27,16 @@ import { getShareSettings } from '../db/settings-repository.js'
 import { shareRecordSchema, type ShareRecord } from '../shares/schema.js'
 import { convertApps } from './apps.js'
 import { convertCatalog } from './catalog.js'
-import { convertDelivery } from './delivery.js'
 import { convertShares } from './shares.js'
 
-export type MigrationModule = 'catalog' | 'apps' | 'delivery' | 'shares'
+export type MigrationModule = 'catalog' | 'apps' | 'shares'
 
 export type MigrationReport = {
   module: MigrationModule
   converted: number
   skipped: number
   anomalies: string[]
-  counts: CatalogCounts | AppsCounts | DeliveryCounts | SharesCounts
+  counts: CatalogCounts | AppsCounts | SharesCounts
   ready: boolean
 }
 
@@ -146,57 +137,6 @@ async function importApps(env: DataEnv, now: string): Promise<MigrationReport> {
   return { ...report, ready: true }
 }
 
-async function importDelivery(env: DataEnv, now: string): Promise<MigrationReport> {
-  let snapshot
-  try {
-    snapshot = await readDeliveryKv(env.DATA)
-  } catch {
-    throw new MigrationError('MIGRATION_SOURCE_INVALID', '订阅快照无法读取')
-  }
-  if ((await readDeliveryFromD1(env.DB)).subscriptions.some(subscription =>
-    subscription.planId || subscription.templateVersionId || subscription.nodeIds?.length)) {
-    throw new MigrationError('MIGRATION_VERIFY_FAILED', 'D1 已包含订阅计划、模板来源或指定节点，不能用旧 KV 快照覆盖')
-  }
-  const converted = convertDelivery(snapshot)
-  const accounts = await readAccounts(env)
-  try {
-    await persistDeliverySnapshot(env.DB, snapshot, accounts.users)
-  } catch {
-    const counts = await deliveryCounts(env.DB).catch(() => ({ subscriptions: 0, subscriptionGroups: 0 }))
-    throw new MigrationError('MIGRATION_VERIFY_FAILED', '订阅迁移校验未通过', {
-      module: 'delivery',
-      converted: converted.report.converted,
-      skipped: converted.report.skipped,
-      anomalies: converted.report.anomalies,
-      counts,
-      ready: false,
-    })
-  }
-  let stored
-  try {
-    stored = await readDeliveryFromD1(env.DB)
-  } catch {
-    stored = null
-  }
-  const counts = await deliveryCounts(env.DB)
-  const countsMatch = counts.subscriptions === converted.rows.subscriptions.length
-    && counts.subscriptionGroups === converted.rows.groupAssignments.length
-  const relationsMatch = stored !== null && sameJson(stored, snapshot)
-  const report: MigrationReport = {
-    module: 'delivery',
-    converted: converted.report.converted,
-    skipped: converted.report.skipped,
-    anomalies: converted.report.anomalies,
-    counts,
-    ready: false,
-  }
-  if (!countsMatch || !relationsMatch) {
-    throw new MigrationError('MIGRATION_VERIFY_FAILED', '订阅迁移校验未通过', report)
-  }
-  await markModuleReady(env.DB, DELIVERY_D1_READY_KEY, now)
-  return { ...report, ready: true }
-}
-
 function sortShares(records: readonly ShareRecord[]): ShareRecord[] {
   return [...records].sort((left, right) => left.id.localeCompare(right.id))
 }
@@ -279,6 +219,5 @@ export async function runModuleImport(
 ): Promise<MigrationReport> {
   if (module === 'catalog') return importCatalog(env, now)
   if (module === 'apps') return importApps(env, now)
-  if (module === 'delivery') return importDelivery(env, now)
   return importShares(env, now)
 }
