@@ -1,13 +1,13 @@
 import { readAccounts } from '../accounts/repository.js'
 import { readCatalog } from '../catalog/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { SUBSCRIPTION_LINK_PLATFORMS } from '../domains/platforms.js'
+import { listPlatformSettings } from '../domains/service.js'
 import type { RenderClient } from '../renderers/index.js'
 import type { Template } from '../templates/validation.js'
 import { resolveEntitlement, prepareSubscriptionRender, type AccessSnapshot, type ZeroNodeReason } from './compiler.js'
 import { subscriptionRowStatus } from './expiry.js'
 import { listPlans } from './plans.js'
-import type { Subscription } from './schema.js'
+import { clientIdSchema, type Subscription } from './schema.js'
 
 export const SUBSCRIPTION_STATUSES = [
   'pending',
@@ -88,26 +88,6 @@ const USER_LABEL: Record<SubscriptionStatus, string> = {
   incompatible: '当前客户端没有兼容节点',
 }
 
-// Clash-family aliases render through Mihomo, which is the only client that
-// expands proxy groups and rules. Every other displayed platform is a node list.
-const FULL_RULE_PLATFORMS = new Set(['mihomo', 'clash', 'clash-meta', 'stash'])
-
-const PLATFORM_RENDER: Record<string, RenderClient> = {
-  auto: 'generic',
-  mihomo: 'mihomo',
-  clash: 'mihomo',
-  'clash-meta': 'mihomo',
-  stash: 'mihomo',
-  singbox: 'singbox',
-  karing: 'singbox',
-  surge: 'surge',
-  loon: 'loon',
-  quantumultx: 'quantumultx',
-  v2rayn: 'v2rayn',
-  nekobox: 'nekobox',
-  shadowrocket: 'shadowrocket',
-}
-
 const AUTO_NOTE = '识别到 Mihomo 时输出完整规则配置，识别失败回退为通用节点列表'
 
 export function lifecycleStatus(
@@ -157,7 +137,10 @@ export async function classifySubscription(
   templateInvalid = false,
   singboxFull = false,
 ) {
-  const access = await resolveEntitlement(env, subscription, now, { catalog: snapshot?.catalog })
+  const [access, platforms] = await Promise.all([
+    resolveEntitlement(env, subscription, now, { catalog: snapshot?.catalog }),
+    listPlatformSettings(env.DB),
+  ])
   const results = new Map<RenderClient, Promise<number>>()
   const outputFor = (client: RenderClient) => {
     const existing = results.get(client)
@@ -170,16 +153,17 @@ export async function classifySubscription(
   }
   const [outputNodes, formats] = await Promise.all([
     outputFor(subscription.defaultClient),
-    Promise.all(SUBSCRIPTION_LINK_PLATFORMS.map(async ({ platform, displayName }): Promise<SubscriptionFormatReport> => {
-      const client = PLATFORM_RENDER[platform] ?? 'generic'
+    Promise.all(platforms.map(async ({ platform, displayName, renderer }): Promise<SubscriptionFormatReport> => {
+      const client = clientIdSchema.safeParse(renderer).data ?? 'generic'
+      const mihomoFull = client === 'mihomo'
       const outputNodes = await outputFor(client)
-      const capability = (FULL_RULE_PLATFORMS.has(platform) || (client === 'singbox' && singboxFull)) ? 'full' : 'nodes'
+      const capability = (mihomoFull || (client === 'singbox' && singboxFull)) ? 'full' : 'nodes'
       const compatible = outputNodes > 0
       const note = !compatible
         ? client === 'mihomo' && templateInvalid ? '已发布配置校验失败' : '当前格式没有可用节点'
         : platform === 'auto' ? singboxFull ? '识别到 Mihomo 或 sing-box 时输出完整规则配置，识别失败回退为通用节点列表' : AUTO_NOTE
           : client === 'singbox' && singboxFull ? '适用于 sing-box 1.14'
-          : FULL_RULE_PLATFORMS.has(platform) ? '导入后请检查客户端是否使用规则模式，部分客户端会保留本地模式设置' : null
+          : mihomoFull ? '导入后请检查客户端是否使用规则模式，部分客户端会保留本地模式设置' : null
       return {
         platform, displayName, capability, compatible, outputNodes, note,
         capabilityLabel: capability === 'full' ? '完整规则配置' : '仅节点订阅',
