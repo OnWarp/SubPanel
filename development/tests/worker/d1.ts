@@ -1,3 +1,4 @@
+import templateMetadataSql from '../../../migrations/0043_backfill_legacy_template_metadata.sql?raw'
 import membershipSql from '../../../migrations/0041_p5_subscription_memberships.sql?raw'
 import assignmentSql from '../../../migrations/0040_p5_batch_assignments.sql?raw'
 import trafficSql from '../../../migrations/0038_p5_traffic_grants.sql?raw'
@@ -269,12 +270,32 @@ export const templateEnhancementsMigration = {
 }
 
 const triggerPattern = /CREATE TRIGGER [\s\S]*?\nEND;/gu
-export async function installP5Schema(db: D1Database) {
+export async function installP5Schema(db: D1Database, { historical = false } = {}) {
   for (const sql of [p5Sql, trafficSql, activationSql, assignmentSql, membershipSql]) {
     const triggers = sql.match(triggerPattern) ?? []
     const statements = splitSqlStatements(sql.replace(triggerPattern, ''))
     await db.batch([...statements, ...triggers].map(statement => db.prepare(statement)))
   }
+  // Contracted fixtures have no subscriptions table and no Delivery data.
+  if (!historical) await db.batch(orderedMigrationQueries(p5RetirementSql).map(query => db.prepare(query)))
+}
+
+const [deliveryMetadataSql, planMetadataSql] = templateMetadataSql.split('-- Begin plan and P5 metadata backfill.')
+const p5RetirementSql = planMetadataSql.split('-- Begin P5 schema retirement.')[1]
+
+function orderedMigrationQueries(sql: string) {
+  const triggers = sql.match(triggerPattern) ?? []
+  return splitSqlStatements(sql.replace(triggerPattern, () => 'MIGRATION_TRIGGER_PLACEHOLDER;'))
+    .map(query => query === 'MIGRATION_TRIGGER_PLACEHOLDER' ? triggers.shift()! : query)
+}
+
+export async function applyDeliveryMetadataFixture(db: D1Database = env.DB) {
+  // These Delivery fixtures intentionally stop before the plan and P5 schema.
+  await db.batch(orderedMigrationQueries(deliveryMetadataSql).map(query => db.prepare(query)))
+}
+
+export async function replayTemplateMetadataMigration(db: D1Database = env.DB) {
+  await db.batch(orderedMigrationQueries(templateMetadataSql).map(query => db.prepare(query)))
 }
 
 export function planFixtureReset(schemaDown: string) {

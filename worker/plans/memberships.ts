@@ -162,11 +162,9 @@ async function memberToken(env: DataEnv, membership: string, now: number) {
   const raw = randomToken()
   const { tokenHash, encryptedToken } = await createToken(env.DATA,raw)
   const db = env.DB
-  // Some installations have already archived the legacy subscriptions table.
-  const legacy = await db.prepare(`SELECT name FROM sqlite_schema WHERE type='table'
-    AND name IN ('subscriptions','legacy_subscriptions_archive')`).all<{ name: string }>()
+  const hasDelivery = await db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='subscriptions'").first()
   return [
-    ...legacy.results.map(({ name }) => requireInBatch(db,`NOT EXISTS (SELECT 1 FROM ${name} WHERE token_hash=?)`,tokenHash)),
+    ...(hasDelivery ? [requireInBatch(db, 'NOT EXISTS (SELECT 1 FROM subscriptions WHERE token_hash=?)', tokenHash)] : []),
     db.prepare(`INSERT INTO p5_membership_tokens(id,membership_id,token_digest,token_ciphertext,created_at)
       VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),membership,tokenHash,JSON.stringify(encryptedToken),now),
   ]

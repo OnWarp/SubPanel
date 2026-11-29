@@ -19,7 +19,7 @@ import {
 import { clearSharesStorage } from '../../../worker/shares/d1-repository'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
 import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
-import { applyContraction, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
+import { applyContraction, applyDeliveryMetadataFixture, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groupMetadata from '../../../migrations/0032_group_metadata.sql?raw'
@@ -30,6 +30,7 @@ export const ADMIN_PASSWORD = 'correct horse battery staple'
 
 export async function enableD1Modules(): Promise<void> {
   await applyMigrations()
+  await applyDeliveryMetadataFixture()
   await clearSharesStorage(env.DB)
   await clearDeliveryStorage(env.DB)
   await clearCatalogStorage(env.DB)
