@@ -19,7 +19,7 @@ import { apiError, ApiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
 import { readJson } from '../platform/http.js'
 import { clientAliases, clientFromUserAgent } from './public-client.js'
-import { bindingInput, mutateBinding, planBinding, readBindings, replaceInput, type Binding, type BindingChange } from './bindings.js'
+import { bindingInput, mutateBinding, planBinding, readBindingRevision, readBindings, replaceInput, type Binding, type BindingChange } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
 import { createEntitlementTemplate, templateInputSchema } from './entitlement-templates.js'
 import { allowSubscriptionFetch } from './public-rate-limit.js'
@@ -113,10 +113,11 @@ unifiedAdminRoutes.use(`${bindings}/*`, privateResponse)
 unifiedAdminRoutes.use(`${subscription}/*`, privateResponse)
 
 unifiedAdminRoutes.get(bindings, async c => {
-  const access = await readUserAccess(c.env.DB, { userId: c.req.param('id') })
-  if (!access) throw subscriptionNotFound()
-  const rows = await readBindings(c.env.DB, access.user_id)
-  return c.json({ revision: access.revision ?? 0, bindings: rows.map(row => ({
+  const db = c.env.DB
+  const userId = c.req.param('id')
+  if (!await readPlanUser(db, userId)) throw subscriptionNotFound()
+  const [revision, rows] = await Promise.all([readBindingRevision(db, userId), readBindings(db, userId)])
+  return c.json({ revision, bindings: rows.map(row => ({
     ...bindingView(row), templateStatus: row.template_status, templateRevision: row.template_revision,
     scope: row.owner_user_id === null ? 'shared' : 'private',
   })) })
