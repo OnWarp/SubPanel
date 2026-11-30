@@ -7,6 +7,8 @@ import { test } from 'node:test'
 import { run as rehearse } from './run.mjs'
 
 const root = new URL('../../', import.meta.url)
+const numberedMigrations = readdirSync(new URL('migrations/', root))
+  .filter(name => /^\d{4}_.*\.sql$/.test(name)).sort()
 const read = file => readFileSync(new URL(file, root), 'utf8')
 const fixture = [
   ...readdirSync(new URL('migrations/', root)).filter(name => /^00[0-2]\d_.*\.sql$|^0030_.*\.sql$/.test(name))
@@ -44,6 +46,70 @@ function setup(t, sql = imported) {
   }
   return { dump, dir, state, run }
 }
+
+test('the numbered migrations build an empty database through 0044', () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    const metadata = numberedMigrations.find(name => name.startsWith('0043_'))
+    assert.equal(numberedMigrations.at(-1), '0044_activity_events.sql')
+    for (const name of numberedMigrations) db.exec(read(`migrations/${name}`))
+    db.exec(read(`migrations/${metadata}`))
+    assert.deepEqual(db.prepare("SELECT name FROM sqlite_master WHERE name='legacy_subscriptions_archive'").all(), [])
+    assert.deepEqual(db.prepare("SELECT id FROM plan_definitions WHERE id GLOB 'migration:template:*'").all(), [])
+    for (const table of [
+      'delivery_subscriptions', 'delivery_group_order', 'delivery_template_provenance',
+      'activity_events', 'activity_event_ips',
+    ]) {
+      assert.deepEqual(db.prepare(`SELECT * FROM ${table}`).all(), [])
+    }
+    assert.equal(db.prepare('SELECT sequence FROM activity_event_watermark').get().sequence, 0)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  } finally {
+    db.close()
+  }
+})
+
+test('0033 skips legacy template plans without an archive even when templates exist', () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    for (const name of numberedMigrations.filter(name => Number(name.slice(0, 4)) <= 32)) db.exec(read(`migrations/${name}`))
+    db.exec(`
+      INSERT INTO entitlement_templates (id,name,description,status,allow_redemption,revision,created_by,created_at,updated_at)
+      VALUES ('old','Old template','','enabled',1,1,'fixture','2026-01-01','2026-01-01');
+      INSERT INTO entitlement_template_versions (id,template_id,version_no,schema_version,config_json,created_by,created_at)
+      VALUES ('old-v1','old',1,1,'{"duration":{"unit":"day","value":30}}','fixture','2026-01-01');
+    `)
+    for (const name of numberedMigrations.filter(name => Number(name.slice(0, 4)) > 32)) db.exec(read(`migrations/${name}`))
+    assert.deepEqual(db.prepare("SELECT id FROM plan_definitions WHERE id GLOB 'migration:template:*'").all(), [])
+    assert.equal(db.prepare("SELECT template_id FROM plan_template_history WHERE id='old-v1'").get().template_id, 'old')
+  } finally {
+    db.close()
+  }
+})
+
+test('the PR6 archive copy retains Delivery and migrated redemption codes on replay', () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec(imported)
+    const archiveCopy = read('docs/d1/0043-delivery-archive-backfill.sql')
+    const archiveMarker = '-- Historical PR6 archive copy goes here (docs/d1/0043-delivery-archive-backfill.sql).'
+    for (const name of numberedMigrations.filter(name => Number(name.slice(0, 4)) > 33)) {
+      const sql = read(`migrations/${name}`)
+      db.exec(sql.replace(archiveMarker, archiveCopy))
+    }
+    const readDelivery = () => db.prepare('SELECT id FROM delivery_subscriptions ORDER BY id').all()
+    const delivery = readDelivery()
+    assert.equal(delivery.length, 4)
+    assert.equal(db.prepare("SELECT count(*) AS count FROM plan_definitions WHERE id GLOB 'migration:template:*'").get().count, 6)
+    assert.equal(db.prepare("SELECT plan_id FROM redeem_codes WHERE id='migration:code:code_1'").get().plan_id, 'migration:template:template_1')
+    const sql = read('migrations/0043_backfill_legacy_template_metadata.sql').replace(archiveMarker, archiveCopy)
+    db.exec(sql)
+    assert.deepEqual(readDelivery(), delivery)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  } finally {
+    db.close()
+  }
+})
 
 test('dry-run compares real resolvers, link scopes and history after reset without opening a persistent database', async t => {
   const { dir, dump, run } = setup(t)

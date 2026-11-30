@@ -2,6 +2,8 @@
 -- compare the validation counts below before enabling readers. The old
 -- resolver grants nodes only for enabled templates, including on import. IDs prefixed
 -- with migration: are reserved for these imports.
+-- Only the manually contracted PR6 schema imports template plans. The
+-- dependent group links, bindings and redemption codes join those plans.
 WITH latest AS (
   SELECT v.* FROM entitlement_template_versions v
   WHERE v.version_no = (
@@ -27,6 +29,7 @@ FROM entitlement_templates t
 JOIN latest v ON v.template_id = t.id AND v.schema_version = 1
 LEFT JOIN private_entitlement_templates p ON p.template_id = t.id
 WHERE json_type(v.config_json, '$.duration.value') = 'integer'
+  AND EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'legacy_subscriptions_archive')
 ON CONFLICT (source_type, source_id) DO NOTHING;
 
 INSERT INTO plan_definitions (

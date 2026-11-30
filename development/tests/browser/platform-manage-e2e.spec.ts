@@ -1,9 +1,4 @@
-// Use a fresh local D1. Apply `wrangler d1 migrations apply subpanel-d1 --local`
-// with the PR6 contraction fixture in place before migration 0043 (see the tails report).
-// Export BOOTSTRAP_SECRET, DATA_ENCRYPTION_KEY and SESSION_KEY for the Worker.
-// Use 43-character base64url keys for DATA_ENCRYPTION_KEY and SESSION_KEY.
-// Start Vite from the repo root on port 4173 with CLOUDFLARE_INCLUDE_PROCESS_ENV=true,
-// then run this spec with SUBPANEL_EXTERNAL_SERVER=1 and development/playwright.config.ts.
+// Run with npm run test:e2e -- platform-manage-e2e.spec.ts for a fresh local D1.
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = 'correct horse battery staple'

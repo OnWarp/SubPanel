@@ -54,8 +54,8 @@ it('replays 0043 and preserves Delivery ordering, issue-time provenance and P5 c
       ('r2','code_2','usr_1','sub_2','sub_2','sub_2','${stamp}','r2','fixture');
   `)
   await run(planSchema)
-  await run(planBackfill)
   await run('ALTER TABLE subscriptions RENAME TO legacy_subscriptions_archive;')
+  await run(planBackfill)
   await installP5Schema(db, { historical: true })
   await applyShareFkRetirement()
   await run(`
