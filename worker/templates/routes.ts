@@ -50,6 +50,8 @@ const importSchema = z.object({
   ifModifiedSince: z.string().optional(),
 })
 
+const newImportSchema = importSchema.pick({ url: true })
+
 const defaultSchema = z.object({
   templateId: z.string().nullable(),
   expectedRevision: z.number().int().positive(),
@@ -242,20 +244,27 @@ templateRoutes.post('/preview', async c => {
 
 // Only this administrator action fetches remote template source content.
 templateRoutes.post('/:id/import', async c => {
-  const input = await readJson(c, importSchema)
-  const row = await getTemplate(c.env.DB, c.req.param('id'))
-  if (row.archived || row.revision !== input.expectedRevision) throw templateConflict()
-
-  const sameSource = row.source_url === input.url
-  const etag = input.ifNoneMatch ?? (sameSource ? row.source_etag : null)
-  const lastModified = input.ifModifiedSince ?? (sameSource ? row.source_last_modified : null)
+  const id = c.req.param('id')
   const headers: Record<string, string> = {}
-  if (etag) headers['If-None-Match'] = etag
-  if (lastModified) headers['If-Modified-Since'] = lastModified
+  let url: string
+  if (id === 'new') {
+    ({ url } = await readJson(c, newImportSchema))
+  } else {
+    const input = await readJson(c, importSchema)
+    const row = await getTemplate(c.env.DB, id)
+    if (row.archived || row.revision !== input.expectedRevision) throw templateConflict()
+    url = input.url
+    const sameSource = row.source_url === url
+    const etag = input.ifNoneMatch ?? (sameSource ? row.source_etag : null)
+    const lastModified = input.ifModifiedSince ?? (sameSource ? row.source_last_modified : null)
+    if (etag) headers['If-None-Match'] = etag
+    if (lastModified) headers['If-Modified-Since'] = lastModified
+  }
 
-  const remote = await fetchRemoteTextWithMetadata({ url: input.url, headers }, fetch, 10_000).catch(error => {
+  const remote = await fetchRemoteTextWithMetadata({ url, headers }, fetch, 10_000).catch(error => {
     throw apiError(422, error instanceof RemoteFetchError ? error.code : 'REMOTE_FETCH_FAILED', '导入失败，请手动重试')
   })
+  if (remote.notModified && id === 'new') throw apiError(422, 'REMOTE_FETCH_FAILED', '远程地址未返回内容，请手动重试')
   if (remote.notModified) return c.json({ notModified: true, message: '远程来源未更新' })
 
   const validation = validateForAdmin(remote.text)
@@ -269,7 +278,7 @@ templateRoutes.post('/:id/import', async c => {
       contentHash: await computeContentHash(validation.normalized),
     },
     source: {
-      url: input.url, fetchedAt: new Date().toISOString(), etag: remote.etag, lastModified: remote.lastModified,
+      url, fetchedAt: new Date().toISOString(), etag: remote.etag, lastModified: remote.lastModified,
     },
   })
 })

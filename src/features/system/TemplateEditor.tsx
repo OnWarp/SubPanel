@@ -47,6 +47,8 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
   const [url, setUrl] = useState('')
   const [source, setSource] = useState<TemplateSource>()
   const [imported, setImported] = useState<Validation>()
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState('')
   const [notice, setNotice] = useState('')
   const [subscription, setSubscription] = useState('')
   const [preview, setPreview] = useState<TemplatePreviewResponse>()
@@ -65,7 +67,8 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
 
   const archived = detail?.status === 'archived'
   const readOnly = previewOnly || archived
-  const dirty = !readOnly && (name !== (detail?.name ?? '') || yaml !== (detail?.draft ?? INITIAL) || Boolean(source))
+  const dirty = !readOnly && (name !== (detail?.name ?? '') || yaml !== (detail?.draft ?? INITIAL) || Boolean(source) || (isNew && Boolean(url.trim())))
+  const canSave = Boolean(name.trim()) && (!isNew || mode !== 'remote' || (Boolean(source) && !url.trim()))
   const editing = useRef(false)
   editing.current = dirty || busy
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -149,7 +152,7 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
 
   const save = async (leaving = false) => {
     const savedName = name.trim()
-    if (!savedName) return false
+    if (!canSave) return false
     return run(async () => {
       const body = jsonBody({ name: savedName, yaml, source, expectedRevision: detail?.revision })
       if (detail) {
@@ -179,19 +182,29 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
   }
 
   const importRemote = () => {
-    if (!detail) return
+    const remoteUrl = url.trim() || source?.url || detail?.sourceUrl
+    if (!remoteUrl || busy || (!isNew && !detail)) return
+    setImporting(true)
+    setImportError('')
+    setNotice('')
     void run(async () => {
-      const result = await api<TemplateImportResponse>(`${path}/import`, {
-        method: 'POST', body: jsonBody({ url: url.trim() || source?.url || detail.sourceUrl, expectedRevision: detail.revision }),
-      })
-      if (result.notModified) { setNotice(result.message); return }
-      changeYaml(result.candidate.yaml)
-      setSource(result.source)
-      setUrl('')
-      setImported(result.candidate)
-      setValidation(result.candidate)
-      setNotice('远程内容已导入，保存草稿后生效')
-    })
+      try {
+        const result = await api<TemplateImportResponse>(`${path}/import`, {
+          method: 'POST', body: jsonBody({ url: remoteUrl, expectedRevision: detail?.revision }),
+        })
+        if (result.notModified) { setNotice(result.message); return }
+        changeYaml(result.candidate.yaml)
+        setSource(result.source)
+        setUrl('')
+        setImported(result.candidate)
+        setValidation(result.candidate)
+        setNotice('远程内容已导入，可检查 YAML 或生成预览后保存草稿')
+      } catch (cause) {
+        setImportError(templateError(cause))
+        const diagnostics = getDiagnostics(cause)
+        if (diagnostics) setValidation({ diagnostics, ignored: [] })
+      }
+    }).finally(() => setImporting(false))
   }
 
   const preparePublish = () => {
@@ -243,24 +256,34 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
             <Input id="template-name" value={name} maxLength={128} disabled={busy} onChange={(event) => setName(event.currentTarget.value)} />
           </FormField>
           <FormField label="来源" htmlFor="template-source-mode">
-            <FormSelect id="template-source-mode" value={mode} disabled={busy} onChange={(event) => setMode(event.currentTarget.value)}>
+            <FormSelect id="template-source-mode" value={mode} disabled={busy} onChange={(event) => {
+              setMode(event.currentTarget.value)
+              if (isNew && event.currentTarget.value === 'direct') {
+                setSource(undefined)
+                setUrl('')
+                setImported(undefined)
+                setNotice('')
+                setImportError('')
+              }
+            }}>
               <option value="direct">直接编辑</option><option value="remote">远程地址</option>
             </FormSelect>
           </FormField>
           {mode === 'remote' && <div className="form-stack">
-            <FormField label="HTTPS 地址" htmlFor="template-source-url">
-              <Input id="template-source-url" type="password" autoComplete="off" value={url} disabled={busy || isNew} maxLength={4096}
+            <FormField label="HTTPS 地址" htmlFor="template-source-url" error={importError}>
+              <Input id="template-source-url" type="password" autoComplete="off" value={url} disabled={busy} maxLength={4096}
                 placeholder={source || detail?.sourceUrl ? '已保存地址隐藏，可重新输入' : undefined}
-                onChange={(event) => setUrl(event.currentTarget.value)} />
+                onChange={(event) => { setUrl(event.currentTarget.value); setNotice(''); setImportError('') }} />
             </FormField>
-            {isNew ? <p className="sys-hint">保存草稿后可从远程地址导入。也可以直接粘贴 YAML。</p> :
-              <div><button className="button secondary" type="button" disabled={busy || !(url.trim() || source || detail?.sourceUrl)} onClick={importRemote}>导入／重新导入</button></div>}
+            <div><button className="button secondary" type="button" disabled={busy || !(url.trim() || (!isNew && (source || detail?.sourceUrl)))} onClick={importRemote}>
+              {importing ? '正在导入' : isNew ? '导入远程内容' : '导入／重新导入'}
+            </button></div>
             {(source?.fetchedAt || detail?.sourceFetchedAt) && <p>获取时间 {templateDate(source?.fetchedAt ?? detail?.sourceFetchedAt ?? '')}</p>}
             {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
             {imported && imported.ignored.length > 0 && <p>导入时发现忽略字段：{imported.ignored.join('、')}</p>}
           </div>}
           <FormField label="YAML" htmlFor="template-yaml">
-            <Textarea id="template-yaml" rows={17} wrap="off" spellCheck={false} disabled={busy} value={yaml}
+            <Textarea id="template-yaml" rows={17} maxLength={5 * 1024 * 1024} wrap="off" spellCheck={false} disabled={busy} value={yaml}
               onChange={(event) => changeYaml(event.currentTarget.value)} />
           </FormField>
           <section className="form-stack template-validation" aria-label="校验结果">
@@ -280,9 +303,9 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
         </>}
       </div>
       {!readOnly && <div className="template-actions template-editor-footer">
-        <button className="button secondary" type="button" disabled={busy || !name.trim() || (!dirty && !isNew)} onClick={() => void save()}>保存草稿</button>
+        <button className={`button ${!detail || dirty ? 'primary' : 'secondary'}`} type="button" disabled={busy || !canSave || (!dirty && !isNew)} onClick={() => void save()}>保存草稿</button>
         <button className="button secondary" type="button" disabled={busy || previewPending} onClick={() => void runPreview()}>预览</button>
-        <button className="button primary" type="button" disabled={busy || previewPending || !detail || dirty} onClick={preparePublish}>发布</button>
+        {detail && !dirty && <button className="button primary" type="button" disabled={busy || previewPending} onClick={preparePublish}>发布</button>}
         {(!detail || dirty) && <span className="sys-hint">先保存草稿</span>}
       </div>}
       {!readOnly && previewError && !validation && <StatusMessage tone="error">{previewError}</StatusMessage>}
@@ -294,7 +317,7 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
         <button className="button primary" type="button" disabled={busy} onClick={publish}>{busy ? '正在发布' : '确认发布'}</button>
       </>}>
       <div className="form-stack">
-        <p>发布「{detail?.name}」的草稿修订 {detail?.revision}，将影响 {detail ? referenceCount(detail.references) : 0} 条订阅。</p>
+        <p>发布「{detail?.name}」的草稿修订 {detail?.revision}，将影响 {detail ? referenceCount(detail.references) : 0} 条订阅</p>
         {validation && validation.ignored.length > 0 && <p>发布将忽略以下字段，请确认：{validation.ignored.join('、')}</p>}
         {publishConfirm && error && <StatusMessage tone="error">{error}</StatusMessage>}
       </div>
@@ -303,11 +326,11 @@ export default function TemplateEditor({ config, previewOnly, onReturn, onCreate
       footer={<>
         <button className="button secondary" type="button" disabled={busy} onClick={() => blocker.reset?.()}>继续编辑</button>
         <button className="button secondary" type="button" disabled={busy} onClick={() => blocker.proceed?.()}>放弃更改</button>
-        <button className="button primary" type="button" disabled={busy || !dirty || !name.trim()} onClick={() => void save(true).then((saved) => { if (saved) blocker.proceed?.() })}>
+        <button className="button primary" type="button" disabled={busy || !dirty || !canSave} onClick={() => void save(true).then((saved) => { if (saved) blocker.proceed?.() })}>
           {busy ? '处理中' : '保存并离开'}
         </button>
       </>}>
-      <p>离开前可保存草稿，或放弃本次修改。</p>
+      <p>离开前可保存草稿，或放弃本次修改</p>
       {blocker.state === 'blocked' && error && <StatusMessage tone="error">{error}</StatusMessage>}
     </Dialog>
   </>
