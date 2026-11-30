@@ -97,7 +97,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByLabel('密码', { exact: true }).fill(adminPassword)
       await page.getByRole('button', { name: '登录', exact: true }).click()
       await expect(page).toHaveURL(/\/dashboard$/)
-      await expect(page.getByRole('heading', { name: '概览' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
       return '登录后焦点顺序为用户名、密码、显示密码、登录'
     })
 
@@ -449,7 +449,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
         const height = width === 390 ? 844 : 900
         await page.setViewportSize({ width, height })
         await page.goto('/dashboard')
-        await expect(page.getByRole('heading', { name: '概览' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
         const metrics = await page.evaluate((currentWidth) => {
           const overflow = document.documentElement.scrollWidth - window.innerWidth
           const dock = document.querySelector('.admin-mobile-dock')

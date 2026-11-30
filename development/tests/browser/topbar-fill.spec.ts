@@ -11,7 +11,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
   const main = page.locator('.workspace-content')
   const topbar = page.locator('.admin-desktop-topbar')
   const routes = [
-    { path: '/dashboard', name: 'dashboard', card: '.content-page[data-width="list"]', ready: page.getByRole('region', { name: '概览统计与待办' }) },
+    { path: '/dashboard', name: 'dashboard', card: '.content-page[data-width="list"]', ready: page.getByRole('region', { name: '上次全局节点拉取' }) },
     { path: '/users', name: 'users', card: '.content-page[data-width="list"]', ready: page.getByRole('row', { name: /admin/i }) },
     { path: '/system/registration', name: 'settings', card: '.content-page[data-width="list"]', ready: page.getByRole('heading', { name: '邮箱域名白名单' }) },
   ]

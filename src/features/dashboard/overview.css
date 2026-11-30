@@ -1,0 +1,69 @@
+.admin-overview {
+  display: grid;
+  gap: 1rem;
+}
+
+.admin-overview > section {
+  border-bottom: 1px solid var(--color-border);
+  padding-block: .75rem;
+  min-width: 0;
+}
+
+.admin-overview h2 {
+  font-size: 1rem;
+  margin: 0 0 .65rem;
+}
+
+.admin-overview p {
+  margin: .5rem 0;
+}
+
+.admin-overview-refresh p strong,
+.admin-overview-metrics dd {
+  font-size: 1.35rem;
+}
+
+.admin-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  gap: .75rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-block: .5rem 1rem;
+}
+
+.admin-overview-metrics dd {
+  margin: .3rem 0 0;
+}
+
+.admin-overview-progress progress {
+  display: block;
+  width: min(100%, 22rem);
+  margin-block: .45rem;
+}
+
+.admin-overview-status {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.admin-overview-status :is(th, td) {
+  text-align: start;
+  padding: .55rem .4rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-overview-status td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.admin-overview :is(a, li, td) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .admin-overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

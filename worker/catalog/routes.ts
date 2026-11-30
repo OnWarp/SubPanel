@@ -1,3 +1,4 @@
+import { assertRefreshRetry } from './refresh-jobs.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -226,6 +227,13 @@ catalogRoutes.delete('/sources/:sourceId', async (c) => {
 catalogRoutes.post('/sources/:sourceId/refresh', async (c) => {
   const id = sourceIdSchema.safeParse(c.req.param('sourceId'))
   if (!id.success) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '来源不存在')
+  const refreshJobId = c.req.query('refreshJobId')
+  if (refreshJobId !== undefined) {
+    if (!z.uuid().safeParse(refreshJobId).success) throw apiError(400, 'REFRESH_JOB_INVALID', '拉取任务编号无效')
+    await assertRefreshRetry(c.env.DB, refreshJobId, id.data)
+    const result = await run(() => refreshSource(c.env, id.data, { refreshJobId, retry: true, requireEnabled: true }))
+    return c.json({ success: result.success, errorCode: result.errorCode })
+  }
   const result = await run(() => previewSourceSync(c.env, id.data))
   return c.json(result)
 })

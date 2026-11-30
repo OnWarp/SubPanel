@@ -26,12 +26,47 @@ test.describe.serial('Administrator frontend', () => {
     await loginAdmin(page)
 
     await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('heading', { name: '概览' })).toBeVisible()
-    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '概览' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
+    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
     await sidebar(page).getByRole('link', { name: '节点管理', exact: true }).click()
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(page.getByRole('navigation', { name: '节点管理导航' }).getByRole('link')).toHaveText(['节点', '来源', '节点组'])
+  })
+
+  test('shows overview progress and the filtered links on desktop and mobile', async ({ page }) => {
+    const job = {
+      id: 'admin-refresh-smoke', status: 'running', trigger: 'manual', busy: 1,
+      startedAt: '2026-11-30T10:00:00.000Z', total: 2, completed: 1, succeeded: 1, failed: 0, skipped: 0,
+    }
+    let requested = false
+    await page.route('**/api/admin/overview', route => route.fulfill({ json: {
+      availability: 'available',
+      metrics: { enabledNodes: 1, enabledSources: 2, enabledUsers: 1, expiringPlans: 0 },
+      nodeRefresh: { data: { current: null, lastCompleted: null, lastAttempt: null, lastAllSucceededAt: null } },
+      systemStatuses: [{ id: 'notifications', state: 'disabled' }],
+      attentionItems: { sourceFailures: 0, expiringPlans: 0 },
+      subscriptionAccess: { availability: 'no_data' },
+    } }))
+    await page.route('**/api/admin/catalog/refresh-jobs', route => {
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON().requestId).toMatch(/^[\da-f-]{36}$/u)
+      requested = true
+      return route.fulfill({ status: 202, json: { job } })
+    })
+    await page.route(`**/api/admin/catalog/refresh-jobs/${job.id}`, route => route.fulfill({ json: { job } }))
+    await loginAdmin(page)
+    await expect(page.getByText('尚未执行', { exact: true })).toBeVisible()
+    await expect(page.getByRole('table', { name: '' }).getByText('未启用')).toBeVisible()
+    await page.getByRole('button', { name: '立即拉取节点' }).click()
+    await expect(page.getByRole('progressbar', { name: '来源拉取进度' })).toHaveAttribute('value', '1')
+    expect(requested).toBe(true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('progressbar')).toBeVisible()
+    const metric = page.locator('.admin-overview-metrics').getByRole('link', { name: '2', exact: true })
+    await expect(metric).toHaveAttribute('href', '/catalog/sources?status=enabled')
+    await metric.click()
+    await expect(page.getByLabel('来源状态')).toHaveText('正常')
   })
 
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {

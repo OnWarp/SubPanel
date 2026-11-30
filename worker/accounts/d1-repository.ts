@@ -1,3 +1,4 @@
+import { DAY_MS, expiringPlanInstances } from '../plans/expiry-window.js'
 import { batch, queryFirst, type AppDatabase } from '../db/db.js'
 import {
   ACCOUNTS_D1_READY_KEY,
@@ -198,6 +199,7 @@ export interface AdminUserFilters {
   deleted: 'active' | 'only' | 'all'
   /** Same 7-day window as the overview expiring count. Read filter only. */
   expirySoon: boolean
+  planExpiryDays?: 1 | 7
 }
 
 export type AdminUser = AccountUser & { subscriptionCount: number }
@@ -238,6 +240,10 @@ function adminUserWhere(filters: AdminUserFilters, now = Date.now()): { clause: 
       WHERE w.expires_at IS NOT NULL AND w.expires_at <= ?
     )`)
     binds.push(now, now, end)
+  }
+  if (filters.planExpiryDays) {
+    clauses.push(`u.enabled=1 AND u.id IN (${expiringPlanInstances})`)
+    binds.push(now, now, now + filters.planExpiryDays * DAY_MS)
   }
   return { clause: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', binds }
 }
