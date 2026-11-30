@@ -121,8 +121,15 @@ test.describe('Administrator mobile navigation', () => {
       // Start on a different route so a link that fails to navigate cannot pass.
       if (path === '/dashboard') await page.goto('/catalog/nodes')
       const dock = adminDock(page)
+      const activityResponse = path === '/activity-events'
+        ? page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/activity-events')
+        : undefined
       await dockLink(dock, label).click()
       await expect(page).toHaveURL((url) => url.pathname === path && !url.search && !url.hash)
+      if (activityResponse) {
+        expect((await activityResponse).ok()).toBe(true)
+        await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
+      }
       await expect(dockLink(dock, label)).toHaveAttribute('aria-current', ['/dashboard', '/activity-events'].includes(path) ? 'page' : 'location')
     })
   }

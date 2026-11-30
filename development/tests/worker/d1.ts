@@ -1,3 +1,4 @@
+import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
 import activitySql from '../../../migrations/0044_activity_events.sql?raw'
 import templateMetadataSql from '../../../migrations/0043_backfill_legacy_template_metadata.sql?raw'
 import membershipSql from '../../../migrations/0041_p5_subscription_memberships.sql?raw'
@@ -284,6 +285,10 @@ export async function installP5Schema(db: D1Database, { historical = false } = {
 const [deliveryMetadataSql, planMetadataSql] = templateMetadataSql.split('-- Begin plan and P5 metadata backfill.')
 const p5RetirementSql = planMetadataSql.split('-- Begin P5 schema retirement.')[1]
 
+function withDeliveryArchiveBackfill(sql: string) {
+  return sql.replace('-- Historical PR6 archive copy goes here (docs/d1/0043-delivery-archive-backfill.sql).', deliveryArchiveBackfill)
+}
+
 function orderedMigrationQueries(sql: string) {
   const triggers = sql.match(triggerPattern) ?? []
   return splitSqlStatements(sql.replace(triggerPattern, () => 'MIGRATION_TRIGGER_PLACEHOLDER;'))
@@ -302,13 +307,15 @@ export async function applyDeliveryMetadataFixture(db: D1Database = env.DB) {
     name: 'fixture-delivery-metadata',
     queries: [
       'ALTER TABLE subscriptions RENAME TO legacy_subscriptions_archive',
-      ...orderedMigrationQueries(deliveryMetadataSql),
+      ...orderedMigrationQueries(withDeliveryArchiveBackfill(deliveryMetadataSql)),
     ],
   }])
 }
 
 export async function replayTemplateMetadataMigration(db: D1Database = env.DB) {
-  await db.batch(orderedMigrationQueries(templateMetadataSql).map(query => db.prepare(query)))
+  const archive = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='legacy_subscriptions_archive'").first()
+  const sql = archive ? withDeliveryArchiveBackfill(templateMetadataSql) : templateMetadataSql
+  await db.batch(orderedMigrationQueries(sql).map(query => db.prepare(query)))
 }
 
 export function planFixtureReset(schemaDown: string) {

@@ -11,6 +11,12 @@ const migration = name => readFileSync(new URL(`../../migrations/${name}.sql`, i
 const schema = migration('0031_plan_schema')
 const metadata = migration('0032_group_metadata')
 const backfill = migration('0033_plan_backfill')
+// The current resolver joins these tables even for instances imported by 0033.
+const resolverMigrations = [
+  ['p5_plan_snapshots', migration('0037_p5_redemption_renewal')],
+  ['p5_traffic_grants', migration('0038_p5_traffic_grants')],
+  ['p5_instance_activations', migration('0039_p5_first_activation')],
+]
 const digest = data => createHash('sha256').update(data).digest('hex')
 const total = db => Number(db.prepare('SELECT total_changes() AS count').get().count)
 
@@ -61,7 +67,7 @@ export async function run(args, output = console) {
     const reset = Boolean(values['reset-migration'])
     const dump = readFileSync(values.export, 'utf8')
     const exportSha256 = digest(dump)
-    const migrationSha256 = digest(schema + metadata + backfill)
+    const migrationSha256 = digest(schema + metadata + backfill + resolverMigrations.map(([, sql]) => sql).join(''))
     const report = { mode: dry ? 'dry-run' : 'local', exportSha256, rounds: [], differences: [], manual: [] }
     const print = () => {
       report.differenceCount = report.differences.length
@@ -98,6 +104,10 @@ export async function run(args, output = console) {
           for (const statement of metadata.split('\n')) {
             const column = /^ALTER TABLE groups ADD COLUMN (\w+)/.exec(statement)?.[1]
             if (column && !groupColumns.has(column)) db.exec(statement)
+          }
+          const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+          for (const [table, sql] of resolverMigrations) {
+            if (!hasTable.get(table)) db.exec(sql)
           }
           db.exec(`CREATE TABLE phase7_rehearsal_checkpoint (
             export_sha TEXT NOT NULL, migration_sha TEXT NOT NULL, reset INTEGER NOT NULL, as_of INTEGER NOT NULL,
