@@ -299,6 +299,13 @@ export async function installActivitySchema(db: D1Database = env.DB) {
   await applyD1Migrations(db, [{ name: '0044_activity_events.sql', queries: orderedMigrationQueries(activitySql) }])
 }
 
+export async function installDeliverySchema(db: D1Database = env.DB): Promise<void> {
+  // Contracted fixtures have no `subscriptions` table (already archived) and no
+  // Delivery tables, so readDelivery fails there. Unlike applyDeliveryMetadataFixture,
+  // this skips the `subscriptions` rename and only creates the Delivery tables.
+  await applyD1Migrations(db, [{ name: 'fixture-delivery-tables', queries: orderedMigrationQueries(withDeliveryArchiveBackfill(deliveryMetadataSql)) }])
+}
+
 export async function applyDeliveryMetadataFixture(db: D1Database = env.DB) {
   // Stage the PR6 parent name without contracting the template fixtures.
   await applyBackfillMigration(db)

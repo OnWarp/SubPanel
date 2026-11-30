@@ -3,8 +3,12 @@ import { beforeEach, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { bindFixtureTemplate, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { installDeliverySchema } from './d1'
 
-beforeEach(setupContractedPlansAdmin)
+beforeEach(async () => {
+  await setupContractedPlansAdmin()
+  await installDeliverySchema()
+})
 
 async function fixture(content = `ss://${btoa('aes-128-gcm:fixture')}@delivery.example:8388#Delivery`) {
   const auth = withCookie(await login())
@@ -46,7 +50,7 @@ it('renders live catalog data and handles conditional requests after a node edit
   expect(parseYaml(await changed.text()).proxies).toMatchObject([{ name: 'Updated delivery' }])
 })
 
-it('uses built-in formats and rejects the retired public and administrator paths', async () => {
+it('uses built-in formats, rejects the retired public path, and serves the restored administrator list', async () => {
   const { auth, path } = await fixture()
   const generic = await exports.default.fetch(TEST_ORIGIN + path, { headers: { 'User-Agent': 'custom-test-client' } })
   expect(generic.status).toBe(200)
@@ -59,7 +63,12 @@ it('uses built-in formats and rejects the retired public and administrator paths
     expect(body.includes('delivery.example') ? body : atob(body), client).toContain('delivery.example')
   }
   expect((await exports.default.fetch(TEST_ORIGIN + path.replace('/s/', '/sub/'))).status).toBe(404)
-  expect((await exports.default.fetch(TEST_ORIGIN + '/api/admin/subscriptions', auth)).status).toBe(404)
+  const adminSubscriptions = await exports.default.fetch(TEST_ORIGIN + '/api/admin/subscriptions', auth)
+  expect(adminSubscriptions.status).toBe(200)
+  // assignPlan does not write delivery_subscriptions (legacy store), so the
+  // restored list is empty here; populated lists are covered by
+  // admin-subscriptions.test.ts.
+  expect(await adminSubscriptions.json()).toEqual({ subscriptions: [] })
 })
 
 it('renders the share page for an unknown token document and keeps the JSON 404', async () => {

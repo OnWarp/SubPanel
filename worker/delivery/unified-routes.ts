@@ -26,7 +26,9 @@ import { renderResolvedSubscription } from './compiler.js'
 import { entitlementTemplateRoutes } from './entitlement-template-routes.js'
 import { createEntitlementTemplate, templateInputSchema } from './entitlement-templates.js'
 import { allowSubscriptionFetch } from './public-rate-limit.js'
+import { listPlans, subscriptionPlanState } from './plans.js'
 import { clientIdSchema } from './schema.js'
+import { listAllSubscriptions } from './service.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
 import { accountAvailable, bindingConflict, readUserAccess, requireUnifiedSubscription, subscriptionNotFound, unifiedOperationsEnabled } from './user-access.js'
 
@@ -100,6 +102,54 @@ unifiedUserRoutes.post('/reset-token', async c => {
 })
 
 export const unifiedAdminRoutes = new Hono<AppEnv>()
+unifiedAdminRoutes.get('/subscriptions', async c => {
+  const [subscriptions, plans] = await Promise.all([listAllSubscriptions(c.env), listPlans(c.env.DB)])
+  const plansById = new Map(plans.map(plan => [plan.id, plan]))
+  const now = Date.now()
+  const view = (sub: (typeof subscriptions)[number]) => {
+    const plan = sub.planId ? plansById.get(sub.planId) ?? null : null
+    return {
+      id: sub.id,
+      userId: sub.userId,
+      name: sub.name,
+      groupIds: sub.groupIds,
+      tokenPrefix: sub.tokenPrefix,
+      enabled: sub.enabled,
+      defaultClient: sub.defaultClient,
+      revision: sub.revision,
+      startsAt: sub.startsAt,
+      expiresAt: sub.expiresAt,
+      createdAt: sub.createdAt,
+      updatedAt: sub.updatedAt,
+      planId: sub.planId ?? null,
+      planName: plan?.name ?? null,
+      planState: subscriptionPlanState(sub, plan, now),
+      trafficGb: sub.trafficGb ?? 0,
+      speedLimitMbps: sub.speedLimitMbps ?? 0,
+      deviceLimit: sub.deviceLimit ?? 0,
+      directNodeCount: sub.nodeIds?.length ?? 0,
+      nodeIds: sub.nodeIds,
+      templateVersionId: sub.templateVersionId,
+      entitlementTemplateName: sub.entitlementTemplateName,
+      entitlementVersionNumber: sub.entitlementVersionNumber,
+    }
+  }
+  const query = c.req.query()
+  if (query.page === undefined && query.pageSize === undefined) {
+    return c.json({ subscriptions: subscriptions.map(view) })
+  }
+  const requestedPage = Number.parseInt(query.page ?? '', 10)
+  const requestedPageSize = Number.parseInt(query.pageSize ?? '', 10)
+  const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1
+  const pageSize = Number.isFinite(requestedPageSize) && requestedPageSize > 0 ? Math.min(requestedPageSize, 100) : 20
+  return c.json({
+    subscriptions: subscriptions.slice((page - 1) * pageSize, page * pageSize).map(view),
+    total: subscriptions.length,
+    page,
+    pageSize,
+  })
+})
+
 unifiedAdminRoutes.route('/plan-templates', entitlementTemplateRoutes)
 const bindings = '/users/:id/template-bindings'
 const subscription = '/users/:id/subscription'
