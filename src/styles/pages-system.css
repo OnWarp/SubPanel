@@ -591,3 +591,22 @@
 .settings-sections .sys-domain-add { max-width: 460px; }
 .settings-fields > .data-section > .sys-hint { padding: var(--space-3); }
 .settings-fields .sys-domain-row { padding: 10px 12px; }
+
+.notification-settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.notification-settings .sys-test-row {
+  flex-wrap: wrap;
+}
+
+.notification-settings summary {
+  cursor: pointer;
+}
+
+.notification-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

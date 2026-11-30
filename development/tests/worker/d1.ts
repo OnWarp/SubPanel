@@ -289,7 +289,7 @@ function withDeliveryArchiveBackfill(sql: string) {
   return sql.replace('-- Historical PR6 archive copy goes here (docs/d1/0043-delivery-archive-backfill.sql).', deliveryArchiveBackfill)
 }
 
-function orderedMigrationQueries(sql: string) {
+export function orderedMigrationQueries(sql: string) {
   const triggers = sql.match(triggerPattern) ?? []
   return splitSqlStatements(sql.replace(triggerPattern, () => 'MIGRATION_TRIGGER_PLACEHOLDER;'))
     .map(query => query === 'MIGRATION_TRIGGER_PLACEHOLDER' ? triggers.shift()! : query)
