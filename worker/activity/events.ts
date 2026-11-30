@@ -2,6 +2,8 @@ import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import { readSettingMap } from '../db/module-switch.js'
 
+import { deliverNotifications, enqueueNotification } from '../notifications/delivery.js'
+
 export const activitySettings = {
   activity_log_enabled: true,
   activity_log_collect_ip: false,
@@ -80,7 +82,14 @@ export function requestActivity(c: Context<AppEnv>): EventContext {
 
 export function recordActivity(c: Context<AppEnv>, event: Event, context = requestActivity(c)) {
   // Hono also supports standalone fetches without a Worker execution context.
-  const task = writeActivity(c.env.DB, context, event)
+  const notification = async () => {
+    if (event.type !== 'plan.created' && event.type !== 'user.registered') return
+    if (await enqueueNotification(c.env.DB, context.id, context.occurredAt, event)) {
+      await deliverNotifications(c.env, context.id)
+    }
+  }
+  const task = Promise.all([writeActivity(c.env.DB, context, event),
+    notification().catch(() => console.warn('notification_dispatch_failed'))])
   try {
     c.executionCtx.waitUntil(task)
   } catch {

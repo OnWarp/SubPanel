@@ -1,3 +1,4 @@
+import { NotificationSection } from './NotificationSection'
 import { Input, FormSelect } from '../../ui/Controls'
 import { AdminMailSection } from './AdminMailSection'
 import { Database, Info } from 'lucide-react'
@@ -462,7 +463,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['registration', 'mail', 'distribution', 'status']
+const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -486,6 +487,7 @@ export function SystemPage() {
         {active === 'registration' ? <RegistrationSection /> : null}
         {active === 'mail' ? <><MailSection /><AdminMailSection /></> : null}
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
+        {active === 'notifications' ? <NotificationSection /> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </PageContainer>

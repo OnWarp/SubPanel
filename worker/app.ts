@@ -1,3 +1,4 @@
+import { createNotificationRoutes } from './notifications/routes.js'
 import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
 import { adminManagementRoutes } from './admin/routes.js'
@@ -77,6 +78,7 @@ app.get('/api/admin/operations/status', async c => {
 })
 app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', activityRoutes)
+app.route('/api/admin', createNotificationRoutes())
 app.route('/api/admin', adminAccountRoutes)
 app.route('/api/admin', adminPhase3Routes)
 app.route('/api/admin', adminRegistrationRoutes)
