@@ -20,7 +20,7 @@ describe('SPA fallback', () => {
   })
 
   it.each([
-    '/dashboard',
+    '/', '/home', '/home/', '/dashboard',
     '/catalog/nodes', '/catalog/sources', '/catalog/groups',
     '/delivery/subscriptions', '/delivery/shares', '/plans',
     '/users', '/invites', '/users/recycle-bin',
@@ -31,6 +31,12 @@ describe('SPA fallback', () => {
     const response = await exports.default.fetch(`${ORIGIN}${path}`, { headers: browserHeaders })
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/html')
+    expect(await response.text()).toContain('spa-shell-test-fixture')
+  })
+
+  it.each(['/', '/home'])('serves the app shell for a generic request to %s', async path => {
+    const response = await exports.default.fetch(`${ORIGIN}${path}`, { headers: { accept: '*/*' } })
+    expect(response.status).toBe(200)
     expect(await response.text()).toContain('spa-shell-test-fixture')
   })
 

@@ -12,6 +12,10 @@ import { StatCard } from '../../ui/StatCard'
 import { StatusPill } from '../../ui/StatusPill'
 import { QuickEntryCard } from '../../ui/QuickEntryCard'
 import { getExpiryState } from '../delivery/expiry'
+import { CLIENT_LABELS, orderLinkEntries, pickPrimaryLink, useEnabledPlatforms } from '../delivery/platforms'
+import { SubscriptionImports, type SubscriptionImport } from '../delivery/SubscriptionImports'
+import { CopyButton } from '../../ui/CopyButton'
+import { subscriptionFormatLink } from './client-import'
 import type { Notice } from '../notices/types'
 import { homeTrafficLine } from './home-traffic'
 import { subscriptionStatus, useUnifiedSubscription } from '../delivery/unified-subscription'
@@ -42,11 +46,55 @@ export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, s
   </>
 }
 
+const noticesPath = '/api/notices'
+type NoticesResult = { notices: Notice[] }
+
+function HomeNotices() {
+  const navigate = useNavigate()
+  const [notices, setNotices] = useState(() => peekApi<NoticesResult>(noticesPath)?.notices ?? [])
+  useEffect(() => {
+    const controller = new AbortController()
+    void watchApi<NoticesResult>(noticesPath, result => setNotices(result.notices), { signal: controller.signal })
+      .catch(() => { if (!controller.signal.aborted) setNotices([]) })
+    return () => controller.abort()
+  }, [])
+  return <NoticeCarousel
+    items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))}
+    onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)}
+    labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }}
+  />
+}
+
+function HomeQuickSubscription({ link, linkLabel, displayLink, entries }: { link: string | null; linkLabel: string; displayLink: string; entries: SubscriptionImport[] }) {
+  return <section className="content-section upd-home-quick-subscription" aria-labelledby="home-quick-subscription">
+    <h2 id="home-quick-subscription">快捷订阅</h2>
+    {link ? <>
+      <span>{linkLabel}</span>
+      <div className="del-link-line">
+        <p className="del-link-text">{displayLink}</p>
+        <CopyButton value={link} label="复制订阅链接" />
+      </div>
+      <SubscriptionImports modal entries={entries} />
+    </> : <p>订阅链接暂不可用</p>}
+  </section>
+}
+
+function LegacyQuickSubscription({ subscription }: { subscription?: AdminSubscription }) {
+  const platforms = useEnabledPlatforms()
+  const link = subscription ? pickPrimaryLink(subscription.links, subscription.defaultClient, platforms) : ''
+  const entries = subscription ? orderLinkEntries(
+    Object.entries(subscription.links).filter(([client]) => client !== 'generic' && client !== 'auto'),
+    platforms,
+  ).map(([client, link]) => ({ client, link, label: platforms.names[client] ?? CLIENT_LABELS[client] ?? client })) : []
+  return <HomeQuickSubscription link={link || null} linkLabel="订阅链接" displayLink={link ? `${new URL(link).origin}/sub/••••••••` : ''} entries={entries} />
+}
+
 function HomeFrame({ children }: { children: ReactNode }) {
   return (
     <PageContainer width="list">
       <div className="page-stack nav-home upd-page upd-home">
         <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
+        <HomeNotices />
         {children}
       </div>
     </PageContainer>
@@ -57,7 +105,6 @@ function LegacyHomePage() {
   const navigate = useNavigate()
   const { user } = useSession()
   const [subscriptions, setSubscriptions] = useState<AdminSubscription[]>([])
-  const [notices, setNotices] = useState<Notice[]>(() => peekApi<{ notices: Notice[] }>('/api/notices')?.notices ?? [])
   const [counts, setCounts] = useState(() => peekApi<{ total: number; groupOptions: { id: string }[] }>('/api/user/nodes?page=1&pageSize=1') ?? { total: 0, groupOptions: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -73,7 +120,6 @@ function LegacyHomePage() {
     finally { setLoading(false) }
   }, [])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { void watchApi<{ notices: Notice[] }>('/api/notices', (result) => setNotices(result.notices)).catch(() => setNotices([])) }, [])
   const active = subscriptions.filter(subscription => subscription.status ? subscription.status === 'active' : subscription.planState === 'active')
   const current = active[0] ?? subscriptions[0]
   const nextExpiry = active.reduce<number | null>((earliest, subscription) => subscription.expiresAt === null
@@ -97,9 +143,8 @@ function LegacyHomePage() {
         trafficLine={homeTrafficLine(current)}
         onOpenNodes={() => navigate('/nodes')}
       />
-      {current ? <p className="upd-home-import"><Link to="/subscriptions">导入客户端</Link></p> : null}
+      <LegacyQuickSubscription subscription={current} />
     </>}
-    <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
     <nav className="user-quick-grid" aria-label="快捷入口">
       <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
     </nav>
@@ -110,13 +155,14 @@ export function HomePage() {
   const { state, reload } = useUnifiedSubscription()
   const navigate = useNavigate()
   const { user } = useSession()
-  const [notices, setNotices] = useState<Notice[]>([])
-  const unified = state.kind === 'ready'
-  useEffect(() => {
-    if (!unified) return
-    void watchApi<{ notices: Notice[] }>('/api/notices', result => setNotices(result.notices)).catch(() => setNotices([]))
-  }, [unified])
   if (state.kind === 'legacy') return <LegacyHomePage />
+  const summary = state.kind === 'ready' ? state.summary : null
+  const link = summary?.subscriptionUrl ?? null
+  const entries = link && summary?.hasAvailableNodes ? summary.importPlatforms.map(({ platform, displayName }) => ({
+    client: platform,
+    label: displayName || CLIENT_LABELS[platform] || platform,
+    link: subscriptionFormatLink(link, platform),
+  })) : []
   return <HomeFrame>
     {state.kind === 'ready' ? <>
       <HomeDashboard
@@ -129,7 +175,7 @@ export function HomePage() {
         groupSub=""
         onOpenNodes={() => navigate('/nodes')}
       />
-      <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
+      <HomeQuickSubscription link={link} linkLabel="聚合订阅" displayLink={link ? `${new URL(link).origin}/s/••••••••` : ''} entries={entries} />
     </> : state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message={state.message} onRetry={reload} />}
   </HomeFrame>
 }

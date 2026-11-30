@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = 'correct horse battery staple'
@@ -27,6 +28,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
   }
 
   test('copies and imports the unified subscription, then rotates its public link', async ({ page, context }) => {
+    test.setTimeout(60_000)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
@@ -66,11 +68,65 @@ test.describe.serial('Ordinary user subscription workspace', () => {
       planId: plan.id, durationMode: 'permanent', idempotencyKey: crypto.randomUUID(),
     })
 
+    await post(page, '/api/admin/notices', {
+      title: '订阅服务公告', body: '可在首页复制聚合订阅链接', sortOrder: 0, visible: true,
+    })
+
     await page.locator('.sidebar .admin-account summary').click()
     await page.getByRole('navigation', { name: '管理员账号菜单' }).getByRole('button', { name: '退出登录' }).click()
     await expect(page).toHaveURL(/\/login$/)
     await login(page, 'unified-browser-user', userPassword)
     await expect(page).toHaveURL(/\/home$/)
+
+    const screenshots = 'screenshots/home-fix'
+    await mkdir(screenshots, { recursive: true })
+    const desktop = page.viewportSize()!
+    const quick = page.getByRole('region', { name: '快捷订阅' })
+    for (const { device, viewport } of [
+      { device: 'desktop', viewport: desktop },
+      { device: 'mobile', viewport: { width: 390, height: 844 } },
+    ]) {
+      for (const theme of ['light', 'dark'] as const) {
+        await test.step(`首页 ${device} ${theme}`, async () => {
+          await page.setViewportSize(viewport)
+          await page.emulateMedia({ colorScheme: theme })
+          expect((await page.goto('/'))?.status()).toBe(200)
+          await expect(page).toHaveURL(/\/home$/)
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          await expect(page.getByRole('button', { name: '订阅服务公告' })).toBeVisible()
+          await expect(quick.getByText('聚合订阅')).toBeVisible()
+          await expect(quick.getByText(/\/s\/••••••••$/u)).toBeVisible()
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+          await page.screenshot({ path: `${screenshots}/${device}-${theme}.png` })
+        })
+      }
+    }
+    await page.setViewportSize(desktop)
+    await page.emulateMedia({ colorScheme: 'light' })
+    await quick.getByRole('button', { name: '复制订阅链接' }).click()
+    const homeClipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    await expect.poll(homeClipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
+    const homeLink = await homeClipboard()
+    await quick.getByRole('button', { name: '导入客户端' }).click()
+    const homeImport = page.getByRole('dialog', { name: '导入客户端' })
+    await expect(homeImport.getByRole('link', { name: 'Mihomo', exact: true }))
+      .toHaveAttribute('href', `clash://install-config?url=${encodeURIComponent(`${homeLink}/mihomo`)}`)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '订阅服务公告' }).click()
+    await expect(page).toHaveURL(/\/notices\?notice=\d+$/)
+    await expect(page.getByRole('heading', { name: '订阅服务公告' })).toBeVisible()
+
+    const noticesPath = '**/api/notices'
+    await page.route(noticesPath, route => route.fulfill({ json: { notices: [] } }))
+    const [homeResponse] = await Promise.all([
+      page.goto('/home'),
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/notices' && response.ok()),
+    ])
+    expect(homeResponse?.status()).toBe(200)
+    await expect(quick).toBeVisible()
+    await expect(page.locator('.sp-notice-carousel')).toHaveCount(0)
+    await page.unroute(noticesPath)
+
     await page.getByRole('link', { name: '订阅', exact: true }).click()
     await expect(page).toHaveURL(/\/subscriptions$/)
     await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
@@ -83,6 +139,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
     await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
     const originalLink = await clipboard()
+    expect(originalLink).toBe(homeLink)
     const download = (url: string) => page.request.get(`${new URL(url).pathname}/mihomo`)
     expect((await download(originalLink)).status()).toBe(200)
     await page.getByRole('button', { name: '导入客户端' }).click()
