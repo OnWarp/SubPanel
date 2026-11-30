@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 // Plan page UI polish: search input width / focus ring + sidebar toggle.
 // Runs against the configured dev server (SUBPANEL_EXTERNAL_SERVER=1).
 
+const measureBaseline = process.env.SUBPANEL_PLAN_SEARCH_BASELINE === '1'
+
 const adminPassword = 'correct horse battery staple'
 
 async function loginAdmin(page: Page) {
@@ -24,13 +26,32 @@ async function loginAdmin(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/)
 }
 
+async function openSeededPlans(page: Page) {
+  await loginAdmin(page)
+  const seed = `搜索布局检查 ${Date.now()}`
+  const headers = { origin: new URL(page.url()).origin }
+  const groupResponse = await page.request.post('/api/admin/catalog/groups', {
+    headers,
+    data: { name: `${seed} 节点组`, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] },
+  })
+  expect(groupResponse.ok(), await groupResponse.text()).toBe(true)
+  const { group } = await groupResponse.json()
+  const planResponse = await page.request.post('/api/admin/plans', {
+    headers,
+    data: { name: `${seed} 套餐`, nodeGroupIds: [group.id], durationSeconds: 30 * 86400 },
+  })
+  expect(planResponse.ok(), await planResponse.text()).toBe(true)
+  await page.goto('/plans')
+  await expect(page.getByRole('link', { name: `${seed} 套餐`, exact: true }).first()).toBeVisible()
+}
+
 async function measure(page: Page) {
   return page.evaluate(() => {
     const pick = (sel: string) => {
       const el = document.querySelector(sel)
       if (!el) return null
       const r = el.getBoundingClientRect()
-      return { x: r.x, y: r.y, width: r.width, right: r.right, left: r.left }
+      return { x: r.x, y: r.y, width: r.width, bottom: r.bottom, right: r.right, left: r.left }
     }
     const search = document.querySelector('.sp-search') as HTMLElement | null
     const input = search?.querySelector('input') as HTMLElement | null
@@ -40,10 +61,11 @@ async function measure(page: Page) {
       docScrollWidth: document.documentElement.scrollWidth,
       contentPage: pick('.content-page'),
       filterBar: pick('.sp-filter-bar'),
-      search: pick('.sp-search'),
+      search: pick('.plans-filter .sp-search'),
+      status: pick('.plans-filter .filter-field'),
       searchBorder: cs?.border,
       searchBoxShadow: cs?.boxShadow,
-      searchOutline: input ? getComputedStyle(input).outline : null,
+      searchOutlineWidth: input ? getComputedStyle(input).outlineWidth : null,
       inputBoxShadow: input ? getComputedStyle(input).boxShadow : null,
       inputBorder: input ? getComputedStyle(input).border : null,
       table: pick('.sp-table-wrap, table, .data-table, [class*="table"]'),
@@ -60,13 +82,14 @@ async function measure(page: Page) {
 }
 
 test.describe('plan page polish', () => {
-  test('desktop: search aligns with table, no horizontal overflow', async ({ page }) => {
+  test('desktop: search aligns with table, no horizontal overflow', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await loginAdmin(page)
-    await page.goto('/plans')
+    await openSeededPlans(page)
     await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const before = await measure(page)
     console.log('DESKTOP BEFORE-FOCUS ' + JSON.stringify(before))
+    if (measureBaseline) return
+    expect(before.search!.width).toBeLessThan(before.filterBar!.width * 0.7)
     // Search box must not stick out past the content column / table.
     expect(before.docScrollWidth).toBeLessThanOrEqual(before.viewport)
     if (before.search && before.contentPage) {
@@ -88,15 +111,15 @@ test.describe('plan page polish', () => {
     }
     // Single focus frame, kept inside the box: no inner input outline, and
     // the wrapper ring is inset rather than painting past the edge.
-    expect(focused.searchOutline).toMatch(/^0px/)
+    expect(focused.searchOutlineWidth).toBe('0px')
     expect(focused.searchBoxShadow).toContain('inset')
-    await page.screenshot({ path: 'development/screenshots/plan-polish-desktop.png' })
+    await page.screenshot({ path: 'screenshots/plans-search-desktop-1280.png' })
     // Sidebar toggle: visible, real hit area, state readable.
     const toggle = page.locator('.sidebar-toggle')
     await expect(toggle).toBeVisible()
     const box = await toggle.boundingBox()
-    expect(box!.width).toBeGreaterThanOrEqual(32)
-    expect(box!.height).toBeGreaterThanOrEqual(32)
+    expect(box!.width).toBe(32)
+    expect(box!.height).toBe(32)
     await expect(toggle).toHaveAttribute('aria-label', '收起侧栏')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await toggle.click()
@@ -106,13 +129,13 @@ test.describe('plan page polish', () => {
     // Collapsed state is tinted, not just a flipped chevron.
     const collapsedBg = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(collapsedBg).not.toBe('rgba(0, 0, 0, 0)')
-    await page.screenshot({ path: 'development/screenshots/plan-polish-desktop-collapsed.png' })
+    await page.screenshot({ path: testInfo.outputPath('plan-polish-desktop-collapsed.png') })
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-label', '收起侧栏')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   })
 
-  test('wide 1600 collapsed sidebar: search still aligns with table', async ({ page }) => {
+  test('wide 1600 collapsed sidebar: search still aligns with table', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await loginAdmin(page)
     await page.goto('/plans')
@@ -132,16 +155,18 @@ test.describe('plan page polish', () => {
       expect(collapsed.search.right).toBeLessThanOrEqual(collapsed.table.right + 1)
       expect(collapsed.search.left).toBeGreaterThanOrEqual(collapsed.table.left - 1)
     }
-    await page.screenshot({ path: 'development/screenshots/plan-polish-wide-collapsed.png' })
+    await page.screenshot({ path: testInfo.outputPath('plan-polish-wide-collapsed.png') })
   })
 
   test('mobile 390: search fits, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await loginAdmin(page)
-    await page.goto('/plans')
+    await openSeededPlans(page)
     await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const m = await measure(page)
     console.log('MOBILE ' + JSON.stringify(m))
+    if (measureBaseline) return
+    expect(m.status!.y).toBeGreaterThan(m.search!.bottom)
+    expect(Math.abs(m.status!.x - m.search!.x)).toBeLessThan(1)
     expect(m.docScrollWidth).toBeLessThanOrEqual(m.viewport)
     if (m.search && m.contentPage) {
       expect(m.search.right).toBeLessThanOrEqual(m.contentPage.right + 1)
@@ -152,6 +177,8 @@ test.describe('plan page polish', () => {
     await page.waitForTimeout(200)
     const f = await measure(page)
     expect(f.docScrollWidth).toBeLessThanOrEqual(f.viewport)
-    await page.screenshot({ path: 'development/screenshots/plan-polish-mobile.png' })
+    expect(f.searchBoxShadow).toContain('inset')
+    expect(f.searchOutlineWidth).toBe('0px')
+    await page.screenshot({ path: 'screenshots/plans-search-mobile-390.png' })
   })
 })

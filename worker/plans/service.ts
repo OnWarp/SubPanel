@@ -358,9 +358,9 @@ export async function hardDeleteDefinition(db: D1Database, id: string, version: 
     const plan = await db.prepare(`SELECT ${instances} AS has_instances, ${codes} AS has_codes, ${snapshots} AS has_snapshots
       FROM plan_definitions p WHERE p.id=?`).bind(id).first<{ has_instances: number; has_codes: number; has_snapshots: number }>()
     if (!plan) throw subscriptionNotFound()
-    if (plan.has_instances) throw apiError(409, 'PLAN_HAS_INSTANCES', '套餐已有实例，请使用归档')
-    if (plan.has_codes) throw apiError(409, 'PLAN_HAS_REDEEM_CODES', '套餐仍有关联兑换码，请使用归档')
-    if (plan.has_snapshots) throw apiError(409, 'PLAN_HAS_SNAPSHOTS', '套餐已有权益快照，请使用归档')
+    if (plan.has_instances) throw apiError(409, 'PLAN_HAS_INSTANCES', '套餐已有实例，无法删除')
+    if (plan.has_codes) throw apiError(409, 'PLAN_HAS_REDEEM_CODES', '套餐仍有关联兑换码，无法删除')
+    if (plan.has_snapshots) throw apiError(409, 'PLAN_HAS_SNAPSHOTS', '套餐已有权益快照，无法删除')
     throw conflict()
   }
 }
