@@ -1,3 +1,4 @@
+import { ActivityPage } from '../features/activity/ActivityPage'
 import { RedeemCodesPage } from '../features/plans/RedeemCodesPage'
 import { PlanDetailPage, PlansPage } from '../features/plans/PlansPage'
 import { MyPlanDetailPage } from '../features/plans/MyPlanDetailPage'
@@ -77,6 +78,7 @@ export function AppRouter() {
       <Route path="/setup" element={initialized ? <Navigate to="/login" replace /> : <SetupPage />} />
       <Route path="/register" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <RegisterPage />} />
       <Route path="/login" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={returnedShare ?? home} replace /> : <LoginPage />} />
+      <Route path="/activity-events/:id?" element={user?.role === 'admin' ? shell(<ActivityPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/audit-logs" element={user?.role === 'admin' ? shell(<AuditLogsPage />) : <Navigate to={signedOut} replace />} />
       <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />

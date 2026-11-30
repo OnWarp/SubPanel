@@ -1,3 +1,4 @@
+import activitySql from '../../../migrations/0044_activity_events.sql?raw'
 import templateMetadataSql from '../../../migrations/0043_backfill_legacy_template_metadata.sql?raw'
 import membershipSql from '../../../migrations/0041_p5_subscription_memberships.sql?raw'
 import assignmentSql from '../../../migrations/0040_p5_batch_assignments.sql?raw'
@@ -289,6 +290,10 @@ function orderedMigrationQueries(sql: string) {
     .map(query => query === 'MIGRATION_TRIGGER_PLACEHOLDER' ? triggers.shift()! : query)
 }
 
+export async function installActivitySchema(db: D1Database = env.DB) {
+  await applyD1Migrations(db, [{ name: '0044_activity_events.sql', queries: orderedMigrationQueries(activitySql) }])
+}
+
 export async function applyDeliveryMetadataFixture(db: D1Database = env.DB) {
   // Stage the PR6 parent name without contracting the template fixtures.
   await applyBackfillMigration(db)
@@ -411,8 +416,8 @@ export async function emptyDatabase(db: D1Database = env.DB): Promise<void> {
     }
   }
   await db.batch([
-    ...objects.results.map(({ type, name }) => db.prepare(`DROP ${type} ${quote(name)}`)),
-    ...dropOrder.map((name) => db.prepare(`DROP TABLE ${quote(name)}`)),
+    ...objects.results.map(({ type, name }) => db.prepare(`DROP ${type} IF EXISTS ${quote(name)}`)),
+    ...dropOrder.map((name) => db.prepare(`DROP TABLE IF EXISTS ${quote(name)}`)),
   ])
 }
 

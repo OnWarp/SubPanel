@@ -1,3 +1,4 @@
+import { activityRecorder, recordActivity } from '../activity/events.js'
 import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
 import { assignmentPage, assignmentPreview, assignmentSubmit, cancelAssignment, listAssignmentVersions,
   previewAssignment, readAssignment, runAssignments, submitAssignment } from './assignments.js'
@@ -79,7 +80,7 @@ export async function listDefinitionsResponse(c: Context<AppEnv>) {
 export async function createDefinitionResponse(c: Context<AppEnv>, body: unknown) {
   const parsed = createInput.safeParse(body)
   if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '套餐参数无效')
-  return c.json({ plan: await createDefinition(c.env.DB, parsed.data, c.get('principal').id) }, 201)
+  return c.json({ plan: await createDefinition(c.env.DB, parsed.data, c.get('principal').id, activityRecorder(c)) }, 201)
 }
 
 export async function archiveDefinitionResponse(c: Context<AppEnv>, planId: string, body: unknown) {
@@ -129,7 +130,7 @@ function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
     return c.json({ plan: await updateDefinition(c.env.DB, c.req.param('id'), expected, input, c.get('principal').id) })
   })
   adminPhase3Routes.post(`${prefix}/:id/duplicate`, async c =>
-    c.json({ plan: await duplicateDefinition(c.env.DB, c.req.param('id'), c.get('principal').id) }, 201))
+    c.json({ plan: await duplicateDefinition(c.env.DB, c.req.param('id'), c.get('principal').id, activityRecorder(c)) }, 201))
   adminPhase3Routes.get(`${prefix}/:id/users`, async c => {
     const page = parsePage(instanceFilters, c.req.query())
     const plan = await definitionDetail(c.env.DB, c.req.param('id'))
@@ -155,7 +156,7 @@ function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
 
 adminPhase3Routes.get('/plan-definitions', listDefinitionsResponse)
 adminPhase3Routes.post('/plan-definitions', async c =>
-  c.json({ plan: await createDefinition(c.env.DB, await readJson(c, createInput), c.get('principal').id) }, 201))
+  c.json({ plan: await createDefinition(c.env.DB, await readJson(c, createInput), c.get('principal').id, activityRecorder(c)) }, 201))
 adminPhase3Routes.delete('/plan-definitions/:id', async c => archiveDefinitionResponse(c, c.req.param('id'), await readJson(c, versionInput)))
 adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
   const { version: expected } = await readJson(c, versionInput)
@@ -207,7 +208,7 @@ adminPhase3Routes.get('/users/:id/plans', async c => {
 })
 adminPhase3Routes.post('/users/:id/plans', async c => {
   const { planId, ...input } = await readJson(c, assignmentInput)
-  const result = await assignPlan(c.env, c.req.param('id'), planId, input, c.get('principal').id)
+  const result = await assignPlan(c.env, c.req.param('id'), planId, input, c.get('principal').id, undefined, activityRecorder(c))
   return c.json(result, result.replayed ? 200 : 201)
 })
 const instance = '/user-plans/:id'
@@ -226,7 +227,7 @@ for (const action of ['pause', 'resume'] as const) {
     c.json({ instance: await mutateInstance(c.env.DB, c.req.param('id'), { action }, c.get('principal').id) }))
 }
 adminPhase3Routes.delete(instance, async c => {
-  await mutateInstance(c.env.DB, c.req.param('id'), { action: 'revoke' }, c.get('principal').id)
+  await mutateInstance(c.env.DB, c.req.param('id'), { action: 'revoke' }, c.get('principal').id, undefined, undefined, activityRecorder(c))
   return c.body(null, 204)
 })
 async function subscriptionLink(c: Context<AppEnv>, userId: string, instanceId: string | null, mode: 'copy' | 'reset') {
@@ -282,9 +283,9 @@ adminPhase3Routes.get(`${instance}/preview`, async c => {
 })
 
 export async function resolveForApi(db: D1Database, user: NonNullable<Awaited<ReturnType<typeof readPlanUser>>>,
-  instanceId: string | null, now: number) {
+  instanceId: string | null, now: number, includePlanSnapshots = false) {
   try {
-    return await new EntitlementResolver(db).resolve(user, instanceId, now)
+    return await new EntitlementResolver(db).resolve(user, instanceId, now, undefined, includePlanSnapshots)
   } catch (error) {
     if (error instanceof EntitlementNotFound) throw subscriptionNotFound()
     throw error
@@ -460,6 +461,9 @@ async function redeemHandler(c: Context<AppEnv>) {
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
   const grant = await redeemForUser(c.env, principal.id, body.code, idempotencyKey(c.req.header('Idempotency-Key'), body.idempotencyKey),
     c.req.header('cf-connecting-ip'), principal.sessionVersion, undefined, body.targetInstanceId)
+  if (!grant.replayed) recordActivity(c, { type: 'user_plan.redeemed', subjectUserId: principal.id,
+    actorId: principal.id, actorType: principal.role, resourceType: 'user_plan', resourceId: grant.instance.id,
+    details: { planName: grant.planName, expiresAt: grant.instance.expires_at } })
   return c.json(await redeemPayload(c, grant), grant.replayed ? 200 : 201)
 }
 

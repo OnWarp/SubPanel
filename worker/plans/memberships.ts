@@ -222,7 +222,7 @@ export async function listSharedPlans(db: D1Database, member: string) {
 }
 
 type MemberCredential = { membershipId: string; ownerId: string; memberId: string; instanceId: string; token_digest: string; token_ciphertext: string | null }
-async function authorizedCredential(db: D1Database, lookup: { digest: string } | { membership: string; member: string }) {
+async function authorizedCredential(db: D1Database, lookup: { digest: string } | { membership: string; member: string }, effective = true) {
   if ('digest' in lookup && !await membershipStorage(db)) return null
   const now = Date.now()
   const byDigest = 'digest' in lookup
@@ -230,15 +230,19 @@ async function authorizedCredential(db: D1Database, lookup: { digest: string } |
     m.instance_id AS instanceId,t.token_digest,t.token_ciphertext
     FROM p5_membership_tokens t JOIN p5_subscription_memberships m ON m.id=t.membership_id
     WHERE ${byDigest ? 't.token_digest=?' : 'm.id=? AND m.member_user_id=?'} AND t.revoked_at IS NULL AND m.status='active'
-    AND ${effectiveInstance.replace('i.id=?','i.id=m.instance_id').replace('i.user_id=?','i.user_id=m.owner_user_id')}
-    AND ${enabledAccounts.replace('?,?','m.owner_user_id,m.member_user_id')}`).bind(
-      ...(byDigest ? [lookup.digest] : [lookup.membership,lookup.member]),now,now,
+    ${effective ? `AND ${effectiveInstance.replace('i.id=?','i.id=m.instance_id').replace('i.user_id=?','i.user_id=m.owner_user_id')}
+    AND ${enabledAccounts.replace('?,?','m.owner_user_id,m.member_user_id')}` : ''}`).bind(
+      ...(byDigest ? [lookup.digest] : [lookup.membership,lookup.member]), ...(effective ? [now, now] : []),
     ).first<MemberCredential>()
 }
 
 export async function readMemberScope(db: D1Database, digest: string) {
   const row = await authorizedCredential(db,{ digest })
   return row ? { scope: 'member' as const, instanceId: row.instanceId, ownerId: row.ownerId, memberId: row.memberId } : null
+}
+
+export function readMemberAttribution(db: D1Database, digest: string) {
+  return authorizedCredential(db, { digest }, false)
 }
 
 export async function memberLink(env: DataEnv, membership: string, member: string) {

@@ -1,3 +1,4 @@
+import { activityContext, writeActivity } from '../activity/events.js'
 import { hasPlanAggregate, preparePlanToken } from './tokens.js'
 import { z } from 'zod'
 import { auditStatement } from '../admin/audit.js'
@@ -191,6 +192,9 @@ async function executeItem(env: DataEnv, job: Job, item: Target, planId: string,
         auditStatement(db,job.actor_id,'plan.assignment.item','assignment_job',job.id,
           { ...detail, before: 'queued', after: 'success', instanceId: grant.row.id },stamp),
       ])
+      await writeActivity(db, activityContext(job.id), { type: 'user_plan.assigned', actorId: job.actor_id,
+        actorType: 'admin', subjectUserId: userId, resourceType: 'user_plan', resourceId: grant.row.id,
+        details: { planName: config.name, expiresAt: grant.row.expires_at } })
       return
     } catch (error) {
       if (error instanceof ApiError && error.code === 'INVALID_DURATION') errorCode = 'PLAN_NOT_ASSIGNABLE'
