@@ -44,3 +44,5 @@
 - Bundle 位于 `/data/tmp/design-v2-p1.bundle`，以 `b76b5374` 为前置提交，包含 `refs/heads/task/design-v2-p1`
 - 在已有基线的克隆中可用 `git bundle verify /data/tmp/design-v2-p1.bundle` 核验，用 `git fetch /data/tmp/design-v2-p1.bundle task/design-v2-p1` 取回提交。回滚时 revert 本次 P1 提交即可
 - 完成标志按交付顺序在 bundle 核验后追加到工作区报告末行
+
+CODEX_DESIGN_V2_P1_DONE
