@@ -178,6 +178,26 @@ it('permanently deletes an unused definition and its group links, with an audit 
   expect(await db.prepare("SELECT 1 FROM audit_logs WHERE target_id=? AND action='plan.definition.delete'").bind(id).first()).not.toBeNull()
 })
 
+it('archives a definition without changing existing instance access or expiry', async () => {
+  const { id, version } = await deletionFixture()
+  const path = `/api/admin/plans/${id}`
+  const assign = () => call(`/api/admin/users/${member.id}/plans`, adminCookie, { planId: id, durationMode: 'custom', durationSeconds: 86400 })
+  const assigned = await assign()
+  expect(assigned.status).toBe(201)
+  const { instance } = await assigned.json<{ instance: { id: string } }>()
+  const readInstance = () => db.prepare('SELECT * FROM user_plans WHERE id=?').bind(instance.id).first()
+  const before = await readInstance()
+
+  expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
+  expect(await (await call(path, adminCookie, undefined, 'GET')).json())
+    .toMatchObject({ plan: { status: 'archived', enabled: 1, archived_at: expect.any(String), instanceCount: 1 } })
+  expect(await readInstance()).toEqual(before)
+  const active = await call(`${path}/users?status=active`, adminCookie, undefined, 'GET')
+  expect(active.status).toBe(200)
+  expect(await active.json()).toMatchObject({ instances: [{ id: instance.id, plan_enabled: 1, expires_at: expect.any(Number) }] })
+  expect(await errorOf(await assign())).toMatchObject({ status: 409, code: 'PLAN_NOT_ASSIGNABLE' })
+})
+
 it('blocks permanent deletion for active and revoked instances and still permits archive', async () => {
   const { id, version } = await deletionFixture()
   const path = `/api/admin/plan-definitions/${id}`
@@ -185,9 +205,9 @@ it('blocks permanent deletion for active and revoked instances and still permits
   expect(assigned.status).toBe(201)
   const { instance } = await assigned.json<{ instance: { id: string } }>()
   const hardDelete = () => call(`${path}/permanent`, adminCookie, { version }, 'DELETE')
-  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES' })
+  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES', message: '套餐已有实例，无法删除' })
   expect((await call(`/api/admin/user-plans/${instance.id}`, adminCookie, undefined, 'DELETE')).status).toBe(204)
-  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES' })
+  expect(await errorOf(await hardDelete())).toMatchObject({ status: 409, code: 'PLAN_HAS_INSTANCES', message: '套餐已有实例，无法删除' })
   expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
   expect(await (await call(path, adminCookie, undefined, 'GET')).json())
     .toMatchObject({ plan: { status: 'archived', instanceCount: 0, stats: { total: 1, revoked: 1 } } })
@@ -201,7 +221,7 @@ it('blocks permanent deletion while an unused redeem code references the definit
     (id, code_digest, digest_key_version, tail, plan_id, duration_mode, max_uses)
     VALUES ('fixture-code', 'fixture-digest', 'fixture-key', '1234', ?, 'permanent', 1)`).bind(id).run()
   expect(await errorOf(await call(path, adminCookie, { version }, 'DELETE')))
-    .toMatchObject({ status: 409, code: 'PLAN_HAS_REDEEM_CODES' })
+    .toMatchObject({ status: 409, code: 'PLAN_HAS_REDEEM_CODES', message: '套餐仍有关联兑换码，无法删除' })
   expect(await db.prepare('SELECT 1 FROM plan_node_groups WHERE plan_id=?').bind(id).first()).not.toBeNull()
   expect((await call('/api/admin/redeem-codes/fixture-code', adminCookie, undefined, 'DELETE')).status).toBe(204)
   expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)

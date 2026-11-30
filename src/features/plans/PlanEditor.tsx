@@ -5,7 +5,6 @@ import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { Switch } from '../../ui/Switch'
 import { DAY_SECONDS, DURATION_PRESETS, errorText, type PlanDefinition, type PlanGroup } from './model'
 
 type DurationMode = '7' | '30' | '90' | '365' | 'custom' | 'permanent'
@@ -38,7 +37,6 @@ export function PlanEditor({
   const [name, setName] = useState(plan?.name ?? '')
   const [description, setDescription] = useState(plan?.description ?? '')
   const [note, setNote] = useState(plan?.note ?? '')
-  const [enabled, setEnabled] = useState(plan ? plan.enabled === 1 : true)
   const [mode, setMode] = useState<DurationMode>(plan ? initialDuration.mode : '30')
   const [customDays, setCustomDays] = useState(initialDuration.customDays)
   const [groupIds, setGroupIds] = useState<string[]>(plan?.nodeGroupIds ?? [])
@@ -50,10 +48,10 @@ export function PlanEditor({
   const [busy, setBusy] = useState(false)
   const baseline = JSON.stringify({
     name: plan?.name ?? '', description: plan?.description ?? '', note: plan?.note ?? '',
-    enabled: plan ? plan.enabled === 1 : true, mode: plan ? initialDuration.mode : '30',
+    mode: plan ? initialDuration.mode : '30',
     customDays: initialDuration.customDays, groupIds: plan?.nodeGroupIds ?? [],
   })
-  const dirty = baseline !== JSON.stringify({ name, description, note, enabled, mode, customDays, groupIds })
+  const dirty = baseline !== JSON.stringify({ name, description, note, mode, customDays, groupIds })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -111,13 +109,13 @@ export function PlanEditor({
     setBusy(true)
     setError('')
     const body = {
-      name: name.trim(), description, nodeGroupIds: groupIds, durationSeconds: seconds, enabled, remark: note.trim() || null,
+      name: name.trim(), description, nodeGroupIds: groupIds, durationSeconds: seconds, remark: note.trim() || null,
     }
     try {
       if (plan) {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'PATCH', body: jsonBody({ ...body, version: plan.version }) })
       } else {
-        await api('/api/admin/plans', { method: 'POST', body: jsonBody(body) })
+        await api('/api/admin/plans', { method: 'POST', body: jsonBody({ ...body, enabled: true }) })
       }
       onSaved()
     } catch (cause) {
@@ -175,7 +173,6 @@ export function PlanEditor({
           </FormSelect>
           {mode === 'custom' ? <Input aria-label="自定义天数" inputMode="numeric" value={customDays} onChange={(event) => setCustomDays(event.currentTarget.value)} /> : null}
         </FormField>
-        <Switch label="启用" checked={enabled} onChange={setEnabled} />
         <FormField label="备注" htmlFor="plan-note" hintTip="备注只给管理员看，不会出现在用户订阅里">
           <Textarea id="plan-note" aria-label="套餐备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} />
         </FormField>

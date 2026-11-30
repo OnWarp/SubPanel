@@ -131,6 +131,15 @@ const redeemStatusLabels: Record<RedeemStatus, string> = {
   active: '有效', disabled: '停用', expired: '已过期', exhausted: '已用完',
 }
 
+export function planDeletion({ status, userCount, instanceCount, stats }: Pick<PlanDefinition, 'status' | 'userCount' | 'instanceCount' | 'stats'>) {
+  if (status !== 'archived') return null
+  if (userCount > 0 || instanceCount > 0) {
+    return { blocked: `该套餐下还有 ${userCount} 位用户（${instanceCount} 个未撤销实例），无法删除，需先撤销全部实例` }
+  }
+  if (stats.total > 0) return { blocked: `该套餐仍有 ${stats.total} 个历史实例，无法删除` }
+  return { blocked: null }
+}
+
 export function errorText(cause: unknown, fallback: string) {
   return cause instanceof ApiClientError ? cause.message : fallback
 }

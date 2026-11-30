@@ -60,7 +60,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     test.describe(`permanent deletion at ${viewport.width}px in ${colorScheme}`, () => {
       test.use({ viewport, colorScheme })
 
-      test('creates and deletes an unused plan and hides deletion for a plan with an instance', async ({ page }, testInfo) => {
+      test('only deletes an archived plan with no instances', async ({ page }, testInfo) => {
         await loginAdmin(page)
         const origin = new URL(page.url()).origin
         const post = async (path: string, data: unknown) => {
@@ -68,11 +68,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
           expect(response.ok(), await response.text()).toBe(true)
           return response.json()
         }
-        const groupName = `硬删除节点组 ${viewport.width} ${colorScheme}`
+        const fixture = `${viewport.width} ${colorScheme} ${Date.now()}`
+        const groupName = `硬删除节点组 ${fixture}`
         const { group } = await post('/api/admin/catalog/groups', {
           name: groupName, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
         })
-        const assignedName = `已有实例 ${viewport.width} ${colorScheme}`
+        const assignedName = `已有实例 ${fixture}`
         const { plan: assignedPlan } = await post('/api/admin/plan-definitions', {
           name: assignedName, nodeGroupIds: [group.id], durationSeconds: null,
         })
@@ -85,9 +86,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
         await page.goto('/plans')
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
-        const createName = `待硬删除 ${viewport.width} ${colorScheme}`
+        const createName = `待硬删除 ${fixture}`
         await page.getByRole('button', { name: '新建套餐', exact: true }).click()
         const editor = page.getByRole('dialog', { name: '新建套餐' })
+        await expect(editor.getByRole('switch', { name: '启用' })).toHaveCount(0)
         await editor.getByLabel('套餐名称').fill(createName)
         await editor.getByRole('checkbox', { name: `节点组 ${groupName}` }).check()
         await editor.getByRole('button', { name: '保存套餐' }).click()
@@ -97,7 +99,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         const href = await created.getAttribute('href')
         await page.getByRole('button', { name: `${createName} 的操作` }).click()
         const actions = page.getByRole('group', { name: '行操作' })
-        await actions.getByRole('button', { name: '删除', exact: true }).click()
+        const deleteAction = actions.getByRole('button', { name: '删除', exact: true })
+        const archive = async (name: string) => {
+          await actions.getByRole('button', { name: '归档', exact: true }).click()
+          const dialog = page.getByRole('dialog', { name: '归档套餐' })
+          await dialog.getByRole('button', { name: '归档套餐' }).click()
+          await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) }).getByText('已归档')).toBeVisible()
+          await page.getByRole('button', { name: `${name} 的操作` }).click()
+        }
+        await expect(deleteAction).toHaveCount(0)
+        await expect(actions.getByRole('button', { name: /^(启用|停用)$/ })).toHaveCount(0)
+        await archive(createName)
+        await deleteAction.click()
         const confirm = page.getByRole('dialog', { name: '删除套餐' })
         await expect(confirm.getByText('不可恢复', { exact: false })).toBeVisible()
         await fits(page)
@@ -109,7 +122,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
         await page.getByRole('button', { name: `${assignedName} 的操作` }).click()
         await expect(actions.getByRole('button', { name: '归档', exact: true })).toBeVisible()
-        await expect(actions.getByRole('button', { name: '删除', exact: true })).toHaveCount(0)
+        await expect(deleteAction).toHaveCount(0)
+        await archive(assignedName)
+        await deleteAction.click()
+        const notice = page.getByRole('dialog', { name: '无法删除套餐' })
+        await expect(notice.getByText('该套餐下还有 1 位用户（1 个未撤销实例），无法删除，需先撤销全部实例')).toBeVisible()
+        await notice.getByRole('button', { name: '知道了' }).click()
+        expect((await page.request.get(`/api/admin/plans/${assignedPlan.id}`)).status()).toBe(200)
         await fits(page)
         await page.screenshot({ path: testInfo.outputPath('assigned-plan-actions.png') })
       })

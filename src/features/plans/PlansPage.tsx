@@ -2,10 +2,11 @@ import { BatchAssignment } from './BatchAssignment'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { api, jsonBody } from '../../app/api'
+import { api, ApiClientError, jsonBody } from '../../app/api'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
+import { Dialog } from '../../ui/Dialog'
 import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
@@ -23,7 +24,7 @@ import { PlanEditor } from './PlanEditor'
 import './plans.css'
 import {
   errorText, formatDuration, formatInstant, groupSummary, instanceStatus, instanceStatusLabel, pageCountFor,
-  planStatusLabel, sourceLabel, type PlanDefinition, type PlanInstance, type PlanStatus,
+  planDeletion, planStatusLabel, sourceLabel, type PlanDefinition, type PlanInstance, type PlanStatus,
 } from './model'
 
 const PAGE_SIZE = 50
@@ -42,7 +43,7 @@ function instanceTone(status: ReturnType<typeof instanceStatus>) {
   return 'muted' as const
 }
 
-const confirmationLabels = { disable: '停用套餐', archive: '归档套餐', delete: '删除套餐' }
+const confirmationLabels = { archive: '归档套餐', delete: '删除套餐' }
 
 export function PlansPage() {
   const toast = useToast()
@@ -55,6 +56,7 @@ export function PlansPage() {
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<PlanDefinition | 'create' | null>(null)
   const [pending, setPending] = useState<{ kind: keyof typeof confirmationLabels; plan: PlanDefinition } | null>(null)
+  const [deleteNotice, setDeleteNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function PlansPage() {
 
   const reload = () => setRevision((value) => value + 1)
 
-  const run = async (plan: PlanDefinition, kind: 'enable' | 'duplicate' | keyof typeof confirmationLabels) => {
+  const run = async (plan: PlanDefinition, kind: 'duplicate' | keyof typeof confirmationLabels) => {
     setBusy(true)
     try {
       if (kind === 'duplicate') {
@@ -88,18 +90,14 @@ export function PlansPage() {
         await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}/permanent`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
         toast.notify('套餐已删除')
         if (plans.length === 1 && page > 1) setPage(page - 1)
-      } else if (kind === 'archive') {
+      } else {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
         toast.notify('套餐已归档')
-      } else {
-        await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, {
-          method: 'PATCH', body: jsonBody({ version: plan.version, enabled: kind === 'enable' }),
-        })
-        toast.notify(kind === 'enable' ? '套餐已启用' : '套餐已停用')
       }
       setPending(null)
       reload()
     } catch (cause) {
+      if (kind === 'delete' && cause instanceof ApiClientError && cause.status === 409) setPending(null)
       toast.notifyError(errorText(cause, '操作失败'))
     } finally {
       setBusy(false)
@@ -139,24 +137,33 @@ export function PlansPage() {
           empty="暂无匹配套餐"
           summary={!loading ? `本页 ${plans.length} 个套餐` : undefined}
           pagination={!loading ? { compact: true, page, pageCount: pageCountFor(page, plans.length, PAGE_SIZE), onPageChange: setPage } : undefined}
-          rowActions={(plan) => (
-            <RowActions label={`${plan.name} 的操作`} actions={[
+          rowActions={(plan) => {
+            const deletion = planDeletion(plan)
+            return <RowActions label={`${plan.name} 的操作`} actions={[
               { label: '编辑', disabled: busy, onClick: () => setEditor(plan) },
               { label: '复制', disabled: busy, onClick: () => void run(plan, 'duplicate') },
-              ...(plan.status === 'archived' ? [] : [
-                plan.status === 'enabled'
-                  ? { label: '停用', disabled: busy, onClick: () => setPending({ kind: 'disable', plan }) }
-                  : { label: '启用', disabled: busy, onClick: () => void run(plan, 'enable') },
+              ...(deletion ? [{
+                label: '删除', danger: true, disabled: busy, onClick: () => {
+                  if (deletion.blocked) setDeleteNotice(deletion.blocked)
+                  else setPending({ kind: 'delete', plan })
+                },
+              }] : [
                 { label: '归档', danger: true, disabled: busy, onClick: () => setPending({ kind: 'archive', plan }) },
               ]),
-              ...(plan.stats.total === 0 ? [
-                { label: '删除', danger: true, disabled: busy, onClick: () => setPending({ kind: 'delete', plan }) },
-              ] : []),
             ]} />
-          )}
+          }}
         />
       )}
       {editor ? <PlanEditor plan={editor === 'create' ? null : editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); reload(); toast.notify(editor === 'create' ? '套餐已创建' : '套餐已保存') }} /> : null}
+      <Dialog
+        appearance="content"
+        open={deleteNotice !== ''}
+        size="s"
+        title="无法删除套餐"
+        description={deleteNotice}
+        onClose={() => setDeleteNotice('')}
+        footer={(close) => <button className="button primary" type="button" onClick={close}>知道了</button>}
+      />
       <ConfirmDialog
         appearance="content"
         open={pending !== null}
@@ -165,8 +172,7 @@ export function PlansPage() {
         title={pending ? confirmationLabels[pending.kind] : ''}
         description={pending ? {
           archive: `归档「${pending.plan.name}」后不能再分配。已有 ${pending.plan.instanceCount} 个未撤销实例会保留`,
-          disable: `停用「${pending.plan.name}」后，${pending.plan.instanceCount} 个未撤销实例会显示为套餐停用`,
-          delete: `将彻底删除「${pending.plan.name}」。此操作不可恢复。`,
+          delete: `将彻底删除「${pending.plan.name}」。此操作不可恢复`,
         }[pending.kind] : ''}
         confirmLabel={pending ? confirmationLabels[pending.kind] : ''}
         onClose={() => { if (!busy) setPending(null) }}

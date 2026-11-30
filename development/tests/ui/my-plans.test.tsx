@@ -1,3 +1,4 @@
+import { planDeletion } from '../../../src/features/plans/model'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -145,5 +146,30 @@ describe('personal center overview', () => {
       invalidateCache()
       vi.unstubAllGlobals()
     }
+  })
+})
+
+
+describe('permanent plan deletion', () => {
+  const unused = { userCount: 0, instanceCount: 0, stats: {
+    userCount: 0, instanceCount: 0, total: 0, active: 0, paused: 0, revoked: 0, expired: 0, pending: 0,
+  } }
+
+  it('offers deletion only after archive', () => {
+    expect(planDeletion({ ...unused, status: 'enabled' })).toBeNull()
+    expect(planDeletion({ ...unused, status: 'disabled' })).toBeNull()
+    expect(planDeletion({ ...unused, status: 'archived' })).toEqual({ blocked: null })
+  })
+
+  it('blocks deletion when either live count is positive', () => {
+    expect(planDeletion({ ...unused, status: 'archived', userCount: 2, instanceCount: 3 })?.blocked)
+      .toBe('该套餐下还有 2 位用户（3 个未撤销实例），无法删除，需先撤销全部实例')
+    expect(planDeletion({ ...unused, status: 'archived', userCount: 1 })?.blocked).toContain('1 位用户')
+    expect(planDeletion({ ...unused, status: 'archived', instanceCount: 1 })?.blocked).toContain('1 个未撤销实例')
+  })
+
+  it('blocks deletion for revoked history with no remaining users', () => {
+    expect(planDeletion({ ...unused, status: 'archived', stats: { ...unused.stats, total: 2, revoked: 2 } })?.blocked)
+      .toBe('该套餐仍有 2 个历史实例，无法删除')
   })
 })
