@@ -1,3 +1,4 @@
+import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
 import { adminManagementRoutes } from './admin/routes.js'
 import { auditAdminMutation } from './admin/audit.js'
@@ -62,6 +63,8 @@ app.use('/api/notices/*', requireAuth)
 app.use('/api/kb', requireAuth)
 app.use('/api/kb/*', requireAuth)
 
+app.use('/api/admin/activity-events', subscriptionPrivacy)
+app.use('/api/admin/activity-events/*', subscriptionPrivacy)
 app.use('/api/admin/*', requireAuth)
 const requireDomainAdmin = adminGuard('FORBIDDEN')
 app.use('/api/admin/*', (c, next) => {
@@ -73,6 +76,7 @@ app.get('/api/admin/operations/status', async c => {
   return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
 })
 app.route('/api/admin', adminManagementRoutes)
+app.route('/api/admin', activityRoutes)
 app.route('/api/admin', adminAccountRoutes)
 app.route('/api/admin', adminPhase3Routes)
 app.route('/api/admin', adminRegistrationRoutes)

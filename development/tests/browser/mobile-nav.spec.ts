@@ -10,6 +10,7 @@ const adminEntries = [
   ['节点管理', '/catalog/nodes'],
   ['套餐管理', '/plans'],
   ['用户管理', '/users'],
+  ['操作记录', '/activity-events'],
 ] as const
 const adminDock = (page: Page) => page.getByRole('navigation', { name: '主导航', exact: true })
 const dockLink = (dock: Locator, name: string) => dock.getByRole('link', { name, exact: true })
@@ -110,7 +111,7 @@ test.describe('Administrator mobile navigation', () => {
     await loginAdmin(page)
   })
 
-  test('shows exactly four bottom links in order', async ({ page }) => {
+  test('shows exactly five bottom links in order', async ({ page }) => {
     const dock = adminDock(page)
     await expect(dock.getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
   })
@@ -122,7 +123,7 @@ test.describe('Administrator mobile navigation', () => {
       const dock = adminDock(page)
       await dockLink(dock, label).click()
       await expect(page).toHaveURL((url) => url.pathname === path && !url.search && !url.hash)
-      await expect(dockLink(dock, label)).toHaveAttribute('aria-current', path === '/dashboard' ? 'page' : 'location')
+      await expect(dockLink(dock, label)).toHaveAttribute('aria-current', ['/dashboard', '/activity-events'].includes(path) ? 'page' : 'location')
     })
   }
 

@@ -1,3 +1,5 @@
+import type { PlanInstance } from './entitlements.js'
+import type { ActivityRecorder } from '../activity/events.js'
 import { revokeMemberStatements } from './memberships.js'
 import { activationAllowed, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { auditStatement } from '../admin/audit.js'
@@ -306,7 +308,7 @@ async function validateGroups(db: D1Database, ids: string[]) {
   if (count !== distinct.length) throw apiError(400, 'GROUP_NOT_FOUND', '节点组不存在')
 }
 
-export async function createDefinition(db: D1Database, input: DefinitionInput, actor: string) {
+export async function createDefinition(db: D1Database, input: DefinitionInput, actor: string, record?: ActivityRecorder) {
   await validateGroups(db, input.nodeGroupIds)
   const now = new Date().toISOString()
   const row: PlanDefinitionRow = {
@@ -316,6 +318,8 @@ export async function createDefinition(db: D1Database, input: DefinitionInput, a
   }
   await commit(db, [planDefinitions.prepareCreate(db, row), insertGroups(db, row.id, input.nodeGroupIds),
     auditStatement(db, actor, 'plan.definition.create', 'plan_definition', row.id)])
+  record?.({ type: 'plan.created', actorId: actor, actorType: 'admin', resourceType: 'plan',
+    resourceId: row.id, details: { planName: row.name } })
   return definitionDetail(db, row.id)
 }
 
@@ -365,7 +369,7 @@ export async function hardDeleteDefinition(db: D1Database, id: string, version: 
   }
 }
 
-export async function duplicateDefinition(db: D1Database, id: string, actor: string) {
+export async function duplicateDefinition(db: D1Database, id: string, actor: string, record?: ActivityRecorder) {
   const source = await planDefinitions.get(db, id)
   if (!source) throw subscriptionNotFound()
   const now = new Date().toISOString()
@@ -377,10 +381,19 @@ export async function duplicateDefinition(db: D1Database, id: string, actor: str
     db.prepare('INSERT INTO plan_node_groups SELECT ?, group_id FROM plan_node_groups WHERE plan_id=?').bind(row.id, id),
     auditStatement(db, actor, 'plan.definition.duplicate', 'plan_definition', row.id, { sourceId: id }),
   ])
+  record?.({ type: 'plan.created', actorId: actor, actorType: 'admin', resourceType: 'plan',
+    resourceId: row.id, details: { planName: row.name } })
   return definitionDetail(db, row.id)
 }
 
-export function readOwnedInstance(db: D1Database, id: string, userId?: string) {
+export function readOwnedInstance(db: D1Database, id: string, userId: string | undefined, includePlan: true): Promise<PlanInstance | null>
+export function readOwnedInstance(db: D1Database, id: string, userId?: string): Promise<UserPlanRow | null>
+export function readOwnedInstance(db: D1Database, id: string, userId?: string, includePlan = false) {
+  if (includePlan) return db.prepare(`SELECT user_plans.*, p.name, p.enabled AS plan_enabled,
+    a.deadline_at, a.activated_at, a.redemption_id AS activation_redemption_id
+    FROM user_plans JOIN plan_definitions p ON p.id=user_plans.plan_id
+    LEFT JOIN p5_instance_activations a ON a.instance_id=user_plans.id
+    WHERE user_plans.id=? AND user_plans.user_id=? AND ${ownedPlan}`).bind(id, userId ?? null).first<PlanInstance>()
   return db.prepare(`SELECT user_plans.* FROM user_plans WHERE id=? AND (? IS NULL OR user_id=?)
     AND ${ownedPlan}`).bind(id, userId ?? null, userId ?? null).first<UserPlanRow>()
 }
@@ -389,7 +402,7 @@ type AssignmentExpiry = { durationMode: 'inherit' | 'permanent' } |
   { durationMode: 'custom'; durationSeconds: number } | { durationMode: 'custom'; expiresAt: number }
 
 export async function assignPlan(env: DataEnv, userId: string, planId: string,
-  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string }, actor: string, now = Date.now()) {
+  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string }, actor: string, now = Date.now(), record?: ActivityRecorder) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
   if (input.idempotencyKey) {
@@ -415,6 +428,8 @@ export async function assignPlan(env: DataEnv, userId: string, planId: string,
       AND enabled=1 AND archived_at IS NULL AND (owner_user_id IS NULL OR owner_user_id=?))`, userId, planId, plan.version, userId),
     ...grant.statements,
   ], notAssignable)
+  record?.({ type: 'user_plan.assigned', actorId: actor, actorType: 'admin', subjectUserId: userId,
+    resourceType: 'user_plan', resourceId: grant.row.id, details: { planName: plan.name, expiresAt: grant.row.expires_at } })
   return { instance: grant.row, token: grant.raw, replayed: false as const }
 }
 
@@ -422,7 +437,7 @@ type Mutation = { action: 'patch'; startsAt?: number; expiresAt?: number | null;
   { action: 'pause' | 'resume' | 'revoke' } | { action: 'renew'; durationSeconds: number }
 
 export async function mutateInstance(db: D1Database, id: string, mutation: Mutation, actor: string,
-  version?: number, now = Date.now()) {
+  version?: number, now = Date.now(), record?: ActivityRecorder) {
   const row = await readOwnedInstance(db, id)
   if (!row) throw subscriptionNotFound()
   if (version !== undefined && row.version !== version) throw conflict()
@@ -451,6 +466,7 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
     throw apiError(409, 'ACTIVATION_EXPIRED', '激活期限已过，请通过原收据补发')
   }
   checkWindow(changed.starts_at, changed.expires_at)
+  const plan = record && mutation.action === 'revoke' ? await planDefinitions.get(db, row.plan_id) : null
   await commit(db, [
     requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND version=? AND ${ownedPlan})`, id, row.version),
     db.prepare(`UPDATE user_plans SET starts_at=?,expires_at=?,status=?,remark=?,version=?,updated_at=? WHERE id=?`)
@@ -466,6 +482,9 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
     ] : []),
     auditStatement(db, actor, `plan.instance.${mutation.action}`, 'user_plan', id),
   ])
+  if (mutation.action === 'revoke') record?.({ type: 'user_plan.revoked', actorId: actor, actorType: 'admin',
+    subjectUserId: row.user_id, resourceType: 'user_plan', resourceId: id,
+    details: { planName: plan?.name, expiresAt: changed.expires_at } })
   return changed
 }
 

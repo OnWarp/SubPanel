@@ -36,6 +36,7 @@ function UserDetail({ id }: { id: string }) {
   return <PageContainer width="detail">
     <PageHeader placement="inline" title={user?.email || user?.username || '用户详情'}
       leading={<Link to="/users">← 返回用户管理</Link>}
+      actions={user && <Link to={`/activity-events?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>}
       status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>} />
     {error ? <ErrorState message="加载用户失败" onRetry={() => { setError(false); setRevision(value => value + 1) }} />
       : !user ? <LoadingState label="正在加载用户" /> : <>

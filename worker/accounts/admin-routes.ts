@@ -1,3 +1,4 @@
+import { redactActivityUser } from '../activity/events.js'
 import { getAdminSubscriptionPlanSummary } from '../plans/admin-summary.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -298,6 +299,7 @@ adminAccountRoutes.delete('/users/:id', async (c) => {
     sessionVersion: target.sessionVersion + 1,
     updatedAt: now,
   }
+  if (!await accountsUseD1(c.env)) await redactActivityUser(c.env.DB, target.id)
   await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
   return c.json({ user: toPublicUser(user) })
 })
@@ -353,6 +355,7 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
   } else {
     const removed = await scrubKvDelivery(c.env.DATA, userId, now)
     await scrubKvShares(c.env.DATA, userId, new Set(removed.map((subscription) => subscription.id)))
+    await redactActivityUser(c.env.DB, userId)
   }
   await writeAccounts(c.env, { ...accounts, users: accounts.users.filter((user) => user.id !== userId) }, now)
   return c.json({ purged: true, userId })

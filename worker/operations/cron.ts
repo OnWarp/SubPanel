@@ -1,3 +1,4 @@
+import { cleanActivity } from '../activity/events.js'
 import { z } from 'zod'
 import { refreshSource } from '../catalog/import-service.js'
 import { readCatalog } from '../catalog/repository.js'
@@ -57,10 +58,13 @@ export async function readCronStatus(kv: KVNamespace): Promise<CronStatus | null
 export async function runCron(env: DataEnv, options: CronRunOptions = {}): Promise<CronStatus> {
   const kv = env.DATA
   const now = options.now ?? new Date().toISOString()
+  await cleanActivity(env.DB, Date.parse(now)).catch(() => console.warn('activity_cleanup_failed'))
   try {
     await env.DB.prepare(`DELETE FROM rate_limits WHERE expires_at <= ?
-      AND bucket IN ('subscription_address', 'subscription_subscription', 'subscription_global')`).bind(Math.floor(Date.parse(now) / 1000)).run()
-      .catch(() => console.warn(JSON.stringify({ event: 'subscription_rate_limit_cleanup_failed' })))
+      AND bucket IN ('subscription_address', 'subscription_subscription', 'subscription_global',
+        'unified_subscription_address', 'unified_subscription_subscription', 'unified_subscription_global',
+        'login_account', 'login_source')`).bind(Math.floor(Date.parse(now) / 1000)).run()
+      .catch(() => console.warn(JSON.stringify({ event: 'rate_limit_cleanup_failed' })))
     const catalog = await readCatalog(env)
     const selected = selectDueSource(catalog.sources, now)
     if (!selected) {

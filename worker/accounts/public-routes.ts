@@ -1,3 +1,4 @@
+import { recordActivity } from '../activity/events.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -100,8 +101,10 @@ publicAccountRoutes.post('/setup', async (c) => {
 publicAccountRoutes.post('/login', async (c) => {
   const input = await readJson(c, loginInputSchema)
   const identifier = (input.identifier ?? input.username) as string
-  const identifierKey = identifier.trim().toLowerCase()
-  const sourceKey = c.req.header('cf-connecting-ip') ?? 'unknown'
+  const [identifierKey, sourceKey] = await Promise.all([
+    hashToken(`login_account:${identifier.trim().toLowerCase()}`),
+    hashToken(`login_source:${c.req.header('cf-connecting-ip') ?? 'unknown'}`),
+  ])
   const nowSeconds = Math.floor(Date.now() / 1_000)
   if (await loginRateLimited(c.env.DB, identifierKey, sourceKey, nowSeconds)) {
     throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
@@ -116,6 +119,7 @@ publicAccountRoutes.post('/login', async (c) => {
   }
   if (!valid) {
     await recordLoginFailure(c.env.DB, identifierKey, sourceKey, nowSeconds)
+    console.warn(JSON.stringify({ event: 'security.login_failed', actorType: 'anonymous', count: 1 }))
     throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   }
   if (!user) throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
@@ -128,6 +132,8 @@ publicAccountRoutes.post('/login', async (c) => {
   if (await accountsUseD1(c.env)) await updateLogin.run()
   else await db.batch([userAnchorStatement(db, user), updateLogin])
   setSessionCookie(c, token)
+  recordActivity(c, { type: user.role === 'admin' ? 'admin.login' : 'user.login',
+    subjectUserId: user.id, actorId: user.id, actorType: user.role })
   return c.json({ user: toPublicUser(user) })
 })
 

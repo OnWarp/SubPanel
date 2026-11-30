@@ -1,3 +1,4 @@
+import { recordActivity } from '../activity/events.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { DomainService } from '../domains/domain-service.js'
@@ -47,6 +48,8 @@ registrationRoutes.post('/register', async (c) => {
     code: input.code,
     inviteCode: input.inviteCode,
   })
+  recordActivity(c, { type: 'user.registered', subjectUserId: user.id, actorId: user.id, actorType: 'user',
+    details: { registrationMethod: input.inviteCode ? 'invite' : 'email' } })
   // Registration logs the new user in immediately, like setup does.
   const material = await getOrCreateCryptoMaterial(c.env.DATA)
   setSessionCookie(c, await createSessionToken(user, material.sessionKey))

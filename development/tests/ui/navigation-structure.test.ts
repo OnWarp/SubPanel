@@ -33,13 +33,13 @@ function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(
 function mobileDock(html: string) {
   return html.match(/<nav[^>]*class="admin-mobile-dock"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? ''
 }
-const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '运营管理', '系统设置']
-const mobileDockLabels = ['概览', '节点管理', '套餐管理', '用户管理']
-const mobileDockRoutes = ['/dashboard', '/catalog/nodes', '/plans', '/users']
+const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置']
+const mobileDockLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录']
+const mobileDockRoutes = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events']
 
 describe('navigation ownership and route compatibility', () => {
-  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/delivery/tickets', '/system/registration']
-  it('renders six ungrouped desktop destinations and a single-row mobile dock', () => {
+  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/delivery/tickets', '/system/registration']
+  it('renders seven ungrouped desktop destinations and a single-row mobile dock', () => {
     const html = render('/invites')
     const sidebar = nav(html, '主导航')
     expect(links(sidebar)).toEqual(desktopDomains)

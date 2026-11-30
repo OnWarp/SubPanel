@@ -1,4 +1,4 @@
-import { BookOpen, Download, FolderKanban, Gauge, Home, type LucideIcon, LayoutDashboard, Megaphone, MessageSquare, Network, Rss, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Ticket, UserRound, Users } from 'lucide-react'
+import { BookOpen, Download, FolderKanban, Gauge, History, Home, type LucideIcon, LayoutDashboard, Megaphone, MessageSquare, Network, Rss, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Ticket, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
@@ -26,6 +26,7 @@ export const adminSections: NavSection[] = [
   { label: '系统', items: [
     { to: '/system', label: '系统设置', icon: Settings },
     { to: '/audit-logs', label: '审计日志', icon: ShieldCheck },
+    { to: '/activity-events', label: '操作记录', icon: History },
   ] },
 ]
 
@@ -58,6 +59,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/users/recycle-bin', label: '回收站' },
     ] },
   },
+  { to: '/activity-events', label: '操作记录', shortLabel: '记录', icon: History },
   {
     to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', icon: Megaphone,
     section: { label: '运营管理导航', tabs: [
@@ -80,7 +82,7 @@ export const adminDomains: AdminDomain[] = [
 ]
 
 /** Narrow dock only. Operations and system settings stay on the desktop sidebar and the narrow account menu. */
-const adminMobileDockTargets = new Set(['/dashboard', '/catalog/nodes', '/plans', '/users'])
+const adminMobileDockTargets = new Set(['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events'])
 export const adminMobileDock = adminDomains.filter((domain) => adminMobileDockTargets.has(domain.to))
 
 const contentModulePaths = new Set([
@@ -104,7 +106,7 @@ export function matchesSectionTab(tab: SectionTab, path: string) {
 export function adminDomainForPath(path: string) {
   return adminDomains.find(({ to, section }) => section
     ? section.tabs.some(tab => matchesSectionTab(tab, path))
-    : matchPath(to, path))
+    : matchPath({ path: to, end: false }, path))
 }
 
 export const userSidebar: NavItem[] = [
