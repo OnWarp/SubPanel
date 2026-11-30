@@ -17,6 +17,7 @@ export function inFamily(path: string, family: string) {
 const excludedPaths = [
   '/api/bootstrap', '/api/account', '/api/account/profile', '/api/login', '/api/setup',
   '/api/admin/system/notifications',
+  '/api/admin/overview', '/api/admin/catalog/refresh-jobs',
   '/api/admin/invites', '/api/admin/invitations',
   '/api/admin/subscriptions', '/api/admin/delivery', '/api/admin/delivery/subscriptions',
   '/api/account/subscriptions', '/api/account/delivery', '/api/account/delivery/subscriptions',

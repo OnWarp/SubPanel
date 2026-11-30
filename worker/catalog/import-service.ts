@@ -42,6 +42,9 @@ export type ImportServiceOptions = {
   now?: string
   fetcher?: typeof fetch
   previewId?: string
+  refreshJobId?: string
+  retry?: boolean
+  requireEnabled?: boolean
 }
 
 export type SourceSummary = {
@@ -66,6 +69,8 @@ export type SourceOperationResult = {
   success: boolean
   source: SourceSummary
   warning?: string
+  errorCode?: string
+  changes?: { added: number; updated: number; removed: number }
 }
 
 export type UpdateSourceInput = {
@@ -87,6 +92,7 @@ type ImportErrorCode =
   | 'IMPORT_ZERO_NODES'
   | 'UNSUPPORTED_IMPORT_FORMAT'
   | 'IMPORT_FAILED'
+  | 'SOURCE_CHANGED'
   | 'CATALOG_SYNC_BUSY'
   | 'CATALOG_PREVIEW_STALE'
 
@@ -119,7 +125,7 @@ function safeImportResult(content: string, format?: ImportFormat): ImportResult 
   return result
 }
 
-function safeErrorCode(error: unknown): string {
+export function catalogSyncErrorCode(error: unknown): string {
   if (error instanceof RemoteFetchError || error instanceof CatalogImportError) return error.code
   if (error instanceof Error && error.message === 'UNSUPPORTED_IMPORT_FORMAT') return 'UNSUPPORTED_IMPORT_FORMAT'
   return 'IMPORT_FAILED'
@@ -418,7 +424,7 @@ export async function createSource(
     success = true
   } catch (error) {
     if (error instanceof CatalogImportError && error.code === 'CATALOG_SYNC_BUSY') throw error
-    source = { ...source, lastErrorCode: safeErrorCode(error), sync: {
+    source = { ...source, lastErrorCode: catalogSyncErrorCode(error), sync: {
       ...source.sync, firstFailureAt: now, consecutiveFailures: 1, durationMs: Date.now() - started,
       httpStatus: (error instanceof RemoteFetchError || error instanceof CatalogImportError) ? error.httpStatus : undefined,
     } }
@@ -579,8 +585,8 @@ async function boundedSourceSync<T>(
   activeSyncs.set(id, controller)
   const checkCancelled = async () => {
     const lease = await env.DB.prepare(
-      'SELECT cancelled FROM catalog_sync_leases WHERE operation_id = ?',
-    ).bind(operationId).first<{ cancelled: number }>()
+      'SELECT cancelled FROM catalog_sync_leases WHERE operation_id = ? AND expires_at > ?',
+    ).bind(operationId, Date.now()).first<{ cancelled: number }>()
     if (controller.signal.aborted || lease?.cancelled !== 0) throw new RemoteFetchError('REMOTE_CANCELLED')
   }
   try {
@@ -679,10 +685,22 @@ function failureMetadata(source: Source, error: unknown, now: string, started: n
   }
 }
 
-async function recordRun(env: DataEnv, sourceId: string, startedAt: string, status: string, details: object) {
-  await env.DB.prepare(
+async function recordRun(
+  env: DataEnv, sourceId: string, startedAt: string, status: string,
+  details: { errorCode?: string; [key: string]: unknown }, options?: ImportServiceOptions,
+) {
+  const id = crypto.randomUUID()
+  const finishedAt = new Date().toISOString()
+  const sourceRun = env.DB.prepare(
     'INSERT INTO catalog_sync_runs (id, source_id, started_at, finished_at, status, details) VALUES (?, ?, ?, ?, ?, ?)',
-  ).bind(crypto.randomUUID(), sourceId, startedAt, new Date().toISOString(), status, JSON.stringify(details)).run()
+  ).bind(id, sourceId, startedAt, finishedAt, status, JSON.stringify(details))
+  if (options?.refreshJobId) {
+    await env.DB.batch([sourceRun, env.DB.prepare(`INSERT INTO catalog_refresh_attempts
+      (id, job_id, source_id, started_at, finished_at, status, retry, error_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, options.refreshJobId, sourceId, startedAt, finishedAt, status, Number(!!options.retry), details.errorCode ?? null)])
+  } else {
+    await sourceRun.run()
+  }
   await env.DB.prepare(`DELETE FROM catalog_sync_runs WHERE source_id = ? AND id NOT IN
     (SELECT id FROM catalog_sync_runs WHERE source_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 20)`)
     .bind(sourceId, sourceId).run()
@@ -701,7 +719,7 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
       await env.DATA.put(previewKey(id), JSON.stringify(prepared), { expirationTtl: 600 })
       return { id, diff: prepared.diff, format: prepared.format, warnings: parsed.warnings, durationMs: prepared.durationMs, httpStatus: prepared.httpStatus }
     } catch (error) {
-      const code = signal.aborted ? 'REMOTE_CANCELLED' : safeErrorCode(error)
+      const code = signal.aborted ? 'REMOTE_CANCELLED' : catalogSyncErrorCode(error)
       const finishedAt = new Date().toISOString()
       const sync = failureMetadata(source, error, startedAt, Date.parse(startedAt))
       if (code !== 'REMOTE_CANCELLED' && (await readCatalog(env)).revision === snapshot.revision) {
@@ -725,6 +743,7 @@ export async function refreshSource(
     const snapshot = await readCatalog(env)
     const current = sourceById(snapshot, sourceId)
     if (current.type !== 'remote') fail('CATALOG_SOURCE_TYPE_INVALID')
+    if (options.requireEnabled && (!current.enabled || !current.encryptedUrl || !current.encryptedHeaders)) fail('SOURCE_CHANGED')
     let prepared: PreparedSync
     let parsed: ImportResult
     let url: string | undefined
@@ -738,10 +757,10 @@ export async function refreshSource(
       try {
         ({ prepared, parsed, url } = await prepareSync(env, snapshot, current, signal, options))
       } catch (error) {
-        const code = signal.aborted ? 'REMOTE_CANCELLED' : safeErrorCode(error)
+        const code = signal.aborted ? 'REMOTE_CANCELLED' : catalogSyncErrorCode(error)
         if (code === 'REMOTE_CANCELLED') {
-          await recordRun(env, sourceId, now, 'cancelled', { errorCode: code })
-          return { success: false, source: summarizeSource(current) }
+          await recordRun(env, sourceId, now, 'cancelled', { errorCode: code }, options)
+          return { success: false, source: summarizeSource(current), ...(options.refreshJobId && { errorCode: code }) }
         }
         const source: Source = {
           ...current,
@@ -750,10 +769,11 @@ export async function refreshSource(
           updatedAt: now,
           sync: failureMetadata(current, error, now, started),
         }
+        await checkCancelled()
         if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
         await writeCatalog(env, replaceSource(snapshot, source), now)
-        await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code })
-        return { success: false, source: summarizeSource(source, url) }
+        await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code }, options)
+        return { success: false, source: summarizeSource(source, url), ...(options.refreshJobId && { errorCode: code }) }
       }
     }
     const source: Source = {
@@ -777,8 +797,18 @@ export async function refreshSource(
     if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
     const saved = await writeCatalog(env, next, now)
     if (options.previewId) await env.DATA.delete(previewKey(options.previewId))
-    await recordRun(env, sourceId, prepared.startedAt, 'success', { ...prepared.diff, format: prepared.format, ...source.sync })
-    return { success: true, source: summarizeSource(sourceById(saved, current.id), url) }
+    let changes: SourceOperationResult['changes']
+    if (options.refreshJobId) {
+      const before = new Set(snapshot.nodes.map(node => node.id))
+      const after = new Set(saved.nodes.map(node => node.id))
+      changes = {
+        added: saved.nodes.filter(node => !before.has(node.id)).length,
+        updated: prepared.diff.updated,
+        removed: snapshot.nodes.filter(node => !after.has(node.id)).length,
+      }
+    }
+    await recordRun(env, sourceId, prepared.startedAt, 'success', { ...prepared.diff, ...changes, format: prepared.format, ...source.sync }, options)
+    return { success: true, source: summarizeSource(sourceById(saved, current.id), url), ...(changes && { changes }) }
   })
 }
 

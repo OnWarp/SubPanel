@@ -1,3 +1,4 @@
+import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
 import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
@@ -77,6 +78,7 @@ app.get('/api/admin/operations/status', async c => {
   return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
 })
 app.route('/api/admin', adminManagementRoutes)
+app.route('/api/admin', adminOverviewRoutes)
 app.route('/api/admin', activityRoutes)
 app.route('/api/admin', createNotificationRoutes())
 app.route('/api/admin', adminAccountRoutes)

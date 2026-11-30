@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
@@ -136,7 +137,11 @@ export function SourcesPage() {
   const [warning, setWarning] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<SourceStatusFilter>('all')
+  const [params] = useSearchParams()
+  const [statusFilter, setStatusFilter] = useState<SourceStatusFilter>(() => {
+    const status = params.get('status')
+    return status === 'enabled' || status === 'error' ? status : 'all'
+  })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
   const [form, setForm] = useState<SourceForm>(emptyForm)

@@ -116,7 +116,7 @@ export function UsersDirectory({
   page,
   pageCount,
   statusFilter,
-  expirySoon = false,
+  expiryLabel,
   onClearExpiry,
   query,
   selectedIds,
@@ -140,7 +140,7 @@ export function UsersDirectory({
   page: number
   pageCount: number
   statusFilter: StatusFilter
-  expirySoon?: boolean
+  expiryLabel?: string
   onClearExpiry?: () => void
   query: string
   selectedIds: ReadonlySet<string>
@@ -240,7 +240,7 @@ export function UsersDirectory({
             <option value="disabled">已停用</option>
           </FormSelect>
         </label>
-        {expirySoon ? <button type="button" className="button ghost" onClick={onClearExpiry}>7 日内到期</button> : null}
+        {expiryLabel ? <button type="button" className="button ghost" onClick={onClearExpiry}>{expiryLabel}</button> : null}
       </FilterBar>
       {phase === 'error' ? <ErrorState message={loadError} onRetry={onRetry} /> : (
         <>
@@ -271,7 +271,7 @@ export function UsersDirectory({
           ) : null}
           {phase === 'ready' && total === 0 ? (
             <>
-              <EmptyState icon={Users} title={view === 'trash' ? '回收站是空的' : expirySoon ? '暂无 7 日内到期的用户' : '暂无用户，请先创建邀请'} />
+              <EmptyState icon={Users} title={view === 'trash' ? '回收站是空的' : expiryLabel ? '暂无符合到期条件的用户' : '暂无用户，请先创建邀请'} />
               <footer className="section-footer">
                 <span className="sp-table-summary">共 {total} 位用户</span>
                 <Pagination compact page={page} pageCount={pageCount} onPageChange={onPage} />
@@ -285,7 +285,7 @@ export function UsersDirectory({
               rowKey={(user) => user.id}
               empty="暂无匹配用户"
               loadingLabel={phase === 'loading' ? '正在加载用户' : undefined}
-              summary={phase === 'ready' ? (expirySoon ? `共 ${total} 位用户，7 日内到期` : `共 ${total} 位用户`) : undefined}
+              summary={phase === 'ready' ? (`共 ${total} 位用户`) : undefined}
               pagination={phase === 'ready' ? { compact: true, page, pageCount, onPageChange: onPage } : undefined}
             />
           )}
@@ -297,9 +297,11 @@ export function UsersDirectory({
 
 export function UsersPage({ view = 'active' }: { view?: UsersView }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const expirySoon = view === 'active' && searchParams.get('expiry') === 'soon'
+  const expiry = view === 'active' ? searchParams.get('expiry') : null
+  const expiryLabel = expiry === 'plans-24h' ? '24 小时内套餐到期'
+    : expiry === 'plans-7d' ? '7 天内套餐到期' : expiry === 'soon' ? '7 日内到期' : undefined
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => searchParams.get('status') === 'enabled' ? 'enabled' : 'all')
   const [page, setPage] = useState(1)
   const params = new URLSearchParams({
     deleted: view === 'trash' ? 'only' : 'active',
@@ -309,7 +311,7 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
   const needle = query.trim()
   if (needle) params.set('q', needle)
   if (statusFilter !== 'all') params.set('status', statusFilter)
-  if (expirySoon) params.set('expiry', 'soon')
+  if (expiry && expiryLabel) params.set('expiry', expiry)
   const usersPath = `/api/admin/users?${params.toString()}`
   const [users, setUsers] = useState<UserSummary[]>(() => peekApi<AdminUsersResponse>(usersPath)?.users ?? [])
   const [total, setTotal] = useState(() => peekApi<AdminUsersResponse>(usersPath)?.total ?? 0)
@@ -643,7 +645,7 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
         page={page}
         pageCount={pageCount}
         statusFilter={statusFilter}
-        expirySoon={expirySoon}
+        expiryLabel={expiryLabel}
         onClearExpiry={() => {
           const next = new URLSearchParams(searchParams)
           next.delete('expiry')

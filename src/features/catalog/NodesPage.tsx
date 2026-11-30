@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { Button } from '../../ui/Button'
@@ -85,7 +86,8 @@ export function NodesPage() {
   const [query, setQuery] = useState('')
   const [protocol, setProtocol] = useState('all')
   const [sourceId, setSourceId] = useState('all')
-  const [status, setStatus] = useState<NodeStatusFilter>('all')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState<NodeStatusFilter>(() => params.get('status') === 'enabled' ? 'enabled' : 'all')
   const [pageSize, setPageSize] = useState(20)
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
