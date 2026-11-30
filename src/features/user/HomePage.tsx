@@ -5,12 +5,12 @@ import { api, peekApi, watchApi, type AdminSubscription } from '../../app/api'
 import { useSession } from '../../app/session'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHero } from '../../ui/PageHero'
+import { PageHeader } from '../../ui/PageHeader'
 import { NoticeCarousel } from '../../ui/NoticeCarousel'
 import { StatCard } from '../../ui/StatCard'
 import { StatusPill } from '../../ui/StatusPill'
 import { QuickEntryCard } from '../../ui/QuickEntryCard'
-import { getExpiryState } from '../delivery/expiry'
+import { formatExpiryTime, getExpiryState } from '../delivery/expiry'
 import type { Notice } from '../notices/types'
 import { reminderEnabled } from './reminder'
 
@@ -22,13 +22,14 @@ type HomeDashboardProps = {
   groupValue: string
   groupSub: string
   onOpenNodes: () => void
+  expiresAt?: number | null
 }
 
-export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, subscriptionSub, groupValue, groupSub, onOpenNodes }: HomeDashboardProps) {
+export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, subscriptionSub, groupValue, groupSub, onOpenNodes, expiresAt }: HomeDashboardProps) {
   return <>
     {reminder ? <p role="status">{reminder}</p> : null}
     <div className="user-stat-grid upd-stat-grid">
-      <StatCard label="订阅" value={<StatusPill tone={subscriptionTone}>{subscriptionLabel}</StatusPill>} sub={subscriptionSub} footer={<Link to="/subscriptions">打开订阅</Link>} />
+      <StatCard label="订阅" value={<StatusPill tone={subscriptionTone}>{subscriptionLabel}</StatusPill>} sub={<>{subscriptionSub}{expiresAt != null ? <><br />到期时间 {formatExpiryTime(expiresAt)}</> : null}</>} />
       <StatCard label="分组 / 节点" value={groupValue} sub={groupSub} onClick={onOpenNodes} />
     </div>
   </>
@@ -64,19 +65,20 @@ export function HomePage() {
   const valid = active.length > 0
   const subscriptionLabel = valid ? '有效' : expiry?.kind === 'expired' ? '已过期' : expiry?.kind === 'pending' ? '待生效' : current?.planState === 'disabled' || current?.planState === 'revoked' ? '已停用' : '未开通'
   return <div className="page-stack nav-home upd-page upd-home">
-    <PageHero title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
-    <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
+    <PageHeader title="首页" placement="inline" actions={<Link className="button primary" to="/subscriptions#import">打开订阅<span className="upd-import-label">并导入</span></Link>} />
     {loading ? <LoadingState label="正在加载首页" /> : error ? <ErrorState message={error} onRetry={() => { void load() }} /> : <HomeDashboard
       reminder={remaining !== null && remaining <= 7 && reminderEnabled(user?.id) ? `订阅将在 ${remaining} 天内到期，请联系管理员续期` : null}
       subscriptionLabel={subscriptionLabel}
       subscriptionTone={valid ? 'success' : expiry?.kind === 'expired' ? 'danger' : 'neutral'}
       subscriptionSub={current?.planName ?? '未分配计划'}
+      expiresAt={expiry?.expiresAt}
       groupValue={`${valid ? counts.groupOptions.length : 0} / ${valid ? counts.total : 0}`}
       groupSub={valid ? '可用分组 / 节点总数' : '需要有效订阅才能查看节点'}
       onOpenNodes={() => navigate('/nodes')}
     />}
+    <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
     <nav className="user-quick-grid" aria-label="快捷入口">
-      <QuickEntryCard icon={<Network />} title="节点" desc="查看当前可用节点" href="/nodes" />
+      <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
     </nav>
   </div>
 }

@@ -6,7 +6,7 @@ import { AccountPage } from '../accounts/AccountPage'
 import { useAccountProfile } from '../accounts/profile'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHero } from '../../ui/PageHero'
+import { PageHeader } from '../../ui/PageHeader'
 import { Switch } from '../../ui/Switch'
 import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import { reminderEnabled, reminderKey } from './reminder'
@@ -22,7 +22,7 @@ export function MinePage() {
     catch { setPreferenceError('浏览器无法保存提醒设置') }
   }
   return <div className="page-stack upd-page upd-mine">
-    <PageHero title="个人中心" subtitle={profile?.user.email ?? user?.username} actions={<Link className="button primary" to="/subscriptions">管理订阅</Link>} />
+    <PageHeader title="个人中心" placement="inline" actions={<Link className="button primary" to="/subscriptions">管理订阅</Link>} />
     <div className="user-account-grid">
       <div className="page-stack">
         <section className="data-section user-account-card" aria-label="账户信息"><h2>账户信息</h2>
@@ -35,7 +35,7 @@ export function MinePage() {
         <section className="data-section user-account-card mobile-bar-settings"><h2>显示设置</h2><MobileBarOptions /></section>
         <section className="data-section user-account-card"><h2>帮助与支持</h2><nav className="upd-link-row" aria-label="帮助与支持"><Link className="button ghost" to="/notices">公告</Link><Link className="button ghost" to="/kb">知识库</Link><Link className="button ghost" to="/tickets">工单</Link>{downloadsEnabled ? <Link className="button ghost" to="/apps">客户端下载</Link> : null}</nav></section>
       </div>
-      <section className="page-stack" aria-label="安全"><h2>安全</h2><AccountPage embedded /></section>
+      <section id="account-security" className="page-stack" aria-label="安全"><AccountPage embedded /></section>
     </div>
   </div>
 }

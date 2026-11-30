@@ -4,12 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { peekApi, watchApi, ApiClientError } from '../../app/api'
 import { FormSelect } from '../../ui/Controls'
-import { DataHeader } from '../../ui/DataHeader'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHero } from '../../ui/PageHero'
+import { PageHeader } from '../../ui/PageHeader'
 import { SearchInput } from '../../ui/SearchInput'
 
 type NodeRef = {
@@ -60,11 +59,11 @@ export function UserNodesFilters({ query, subscriptionId, groupId, subscriptionO
     <div className="node-toolbar upd-filters">
       <SearchInput className="node-search" label="搜索节点名称" placeholder="搜索节点名称" value={query} onChange={onQuery} />
       <FormSelect aria-label="按订阅筛选" value={subscriptionId} onChange={(event) => onSubscription(event.target.value)}>
-        <option value="all">全部</option>
+        <option value="all">全部订阅</option>
         {subscriptionOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </FormSelect>
       <FormSelect aria-label="按分组筛选" value={groupId} onChange={(event) => onGroup(event.target.value)}>
-        <option value="all">全部</option>
+        <option value="all">全部分组</option>
         {groupOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </FormSelect>
     </div>
@@ -184,21 +183,21 @@ export function MyNodesPage() {
     setPage(1)
   }
 
-  if (!loading && !error && !hasActiveSubscription) return <GateEmptyState icon={<Network size={48} />} message="需要有效订阅才能查看节点" />
+  const gated = !loading && !error && !hasActiveSubscription
 
   return (
     <div className="page-stack node-page upd-page upd-nodes">
-      <PageHero subtitle="查看当前可用节点" title="我的节点" />
+      <PageHeader title="我的节点" placement="inline" />
+      {gated ? <GateEmptyState icon={<Network size={48} />} message="需要有效订阅才能查看节点" action={<Link className="button primary" to="/subscriptions">查看订阅</Link>} /> : null}
       {loading ? <LoadingState label="正在加载节点" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
-      {!loading && !error && total === 0 && !filtersActive ? (
+      {!loading && !error && !gated && total === 0 && !filtersActive ? (
         <EmptyState icon={Network} title="暂无可用节点">
           <Link className="button primary" to="/subscriptions">去订阅</Link>
         </EmptyState>
       ) : null}
-      {!loading && !error && (total > 0 || filtersActive) ? (
-        <section className="data-section node-list" aria-labelledby="node-list-title">
-          <DataHeader id="node-list-title" title="节点列表" />
+      {!loading && !error && !gated && (total > 0 || filtersActive) ? (
+        <section className="data-section node-list" aria-label="节点列表">
           <UserNodesFilters
             query={query}
             subscriptionId={activeSubscription}
@@ -209,6 +208,11 @@ export function MyNodesPage() {
             onSubscription={changeSubscription}
             onGroup={changeGroup}
           />
+          {filtersActive ? <button type="button" className="button ghost upd-clear-filters" onClick={() => {
+            changeQuery('')
+            changeSubscription('all')
+            changeGroup('all')
+          }}>重置筛选</button> : null}
           <UserNodesTable nodes={nodes} />
           <UserNodesFooter total={total} page={page} pageCount={pageCount} onPage={setPage} />
         </section>
