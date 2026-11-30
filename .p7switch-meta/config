@@ -1,0 +1,8 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+[user]
+	name = chuyiyue
+	email = 92413270+chuyiyue@users.noreply.github.com

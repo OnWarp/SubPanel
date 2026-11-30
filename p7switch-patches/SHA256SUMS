@@ -1,0 +1,7 @@
+d27b8a5f573e5130291db796551589185d3d65f7279959fe0a43347c5236034f  p7switch-patches/A/0001-Add-offline-plan-migration-rehearsal.patch
+6fa0bb98b9612949f865367f976ea120130f7d692ba9da2464d24519d487515c  p7switch-patches/A/0002-Record-phase-7-line-A-rehearsal-results.patch
+c9c77238258f67cdde69754d08a28454ac241631959687f42e7d5eb94e126287  p7switch-patches/B/0001-Phase-7-B-classify-the-regression-failures-and-audit.patch
+43d1cb5982f1e02d8d6d047ad4d5de8c92651eaef21aa05020ba99d336dde295  p7switch-patches/B/0002-Record-the-Phase-7-B-push-result-in-the-report.patch
+8367bf71686879673d95086b82f4df49b7c55dfcb84dfafa24e5cca66006d830  p7switch-patches/switch/0001-Phase-7-B-classify-the-regression-failures-and-audit.patch
+8378cd8c93daea43e0b0aadd5ff5fa5d9a6d0fe8c4625003811a5c8a6c643f53  p7switch-patches/switch/0002-Record-the-Phase-7-B-push-result-in-the-report.patch
+849baec935791f4d3eabd4ac8c3f573797ba534c5a5fa46cf3f1a1a61676b46f  p7switch-patches/switch/0003-Phase-7-switch-drop-legacy-fallback-reads-update-ret.patch
