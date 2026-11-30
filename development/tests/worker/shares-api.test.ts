@@ -118,24 +118,25 @@ describe('Share backend', () => {
   it.each([
     { role: 'admin', enabled: false, status: 201 },
     { role: 'user', enabled: false, status: 403 },
+    { role: 'user', enabled: true, createAllowed: false, status: 403 },
     { role: 'user', enabled: true, status: 201 },
-  ])('returns $status for share creation by $role with enabled=$enabled', async ({ role, enabled, status }) => {
+  ])('returns $status for share creation by $role with enabled=$enabled and createAllowed=$createAllowed', async ({ role, enabled, createAllowed = true, status }) => {
     const admin = await login()
     const owner = await provisionUser(admin, 'toggle-user', 'toggle user password')
     const groupId = await createGroup(admin, 'Toggle group', 'Toggle node', 'toggle.example.com')
     const ownerId = role === 'admin' ? 'usr_1' : owner.id
     const scope = await createScope(ownerId, groupId, 'Toggle subscription')
-    await putSettings(admin, { enabled })
+    await putSettings(admin, { enabled, createAllowed })
 
     const actor = role === 'admin' ? admin : owner.cookie
     const account = await exports.default.fetch(`${TEST_ORIGIN}/api/user/subscription`, withCookie(actor))
     expect(account.status).toBe(200)
-    expect(await account.json()).toMatchObject({ shareEnabled: enabled })
+    expect(await account.json()).toMatchObject({ shareEnabled: enabled && createAllowed })
 
     const path = '/api/shares'
     const response = await exports.default.fetch(`${TEST_ORIGIN}${path}`, jsonRequest({ scope }, withCookie(actor)))
     if (status === 403) {
-      await expectError(response, 403, 'SHARE_DISABLED')
+      await expectError(response, 403, enabled ? 'SHARE_CREATE_DISABLED' : 'SHARE_DISABLED')
       return
     }
 

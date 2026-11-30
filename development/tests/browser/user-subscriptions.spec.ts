@@ -89,7 +89,6 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(page.getByRole('link', { name: 'Mihomo', exact: true })).toHaveAttribute('href', /^clash:\/\/install-config\?url=/)
     await page.keyboard.press('Escape')
 
-    await page.getByText('更多', { exact: true }).click()
     await page.getByRole('button', { name: '重置链接', exact: true }).click()
     const resetDialog = page.getByRole('dialog', { name: '重置订阅链接' })
     await resetDialog.dispatchEvent('pointerdown')

@@ -1,0 +1,532 @@
+From 76fc2565a0426f80ae270e1c3cdcaeec55de16bf Mon Sep 17 00:00:00 2001
+From: chuyiyue <92413270+chuyiyue@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 17:31:06 +0000
+Subject: [PATCH] Subsc UI: manage shares, move client downloads home, unfold
+ imports
+
+---
+ development/tests/browser/modal-p2.spec.ts    | 149 ++++++++++++------
+ .../tests/browser/user-subscriptions.spec.ts  |   1 -
+ .../tests/ui/user-pages-style.test.tsx        |   2 +-
+ development/tests/worker/d1-platforms.test.ts |  46 +++++-
+ development/tests/worker/shares-api.test.ts   |   9 +-
+ .../delivery/LegacySubscriptionsPage.tsx      |   5 +-
+ src/features/delivery/MySubscriptionsPage.tsx |  25 ++-
+ src/features/delivery/SubscriptionImports.tsx |  36 ++---
+ src/features/user/HomePage.tsx                |  11 +-
+ src/styles/pages-delivery.css                 |   9 +-
+ 10 files changed, 185 insertions(+), 108 deletions(-)
+
+diff --git a/development/tests/browser/modal-p2.spec.ts b/development/tests/browser/modal-p2.spec.ts
+index 466760e..1b75dc8 100644
+--- a/development/tests/browser/modal-p2.spec.ts
++++ b/development/tests/browser/modal-p2.spec.ts
+@@ -196,57 +196,106 @@ for (const width of [1440, 1024, 390]) {
+       expect(attempts).toBe(2)
+     })
+ 
+-    test('unified subscription imports a client, creates a scoped share and revokes all shares', async ({ page, context }) => {
+-      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+-      const shareToken = randomUUID()
+-      let revoked = false
+-      await mock(page, {
+-        '/api/user/subscription': {
+-          status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
+-          subscriptionUrl: 'https://example.test/s/subscription-token',
+-          supportedFormats: ['mihomo'], importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }],
+-          shareEnabled: true, hasAvailableNodes: true, nodeCount: 1,
+-        },
+-        '/api/apps': { apps: [], downloadsEnabled: true },
+-        '/api/shares': async (route: Route) => {
+-          expect(route.request().method()).toBe('POST')
+-          expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
+-          await route.fulfill({ status: 201, json: {
+-            share: { id: 'share', scope: { type: 'unified' }, status: 'active' },
+-            token: shareToken,
+-            linkBaseUrl: 'https://example.test',
+-          } })
+-        },
+-        '/api/shares/revoke-all': async (route: Route) => {
+-          expect(route.request().method()).toBe('POST')
+-          revoked = true
+-          await route.fulfill({ status: 204 })
+-        },
+-      }, 'user')
+-      await page.goto('/subscriptions')
+-      await page.getByRole('button', { name: '导入客户端' }).click()
+-      const imports = page.getByRole('dialog', { name: '导入客户端' })
+-      await verify(imports, 'm', width, 'client-import')
+-      await expect(imports.getByRole('link', { name: 'Mihomo' })).toHaveAttribute('href', /^clash:/)
+-      await page.keyboard.press('Escape')
+-      await page.getByRole('button', { name: '分享', exact: true }).click()
+-      const share = page.getByRole('dialog', { name: '分享订阅' })
+-      await verify(share, 'm', width, 'share')
+-      await share.getByLabel('备注').fill('分享测试')
+-      await share.getByRole('button', { name: '创建', exact: true }).click()
+-      await share.getByRole('button', { name: '复制分享链接' }).click()
+-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://example.test/s/${shareToken}`)
+-      await page.keyboard.press('Escape')
++    for (const theme of ['light', 'dark'] as const) {
++      test(`unified subscription manages imports and shares in ${theme}`, async ({ page, context }) => {
++        await page.emulateMedia({ colorScheme: theme })
++        await context.grantPermissions(['clipboard-read', 'clipboard-write'])
++        const shareToken = randomUUID()
++        let revoked = false
++        let shareEnabled = true
++        let downloadsEnabled = true
++        let platformCount = 2
++        const platforms = [
++          ['mihomo', 'Mihomo'], ['clash-meta', 'Clash Meta'], ['shadowrocket', 'Shadowrocket'],
++          ['stash', 'Stash'], ['surge', 'Surge'],
++        ].map(([platform, displayName]) => ({ platform, displayName }))
++        const screenshot = async (name: string) => {
++          await mkdir(screenshots, { recursive: true })
++          await page.screenshot({ path: `${screenshots}/${name}-${width}-${theme}.png` })
++        }
++        await mock(page, {
++          '/api/user/subscription': (route: Route) => route.fulfill({ json: {
++            status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
++            subscriptionUrl: 'https://example.test/s/subscription-token',
++            supportedFormats: ['mihomo'], importPlatforms: platforms.slice(0, platformCount),
++            shareEnabled, hasAvailableNodes: true, nodeCount: 1,
++          } }),
++          '/api/apps': (route: Route) => route.fulfill({ json: { apps: [], downloadsEnabled } }),
++          '/api/shares': async (route: Route) => {
++            expect(route.request().method()).toBe('POST')
++            expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
++            await route.fulfill({ status: 201, json: {
++              share: { id: 'share', scope: { type: 'unified' }, status: 'active' },
++              token: shareToken,
++              linkBaseUrl: 'https://example.test',
++            } })
++          },
++          '/api/shares/revoke-all': async (route: Route) => {
++            expect(route.request().method()).toBe('POST')
++            revoked = true
++            await route.fulfill({ status: 204 })
++          },
++        }, 'user')
++        await page.goto('/subscriptions')
++        const manage = page.getByRole('button', { name: '分享管理' })
++        const importButton = page.getByRole('button', { name: '导入客户端' })
++        const downloads = page.getByRole('link', { name: '下载客户端' })
++        await expect(manage).toBeVisible()
++        await expect(downloads).toHaveCount(0)
++        await screenshot('subscription-share-on')
++        await importButton.click()
++        const imports = page.getByRole('dialog', { name: '导入客户端' })
++        await verify(imports, 'm', width)
++        await expect(imports.getByRole('link')).toHaveCount(2)
++        await expect(imports.getByRole('button', { name: /^复制 / })).toHaveCount(2)
++        await expect(imports.getByRole('link', { name: 'Mihomo' })).toHaveAttribute('href', /^clash:/)
++        await page.keyboard.press('Escape')
++        platformCount = 5
++        await page.reload()
++        await importButton.click()
++        await expect(imports.getByRole('link')).toHaveCount(5)
++        await expect(imports.getByRole('button', { name: /^复制 / })).toHaveCount(5)
++        for (const { displayName } of platforms) {
++          await expect(imports.getByRole('link', { name: displayName, exact: true })).toBeInViewport({ ratio: 1 })
++          await expect(imports.getByRole('button', { name: `复制 ${displayName} 链接`, exact: true })).toBeInViewport({ ratio: 1 })
++        }
++        await screenshot('client-import')
++        await page.keyboard.press('Escape')
+ 
+-      await page.getByText('更多', { exact: true }).click()
+-      await page.getByRole('button', { name: '撤销全部分享' }).click()
+-      const confirm = page.getByRole('dialog', { name: '撤销全部分享' })
+-      await verify(confirm, 's', width)
+-      await confirm.getByRole('button', { name: '撤销', exact: true }).click()
+-      await expect(confirm).toBeHidden()
+-      await expect(page.getByRole('status')).toHaveText('已撤销全部分享')
+-      expect(revoked).toBe(true)
+-    })
++        await manage.click()
++        const share = page.getByRole('dialog', { name: '分享管理' })
++        await verify(share, 'm', width)
++        await screenshot('share-management')
++        await share.getByLabel('备注').fill('分享测试')
++        await share.getByRole('button', { name: '创建', exact: true }).click()
++        await share.getByRole('button', { name: '复制分享链接' }).click()
++        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://example.test/s/${shareToken}`)
++        await page.keyboard.press('Escape')
++
++        await manage.click()
++        await share.getByRole('button', { name: '撤销全部分享' }).click()
++        const confirm = page.getByRole('dialog', { name: '撤销全部分享' })
++        await verify(confirm, 's', width)
++        await confirm.getByRole('button', { name: '撤销', exact: true }).click()
++        await expect(confirm).toBeHidden()
++        await expect(page.getByRole('status')).toHaveText('已撤销全部分享')
++        expect(revoked).toBe(true)
++
++        shareEnabled = false
++        await page.reload()
++        await expect(page.getByRole('button', { name: '重置链接' })).toBeVisible()
++        await expect(manage).toHaveCount(0)
++        await expect(page.getByRole('button', { name: '撤销全部分享' })).toHaveCount(0)
++        await screenshot('subscription-share-off')
++
++        await page.goto('/home')
++        await expect(downloads).toHaveAttribute('href', '/apps')
++        await screenshot('home-download')
++        downloadsEnabled = false
++        await page.reload()
++        await expect(downloads).toHaveCount(0)
++      })
++    }
+ 
+     test('knowledge base creates an article and reloads it for editing', async ({ page }) => {
+       const category = { id: 1, name: '文档分类', sort: 0 }
+diff --git a/development/tests/browser/user-subscriptions.spec.ts b/development/tests/browser/user-subscriptions.spec.ts
+index e4f36fa..b878d75 100644
+--- a/development/tests/browser/user-subscriptions.spec.ts
++++ b/development/tests/browser/user-subscriptions.spec.ts
+@@ -89,7 +89,6 @@ test.describe.serial('Ordinary user subscription workspace', () => {
+     await expect(page.getByRole('link', { name: 'Mihomo', exact: true })).toHaveAttribute('href', /^clash:\/\/install-config\?url=/)
+     await page.keyboard.press('Escape')
+ 
+-    await page.getByText('更多', { exact: true }).click()
+     await page.getByRole('button', { name: '重置链接', exact: true }).click()
+     const resetDialog = page.getByRole('dialog', { name: '重置订阅链接' })
+     await resetDialog.dispatchEvent('pointerdown')
+diff --git a/development/tests/ui/user-pages-style.test.tsx b/development/tests/ui/user-pages-style.test.tsx
+index 90b406c..3be22ad 100644
+--- a/development/tests/ui/user-pages-style.test.tsx
++++ b/development/tests/ui/user-pages-style.test.tsx
+@@ -157,7 +157,7 @@ describe('user page presentation', () => {
+     expect(subscriptions).not.toContain('查看我的权益')
+     expect(subscriptions).not.toContain('aria-label="选择订阅"')
+     const source = readFileSync(new URL('../../../src/features/delivery/MySubscriptionsPage.tsx', import.meta.url), 'utf8')
+-    for (const action of ['分享', 'CopyButton', '重置订阅链接', 'SubscriptionImports', '到期时间']) expect(source).toContain(action)
++    for (const action of ['分享管理', 'CopyButton', '重置订阅链接', 'SubscriptionImports', '到期时间']) expect(source).toContain(action)
+     expect(source).not.toContain('选择订阅')
+     expect(source).not.toContain('订阅计划')
+     expect(source).not.toContain('注销')
+diff --git a/development/tests/worker/d1-platforms.test.ts b/development/tests/worker/d1-platforms.test.ts
+index 2fb0b3d..4be4c14 100644
+--- a/development/tests/worker/d1-platforms.test.ts
++++ b/development/tests/worker/d1-platforms.test.ts
+@@ -1,5 +1,5 @@
+ import { env, exports } from 'cloudflare:workers'
+-import { beforeEach, describe, expect, it } from 'vitest'
++import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+ import { subscriptionLinks } from '../../../worker/delivery/links.js'
+ import {
+   invalidatePlatformRendererCache,
+@@ -10,10 +10,12 @@ import {
+ } from '../../../worker/domains/service.js'
+ import { applyMigrations } from './d1'
+ import {
++  createFixtureAccount,
+   jsonRequest,
+   login,
+   resetData,
+   setupAdmin,
++  setupContractedPlansAdmin,
+   TEST_ORIGIN,
+   withCookie,
+ } from './helpers'
+@@ -84,6 +86,48 @@ describe('subscription platform management', () => {
+     expect(rendererOf('shadowrocket')).toBe('shadowrocket')
+   })
+ 
++  it.each([2, 5])('returns exactly %i enabled client platforms in the unified summary', async (count) => {
++    await setupContractedPlansAdmin()
++    adminCookie = await login()
++    const username = 'platform-subscriber'
++    const password = crypto.randomUUID()
++    const account = await createFixtureAccount(username, password)
++    expect(account.status).toBe(201)
++    const { user } = await account.json<{ user: { id: string } }>()
++    const planId = crypto.randomUUID()
++    onTestFinished(async () => {
++      await env.DB.batch([
++        env.DB.prepare('DELETE FROM audit_logs WHERE actor_user_id = ?').bind(user.id),
++        env.DB.prepare('DELETE FROM subscription_tokens WHERE user_id = ?').bind(user.id),
++        env.DB.prepare('DELETE FROM user_plans WHERE user_id = ?').bind(user.id),
++        env.DB.prepare('DELETE FROM plan_definitions WHERE id = ?').bind(planId),
++        env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
++      ])
++    })
++
++    const now = Date.now()
++    const timestamp = new Date(now).toISOString()
++    await env.DB.batch([
++      env.DB.prepare('INSERT INTO plan_definitions (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
++        .bind(planId, 'Platform fixture subscription', timestamp, timestamp),
++      env.DB.prepare(`INSERT INTO user_plans (id, user_id, plan_id, starts_at, status, source, created_at, updated_at)
++        VALUES (?, ?, ?, ?, 'active', 'manual', ?, ?)`)
++        .bind(crypto.randomUUID(), user.id, planId, now, timestamp, timestamp),
++    ])
++    const subscriberCookie = await login(username, password)
++
++    const current = await adminPlatforms()
++    const expected = current.filter(({ platform }) => platform !== 'auto').slice(0, count)
++    const enabled = new Set(['auto', ...expected.map(({ platform }) => platform)])
++    expect((await putPlatforms(current.map(entry => ({ ...entry, enabled: enabled.has(entry.platform) })))).status).toBe(200)
++
++    const response = await fetchApi('/api/user/subscription', withCookie(subscriberCookie))
++    expect(response.status).toBe(200)
++    const { importPlatforms } = await response.json() as { importPlatforms: PlatformSetting[] }
++    expect(importPlatforms.map(({ platform, displayName }) => ({ platform, displayName })))
++      .toEqual(expected.map(({ platform, displayName }) => ({ platform, displayName })))
++  })
++
+   it('adds a custom platform and serves it on the user view with a link', async () => {
+     const current = await adminPlatforms()
+     const put = await putPlatforms([
+diff --git a/development/tests/worker/shares-api.test.ts b/development/tests/worker/shares-api.test.ts
+index a4f0948..6deca1e 100644
+--- a/development/tests/worker/shares-api.test.ts
++++ b/development/tests/worker/shares-api.test.ts
+@@ -118,24 +118,25 @@ describe('Share backend', () => {
+   it.each([
+     { role: 'admin', enabled: false, status: 201 },
+     { role: 'user', enabled: false, status: 403 },
++    { role: 'user', enabled: true, createAllowed: false, status: 403 },
+     { role: 'user', enabled: true, status: 201 },
+-  ])('returns $status for share creation by $role with enabled=$enabled', async ({ role, enabled, status }) => {
++  ])('returns $status for share creation by $role with enabled=$enabled and createAllowed=$createAllowed', async ({ role, enabled, createAllowed = true, status }) => {
+     const admin = await login()
+     const owner = await provisionUser(admin, 'toggle-user', 'toggle user password')
+     const groupId = await createGroup(admin, 'Toggle group', 'Toggle node', 'toggle.example.com')
+     const ownerId = role === 'admin' ? 'usr_1' : owner.id
+     const scope = await createScope(ownerId, groupId, 'Toggle subscription')
+-    await putSettings(admin, { enabled })
++    await putSettings(admin, { enabled, createAllowed })
+ 
+     const actor = role === 'admin' ? admin : owner.cookie
+     const account = await exports.default.fetch(`${TEST_ORIGIN}/api/user/subscription`, withCookie(actor))
+     expect(account.status).toBe(200)
+-    expect(await account.json()).toMatchObject({ shareEnabled: enabled })
++    expect(await account.json()).toMatchObject({ shareEnabled: enabled && createAllowed })
+ 
+     const path = '/api/shares'
+     const response = await exports.default.fetch(`${TEST_ORIGIN}${path}`, jsonRequest({ scope }, withCookie(actor)))
+     if (status === 403) {
+-      await expectError(response, 403, 'SHARE_DISABLED')
++      await expectError(response, 403, enabled ? 'SHARE_CREATE_DISABLED' : 'SHARE_DISABLED')
+       return
+     }
+ 
+diff --git a/src/features/delivery/LegacySubscriptionsPage.tsx b/src/features/delivery/LegacySubscriptionsPage.tsx
+index 56c8691..4a363d1 100644
+--- a/src/features/delivery/LegacySubscriptionsPage.tsx
++++ b/src/features/delivery/LegacySubscriptionsPage.tsx
+@@ -1,8 +1,7 @@
+ import { Input } from '../../ui/Controls'
+-import { useDownloadsEnabled } from '../apps/downloads-visibility'
+ import { KeyRound, RefreshCw, Share2 } from 'lucide-react'
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+-import { Link, useSearchParams } from 'react-router-dom'
++import { useSearchParams } from 'react-router-dom'
+ import { subscriptionPlanLabels } from './plan-types'
+ import { api, ApiClientError, jsonBody, type AdminSubscription } from '../../app/api'
+ import { ShareDialog } from '../shares/ShareDialog'
+@@ -35,7 +34,6 @@ function groupSummary(groupIds: string[]): string {
+ }
+ 
+ export function LegacySubscriptionsPage() {
+-  const downloadsEnabled = useDownloadsEnabled()
+   const [params, setParams] = useSearchParams()
+   const [shareEnabled, setShareEnabled] = useState(false)
+   const legacyShareEnabled = shareEnabled
+@@ -198,7 +196,6 @@ export function LegacySubscriptionsPage() {
+         />} />
+ 
+       <div className="upd-secondary-actions">
+-        {downloadsEnabled ? <Link className="button secondary" to="/apps">下载客户端</Link> : null}
+       </div>
+       {message ? <StatusMessage tone="success">{message}</StatusMessage> : null}
+       {error ? <div className="inline-alert"><StatusMessage tone="error">{error}</StatusMessage><Button variant="secondary" onClick={() => { load().catch(() => undefined) }}><RefreshCw aria-hidden="true" size={16} />重试</Button></div> : null}
+diff --git a/src/features/delivery/MySubscriptionsPage.tsx b/src/features/delivery/MySubscriptionsPage.tsx
+index 2c661f9..da3f90f 100644
+--- a/src/features/delivery/MySubscriptionsPage.tsx
++++ b/src/features/delivery/MySubscriptionsPage.tsx
+@@ -13,7 +13,6 @@ import { PageContainer } from '../../ui/PageContainer'
+ import { PageHeader } from '../../ui/PageHeader'
+ import { StatusPill } from '../../ui/StatusPill'
+ import { StatusMessage } from '../../ui/StatusMessage'
+-import { useDownloadsEnabled } from '../apps/downloads-visibility'
+ import { PersonalRedemptions } from '../redemption/PersonalRedemptions'
+ import { CreateShareForm } from '../shares/ShareDialog'
+ import { subscriptionFormatLink } from '../user/client-import'
+@@ -25,7 +24,6 @@ import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnif
+ 
+ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; reload: () => void }) {
+   const [params] = useSearchParams()
+-  const downloads = useDownloadsEnabled()
+   const [dialog, setDialog] = useState<'import' | 'reset' | 'share' | 'revoke' | 'redeem' | null>(null)
+   const [shareUrl, setShareUrl] = useState('')
+   const [busy, setBusy] = useState(false)
+@@ -84,14 +82,8 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
+       {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
+       <div className="upd-import-actions">
+         {entries.length > 0 && summary.hasAvailableNodes && <Button onClick={() => open('import')}>导入客户端</Button>}
+-        {summary.shareEnabled && summary.hasAvailableNodes && <Button variant="secondary" onClick={() => open('share')}>分享</Button>}
+-        {(link || summary.shareEnabled || downloads) && <details className="diagnostic-disclosure"><summary>更多</summary>
+-          <div className="upd-import-actions">
+-            {link && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
+-            {summary.shareEnabled && <Button variant="secondary" onClick={() => open('revoke')}>撤销全部分享</Button>}
+-            {downloads && <Link className="button secondary" to="/apps">下载客户端</Link>}
+-          </div>
+-        </details>}
++        {summary.shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
++        {link && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
+       </div>
+     </section>
+     {packages.length > 0 ? <section className="content-section upd-sub-packages" aria-labelledby="sub-packages-title">
+@@ -112,19 +104,20 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
+     <div className="upd-import-actions">
+       <Button variant="primary" as="link" to="/me/plans"><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
+     </div>
+-    <Dialog open={dialog === 'import'} appearance="content" title="导入客户端" onClose={close}>
+-      <SubscriptionImports entries={entries} />
++    <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
++      {dialog === 'import' && <SubscriptionImports entries={entries} />}
+     </Dialog>
+     <Dialog open={dialog === 'redeem'} appearance="content" title="兑换套餐" size="l" onClose={close} busy={busy}>
+       {dialog === 'redeem' && <PersonalRedemptions unified onRedeemed={reload} onPending={setBusy} />}
+     </Dialog>
+-    <Dialog open={dialog === 'share'} appearance="content" title="分享订阅" onClose={close} busy={busy}>
+-      {dialog === 'share' && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
++    <Dialog open={summary.shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
++      footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
++      {dialog === 'share' && summary.hasAvailableNodes && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
+         : <CreateShareForm scope={{ type: 'unified' }} onCancel={close} onPending={setBusy} onCreated={(_share, url) => setShareUrl(url)} />)}
+     </Dialog>
+-    <ConfirmDialog open={dialog === 'reset' || dialog === 'revoke'} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
++    <ConfirmDialog open={dialog === 'reset' || (summary.shareEnabled && dialog === 'revoke')} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
+       description={error || (dialog === 'reset' ? '旧链接将立即失效，请重新导入客户端' : '现有分享链接将失效')}
+-      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={close}
++      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={dialog === 'revoke' ? () => { setDialog('share'); setError('') } : close}
+       onConfirm={() => dialog === 'reset' ? submit(`${unifiedSubscriptionPath}/reset-token`, '旧链接已失效') : submit('/api/shares/revoke-all', '已撤销全部分享')} />
+     </div>
+   </PageContainer>
+diff --git a/src/features/delivery/SubscriptionImports.tsx b/src/features/delivery/SubscriptionImports.tsx
+index 5dbfb40..60a0b7c 100644
+--- a/src/features/delivery/SubscriptionImports.tsx
++++ b/src/features/delivery/SubscriptionImports.tsx
+@@ -45,40 +45,30 @@ export function SubscriptionImports({ entries, children, modal = false }: { entr
+     <CopyButton value={entry.link} label={`复制 ${entry.label} 链接`} iconOnly={iconOnly}
+       onError={() => setFeedback('无法复制链接')} onCopied={() => setFeedback('')} />
+   )
+-  const importLink = (label: string, href: string, key?: string) => (
+-    <a key={key} className="button secondary" href={href} onClick={startImport}>
++  const importLink = (label: string, href: string) => (
++    <a className="button secondary" href={href} onClick={startImport}>
+       <ArrowUpRight aria-hidden="true" size={16} />{label}
+     </a>
+   )
+ 
+   if (!imports.length && !children) return null
++  const rows = [...preferred, ...more].map(entry => <div className="upd-import-actions" key={entry.client}>
++    {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
++  </div>)
++  const warning = feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>
+   if (modal) return <>
+     <button className="button secondary" type="button" onClick={() => setOpen(true)}>导入客户端</button>
+     <Dialog open={open} title="导入客户端" size="m" onClose={() => { cancelAttempt.current?.(); setFeedback(''); setOpen(false) }}>
+       <div className="form-stack">
+-        {[...preferred, ...more].map(entry => <div className="upd-import-actions" key={entry.client}>
+-          {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
+-        </div>)}
++        {rows}
+         {children}
+-        {feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>}
++        {warning}
+       </div>
+     </Dialog>
+   </>
+-  return (
+-    <div className="subscription-imports">
+-      {preferred.length > 0 && <div className="upd-import-actions">
+-        {preferred.map(entry => importLink(entry.label, entry.href!, entry.client))}
+-      </div>}
+-      {(more.length > 0 || children) && <details className="diagnostic-disclosure">
+-        <summary>更多导入方式</summary>
+-        {more.length > 0 && <div className="upd-import-actions">
+-          {more.map(entry => <div className="upd-import-actions" key={entry.client}>
+-            {entry.href ? <>{importLink(entry.label, entry.href)}{copy(entry, true)}</> : copy(entry)}
+-          </div>)}
+-        </div>}
+-        {children}
+-      </details>}
+-      {feedback && <StatusMessage tone="warning">{feedback}</StatusMessage>}
+-    </div>
+-  )
++  return <div className="subscription-imports">
++    {rows}
++    {children}
++    {warning}
++  </div>
+ }
+diff --git a/src/features/user/HomePage.tsx b/src/features/user/HomePage.tsx
+index 27e17a5..d0dc164 100644
+--- a/src/features/user/HomePage.tsx
++++ b/src/features/user/HomePage.tsx
+@@ -1,4 +1,4 @@
+-import { Network } from 'lucide-react'
++import { Download, Network } from 'lucide-react'
+ import { useCallback, useEffect, useState, type ReactNode } from 'react'
+ import { Link, useNavigate } from 'react-router-dom'
+ import { api, peekApi, watchApi, type AdminSubscription } from '../../app/api'
+@@ -11,6 +11,7 @@ import { PageHeader } from '../../ui/PageHeader'
+ import { StatCard } from '../../ui/StatCard'
+ import { StatusPill } from '../../ui/StatusPill'
+ import { QuickEntryCard } from '../../ui/QuickEntryCard'
++import { useDownloadsEnabled } from '../apps/downloads-visibility'
+ import { getExpiryState } from '../delivery/expiry'
+ import type { Notice } from '../notices/types'
+ import { homeTrafficLine } from './home-traffic'
+@@ -43,11 +44,16 @@ export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, s
+ }
+ 
+ function HomeFrame({ children }: { children: ReactNode }) {
++  const downloadsEnabled = useDownloadsEnabled()
+   return (
+     <PageContainer width="list">
+       <div className="page-stack nav-home upd-page upd-home">
+         <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
+         {children}
++        <nav className="user-quick-grid" aria-label="快捷入口">
++          <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
++          {downloadsEnabled && <QuickEntryCard icon={<Download />} title="下载客户端" href="/apps" />}
++        </nav>
+       </div>
+     </PageContainer>
+   )
+@@ -100,9 +106,6 @@ function LegacyHomePage() {
+       {current ? <p className="upd-home-import"><Link to="/subscriptions">导入客户端</Link></p> : null}
+     </>}
+     <NoticeCarousel items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))} onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)} labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }} />
+-    <nav className="user-quick-grid" aria-label="快捷入口">
+-      <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />
+-    </nav>
+   </HomeFrame>
+ }
+ 
+diff --git a/src/styles/pages-delivery.css b/src/styles/pages-delivery.css
+index 05c7e13..5e34b37 100644
+--- a/src/styles/pages-delivery.css
++++ b/src/styles/pages-delivery.css
+@@ -406,10 +406,11 @@
+   min-width: 0;
+ }
+ 
+-.subscription-imports details[open] > summary {
+-  margin-bottom: var(--space-2);
++.subscription-import-dialog .sp-dialog-panel {
++  max-height: calc(var(--dialog-available-height, var(--dialog-viewport-height, 100dvh)) - 32px);
+ }
+ 
+-.subscription-imports details > .upd-import-actions + * {
+-  margin-top: var(--space-2);
++.subscription-import-dialog .sp-dialog-body {
++  flex: 0 1 auto;
++  padding-block-start: var(--space-1);
+ }
+-- 
+2.47.3
+

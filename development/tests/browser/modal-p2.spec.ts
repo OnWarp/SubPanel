@@ -196,57 +196,106 @@ for (const width of [1440, 1024, 390]) {
       expect(attempts).toBe(2)
     })
 
-    test('unified subscription imports a client, creates a scoped share and revokes all shares', async ({ page, context }) => {
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-      const shareToken = randomUUID()
-      let revoked = false
-      await mock(page, {
-        '/api/user/subscription': {
-          status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
-          subscriptionUrl: 'https://example.test/s/subscription-token',
-          supportedFormats: ['mihomo'], importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }],
-          shareEnabled: true, hasAvailableNodes: true, nodeCount: 1,
-        },
-        '/api/apps': { apps: [], downloadsEnabled: true },
-        '/api/shares': async (route: Route) => {
-          expect(route.request().method()).toBe('POST')
-          expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
-          await route.fulfill({ status: 201, json: {
-            share: { id: 'share', scope: { type: 'unified' }, status: 'active' },
-            token: shareToken,
-            linkBaseUrl: 'https://example.test',
-          } })
-        },
-        '/api/shares/revoke-all': async (route: Route) => {
-          expect(route.request().method()).toBe('POST')
-          revoked = true
-          await route.fulfill({ status: 204 })
-        },
-      }, 'user')
-      await page.goto('/subscriptions')
-      await page.getByRole('button', { name: '导入客户端' }).click()
-      const imports = page.getByRole('dialog', { name: '导入客户端' })
-      await verify(imports, 'm', width, 'client-import')
-      await expect(imports.getByRole('link', { name: 'Mihomo' })).toHaveAttribute('href', /^clash:/)
-      await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: '分享', exact: true }).click()
-      const share = page.getByRole('dialog', { name: '分享订阅' })
-      await verify(share, 'm', width, 'share')
-      await share.getByLabel('备注').fill('分享测试')
-      await share.getByRole('button', { name: '创建', exact: true }).click()
-      await share.getByRole('button', { name: '复制分享链接' }).click()
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://example.test/s/${shareToken}`)
-      await page.keyboard.press('Escape')
+    for (const theme of ['light', 'dark'] as const) {
+      test(`unified subscription manages imports and shares in ${theme}`, async ({ page, context }) => {
+        await page.emulateMedia({ colorScheme: theme })
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+        const shareToken = randomUUID()
+        let revoked = false
+        let shareEnabled = true
+        let downloadsEnabled = true
+        let platformCount = 2
+        const platforms = [
+          ['mihomo', 'Mihomo'], ['clash-meta', 'Clash Meta'], ['shadowrocket', 'Shadowrocket'],
+          ['stash', 'Stash'], ['surge', 'Surge'],
+        ].map(([platform, displayName]) => ({ platform, displayName }))
+        const screenshot = async (name: string) => {
+          await mkdir(screenshots, { recursive: true })
+          await page.screenshot({ path: `${screenshots}/${name}-${width}-${theme}.png` })
+        }
+        await mock(page, {
+          '/api/user/subscription': (route: Route) => route.fulfill({ json: {
+            status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
+            subscriptionUrl: 'https://example.test/s/subscription-token',
+            supportedFormats: ['mihomo'], importPlatforms: platforms.slice(0, platformCount),
+            shareEnabled, hasAvailableNodes: true, nodeCount: 1,
+          } }),
+          '/api/apps': (route: Route) => route.fulfill({ json: { apps: [], downloadsEnabled } }),
+          '/api/shares': async (route: Route) => {
+            expect(route.request().method()).toBe('POST')
+            expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
+            await route.fulfill({ status: 201, json: {
+              share: { id: 'share', scope: { type: 'unified' }, status: 'active' },
+              token: shareToken,
+              linkBaseUrl: 'https://example.test',
+            } })
+          },
+          '/api/shares/revoke-all': async (route: Route) => {
+            expect(route.request().method()).toBe('POST')
+            revoked = true
+            await route.fulfill({ status: 204 })
+          },
+        }, 'user')
+        await page.goto('/subscriptions')
+        const manage = page.getByRole('button', { name: '分享管理' })
+        const importButton = page.getByRole('button', { name: '导入客户端' })
+        const downloads = page.getByRole('link', { name: '下载客户端' })
+        await expect(manage).toBeVisible()
+        await expect(downloads).toHaveCount(0)
+        await screenshot('subscription-share-on')
+        await importButton.click()
+        const imports = page.getByRole('dialog', { name: '导入客户端' })
+        await verify(imports, 'm', width)
+        await expect(imports.getByRole('link')).toHaveCount(2)
+        await expect(imports.getByRole('button', { name: /^复制 / })).toHaveCount(2)
+        await expect(imports.getByRole('link', { name: 'Mihomo' })).toHaveAttribute('href', /^clash:/)
+        await page.keyboard.press('Escape')
+        platformCount = 5
+        await page.reload()
+        await importButton.click()
+        await expect(imports.getByRole('link')).toHaveCount(5)
+        await expect(imports.getByRole('button', { name: /^复制 / })).toHaveCount(5)
+        for (const { displayName } of platforms) {
+          await expect(imports.getByRole('link', { name: displayName, exact: true })).toBeInViewport({ ratio: 1 })
+          await expect(imports.getByRole('button', { name: `复制 ${displayName} 链接`, exact: true })).toBeInViewport({ ratio: 1 })
+        }
+        await screenshot('client-import')
+        await page.keyboard.press('Escape')
 
-      await page.getByText('更多', { exact: true }).click()
-      await page.getByRole('button', { name: '撤销全部分享' }).click()
-      const confirm = page.getByRole('dialog', { name: '撤销全部分享' })
-      await verify(confirm, 's', width)
-      await confirm.getByRole('button', { name: '撤销', exact: true }).click()
-      await expect(confirm).toBeHidden()
-      await expect(page.getByRole('status')).toHaveText('已撤销全部分享')
-      expect(revoked).toBe(true)
-    })
+        await manage.click()
+        const share = page.getByRole('dialog', { name: '分享管理' })
+        await verify(share, 'm', width)
+        await screenshot('share-management')
+        await share.getByLabel('备注').fill('分享测试')
+        await share.getByRole('button', { name: '创建', exact: true }).click()
+        await share.getByRole('button', { name: '复制分享链接' }).click()
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://example.test/s/${shareToken}`)
+        await page.keyboard.press('Escape')
+
+        await manage.click()
+        await share.getByRole('button', { name: '撤销全部分享' }).click()
+        const confirm = page.getByRole('dialog', { name: '撤销全部分享' })
+        await verify(confirm, 's', width)
+        await confirm.getByRole('button', { name: '撤销', exact: true }).click()
+        await expect(confirm).toBeHidden()
+        await expect(page.getByRole('status')).toHaveText('已撤销全部分享')
+        expect(revoked).toBe(true)
+
+        shareEnabled = false
+        await page.reload()
+        await expect(page.getByRole('button', { name: '重置链接' })).toBeVisible()
+        await expect(manage).toHaveCount(0)
+        await expect(page.getByRole('button', { name: '撤销全部分享' })).toHaveCount(0)
+        await screenshot('subscription-share-off')
+
+        await page.goto('/home')
+        await expect(downloads).toHaveAttribute('href', '/apps')
+        await screenshot('home-download')
+        downloadsEnabled = false
+        await page.reload()
+        await expect(downloads).toHaveCount(0)
+      })
+    }
 
     test('knowledge base creates an article and reloads it for editing', async ({ page }) => {
       const category = { id: 1, name: '文档分类', sort: 0 }

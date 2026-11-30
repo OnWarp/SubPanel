@@ -1,5 +1,5 @@
 import { env, exports } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { subscriptionLinks } from '../../../worker/delivery/links.js'
 import {
   invalidatePlatformRendererCache,
@@ -10,10 +10,12 @@ import {
 } from '../../../worker/domains/service.js'
 import { applyMigrations } from './d1'
 import {
+  createFixtureAccount,
   jsonRequest,
   login,
   resetData,
   setupAdmin,
+  setupContractedPlansAdmin,
   TEST_ORIGIN,
   withCookie,
 } from './helpers'
@@ -82,6 +84,48 @@ describe('subscription platform management', () => {
     expect(rendererOf('v2rayn')).toBe('v2rayn')
     expect(rendererOf('nekobox')).toBe('nekobox')
     expect(rendererOf('shadowrocket')).toBe('shadowrocket')
+  })
+
+  it.each([2, 5])('returns exactly %i enabled client platforms in the unified summary', async (count) => {
+    await setupContractedPlansAdmin()
+    adminCookie = await login()
+    const username = 'platform-subscriber'
+    const password = crypto.randomUUID()
+    const account = await createFixtureAccount(username, password)
+    expect(account.status).toBe(201)
+    const { user } = await account.json<{ user: { id: string } }>()
+    const planId = crypto.randomUUID()
+    onTestFinished(async () => {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM audit_logs WHERE actor_user_id = ?').bind(user.id),
+        env.DB.prepare('DELETE FROM subscription_tokens WHERE user_id = ?').bind(user.id),
+        env.DB.prepare('DELETE FROM user_plans WHERE user_id = ?').bind(user.id),
+        env.DB.prepare('DELETE FROM plan_definitions WHERE id = ?').bind(planId),
+        env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+      ])
+    })
+
+    const now = Date.now()
+    const timestamp = new Date(now).toISOString()
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO plan_definitions (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+        .bind(planId, 'Platform fixture subscription', timestamp, timestamp),
+      env.DB.prepare(`INSERT INTO user_plans (id, user_id, plan_id, starts_at, status, source, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'active', 'manual', ?, ?)`)
+        .bind(crypto.randomUUID(), user.id, planId, now, timestamp, timestamp),
+    ])
+    const subscriberCookie = await login(username, password)
+
+    const current = await adminPlatforms()
+    const expected = current.filter(({ platform }) => platform !== 'auto').slice(0, count)
+    const enabled = new Set(['auto', ...expected.map(({ platform }) => platform)])
+    expect((await putPlatforms(current.map(entry => ({ ...entry, enabled: enabled.has(entry.platform) })))).status).toBe(200)
+
+    const response = await fetchApi('/api/user/subscription', withCookie(subscriberCookie))
+    expect(response.status).toBe(200)
+    const { importPlatforms } = await response.json() as { importPlatforms: PlatformSetting[] }
+    expect(importPlatforms.map(({ platform, displayName }) => ({ platform, displayName })))
+      .toEqual(expected.map(({ platform, displayName }) => ({ platform, displayName })))
   })
 
   it('adds a custom platform and serves it on the user view with a link', async () => {

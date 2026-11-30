@@ -157,7 +157,7 @@ describe('user page presentation', () => {
     expect(subscriptions).not.toContain('查看我的权益')
     expect(subscriptions).not.toContain('aria-label="选择订阅"')
     const source = readFileSync(new URL('../../../src/features/delivery/MySubscriptionsPage.tsx', import.meta.url), 'utf8')
-    for (const action of ['分享', 'CopyButton', '重置订阅链接', 'SubscriptionImports', '到期时间']) expect(source).toContain(action)
+    for (const action of ['分享管理', 'CopyButton', '重置订阅链接', 'SubscriptionImports', '到期时间']) expect(source).toContain(action)
     expect(source).not.toContain('选择订阅')
     expect(source).not.toContain('订阅计划')
     expect(source).not.toContain('注销')

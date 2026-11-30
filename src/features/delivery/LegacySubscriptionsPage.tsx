@@ -1,8 +1,7 @@
 import { Input } from '../../ui/Controls'
-import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import { KeyRound, RefreshCw, Share2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { subscriptionPlanLabels } from './plan-types'
 import { api, ApiClientError, jsonBody, type AdminSubscription } from '../../app/api'
 import { ShareDialog } from '../shares/ShareDialog'
@@ -35,7 +34,6 @@ function groupSummary(groupIds: string[]): string {
 }
 
 export function LegacySubscriptionsPage() {
-  const downloadsEnabled = useDownloadsEnabled()
   const [params, setParams] = useSearchParams()
   const [shareEnabled, setShareEnabled] = useState(false)
   const legacyShareEnabled = shareEnabled
@@ -198,7 +196,6 @@ export function LegacySubscriptionsPage() {
         />} />
 
       <div className="upd-secondary-actions">
-        {downloadsEnabled ? <Link className="button secondary" to="/apps">下载客户端</Link> : null}
       </div>
       {message ? <StatusMessage tone="success">{message}</StatusMessage> : null}
       {error ? <div className="inline-alert"><StatusMessage tone="error">{error}</StatusMessage><Button variant="secondary" onClick={() => { load().catch(() => undefined) }}><RefreshCw aria-hidden="true" size={16} />重试</Button></div> : null}
