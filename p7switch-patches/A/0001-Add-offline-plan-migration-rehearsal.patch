@@ -1,0 +1,686 @@
+From d75f767b89bc2552bb0e6bd24f38fcf4fe439686 Mon Sep 17 00:00:00 2001
+From: chuyiyue <92413270+chuyiyue@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 13:34:17 +0000
+Subject: [PATCH 1/2] Add offline plan migration rehearsal
+
+---
+ package-lock.json                             |   1 +
+ package.json                                  |   1 +
+ scripts/plan-migration-rehearsal/audit.mjs    | 140 +++++++++++++
+ .../plan-migration-rehearsal/reconcile.mjs    | 100 ++++++++++
+ .../plan-migration-rehearsal/resolvers.mjs    |  48 +++++
+ scripts/plan-migration-rehearsal/run.mjs      | 184 ++++++++++++++++++
+ scripts/plan-migration-rehearsal/run.test.mjs | 137 +++++++++++++
+ 7 files changed, 611 insertions(+)
+ create mode 100644 scripts/plan-migration-rehearsal/audit.mjs
+ create mode 100644 scripts/plan-migration-rehearsal/reconcile.mjs
+ create mode 100644 scripts/plan-migration-rehearsal/resolvers.mjs
+ create mode 100644 scripts/plan-migration-rehearsal/run.mjs
+ create mode 100644 scripts/plan-migration-rehearsal/run.test.mjs
+
+diff --git a/package-lock.json b/package-lock.json
+index 6298d27..2140cb7 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -26,6 +26,7 @@
+         "@types/react": "^19.2.17",
+         "@types/react-dom": "^19.2.3",
+         "@vitejs/plugin-react": "^6.0.3",
++        "esbuild": "^0.28.2",
+         "oxlint": "^1.71.0",
+         "typescript": "~6.0.2",
+         "vite": "^8.3.8",
+diff --git a/package.json b/package.json
+index 376d697..cc54127 100644
+--- a/package.json
++++ b/package.json
+@@ -34,6 +34,7 @@
+     "@types/react": "^19.2.17",
+     "@types/react-dom": "^19.2.3",
+     "@vitejs/plugin-react": "^6.0.3",
++    "esbuild": "^0.28.2",
+     "oxlint": "^1.71.0",
+     "typescript": "~6.0.2",
+     "vite": "^8.3.8",
+diff --git a/scripts/plan-migration-rehearsal/audit.mjs b/scripts/plan-migration-rehearsal/audit.mjs
+new file mode 100644
+index 0000000..7b49dff
+--- /dev/null
++++ b/scripts/plan-migration-rehearsal/audit.mjs
+@@ -0,0 +1,140 @@
++const issues = [
++  ['unresolved_binding', `SELECT b.user_id,b.template_id FROM user_template_bindings b LEFT JOIN users u ON u.id=b.user_id
++    LEFT JOIN entitlement_templates t ON t.id=b.template_id LEFT JOIN private_entitlement_templates o ON o.template_id=b.template_id
++    WHERE u.id IS NULL OR t.id IS NULL OR (o.owner_user_id IS NOT NULL AND o.owner_user_id<>b.user_id)`],
++  ['unresolved_plan_policy', 'SELECT template_id,plan_id FROM entitlement_plan_policies'],
++  ['unresolved_group', `SELECT v.template_id,g.value AS group_id FROM entitlement_template_versions v
++    JOIN json_each(v.config_json,'$.groupIds') g LEFT JOIN groups ON groups.id=g.value
++    WHERE groups.id IS NULL AND v.version_no=(SELECT max(x.version_no) FROM entitlement_template_versions x WHERE x.template_id=v.template_id)`],
++  ['unresolved_plan_group', 'SELECT p.plan_id,p.group_id FROM plan_groups p LEFT JOIN groups g ON g.id=p.group_id WHERE g.id IS NULL'],
++  ['unresolved_direct_node', `SELECT v.template_id,n.value AS node_id FROM entitlement_template_versions v
++    JOIN json_each(v.config_json,'$.nodeIds') n LEFT JOIN nodes ON nodes.id=n.value
++    WHERE nodes.id IS NULL AND v.version_no=(SELECT max(x.version_no) FROM entitlement_template_versions x WHERE x.template_id=v.template_id)`],
++  ['token_unverifiable', `SELECT a.user_id FROM user_subscription_access a LEFT JOIN users u ON u.id=a.user_id
++    WHERE u.id IS NULL OR length(a.token_hash) IS NOT 43 OR a.token_hash GLOB '*[^A-Za-z0-9_-]*'
++      OR nullif(a.encrypted_token,'') IS NULL`],
++  ['archived_subscription_without_owner', `SELECT a.id FROM legacy_subscriptions_archive a
++    LEFT JOIN users u ON u.id=a.user_id WHERE u.id IS NULL`],
++  ['shared_archived_token', `SELECT a.id FROM legacy_subscriptions_archive a WHERE
++    EXISTS (SELECT 1 FROM legacy_subscriptions_archive b WHERE b.id<>a.id AND b.token_hash=a.token_hash)
++    OR EXISTS (SELECT 1 FROM user_subscription_access u WHERE u.token_hash=a.token_hash)`],
++  ['shared_legacy_link', 'SELECT id FROM shares'],
++  ['shared_binding_link', 'SELECT id FROM user_subscription_shares'],
++  ['existing_legacy_route', 'SELECT rowid,target_scope,target_id FROM legacy_subscription_routes'],
++  ['aggregate_digest_collision', `SELECT a.user_id FROM user_subscription_access a JOIN subscription_tokens t
++    ON t.token_digest=a.token_hash WHERE t.id<>'migration:access:' || a.user_id`],
++  ['unexpected_package_link', "SELECT id,user_id,user_plan_id FROM subscription_tokens WHERE scope='package'"],
++  ['unresolved_legacy_receipt', `SELECT r.id FROM redemption_records r
++    LEFT JOIN users u ON u.id=r.user_id LEFT JOIN redemption_codes c ON c.id=r.code_id
++    WHERE u.id IS NULL OR c.id IS NULL`],
++  ['unresolved_binding_receipt', `SELECT r.id FROM binding_redemption_records r
++    LEFT JOIN user_template_bindings b ON b.user_id=r.user_id AND b.template_id=r.template_id
++    LEFT JOIN redemption_codes c ON c.id=r.code_id WHERE b.user_id IS NULL OR c.id IS NULL`],
++  ['overlapping_receipt_request', `SELECT r.id,b.id AS binding_receipt_id FROM redemption_records r
++    JOIN binding_redemption_records b ON r.user_id=b.user_id AND r.idempotency_key=b.idempotency_key`],
++  ['unresolved_code_batch', `SELECT c.id FROM redemption_codes c LEFT JOIN redemption_batches b ON b.id=c.batch_id
++    LEFT JOIN entitlement_template_versions v ON v.id=b.template_version_id
++    LEFT JOIN entitlement_templates t ON t.id=coalesce(b.template_id,v.template_id)
++    WHERE t.id IS NULL OR v.id IS NULL OR (b.duration_json IS NOT NULL AND NOT json_valid(b.duration_json)) OR coalesce(b.duration_json,json_extract(v.config_json,'$.duration')) IS NULL
++      OR json_type(coalesce(b.duration_json,json_extract(v.config_json,'$.duration')),'$.value') IS NOT 'integer'
++      OR json_extract(coalesce(b.duration_json,json_extract(v.config_json,'$.duration')),'$.value')<=0
++      OR coalesce(json_extract(coalesce(b.duration_json,json_extract(v.config_json,'$.duration')),'$.unit'),'')
++        NOT IN ('day','week','month','year')`],
++  ['foreign_key_violation', 'PRAGMA foreign_key_check'],
++]
++
++export function preflight(db, bindingConfig) {
++  const manual = []
++  // Live legacy rows require a separate, explicitly scoped compatibility design.
++  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='subscriptions'").get()) {
++    for (const { id } of db.prepare('SELECT id FROM subscriptions').all()) {
++      manual.push({ kind: 'live_legacy_subscription', id, disposition: 'retain_restricted_compatibility' })
++    }
++  }
++  for (const version of db.prepare(`SELECT t.id,t.status AS template_status,v.schema_version,v.config_json
++    FROM entitlement_templates t LEFT JOIN entitlement_template_versions v ON v.template_id=t.id
++      AND v.version_no=(SELECT max(x.version_no) FROM entitlement_template_versions x WHERE x.template_id=t.id)`).all()) {
++    try {
++      const { quotaBytes, limits } = bindingConfig(version)
++      if (quotaBytes !== null || limits.speedLimitMbps !== 0) manual.push({ kind: 'unresolved_template_limits', id: version.id })
++    } catch {
++      manual.push({ kind: 'unsupported_template_version', id: version.id })
++    }
++  }
++  // Malformed JSON is already listed by template validation. Guard these reads so
++  // the remaining source rows can still be audited.
++  for (const [kind, sql] of issues) {
++    const safeSql = sql.replaceAll('json_each(v.config_json,', "json_each(CASE WHEN json_valid(v.config_json) THEN v.config_json ELSE '{}' END,")
++      .replaceAll("json_extract(v.config_json,'$.duration')", "CASE WHEN json_valid(v.config_json) THEN json_extract(v.config_json,'$.duration') END")
++      .replaceAll('b.duration_json,', "CASE WHEN json_valid(b.duration_json) THEN b.duration_json END,")
++    for (const row of db.prepare(safeSql).all()) {
++      manual.push({ kind, ...row, disposition: kind.startsWith('shared_') ? 'retain_restricted_compatibility' : 'review_before_cutover' })
++    }
++  }
++  return manual
++}
++
++const ids = ({ nodes }) => nodes.map(node => node.id).sort()
++
++export async function compareResolvers(db, d1, worker, now) {
++  const catalog = await worker.readCatalogFromD1(d1)
++  const resolver = new worker.EntitlementResolver(d1)
++  const differences = []
++  const users = []
++  const links = []
++  const bindings = []
++  const manual = []
++  for (const user of db.prepare('SELECT id,enabled,deleted_at FROM users ORDER BY id').all()) {
++    const old = await worker.resolveUserSubscription(d1, user.id, now, catalog)
++    const userAvailable = worker.planUserEnabled(user)
++    const newNodes = userAvailable ? ids(await resolver.resolve(user, null, now)) : []
++    const oldNodes = ids(old)
++    const entry = { userId: user.id, oldNodes, newNodes }
++    users.push(entry)
++    if (JSON.stringify(oldNodes) !== JSON.stringify(newNodes)) differences.push({ kind: 'user_nodes', ...entry })
++    for (const diagnostic of old.diagnostics) manual.push({ kind: diagnostic, userId: user.id })
++
++    if (old.access?.token_hash) {
++      const token = await worker.readPlanToken(d1, old.access.token_hash)
++      const oldAllowed = userAvailable && old.access.enabled === 1
++      const newAllowed = userAvailable && token?.revoked_at === null
++        && token.scope === 'aggregate' && token.user_id === user.id && token.user_plan_id === null
++      const link = { userId: user.id, scope: 'aggregate', digestPresent: Boolean(token?.token_digest),
++        ciphertextPresent: Boolean(token?.token_ciphertext), oldStatus: oldAllowed ? 'allowed' : 'denied',
++        newStatus: newAllowed ? 'allowed' : 'denied', oldNodes: oldAllowed ? oldNodes : [], newNodes: newAllowed ? newNodes : [] }
++      links.push(link)
++      if (oldAllowed !== newAllowed || JSON.stringify(link.oldNodes) !== JSON.stringify(link.newNodes)) {
++        differences.push({ kind: 'aggregate_link_scope', ...link })
++      }
++    }
++    for (const b of db.prepare(`SELECT b.*,t.status AS template_status,o.owner_user_id FROM user_template_bindings b
++      JOIN entitlement_templates t ON t.id=b.template_id LEFT JOIN private_entitlement_templates o ON o.template_id=t.id
++      WHERE b.user_id=? ORDER BY b.template_id`).all(user.id)) {
++      const instance = db.prepare(`SELECT i.*, p.enabled AS plan_enabled,p.owner_user_id FROM user_plans i
++        JOIN plan_definitions p ON p.id=i.plan_id WHERE i.id='migration:binding:' || json_array(?,?)`).get(user.id, b.template_id)
++      const oldStatus = b.status === 'revoked' ? 'revoked' : b.template_status !== 'enabled' ? 'plan_disabled'
++        : b.expires_at !== null && b.expires_at <= now ? 'expired' : b.status === 'paused' ? 'paused'
++          : b.starts_at > now ? 'pending' : 'active'
++      const newStatus = instance ? worker.instanceDisplayStatus(instance, now) : 'missing'
++      const scoped = await worker.resolveUserSubscription(d1, user.id, now, catalog, b.template_id)
++      const previous = ids(scoped)
++      const current = userAvailable && instance && (instance.owner_user_id === null || instance.owner_user_id === user.id)
++        ? ids(await resolver.resolve(user, instance.id, now)) : []
++      const scope = { userId: user.id, templateId: b.template_id, oldStatus, newStatus,
++        oldNodes: previous, newNodes: current, startsAt: [b.starts_at, instance?.starts_at ?? null],
++        expiresAt: [b.expires_at, instance?.expires_at ?? null] }
++      bindings.push(scope)
++      if (oldStatus !== newStatus || JSON.stringify(previous) !== JSON.stringify(current)) differences.push({ kind: 'binding_scope', ...scope })
++    }
++  }
++  for (const row of db.prepare('SELECT id,token_hash FROM legacy_subscriptions_archive ORDER BY id').all()) {
++    // The source snapshot has no live subscriptions. The pre-plan route had no
++    // live row to serve. A new alias must not silently reactivate its archive.
++    const alias = row.token_hash ? await worker.readAliasTarget(d1, row.token_hash) : null
++    const link = { id: row.id, scope: 'archive', oldStatus: 'denied', newStatus: alias ? 'alias_present' : 'denied',
++      oldNodes: [], newNodes: [] }
++    links.push(link)
++    if (alias) differences.push({ kind: 'archived_link_reactivated', ...link })
++  }
++  return { users, links, bindings, differences, manual }
++}
+diff --git a/scripts/plan-migration-rehearsal/reconcile.mjs b/scripts/plan-migration-rehearsal/reconcile.mjs
+new file mode 100644
+index 0000000..031b966
+--- /dev/null
++++ b/scripts/plan-migration-rehearsal/reconcile.mjs
+@@ -0,0 +1,100 @@
++const mappings = [
++  ['templates', "SELECT id FROM entitlement_templates", "SELECT source_id AS id FROM plan_definitions WHERE source_type='template'"],
++  ['legacyPlans', "SELECT id FROM plans", "SELECT source_id AS id FROM plan_definitions WHERE source_type='legacy_plan'"],
++  ['bindings', "SELECT 'migration:binding:' || json_array(user_id,template_id) AS id FROM user_template_bindings", "SELECT id FROM user_plans WHERE source='migration'"],
++  ['aggregateTokens', "SELECT 'migration:access:' || user_id AS id FROM user_subscription_access", "SELECT id FROM subscription_tokens WHERE id GLOB 'migration:access:*'"],
++  ['codes', "SELECT 'migration:code:' || id AS id FROM redemption_codes", "SELECT id FROM redeem_codes WHERE id GLOB 'migration:code:*'"],
++  ['receipts', `SELECT 'migration:legacy-receipt:' || id AS id FROM redemption_records UNION ALL
++    SELECT 'migration:binding-receipt:' || id FROM binding_redemption_records`, "SELECT id FROM redemptions WHERE id GLOB 'migration:*-receipt:*'"],
++  ['groups', `SELECT json_array(p.id,g.value) AS id FROM plan_definitions p
++    JOIN entitlement_template_versions v ON v.template_id=p.source_id AND v.version_no=(
++      SELECT max(x.version_no) FROM entitlement_template_versions x WHERE x.template_id=v.template_id)
++    JOIN json_each(v.config_json,'$.groupIds') g WHERE p.source_type='template'
++    UNION SELECT json_array(p.id,g.group_id) FROM plan_definitions p JOIN plan_groups g ON g.plan_id=p.source_id
++      WHERE p.source_type='legacy_plan'`,
++  "SELECT json_array(g.plan_id,g.group_id) AS id FROM plan_node_groups g JOIN plan_definitions p ON p.id=g.plan_id WHERE p.source_type IS NOT NULL"],
++]
++
++const fieldChecks = [
++  ['binding_fields', `SELECT b.user_id,b.template_id FROM user_template_bindings b
++    JOIN user_plans i ON i.id='migration:binding:' || json_array(b.user_id,b.template_id)
++    LEFT JOIN plan_definitions p ON p.id=i.plan_id
++    WHERE i.user_id IS NOT b.user_id OR p.source_type IS NOT 'template' OR p.source_id IS NOT b.template_id
++      OR i.source IS NOT 'migration' OR i.source_id IS NOT json_array(b.user_id,b.template_id)
++      OR i.starts_at IS NOT b.starts_at OR i.expires_at IS NOT b.expires_at OR i.status IS NOT b.status
++      OR i.version IS NOT b.revision OR i.created_at IS NOT b.created_at OR i.updated_at IS NOT b.updated_at`],
++  ['token_fields', `SELECT a.user_id FROM user_subscription_access a
++    JOIN subscription_tokens t ON t.id='migration:access:' || a.user_id
++    WHERE t.scope IS NOT 'aggregate' OR t.user_id IS NOT a.user_id OR t.user_plan_id IS NOT NULL
++      OR t.token_digest IS NOT a.token_hash OR length(t.token_digest) IS NOT 43
++      OR nullif(t.token_ciphertext,'') IS NULL OR t.token_ciphertext IS NOT a.encrypted_token
++      OR t.revoked_at IS NOT (CASE WHEN a.enabled=0 THEN a.updated_at END)`],
++  ['template_scope', `SELECT t.id FROM entitlement_templates t
++    JOIN plan_definitions p ON p.source_type='template' AND p.source_id=t.id
++    LEFT JOIN private_entitlement_templates o ON o.template_id=t.id
++    LEFT JOIN entitlement_template_versions v ON v.template_id=t.id AND v.version_no=(
++      SELECT max(x.version_no) FROM entitlement_template_versions x WHERE x.template_id=t.id)
++    WHERE p.id IS NOT 'migration:template:' || t.id OR p.owner_user_id IS NOT o.owner_user_id
++      OR p.enabled IS NOT (t.status='enabled')
++      OR p.archived_at IS NOT (CASE WHEN t.status='archived' THEN t.updated_at END)
++      OR p.duration_seconds IS NOT json_extract(v.config_json,'$.duration.value')
++        * CASE json_extract(v.config_json,'$.duration.unit')
++          WHEN 'day' THEN 86400 WHEN 'week' THEN 604800 WHEN 'month' THEN 2592000 WHEN 'year' THEN 31536000 END
++      OR json_extract(p.remark,'$.template_version_id') IS NOT v.id
++      OR json_extract(p.remark,'$.direct_node_ids') IS NOT json_extract(v.config_json,'$.nodeIds')`],
++  ['legacy_plan_scope', `SELECT l.id FROM plans l JOIN plan_definitions p ON p.source_type='legacy_plan' AND p.source_id=l.id
++    WHERE p.id IS NOT 'migration:legacy-plan:' || l.id OR p.enabled IS NOT l.enabled
++      OR p.owner_user_id IS NOT NULL OR p.duration_seconds IS NOT l.duration_days*86400`],
++  ['code_fields', `SELECT c.id FROM redemption_codes c JOIN redemption_batches b ON b.id=c.batch_id
++    JOIN entitlement_template_versions v ON v.id=b.template_version_id
++    JOIN redeem_codes n ON n.id='migration:code:' || c.id LEFT JOIN plan_definitions p ON p.id=n.plan_id
++    WHERE n.max_uses IS NOT c.max_uses OR n.used_count IS NOT c.used_count OR n.per_user_limit IS NOT 1
++      OR n.valid_until IS NOT b.redeem_deadline OR n.enabled IS NOT (b.enabled AND c.revoked=0)
++      OR n.batch_id IS NOT b.id OR n.code_digest IS NOT c.code_digest OR n.digest_key_version IS NOT c.digest_key_version
++      OR n.tail IS NOT c.tail OR n.remark IS NOT b.note OR n.duration_mode IS NOT 'fixed'
++      OR n.duration_seconds IS NOT json_extract(coalesce(b.duration_json,json_extract(v.config_json,'$.duration')),'$.value')
++        * CASE json_extract(coalesce(b.duration_json,json_extract(v.config_json,'$.duration')),'$.unit')
++          WHEN 'day' THEN 86400 WHEN 'week' THEN 604800 WHEN 'month' THEN 2592000 WHEN 'year' THEN 31536000 END
++      OR p.source_type IS NOT 'template' OR p.source_id IS NOT coalesce(b.template_id,v.template_id)`],
++  ['legacy_receipt_fields', `SELECT r.id FROM redemption_records r JOIN redemptions n ON n.id='migration:legacy-receipt:' || r.id
++    WHERE n.user_id IS NOT r.user_id OR n.code_id IS NOT 'migration:code:' || r.code_id
++      OR n.redeemed_at IS NOT r.redeemed_at OR n.request_id IS NOT r.idempotency_key
++      OR n.issued_subscription_id IS NOT r.issued_subscription_id OR n.user_plan_id IS NOT NULL`],
++  ['binding_receipt_fields', `WITH receipts AS (
++      SELECT r.*,row_number() OVER (PARTITION BY user_id,template_id ORDER BY redeemed_at DESC,id DESC) AS rank
++      FROM binding_redemption_records r)
++    SELECT r.id FROM receipts r JOIN redemptions n ON n.id='migration:binding-receipt:' || r.id
++    WHERE n.user_id IS NOT r.user_id OR n.code_id IS NOT 'migration:code:' || r.code_id
++      OR n.redeemed_at IS NOT r.redeemed_at OR n.request_id IS NOT r.idempotency_key
++      OR n.issued_subscription_id IS NOT NULL OR n.user_plan_id IS NOT
++        (CASE WHEN r.rank=1 THEN 'migration:binding:' || json_array(r.user_id,r.template_id) END)`],
++]
++
++export function reconcile(db) {
++  const differences = []
++  const counts = {}
++  for (const [name, sourceSql, targetSql] of mappings) {
++    const source = new Set(db.prepare(sourceSql).all().map(row => row.id))
++    const target = new Set(db.prepare(targetSql).all().map(row => row.id))
++    counts[name] = { source: source.size, target: target.size }
++    for (const id of source) if (!target.has(id)) differences.push({ kind: 'missing_mapping', name, id })
++    for (const id of target) if (!source.has(id)) differences.push({ kind: 'extra_mapping', name, id })
++  }
++  for (const [kind, sql] of fieldChecks) {
++    for (const row of db.prepare(sql).all()) differences.push({ kind, ...row })
++  }
++  const inventory = db.prepare(`SELECT
++    (SELECT count(*) FROM legacy_subscriptions_archive) AS archivedSubscriptions,
++    (SELECT count(*) FROM subscription_groups) AS excludedLegacyGroupLinks,
++    (SELECT count(*) FROM subscription_nodes) AS excludedLegacyNodeLinks,
++    (SELECT count(*) FROM plan_definitions p JOIN json_each(p.remark,'$.direct_node_ids')) AS directNodeSelections,
++    (SELECT count(*) FROM redemptions WHERE id GLOB 'migration:binding-receipt:*' AND user_plan_id IS NULL) AS historicalReceiptsWithoutInstance`).get()
++  const redemptionUsage = db.prepare(`SELECT c.id, c.used_count AS oldUsed, n.used_count AS newUsed, c.max_uses AS oldMax,
++    n.max_uses AS newMax, b.redeem_deadline AS oldDeadline, n.valid_until AS newDeadline,
++    (SELECT count(*) FROM redemption_records r WHERE r.code_id=c.id)
++      + (SELECT count(*) FROM binding_redemption_records r WHERE r.code_id=c.id) AS oldReceipts,
++    (SELECT count(*) FROM redemptions r WHERE r.code_id=n.id) AS newReceipts
++    FROM redemption_codes c JOIN redemption_batches b ON b.id=c.batch_id
++    JOIN redeem_codes n ON n.id='migration:code:' || c.id ORDER BY c.id`).all()
++  return { counts, differences, inventory, redemptionUsage }
++}
+diff --git a/scripts/plan-migration-rehearsal/resolvers.mjs b/scripts/plan-migration-rehearsal/resolvers.mjs
+new file mode 100644
+index 0000000..d99d1e8
+--- /dev/null
++++ b/scripts/plan-migration-rehearsal/resolvers.mjs
+@@ -0,0 +1,48 @@
++import { build } from 'esbuild'
++import { fileURLToPath } from 'node:url'
++
++export async function loadResolvers() {
++  const { outputFiles: [bundle] } = await build({
++    stdin: {
++      contents: `
++        export { resolveUserSubscription } from '../../worker/delivery/aggregate.ts'
++        export { EntitlementResolver, EntitlementNotFound, instanceDisplayStatus, planUserEnabled } from '../../worker/plans/entitlements.ts'
++        export { readCatalogFromD1 } from '../../worker/catalog/d1-repository.ts'
++        export { bindingConfig } from '../../worker/delivery/bindings.ts'
++        export { readPlanToken, readAliasTarget } from '../../worker/plans/tokens.ts'
++      `,
++      resolveDir: fileURLToPath(new URL('.', import.meta.url)),
++    },
++    bundle: true,
++    logLevel: 'silent',
++    plugins: [{
++      name: 'offline-worker-env',
++      setup(plugin) {
++        plugin.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'workers', namespace: 'offline' }))
++        plugin.onLoad({ filter: /.*/, namespace: 'offline' }, () => ({ contents: 'export const env = {}' }))
++      },
++    }],
++    platform: 'node',
++    format: 'esm',
++    banner: { js: `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(import.meta.url)});` },
++    write: false,
++  })
++  return import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`)
++}
++
++export function readOnlyD1(db) {
++  return {
++    prepare(sql) {
++      if (!/^\s*(SELECT|WITH)\b/i.test(sql)) throw new Error('Expected a resolver read')
++      const query = db.prepare(sql)
++      const bind = (...args) => ({
++        async all() { return { results: query.all(...args) } },
++        async first(column) {
++          const row = query.get(...args)
++          return (column ? row?.[column] : row) ?? null
++        },
++      })
++      return { ...bind(), bind }
++    },
++  }
++}
+diff --git a/scripts/plan-migration-rehearsal/run.mjs b/scripts/plan-migration-rehearsal/run.mjs
+new file mode 100644
+index 0000000..ad5291e
+--- /dev/null
++++ b/scripts/plan-migration-rehearsal/run.mjs
+@@ -0,0 +1,184 @@
++import { createHash } from 'node:crypto'
++import { closeSync, openSync, readFileSync } from 'node:fs'
++import { pathToFileURL } from 'node:url'
++import { parseArgs } from 'node:util'
++import { DatabaseSync } from 'node:sqlite'
++import { preflight, compareResolvers } from './audit.mjs'
++import { reconcile } from './reconcile.mjs'
++import { loadResolvers, readOnlyD1 } from './resolvers.mjs'
++
++const migration = name => readFileSync(new URL(`../../migrations/${name}.sql`, import.meta.url), 'utf8')
++const schema = migration('0031_plan_schema')
++const metadata = migration('0032_group_metadata')
++const backfill = migration('0033_plan_backfill')
++const digest = data => createHash('sha256').update(data).digest('hex')
++const total = db => Number(db.prepare('SELECT total_changes() AS count').get().count)
++
++function transaction(db, action) {
++  db.exec('BEGIN IMMEDIATE')
++  try {
++    const result = action()
++    db.exec('COMMIT')
++    return result
++  } catch (error) {
++    db.exec('ROLLBACK')
++    throw error
++  }
++}
++
++function resetMigrationRows(db) {
++  const filters = [
++    ['redemptions', "id GLOB 'migration:*-receipt:*'"],
++    ['redeem_codes', "id GLOB 'migration:code:*'"],
++    ['subscription_tokens', "id GLOB 'migration:access:*'"],
++    ['user_plans', "id GLOB 'migration:binding:*' AND source='migration'"],
++    ['plan_node_groups', "plan_id GLOB 'migration:template:*' OR plan_id GLOB 'migration:legacy-plan:*'"],
++    ['plan_definitions', "(id GLOB 'migration:template:*' AND source_type='template') OR (id GLOB 'migration:legacy-plan:*' AND source_type='legacy_plan')"],
++  ]
++  const before = total(db)
++  let removed = 0
++  for (const [table, filter] of filters) removed += Number(db.prepare(`DELETE FROM ${table} WHERE ${filter}`).run().changes)
++  if (total(db) - before !== removed) throw new Error('reset_affected_other_rows')
++  return removed
++}
++
++export async function run(args, output = console) {
++  let stage = 'arguments'
++  try {
++    const { values } = parseArgs({ args, options: {
++      'export': { type: 'string' },
++      'dry-run': { type: 'boolean' },
++      'state': { type: 'string' },
++      'resume': { type: 'boolean' },
++      'reset-migration': { type: 'boolean' },
++      'stop-after-backfill': { type: 'boolean' },
++      'as-of': { type: 'string' },
++    } })
++    const dry = values['dry-run'] || !values.state
++    const now = values['as-of'] ? Date.parse(values['as-of']) : Date.now()
++    if (!values.export || !Number.isSafeInteger(now) || (dry && (values.state || values.resume || values['stop-after-backfill']))
++      || (values.resume && !values.state)) throw new Error('invalid_arguments')
++    const reset = Boolean(values['reset-migration'])
++    const dump = readFileSync(values.export, 'utf8')
++    const exportSha256 = digest(dump)
++    const migrationSha256 = digest(schema + metadata + backfill)
++    const report = { mode: dry ? 'dry-run' : 'local', exportSha256, rounds: [], differences: [], manual: [] }
++    const print = () => {
++      report.differenceCount = report.differences.length
++      report.manualCount = report.manual.length
++      output.log(JSON.stringify(report, null, 2))
++      return report.differenceCount || report.manualCount ? 1 : 0
++    }
++
++    stage = 'open_local_copy'
++    if (!dry && !values.resume) closeSync(openSync(values.state, 'wx', 0o600))
++    // SQLite never opens the source export as a database. Refuse existing paths
++    // for fresh runs and require an initialized rehearsal marker when resuming.
++    const db = new DatabaseSync(dry ? ':memory:' : values.state, { allowExtension: false })
++    try {
++      const readCheckpoint = () => db.prepare('SELECT * FROM phase7_rehearsal_checkpoint').get()
++      let checkpoint
++      if (values.resume) {
++        stage = 'resume_checkpoint'
++        checkpoint = readCheckpoint()
++        if (!checkpoint || checkpoint.export_sha !== exportSha256 || checkpoint.migration_sha !== migrationSha256
++          || !['schema', 'backfill'].includes(checkpoint.stage) || checkpoint.reset !== Number(reset) || (values['as-of'] && checkpoint.as_of !== now)) {
++          throw new Error('checkpoint_mismatch')
++        }
++      } else {
++        stage = 'import_export'
++        db.exec('PRAGMA foreign_keys=OFF')
++        transaction(db, () => db.exec(dump))
++        db.exec('PRAGMA foreign_keys=ON')
++        report.importedTables = db.prepare("SELECT count(*) AS count FROM sqlite_schema WHERE type='table'").get().count
++        stage = 'schema'
++        transaction(db, () => {
++          db.exec(schema)
++          const groupColumns = new Set(db.prepare('PRAGMA table_info(groups)').all().map(row => row.name))
++          for (const statement of metadata.split('\n')) {
++            const column = /^ALTER TABLE groups ADD COLUMN (\w+)/.exec(statement)?.[1]
++            if (column && !groupColumns.has(column)) db.exec(statement)
++          }
++          db.exec(`CREATE TABLE phase7_rehearsal_checkpoint (
++            export_sha TEXT NOT NULL, migration_sha TEXT NOT NULL, reset INTEGER NOT NULL, as_of INTEGER NOT NULL,
++            stage TEXT NOT NULL, inserted INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0
++          )`)
++          db.prepare("INSERT INTO phase7_rehearsal_checkpoint VALUES (?,?,?,?,'schema',0,0)")
++            .run(exportSha256, migrationSha256, Number(reset), now)
++        })
++        checkpoint = readCheckpoint()
++      }
++
++      stage = 'source_preflight'
++      report.asOf = new Date(checkpoint.as_of).toISOString()
++      const worker = await loadResolvers()
++      report.manual = preflight(db, worker.bindingConfig)
++      if (report.manual.length) {
++        report.stage = stage
++        return print()
++      } else {
++        stage = 'backfill'
++        transaction(db, () => {
++          checkpoint = readCheckpoint()
++          report.resumedAfterBackfill = Boolean(values.resume && checkpoint.stage === 'backfill')
++          if (checkpoint.stage === 'backfill') return
++          const removed = reset ? resetMigrationRows(db) : 0
++          const before = total(db)
++          db.exec(backfill)
++          const inserted = total(db) - before
++          db.prepare("UPDATE phase7_rehearsal_checkpoint SET stage='backfill',inserted=?,removed=?").run(inserted, removed)
++          checkpoint = readCheckpoint()
++        })
++        report.removed = checkpoint.removed
++        report.rounds.push({ round: 1, inserted: checkpoint.inserted, residual: null })
++        report.stage = 'backfill'
++        if (!values['stop-after-backfill']) {
++          const validate = async () => {
++            const reconciled = reconcile(db)
++            const compared = await compareResolvers(db, readOnlyD1(db), worker, checkpoint.as_of)
++            const foreignKeys = db.prepare('PRAGMA foreign_key_check').all().map(row => ({ kind: 'foreign_key_violation', ...row }))
++            return { ...reconciled, users: compared.users, links: compared.links, bindings: compared.bindings,
++              differences: [...reconciled.differences, ...compared.differences, ...foreignKeys], manual: compared.manual }
++          }
++          stage = 'validate'
++          const first = await validate()
++          report.rounds[0].residual = first.differences.length
++          report.rounds[0].manual = first.manual.length
++          Object.assign(report, first)
++          if (!first.differences.length && !first.manual.length) {
++            stage = 'maintenance_window_replay'
++            // The local export is frozen. Running 0033 again simulates the final
++            // catch-up and must leave the previously verified snapshot unchanged.
++            const replayed = transaction(db, () => {
++              const before = total(db)
++              db.exec(backfill)
++              if (total(db) !== before) throw new Error('non_idempotent_replay')
++              return total(db) - before
++            })
++            stage = 'verify_after_replay'
++            const final = await validate()
++            report.rounds.push({ round: 2, inserted: replayed, residual: final.differences.length, manual: final.manual.length })
++            Object.assign(report, final)
++            report.stage = final.differences.length || final.manual.length ? stage : 'verified'
++          } else {
++            report.stage = stage
++          }
++        }
++        return print()
++      }
++    } finally {
++      db.close()
++    }
++  } catch (error) {
++    // SQL engines can include source values in diagnostics. Report the stage and
++    // error class only, never the dump text, credentials or raw SQL errors.
++    const reason = ['invalid_arguments', 'checkpoint_mismatch', 'reset_affected_other_rows', 'non_idempotent_replay']
++      .includes(error.message) ? error.message : error.code ?? error.name
++    output.error(JSON.stringify({ stage, reason }))
++    return 1
++  }
++}
++
++if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
++  process.exitCode = await run(process.argv.slice(2))
++}
+diff --git a/scripts/plan-migration-rehearsal/run.test.mjs b/scripts/plan-migration-rehearsal/run.test.mjs
+new file mode 100644
+index 0000000..21eba39
+--- /dev/null
++++ b/scripts/plan-migration-rehearsal/run.test.mjs
+@@ -0,0 +1,137 @@
++import assert from 'node:assert/strict'
++import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { DatabaseSync } from 'node:sqlite'
++import { test } from 'node:test'
++import { run as rehearse } from './run.mjs'
++
++const root = new URL('../../', import.meta.url)
++const read = file => readFileSync(new URL(file, root), 'utf8')
++const fixture = [
++  ...readdirSync(new URL('migrations/', root)).filter(name => /^00[0-2]\d_.*\.sql$|^0030_.*\.sql$/.test(name))
++    .sort().map(name => read(`migrations/${name}`)),
++  `INSERT INTO system_settings (key,value,updated_at) VALUES
++    ('unified_subscription_ready','true','2026-01-01'),('unified_subscription_public_ready','true','2026-01-01');`,
++  read('docs/unified-subscription-pr6-full-NOT-EXECUTED.sql'),
++  read('development/tests/fixtures/plans/production-shape.sql'),
++  `INSERT INTO system_settings (key,value,updated_at) VALUES
++    ('catalog_revision','1','2026-01-01'),('catalog_updated_at','"2026-01-01T00:00:00Z"','2026-01-01'),
++    ('next_source_id','1','2026-01-01'),('next_node_id','2','2026-01-01'),('next_group_id','9','2026-01-01'),
++    ('catalog_entity_order','{"sources":[],"nodes":["node_1"],"groups":["grp_1","grp_2","grp_3","grp_4","grp_5","grp_6","grp_7","grp_8"]}','2026-01-01');`,
++].join('\n')
++const imported = fixture + ['0031_plan_schema', '0032_group_metadata', '0033_plan_backfill']
++  .map(name => read(`migrations/${name}.sql`)).join('\n')
++
++function setup(t, sql = imported) {
++  const dir = mkdtempSync(join(tmpdir(), 'plan-rehearsal-test-'))
++  t.after(() => rmSync(dir, { recursive: true }))
++  const dump = join(dir, 'fixture.sql')
++  const state = join(dir, 'state.sqlite')
++  writeFileSync(dump, sql, { mode: 0o600 })
++  async function run(args, expectedStatus = 0) {
++    let stdout = ''
++    let stderr = ''
++    const status = await rehearse(['--export', dump, '--as-of', '2026-11-28T21:25:00Z', ...args], {
++      log(value) { stdout += value },
++      error(value) { stderr += value },
++    })
++    assert.equal(status, expectedStatus, stderr || stdout)
++    assert.equal(stdout.includes('A'.repeat(43)), false)
++    assert.equal(stdout.includes('AES-GCM'), false)
++    assert.equal(stderr.includes('must not leak'), false)
++    return JSON.parse(stdout || stderr)
++  }
++  return { dump, dir, state, run }
++}
++
++test('dry-run compares real resolvers, link scopes and history after reset without opening a persistent database', async t => {
++  const { dir, dump, run } = setup(t)
++  const original = readFileSync(dump)
++  const result = await run(['--dry-run', '--reset-migration'])
++  assert.equal(result.stage, 'verified')
++  assert.equal(result.removed, 21)
++  assert.deepEqual(result.rounds.map(({ inserted, residual }) => [inserted, residual]), [[21, 0], [0, 0]])
++  assert.deepEqual(result.users[1].oldNodes, ['node_1'])
++  assert.deepEqual(result.users[1].newNodes, ['node_1'])
++  assert.ok(result.links.some(link => link.scope === 'aggregate' && link.digestPresent && link.ciphertextPresent))
++  assert.deepEqual(result.redemptionUsage.map(({ oldUsed, newUsed, oldReceipts, newReceipts }) =>
++    [oldUsed, newUsed, oldReceipts, newReceipts]), [[1, 1, 1, 1]])
++  assert.deepEqual(readFileSync(dump), original)
++  assert.deepEqual(readdirSync(dir), ['fixture.sql'])
++})
++
++test('resumes after a completed backfill and refuses a changed source export', async t => {
++  const { dump, state, run } = setup(t, fixture)
++  const stopped = await run(['--state', state, '--stop-after-backfill'])
++  assert.equal(stopped.stage, 'backfill')
++  assert.equal(stopped.rounds[0].inserted, 21)
++  const result = await run(['--state', state, '--resume'])
++  assert.equal(result.resumedAfterBackfill, true)
++  assert.equal(result.differenceCount, 0)
++  assert.equal(result.rounds[1].inserted, 0)
++  writeFileSync(dump, '\n', { flag: 'a' })
++  assert.equal((await run(['--state', state, '--resume'], 1)).reason, 'checkpoint_mismatch')
++})
++
++test('a mid-backfill SQL failure rolls back and resume retries that stage', async t => {
++  const { state, run } = setup(t, fixture + read('migrations/0031_plan_schema.sql') + `
++    CREATE TRIGGER fixture_interrupt BEFORE INSERT ON redeem_codes BEGIN
++      SELECT RAISE(ABORT,'must not leak');
++    END;`)
++  assert.equal((await run(['--state', state], 1)).stage, 'backfill')
++  const db = new DatabaseSync(state)
++  try {
++    assert.equal(db.prepare('SELECT count(*) AS count FROM plan_definitions').get().count, 0)
++    assert.equal(db.prepare('SELECT stage FROM phase7_rehearsal_checkpoint').get().stage, 'schema')
++    db.exec('DROP TRIGGER fixture_interrupt')
++  } finally {
++    db.close()
++  }
++  const result = await run(['--state', state, '--resume'])
++  assert.equal(result.resumedAfterBackfill, false)
++  assert.equal(result.rounds[0].inserted, 21)
++  assert.equal(result.differenceCount, 0)
++})
++
++test('ambiguous shared tokens and ownerless archives are listed and backfill is blocked', async t => {
++  const { state, run } = setup(t, fixture + `
++    UPDATE legacy_subscriptions_archive SET user_id=NULL,
++      token_hash=(SELECT token_hash FROM user_subscription_access WHERE user_id='usr_2') WHERE id='sub_1';`)
++  const result = await run(['--state', state], 1)
++  assert.equal(result.stage, 'source_preflight')
++  assert.deepEqual(result.manual, [
++    { kind: 'archived_subscription_without_owner', id: 'sub_1', disposition: 'review_before_cutover' },
++    { kind: 'shared_archived_token', id: 'sub_1', disposition: 'retain_restricted_compatibility' },
++  ])
++  assert.deepEqual(result.rounds, [])
++  const db = new DatabaseSync(state, { readOnly: true })
++  try {
++    assert.equal(db.prepare('SELECT count(*) AS count FROM subscription_tokens').get().count, 0)
++  } finally {
++    db.close()
++  }
++})
++
++test('reports stale historical expiry and detects that an expired binding stays expired after reset', async t => {
++  const now = Date.parse('2026-11-28T21:25:00Z')
++  const { run } = setup(t, imported + `
++    UPDATE user_template_bindings SET expires_at=${now}
++    WHERE user_id='usr_2' AND template_id='template_3';`)
++  const stale = await run(['--dry-run'], 1)
++  assert.ok(stale.differences.some(difference => difference.kind === 'binding_fields'))
++  const repairedCopy = await run(['--dry-run', '--reset-migration'])
++  const binding = repairedCopy.bindings.find(row => row.templateId === 'template_3')
++  assert.deepEqual(binding.expiresAt, [now, now])
++  assert.equal(binding.oldStatus, 'expired')
++  assert.equal(binding.newStatus, 'expired')
++  assert.deepEqual(binding.newNodes, [])
++})
++
++test('fills a missing mapping in a frozen partial snapshot, then replays with zero writes', async t => {
++  const { run } = setup(t, imported + `
++    DELETE FROM plan_node_groups WHERE plan_id='migration:template:template_3' AND group_id='grp_3';`)
++  const result = await run(['--dry-run'])
++  assert.deepEqual(result.rounds.map(({ inserted, residual }) => [inserted, residual]), [[1, 0], [0, 0]])
++  assert.deepEqual(result.counts.groups, { source: 7, target: 7 })
++})
+-- 
+2.47.3
+

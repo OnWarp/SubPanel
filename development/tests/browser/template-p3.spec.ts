@@ -1,74 +1,59 @@
 import { expect, test } from '@playwright/test'
 
-const entitlementPath = '/api/admin/subscription-templates'
+const admin = { id: 'usr_1', username: 'admin', role: 'admin', enabled: true }
 const member = { id: 'usr_member', username: 'member', role: 'user', enabled: true }
 const userPath = `/api/admin/users/${member.id}`
-const resourceGroup = { id: 'private-group', name: '专属模板测试分组' }
+const plan = { id: 'plan', name: '专属套餐' }
+const aggregate = { issued: false, copyable: true, subscriptionUrl: null, nodeCount: 0 }
 
-test('创建专属权益模板后仍需单独绑定', async ({ page, baseURL }) => {
-  const serverOrigin = new URL('/', baseURL).origin
-  let privateTemplate: Record<string, unknown> | undefined
-  const calls: { method: string; path: string; body: unknown }[] = []
+test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => {
+  const assignments: unknown[] = []
   await page.route('**/api/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
-    const method = request.method()
-    const body = request.postDataJSON()
-    calls.push({ method, path, body })
-    const json = (data: unknown, status = 200) => route.fulfill({ json: data, status })
     switch (path) {
-      case '/api/bootstrap': return json({ initialized: true, user: { id: 'usr_1', username: 'admin', role: 'admin', enabled: true } })
-      case userPath: return json({ user: member })
-      case `${userPath}/template-bindings`: return json({ revision: 0, bindings: [] })
-      case `${userPath}/subscription/summary`: return json({ expiresAt: null, permanent: false, nodes: [], subscriptionUrl: null, logs: [] })
-      case entitlementPath: return json({ templates: privateTemplate ? [privateTemplate] : [], total: privateTemplate ? 1 : 0 })
-      case `${userPath}/template-bindings/private-template`:
-        privateTemplate = {
-          id: 'private', name: body?.name, description: body?.description, allowRedemption: false,
-          status: 'enabled', revision: 1, boundUserCount: 0, ownerUserId: member.id,
-          currentVersion: { id: 'private-version', number: 1, config: body?.config },
+      case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user: admin } })
+      case userPath: return route.fulfill({ json: { user: member } })
+      case '/api/admin/plans': return route.fulfill({ json: { plans: [plan] } })
+      case `${userPath}/plans`:
+        if (request.method() === 'POST') {
+          assignments.push(request.postDataJSON())
+          return route.fulfill({ json: {}, status: 201 })
         }
-        return json({ template: privateTemplate }, 201)
-      case '/api/admin/catalog': return json({ sources: [], nodes: [], groups: [resourceGroup] })
-      default: return json({}, 404)
+        return route.fulfill({ json: {
+          aggregate,
+          instances: assignments.length ? [{
+            id: 'instance', plan_id: plan.id, name: plan.name, source: 'admin', status: 'active',
+            plan_enabled: true, starts_at: Date.UTC(2026, 0, 1), expires_at: null, nodeCount: 0,
+          }] : [],
+        } })
+      default: return route.fulfill({ json: {}, status: 404 })
     }
   })
-  const detail = `${serverOrigin}/users/${member.id}`
-  await page.goto(detail)
-  await page.getByRole('link', { name: '订阅授权', exact: true }).click()
-  await expect(page.getByText('暂无绑定模板')).toBeVisible()
-  await page.getByRole('link', { name: '新建专属模板' }).click()
-  const dialog = page.getByRole('dialog', { name: '新建专属模板' })
+  await page.goto(`/users/${member.id}`)
+  await page.getByRole('link', { name: '套餐', exact: true }).click()
+  await expect(page).toHaveURL(/\?tab=subscription$/)
+  await expect(page.getByText('暂无套餐')).toBeVisible()
+  await page.getByRole('button', { name: '添加套餐' }).click()
+  const dialog = page.getByRole('dialog', { name: '分配套餐' })
   await expect(dialog).toHaveAttribute('data-size', 'l')
-  const name = '专属权益'
-  await dialog.getByLabel('模板名称').fill(name)
-  await dialog.getByRole('checkbox', { name: `使用分组 ${resourceGroup.name}` }).check()
-  await dialog.getByRole('button', { name: '保存模板' }).click()
-  await expect(page).toHaveURL(`${detail}?tab=subscription`)
+  await dialog.getByLabel('选择套餐').click()
+  await dialog.getByRole('option', { name: plan.name, exact: true }).click()
+  expect(assignments).toEqual([])
+  await dialog.getByRole('button', { name: '分配套餐', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText('暂无绑定模板')).toBeVisible()
-  await page.getByRole('button', { name: '绑定模板', exact: true }).click()
-  const binding = page.getByRole('dialog', { name: '绑定模板' })
-  await binding.getByLabel('模板', { exact: true }).click()
-  await expect(binding.getByRole('option', { name, exact: true })).toBeVisible()
-
-  expect(calls.filter(({ method }) => method !== 'GET')).toEqual([{
-    method: 'POST', path: `${userPath}/template-bindings/private-template`,
-    body: {
-      name, description: '', allowRedemption: false,
-      config: {
-        groupIds: [resourceGroup.id], nodeIds: [], duration: { value: 1, unit: 'month' },
-        quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
-      },
-    },
+  const row = page.getByRole('row').filter({ hasText: plan.name })
+  await expect(row.getByRole('link', { name: plan.name })).toHaveAttribute('href', `/plans/${plan.id}`)
+  await expect(row.getByText('有效', { exact: true })).toBeVisible()
+  expect(assignments).toEqual([{
+    planId: plan.id, durationMode: 'inherit', idempotencyKey: expect.any(String), remark: null,
   }])
 })
 
-test('retired conversion deep link redirects to entitlement templates', async ({ page }) => {
-  await page.route('**/api/bootstrap', route => route.fulfill({
-    json: { initialized: true, user: { id: 'usr_1', username: 'admin', role: 'admin', enabled: true } },
-  }))
-  await page.route('**/api/admin/subscription-templates**', route => route.fulfill({ json: { templates: [], total: 0 } }))
+test('retired conversion deep link redirects to plan management', async ({ page }) => {
+  await page.route('**/api/bootstrap', route => route.fulfill({ json: { initialized: true, user: admin } }))
+  await page.route('**/api/admin/plans**', route => route.fulfill({ json: { plans: [] } }))
   await page.goto('/delivery/conversions')
-  await expect(page).toHaveURL(/\/delivery\/templates$/)
+  await expect(page).toHaveURL(/\/plans$/)
+  await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
 })

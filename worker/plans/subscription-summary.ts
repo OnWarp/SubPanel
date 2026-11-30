@@ -5,9 +5,7 @@ import { EntitlementNotFound, EntitlementResolver, readPlanUser, type PlanUser }
 import { readPlanSummary, type MyPlanStatus, type PlanBucket } from './me.js'
 import { changeToken } from './service.js'
 
-// The plan model owns subscription output once an instance exists. Definition
-// rows alone are not enough: an install that backfilled definitions but never
-// assigned anything must keep serving the template-derived view.
+// Keep selecting the existing token-reset write path by instance ownership.
 export async function ownsPlanInstances(db: D1Database, userId: string) {
   try {
     const row = await db.prepare('SELECT 1 AS present FROM user_plans WHERE user_id=? LIMIT 1')
@@ -47,9 +45,9 @@ export type PlanSubscriptionSummary = {
 
 const iso = (value: number | null) => value === null ? null : new Date(value).toISOString()
 
-async function aggregateNodes(db: D1Database, user: PlanUser) {
+async function aggregateNodes(db: D1Database, user: PlanUser, now: number) {
   try {
-    return await new EntitlementResolver(db).resolve(user, null, Date.now())
+    return await new EntitlementResolver(db).resolve(user, null, now)
   } catch (error) {
     if (error instanceof EntitlementNotFound) throw subscriptionNotFound()
     throw error
@@ -66,17 +64,15 @@ const packageStatus = `CASE
 const bucketOf = (status: MyPlanStatus): PlanBucket =>
   status === 'paused' || status === 'plan_disabled' ? 'disabled' : status
 
-// Mirrors the template-derived unified summary so the subscription page can
-// switch sources without changing its rendering. The aggregate link is created
-// on first view exactly like the legacy reader creates its access row; later
-// views reuse it, so redeeming never has to reset the link.
+// Keep the unified summary response shape and reuse the aggregate credential
+// across subsequent views and redemptions.
 export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, now = Date.now()): Promise<PlanSubscriptionSummary> {
   const { DB: db } = env
   const user = await readPlanUser(db, userId)
   if (user === null || user.enabled !== 1 || user.deleted_at !== null) throw subscriptionNotFound()
   const [summary, nodes, rows, origin] = await Promise.all([
     readPlanSummary(db, userId, now),
-    aggregateNodes(db, user),
+    aggregateNodes(db, user, now),
     db.prepare(`SELECT i.id, i.plan_id, i.starts_at, i.expires_at, p.name AS plan_name,
       (SELECT count(*) FROM plan_node_groups pg WHERE pg.plan_id=i.plan_id) AS node_group_count,
       ${packageStatus} AS display_status
@@ -88,11 +84,9 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     new DomainService(db).getOrigin('subscription'),
   ])
   let subscriptionUrl: string | null = null
-  if (origin !== null) {
-    // Mirror the earlier template reader, which creates its access row on
-    // first view: mint the aggregate token once, then reuse it. A failed
-    // reveal (migrated row without ciphertext) leaves the page offering a
-    // reset instead of a copy.
+  if (origin !== null && (summary.total > 0 || await ownsPlanInstances(db, userId))) {
+    // Token reset uses the plan path once the account has an instance.
+    // Migrated credentials without ciphertext require a reset before copying.
     try {
       const { raw } = await changeToken(env, userId, null, userId, 'copy')
       subscriptionUrl = `${origin}/s/${raw}`
