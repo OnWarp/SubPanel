@@ -1,7 +1,7 @@
 import { BookOpen, ChevronRight, Search } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { peekApi, watchApi, ApiClientError } from '../../app/api'
+import { api, ApiClientError } from '../../app/api'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -28,32 +28,13 @@ function ArticleLink({ article }: { article: KbArticleSummary }) {
   )
 }
 
-export function KbPage() {
-  const [categories, setCategories] = useState<UserKbCategory[]>(() => peekApi<{ categories: UserKbCategory[] }>('/api/kb')?.categories ?? [])
-  const [loading, setLoading] = useState(() => peekApi<{ categories: UserKbCategory[] }>('/api/kb') === undefined)
-  const [error, setError] = useState('')
+export function KbPage({ categories }: { categories: UserKbCategory[] }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<KbArticleSummary[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
   const [searchNonce, setSearchNonce] = useState(0)
-
-  const load = useCallback(async () => {
-    setLoading(peekApi<{ categories: UserKbCategory[] }>('/api/kb') === undefined)
-    setError('')
-    try {
-      await watchApi<{ categories: UserKbCategory[] }>('/api/kb', (result) => {
-        setCategories(result.categories)
-      })
-    } catch (cause) {
-      setCategories([])
-      setError(errorMessage(cause, '加载知识库失败'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load().catch(() => undefined) }, [load])
+  const [denied, setDenied] = useState('')
 
   useEffect(() => {
     const trimmed = query.trim()
@@ -65,17 +46,18 @@ export function KbPage() {
     }
     let cancelled = false
     const path = `/api/kb/search?q=${encodeURIComponent(trimmed)}`
-    const cached = peekApi<{ articles: KbArticleSummary[] }>(path)
-    if (cached) setResults(cached.articles)
-    setSearching(!cached)
+    setResults(null)
+    setSearching(true)
     setSearchError('')
     const timer = window.setTimeout(() => {
-      void watchApi<{ articles: KbArticleSummary[] }>(path, (result) => {
+      void api<{ articles: KbArticleSummary[] }>(path)
+        .then((result) => {
           if (!cancelled) setResults(result.articles)
         })
         .catch((cause: unknown) => {
           if (!cancelled) {
-            setResults([])
+            setResults(null)
+            if (cause instanceof ApiClientError && cause.status === 403) setDenied(cause.message)
             setSearchError(errorMessage(cause, '搜索失败'))
           }
         })
@@ -88,6 +70,8 @@ export function KbPage() {
       window.clearTimeout(timer)
     }
   }, [query, searchNonce])
+
+  if (denied) return <ErrorState message={denied} />
 
   const searchingActive = query.trim() !== ''
 
@@ -103,9 +87,6 @@ export function KbPage() {
           placeholder="搜索标题或正文"
         />
       </div>
-
-      {loading && categories.length === 0 ? <LoadingState label="正在加载知识库" /> : null}
-      {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
 
       {searchingActive ? (
         <section className="data-section kb-search-results" aria-label="搜索结果">
@@ -133,11 +114,11 @@ export function KbPage() {
         </section>
       ) : null}
 
-      {!searchingActive && !error && !loading && categories.length === 0 ? (
+      {!searchingActive && categories.length === 0 ? (
         <EmptyState icon={BookOpen} title="暂无文章" />
       ) : null}
 
-      {!searchingActive && !error && categories.length > 0 ? (
+      {!searchingActive && categories.length > 0 ? (
         <div className="kb-category-stack">
           {categories.map((category) => (
             <section key={category.id} className="data-section kb-category" aria-labelledby={`kb-category-${category.id}`}>

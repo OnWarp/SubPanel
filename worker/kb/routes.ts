@@ -1,3 +1,4 @@
+import { requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
@@ -82,9 +83,13 @@ function parsePublishedFilter(query: Record<string, string | undefined>): boolea
 
 export const userKbRoutes = new Hono<AppEnv>()
 
-userKbRoutes.get('/', async (c) => c.json(await run(() => readUserKb(c.env))))
+userKbRoutes.get('/', async (c) => {
+  await requireFeature(c, 'knowledge.read')
+  return c.json(await run(() => readUserKb(c.env)))
+})
 
 userKbRoutes.get('/search', async (c) => {
+  await requireFeature(c, 'knowledge.read')
   const query = (c.req.query('q') ?? '').trim()
   if (query.length === 0 || query.length > 100) {
     throw apiError(422, 'VALIDATION_FAILED', '搜索关键词不能为空且不能超过 100 个字符')
@@ -93,6 +98,7 @@ userKbRoutes.get('/search', async (c) => {
 })
 
 userKbRoutes.get('/articles/:id', async (c) => {
+  await requireFeature(c, 'knowledge.read')
   const id = requireArticleId(c.req.param('id'))
   return c.json({ article: await run(() => readUserKbArticle(c.env, id)) })
 })

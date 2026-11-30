@@ -1,3 +1,4 @@
+import { requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { z } from 'zod'
@@ -95,6 +96,7 @@ shareRoutes.get('/', async (c) => {
 })
 
 shareRoutes.post('/', async (c) => {
+  await requireFeature(c, 'share.create')
   const input = await readJson(c, createShareSchema)
   const actor = c.get('principal')
   const result = await run(() => createShare(c.env, actor.id, input, undefined, actor.role))

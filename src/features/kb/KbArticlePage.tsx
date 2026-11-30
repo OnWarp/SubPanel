@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { peekApi, watchApi, ApiClientError } from '../../app/api'
+import { api, ApiClientError } from '../../app/api'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
@@ -14,17 +14,17 @@ function errorMessage(cause: unknown, fallback: string): string {
 
 export function KbArticlePage() {
   const { id = '' } = useParams()
-  const [article, setArticle] = useState<KbArticle | null>(() => peekApi<{ article: KbArticle }>(`/api/kb/articles/${id}`)?.article ?? null)
-  const [loading, setLoading] = useState(() => peekApi<{ article: KbArticle }>(`/api/kb/articles/${id}`) === undefined)
+  const [article, setArticle] = useState<KbArticle | null>(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    setLoading(peekApi<{ article: KbArticle }>(`/api/kb/articles/${id}`) === undefined)
+    setLoading(true)
+    setArticle(null)
     setError('')
     try {
-      await watchApi<{ article: KbArticle }>(`/api/kb/articles/${id}`, (result) => {
-        setArticle(result.article)
-      })
+      const result = await api<{ article: KbArticle }>(`/api/kb/articles/${id}`)
+      setArticle(result.article)
     } catch (cause) {
       setArticle(null)
       setError(errorMessage(cause, '加载文章失败'))

@@ -1,5 +1,6 @@
-import { createFixtureAccount } from './helpers'
-import { exports } from 'cloudflare:workers'
+import { putShowAppDownloads } from '../../../worker/db/settings-repository'
+import { createFixtureAccount, readFixturePermissionDenials, setFixtureFeaturePermission } from './helpers'
+import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -233,4 +234,36 @@ describe('user app catalog', () => {
     await expectError(await authed(reader, 'GET', `/api/apps/${disabled.id}`), 404, 'APP_NOT_FOUND')
     await expectError(await authed(reader, 'GET', '/api/apps/app_999'), 404, 'APP_NOT_FOUND')
   })
+})
+
+it('enforces app.download with a closed list response and keeps admin and global behavior', async () => {
+  const admin = await login()
+  const reader = await provisionUser(admin)
+  const response = await authed(admin, 'POST', '/api/admin/apps', appInput())
+  expect(response.status).toBe(201)
+  const { app } = await response.json() as { app: AdminAppDto }
+  const path = `/api/apps/${app.id}`
+  const readerId = 'usr_2'
+
+  expect(await (await authed(reader, 'GET', '/api/apps')).json()).toMatchObject({ downloadsEnabled: true, apps: [{ id: app.id }] })
+  expect((await authed(reader, 'GET', path)).status).toBe(200)
+  await setFixtureFeaturePermission(readerId, 'app.download', 'deny')
+  await setFixtureFeaturePermission('usr_1', 'app.download', 'deny')
+  const denied = await authed(reader, 'GET', '/api/apps')
+  expect(denied.status).toBe(200)
+  expect(await denied.json()).toEqual({ downloadsEnabled: false, apps: [] })
+  await expectError(await authed(reader, 'GET', path), 403, 'FORBIDDEN')
+  expect((await authed(admin, 'GET', path)).status).toBe(200)
+  expect(await (await authed(admin, 'GET', '/api/apps')).json()).toMatchObject({ downloadsEnabled: true, apps: [{ id: app.id }] })
+  expect((await authed(admin, 'GET', '/api/admin/apps')).status).toBe(200)
+  expect(await readFixturePermissionDenials(readerId)).toEqual(['/api/apps', '/api/apps/:id'].map((route) => ({
+    permissionKey: 'app.download', method: 'GET', route, result: 'deny',
+  })))
+  expect(await readFixturePermissionDenials('usr_1')).toEqual([])
+  await env.DB.prepare("UPDATE permission_defaults SET effect='deny' WHERE permission_key='app.download'").run()
+  await setFixtureFeaturePermission(readerId, 'app.download', 'allow')
+  expect(await (await authed(reader, 'GET', '/api/apps')).json()).toMatchObject({ downloadsEnabled: true, apps: [{ id: app.id }] })
+  expect((await authed(reader, 'GET', path)).status).toBe(200)
+  await putShowAppDownloads(env.DB, false)
+  await expectError(await authed(reader, 'GET', path), 404, 'APP_NOT_FOUND')
 })

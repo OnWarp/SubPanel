@@ -1,3 +1,4 @@
+import { persistAccountsSnapshot } from '../../../worker/accounts/d1-repository'
 import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-templates'
 import { mutateBinding, readBindingRevision } from '../../../worker/delivery/bindings'
 import { savePlan } from '../../../worker/delivery/plans'
@@ -155,4 +156,20 @@ export async function bindFixtureTemplate(
     }, 'usr_1')
   }
   return template
+}
+
+export async function setFixtureFeaturePermission(userId: string, key: string, effect: 'allow' | 'deny') {
+  // Some route fixtures use KV accounts. Mirror the account rows for the D1
+  // override foreign key without changing the authentication backend.
+  const accounts = await readAccounts(env)
+  await persistAccountsSnapshot(env.DB, accounts)
+  await env.DB.prepare(`INSERT INTO user_permission_overrides(user_id, permission_key, effect, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id, permission_key) DO UPDATE SET effect=excluded.effect`).bind(userId, key, effect).run()
+}
+
+export async function readFixturePermissionDenials(userId: string) {
+  const rows = await env.DB.prepare(`SELECT detail FROM audit_logs
+    WHERE actor_user_id=? AND action='permission.denied' ORDER BY rowid`).bind(userId).all<{ detail: string }>()
+  return rows.results.map(({ detail }) => JSON.parse(detail))
 }

@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto'
+import { expect, test, type APIRequestContext } from '@playwright/test'
+
+const adminPassword = 'correct horse battery staple'
+const password = 'phase two member password'
+const downloadUrl = 'https://example.com/phase-two.exe'
+
+function write(request: APIRequestContext, origin: string, path: string, method: string, data: object) {
+  return request.fetch(path, { method, data, headers: { origin } })
+}
+
+test('checks feature access before showing member entry points, articles or download links', async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000)
+  const origin = new URL(baseURL!).origin
+  const admin = (path: string, method: string, data: object) => write(page.request, origin, path, method, data)
+  const bootstrap = await page.request.get('/api/bootstrap')
+  expect(bootstrap.ok()).toBe(true)
+  if (!(await bootstrap.json()).initialized) {
+    expect((await admin('/api/setup', 'POST', {
+      username: 'admin', password: adminPassword, setupSecret: process.env.BOOTSTRAP_SECRET,
+    })).status()).toBe(201)
+  }
+  expect((await admin('/api/login', 'POST', { username: 'admin', password: adminPassword })).ok()).toBe(true)
+  expect((await admin('/api/admin/system/registration', 'PUT', { mode: 'invite' })).ok()).toBe(true)
+  const invite = await admin('/api/admin/invites', 'POST', {})
+  expect(invite.status()).toBe(201)
+  const { invite: { code } } = await invite.json()
+  const category = await admin('/api/admin/kb/categories', 'POST', { name: '阶段 2 分类' })
+  expect(category.status()).toBe(201)
+  const article = await admin('/api/admin/kb/articles', 'POST', {
+    categoryId: (await category.json()).category.id, title: '阶段 2 验证文章', content: '阶段 2 验证正文', published: true,
+  })
+  expect(article.status()).toBe(201)
+  const articlePath = `/kb/${(await article.json()).article.id}`
+  expect((await admin('/api/admin/apps', 'POST', {
+    name: '阶段 2 验证客户端', description: '', enabled: true, sortOrder: 0, platforms: [{ platform: 'windows', downloadUrl }],
+  })).status()).toBe(201)
+
+  const context = await browser.newContext({ baseURL })
+  try {
+    const member = await context.newPage()
+    const username = `phase2-${randomUUID().slice(0, 8)}`
+    const registered = await write(member.request, origin, '/api/register', 'POST', {
+      username, password, email: `${username}@example.com`, inviteCode: code,
+    })
+    expect(registered.status()).toBe(201)
+    const { user } = await registered.json()
+    await member.goto('/home')
+    await member.getByRole('link', { name: '下载客户端' }).click()
+    await expect(member.locator(`a[href="${downloadUrl}"]`)).toBeVisible()
+    await member.goto('/me/support')
+    await expect(member.getByRole('link', { name: '客户端下载' })).toBeVisible()
+    await member.getByRole('link', { name: '知识库' }).click()
+    await member.getByRole('link', { name: /阶段 2 验证文章/ }).click()
+    await expect(member.getByText('阶段 2 验证正文')).toBeVisible()
+
+    expect((await admin(`/api/admin/users/${user.id}/permissions`, 'PATCH', {
+      version: 1, changes: { 'knowledge.read': 'deny', 'app.download': 'deny' },
+    })).ok()).toBe(true)
+
+    await member.getByRole('link', { name: '返回知识库' }).click()
+    await expect(member.getByRole('alert')).toContainText('无权执行此操作')
+    await expect(member.getByText('阶段 2 验证文章')).toHaveCount(0)
+    await member.goto(articlePath)
+    await expect(member.getByRole('alert')).toContainText('无权执行此操作')
+    await expect(member.getByText('阶段 2 验证正文')).toHaveCount(0)
+    await member.goto('/me/support')
+    await expect(member.getByRole('link', { name: '公告' })).toBeVisible()
+    await expect(member.getByRole('link', { name: '知识库' })).toHaveCount(0)
+    await expect(member.getByRole('link', { name: '客户端下载' })).toHaveCount(0)
+    await member.goto('/home')
+    await expect(member.getByRole('link', { name: '节点', exact: true }).first()).toBeVisible()
+    await expect(member.getByRole('link', { name: '下载客户端' })).toHaveCount(0)
+    await member.goto('/apps')
+    await expect(member.getByText('APP 下载暂未开放')).toBeVisible()
+    await expect(member.locator(`a[href="${downloadUrl}"]`)).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})

@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react'
-import { peekApi, watchApi } from '../../app/api'
+import { api } from '../../app/api'
 
 type AppsVisibilityResponse = {
   downloadsEnabled: boolean
-  apps: unknown[]
 }
 
 export function useDownloadsEnabled(): boolean {
-  const [enabled, setEnabled] = useState(() => peekApi<AppsVisibilityResponse>('/api/apps')?.downloadsEnabled ?? true)
+  const [enabled, setEnabled] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    void watchApi<AppsVisibilityResponse>('/api/apps', (response) => {
-      setEnabled(response.downloadsEnabled)
-    }, { signal: controller.signal }).catch(() => undefined)
+    void api<AppsVisibilityResponse>('/api/apps', { signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setEnabled(response.downloadsEnabled)
+    }).catch(() => undefined)
     return () => controller.abort()
   }, [])
 

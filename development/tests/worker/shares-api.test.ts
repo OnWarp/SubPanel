@@ -1,4 +1,4 @@
-import { createFixtureAccount } from './helpers'
+import { createFixtureAccount, readFixturePermissionDenials, setFixtureFeaturePermission } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { hashToken } from '../../../worker/platform/crypto'
@@ -550,4 +550,31 @@ describe('Share backend', () => {
       'SHARE_NOT_FOUND',
     )
   }, 30_000)
+})
+
+it('enforces share.create only for member creation and keeps issued and admin shares available', async () => {
+  const admin = await login()
+  const owner = await provisionUser(admin, 'permission-owner', 'owner password')
+  const groupId = await createGroup(admin, 'Permission group', 'Permission node', 'permission.example.com')
+  const scope = await createScope(owner.id, groupId, 'Member scope')
+  const adminScope = await createScope('usr_1', groupId, 'Admin scope')
+  const first = await createShare(owner.cookie, { scope })
+  await setFixtureFeaturePermission(owner.id, 'share.create', 'deny')
+  await setFixtureFeaturePermission('usr_1', 'share.create', 'deny')
+
+  await expectError(await exports.default.fetch(`${TEST_ORIGIN}/api/shares?ignored=secret`,
+    jsonRequest({ scope, remark: 'private remark' }, withCookie(owner.cookie))), 403, 'FORBIDDEN')
+  expect(await listShares(owner.cookie)).toEqual([first.share])
+  expect((await exports.default.fetch(`${TEST_ORIGIN}/api/shares/${first.token}/meta`)).status).toBe(200)
+  await createShare(admin, { scope: adminScope })
+  const delegated = await exports.default.fetch(`${TEST_ORIGIN}/api/admin/shares`,
+    jsonRequest({ userId: owner.id, scope }, withCookie(admin)))
+  expect(delegated.status).toBe(201)
+  expect(await readFixturePermissionDenials(owner.id)).toEqual([
+    { permissionKey: 'share.create', method: 'POST', route: '/api/shares', result: 'deny' },
+  ])
+  expect(await readFixturePermissionDenials('usr_1')).toEqual([])
+  await env.DB.prepare("UPDATE permission_defaults SET effect='deny' WHERE permission_key='share.create'").run()
+  await setFixtureFeaturePermission(owner.id, 'share.create', 'allow')
+  await createShare(owner.cookie, { scope })
 })

@@ -21,6 +21,8 @@ const excludedPaths = [
   '/api/account/subscriptions', '/api/account/delivery', '/api/account/delivery/subscriptions',
   '/api/subscriptions', '/api/user/subscriptions',
   '/api/me/plans',
+  // Permission-gated content is displayed only after a fresh server decision.
+  '/api/kb', '/api/apps',
 ]
 
 export function cacheable(path: string) {

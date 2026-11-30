@@ -26,8 +26,12 @@ export const changeUsernameAllowedSql = `EXISTS (
 )`
 
 export async function canChangeUsername(db: D1Database, userId: string): Promise<boolean> {
+  return hasEffectivePermission(db, userId, changeUsernameKey)
+}
+
+export async function hasEffectivePermission(db: D1Database, userId: string, key: typeof permissionKeys[number]): Promise<boolean> {
   const result = await db.prepare(`SELECT ${changeUsernameAllowedSql} AS allowed`)
-    .bind(userId, changeUsernameKey).first<{ allowed: number }>()
+    .bind(userId, key).first<{ allowed: number }>()
   return result?.allowed === 1
 }
 

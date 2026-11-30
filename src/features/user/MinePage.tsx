@@ -13,6 +13,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Switch } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
+import { useKnowledgeAccess } from '../kb/kb-visibility'
 import { useDownloadsEnabled } from '../apps/downloads-visibility'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
@@ -57,10 +58,11 @@ function DisplaySettings() {
 
 function SupportSettings() {
   const downloadsEnabled = useDownloadsEnabled()
+  const { access: knowledgeAccess } = useKnowledgeAccess()
   return <section className="data-section user-account-card">
     <nav className="upd-link-row" aria-label="帮助与支持">
       <Link className="button ghost" to="/notices">公告</Link>
-      <Link className="button ghost" to="/kb">知识库</Link>
+      {knowledgeAccess && 'categories' in knowledgeAccess ? <Link className="button ghost" to="/kb">知识库</Link> : null}
       <Link className="button ghost" to="/tickets">工单</Link>
       {downloadsEnabled ? <Link className="button ghost" to="/apps">客户端下载</Link> : null}
     </nav>

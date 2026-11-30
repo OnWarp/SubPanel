@@ -1,4 +1,4 @@
-import { createFixtureAccount } from './helpers'
+import { createFixtureAccount, readFixturePermissionDenials, setFixtureFeaturePermission } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
@@ -402,4 +402,33 @@ describe('knowledge base migration', () => {
     ).all<{ name: string }>()
     expect(rows.results.map((row) => row.name)).toEqual(['kb_articles', 'kb_categories'])
   })
+})
+
+it('enforces knowledge.read on all user KB routes and leaves admin access available', async () => {
+  const admin = await login()
+  const reader = await provisionUser(admin, 'permission-reader', 'reader password')
+  const category = await createCategory(admin, { name: 'Permissions' })
+  const article = await createArticle(admin, {
+    categoryId: category.id, title: 'Private search phrase', content: 'Article body', published: true,
+  })
+  const routes = [
+    ['/api/kb', '/api/kb'],
+    [`/api/kb/articles/${article.id}`, '/api/kb/articles/:id'],
+    ['/api/kb/search?q=Private%20search%20phrase', '/api/kb/search'],
+  ]
+  for (const [path] of routes) expect((await call(reader.cookie, 'GET', path)).status).toBe(200)
+  await setFixtureFeaturePermission(reader.id, 'knowledge.read', 'deny')
+  await setFixtureFeaturePermission('usr_1', 'knowledge.read', 'deny')
+  for (const [path] of routes) {
+    await expectError(await call(reader.cookie, 'GET', path), 403, 'FORBIDDEN')
+    expect((await call(admin, 'GET', path)).status).toBe(200)
+  }
+  expect((await call(admin, 'GET', '/api/admin/kb/articles')).status).toBe(200)
+  expect(await readFixturePermissionDenials(reader.id)).toEqual(routes.map(([, route]) => ({
+    permissionKey: 'knowledge.read', method: 'GET', route, result: 'deny',
+  })))
+  expect(await readFixturePermissionDenials('usr_1')).toEqual([])
+  await env.DB.prepare("UPDATE permission_defaults SET effect='deny' WHERE permission_key='knowledge.read'").run()
+  await setFixtureFeaturePermission(reader.id, 'knowledge.read', 'allow')
+  for (const [path] of routes) expect((await call(reader.cookie, 'GET', path)).status).toBe(200)
 })
