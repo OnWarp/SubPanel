@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { TrafficLedgerData } from './traffic-model'
 import { ApiClientError } from '../../app/api'
 
@@ -28,6 +29,36 @@ export type PlanOverview = {
   plans: PlanSummary
   nodeCount: number
   serverTime: string
+}
+
+const planOverviewSchema = z.object({
+  user: z.object({
+    id: z.string(),
+    username: z.string().refine(value => value.trim().length > 0),
+    email: z.string().nullable(),
+    avatarUrl: z.string().nullable(),
+    display_name: z.string().nullable().default(null),
+  }),
+  plans: z.object({
+    total: z.number(),
+    active: z.number(),
+    expired: z.number(),
+    pending: z.number(),
+    disabled: z.number(),
+    accessStatus: z.enum(['active', 'expired', 'pending', 'disabled', 'none']),
+    validUntil: z.number().nullable(),
+    hasPermanentActivePlan: z.boolean().default(false),
+    nextExpiryAt: z.number().nullable().default(null),
+    expiringSoonCount: z.number().default(0),
+    lastExpiredAt: z.number().nullable().default(null),
+  }),
+  nodeCount: z.number(),
+  serverTime: z.string(),
+})
+
+export function normalizePlanOverview(value: unknown): PlanOverview | null {
+  const result = planOverviewSchema.safeParse(value)
+  return result.success ? result.data : null
 }
 
 export type ActivationState = {

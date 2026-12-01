@@ -5,6 +5,7 @@ import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem
 import { api, peekSessionApi, type UserSummary } from '../../app/api'
 import { useSession } from '../../app/session'
 import { userDestinationMap } from '../../app/user-destinations'
+import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
@@ -13,6 +14,7 @@ import { QuickEntryCard } from '../../ui/QuickEntryCard'
 import { StatCard } from '../../ui/StatCard'
 import { StatusPill } from '../../ui/StatusPill'
 import type { PlanSubscriptionPackage } from '../delivery/unified-subscription'
+import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 import type { PlanOverview } from '../plans/my-plan-model'
 import { noticesPath, refreshHomeNotices, type NoticesResult, type NoticeSnapshot } from './home-notices'
 import { unifiedExpiryReminder } from './reminder'
@@ -96,7 +98,7 @@ function HomeShortcuts({ items }: { items: HomeShortcutItem[] }) {
   </section>
 }
 
-function useHomeResource<T>(path: string) {
+function useHomeResource<T>(path: string, revision = 0) {
   const [result, setResult] = useState<{ data?: T; failed?: boolean }>({})
   useEffect(() => {
     const controller = new AbortController()
@@ -104,11 +106,13 @@ function useHomeResource<T>(path: string) {
       .then(data => { if (!controller.signal.aborted) setResult({ data }) })
       .catch(() => { if (!controller.signal.aborted) setResult({ failed: true }) })
     return () => controller.abort()
-  }, [path])
+  }, [path, revision])
   return result
 }
 
-function IdentitySummary({ overview, failed }: { overview?: PlanOverview; failed?: boolean }) {
+function IdentitySummary({ overview, failed, onRedeem }: {
+  overview?: PlanOverview; failed?: boolean; onRedeem: () => void
+}) {
   const navigate = useNavigate()
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
     <h2 id="home-identity">身份与服务摘要</h2>
@@ -124,6 +128,7 @@ function IdentitySummary({ overview, failed }: { overview?: PlanOverview; failed
         <StatCard label="可用节点" value={String(overview.nodeCount)} sub="点击查看全部节点" onClick={() => navigate('/nodes')} />
       </div>
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
+    {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
 }
 
@@ -153,10 +158,14 @@ function HomeReminders({ userId }: { userId: string }) {
 }
 
 function AccountHome({ user }: { user: UserSummary }) {
-  const overview = useHomeResource<PlanOverview>('/api/me/overview')
+  const [redeem, setRedeem] = useState(false)
+  const [overviewRevision, setOverviewRevision] = useState(0)
+  const overview = useHomeResource<PlanOverview>('/api/me/overview', overviewRevision)
   const shortcuts = useHomeResource<{ items: HomeShortcutItem[] }>('/api/me/home-shortcuts')
   return <>
-    <IdentitySummary overview={overview.data} failed={overview.failed} />
+    <IdentitySummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
+    <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
+      onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
     <HomeNotices user={user} />
     {shortcuts.failed ? <InlineMessage tone="error">加载快捷入口失败</InlineMessage> : <HomeShortcuts items={shortcuts.data?.items ?? []} />}

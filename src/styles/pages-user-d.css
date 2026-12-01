@@ -73,6 +73,10 @@
   font-weight: var(--weight-semibold);
 }
 
+.identity-redeem {
+  margin-block-start: var(--space-3);
+}
+
 .identity-grid {
   display: grid;
   grid-template-columns: auto 1fr;

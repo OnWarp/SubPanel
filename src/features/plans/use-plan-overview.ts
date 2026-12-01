@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { peekApi, watchApi } from '../../app/api'
-import { errorText, type PlanOverview } from './my-plan-model'
+import { errorText, normalizePlanOverview, type PlanOverview } from './my-plan-model'
 
 type State<T> = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: T }
 const requestOptions = { cache: 'no-store' } satisfies RequestInit
@@ -29,5 +29,15 @@ export function usePlanResource<T>(path: string, fallbackError: string) {
 }
 
 export function usePlanOverview() {
-  return usePlanResource<PlanOverview>('/api/me/overview', '无法加载套餐')
+  const unavailable = '套餐信息暂不可用'
+  const { state, reload } = usePlanResource<unknown>('/api/me/overview', unavailable)
+  if (state.kind === 'loading') return { state, reload }
+  // Malformed payloads (including a malformed cached value) degrade to the
+  // local error state instead of crashing ProfileHeader; a failed revalidation
+  // still keeps the last good cached overview via watchApi.
+  const data = state.kind === 'ready' ? normalizePlanOverview(state.data) : null
+  const validated: State<PlanOverview> = data === null
+    ? { kind: 'error', message: unavailable }
+    : { kind: 'ready', data }
+  return { state: validated, reload }
 }

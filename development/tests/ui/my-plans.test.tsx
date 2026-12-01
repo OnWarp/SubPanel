@@ -11,7 +11,7 @@ import { api, watchApi } from '../../../src/app/api'
 import { invalidateCache } from '../../../src/app/data-cache'
 import { SessionProvider } from '../../../src/app/session'
 import {
-  expiringSoonLabel, expiringSoonText, formatPlanDate, planRangeText, planStatusLine, remainingDaysText,
+  expiringSoonLabel, expiringSoonText, formatPlanDate, normalizePlanOverview, planRangeText, planStatusLine, remainingDaysText,
   remainingSecondsText, type PlanSummary,
 } from '../../../src/features/plans/my-plan-model'
 
@@ -19,6 +19,36 @@ const emptySummary: PlanSummary = {
   total: 0, active: 0, expired: 0, pending: 0, disabled: 0, accessStatus: 'none',
   validUntil: null, hasPermanentActivePlan: false, nextExpiryAt: null, expiringSoonCount: 0, lastExpiredAt: null,
 }
+
+const overviewUser = { id: 'member', username: '测试用户', email: null, avatarUrl: null }
+const overview = { user: overviewUser, plans: emptySummary, nodeCount: 0, serverTime: '2026-01-01T00:00:00.000Z' }
+
+describe('overview normalization', () => {
+  it('accepts a complete response and supplies defaults for omitted supplemental fields', () => {
+    const expected = { ...overview, user: { ...overviewUser, display_name: null } }
+    expect(normalizePlanOverview(overview)).toEqual(expected)
+    const { total, active, expired, pending, disabled, accessStatus, validUntil } = emptySummary
+    expect(normalizePlanOverview({
+      ...overview, plans: { total, active, expired, pending, disabled, accessStatus, validUntil },
+    })).toEqual(expected)
+  })
+
+  it.each([
+    ['missing user', { ...overview, user: undefined }],
+    ['non-object user', { ...overview, user: 'member' }],
+    ['blank username', { ...overview, user: { ...overviewUser, username: ' ' } }],
+    ['missing plans', { ...overview, plans: undefined }],
+    ['string active count', { ...overview, plans: { ...emptySummary, active: '1' } }],
+    ['invalid access status', { ...overview, plans: { ...emptySummary, accessStatus: 'unknown' } }],
+    ['invalid optional boolean', { ...overview, plans: { ...emptySummary, hasPermanentActivePlan: 1 } }],
+    ['string node count', { ...overview, nodeCount: '0' }],
+    ['infinite node count', { ...overview, nodeCount: Infinity }],
+    ['array', []],
+    ['null', null],
+  ])('rejects %s', (_, value) => {
+    expect(normalizePlanOverview(value)).toBeNull()
+  })
+})
 
 const DAY = 86_400_000
 
@@ -118,15 +148,32 @@ describe('personal center overview', () => {
     expect(overview).toContain('href="/me/plans"')
   })
 
+  it('renders a local retry and usable navigation when the cached overview is malformed', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ plans: { active: '2' } })))
+    try {
+      await api('/api/me/overview', { cache: 'no-store' })
+      const html = render(MinePage)
+      expect(html).toContain('套餐信息暂不可用')
+      expect(html).toContain('重试')
+      expect(html).toContain('用户名未设置')
+      expect(html).toContain('未绑定邮箱')
+      expect(html).toContain('href="/me/plans"')
+      expect(html).toContain('href="/me/security"')
+    } finally {
+      invalidateCache()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reads the cached overview on the first render and reflects the revalidated expiry state', async () => {
     const { MinePage } = await import('../../../src/features/user/MinePage')
     const path = '/api/me/overview'
     const options = { cache: 'no-store' } satisfies RequestInit
-    const user = { id: 'member', username: '测试用户', email: null, avatarUrl: null }
     const active = { ...emptySummary, total: 1, active: 1, accessStatus: 'active', hasPermanentActivePlan: true }
     const expired = { ...emptySummary, total: 1, expired: 1, accessStatus: 'expired' }
     const pending = Promise.withResolvers<Response>()
-    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ user, plans: active })).mockReturnValueOnce(pending.promise)
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...overview, plans: active })).mockReturnValueOnce(pending.promise)
     vi.stubGlobal('fetch', fetcher)
     try {
       await api(path, options)
@@ -136,11 +183,11 @@ describe('personal center overview', () => {
       expect(cachedHtml).toContain('长期有效')
       expect(cachedHtml).toContain('1 个有效')
       expect(cachedHtml).not.toContain('upd-mine-skeleton')
-      pending.resolve(Response.json({ user, plans: expired }))
+      pending.resolve(Response.json({ ...overview, plans: expired }))
       await refreshing
       expect(fetcher).toHaveBeenCalledTimes(2)
       expect(fetcher).toHaveBeenLastCalledWith(path, expect.objectContaining(options))
-      expect(apply).toHaveBeenLastCalledWith({ user, plans: expired })
+      expect(apply).toHaveBeenLastCalledWith({ ...overview, plans: expired })
       expect(render(MinePage)).toContain('1 个已过期')
     } finally {
       invalidateCache()
