@@ -4,8 +4,7 @@ import { Button } from '../../ui/Button'
 import { UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { adminDomains } from '../../app/navigation'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { InvitesPage } from './InvitesPage'
 import { UsersPage } from './UsersPage'
@@ -21,22 +20,18 @@ export function UserManagementPage() {
     ? '有套餐即将到期的用户' : '用户管理'
   const section = adminDomains.find((domain) => domain.to === '/users')?.section
   return (
-    <PageContainer width="list">
-      <PageHeader title={title} />
-      {section ? <ModuleTabs {...section} /> : null}
-      <section className="content-stack" aria-label={title}>
-        <div className="content-page-actions">
-          <Button onClick={() => setJobs(true)}>批量任务</Button>
-          <Button variant="primary" size="page" onClick={() => navigate(`/invites${search}`)}>
-            <UserPlus aria-hidden="true" size={18} />
-            邀请用户
-          </Button>
-        </div>
-        {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} />}
-      </section>
+    <ListPage title={title} navigation={section && <ModuleTabs {...section} />}
+      actions={<>
+        <Button onClick={() => setJobs(true)}>批量任务</Button>
+        <Button variant="primary" size="page" onClick={() => navigate(`/invites${search}`)}>
+          <UserPlus aria-hidden="true" size={18} />
+          邀请用户
+        </Button>
+      </>}>
+      {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}
         historyOpen onCloseHistory={() => setJobs(false)} onClear={() => undefined}
         onPreviewPlan={() => undefined} onChanged={() => undefined} />}
-    </PageContainer>
+    </ListPage>
   )
 }

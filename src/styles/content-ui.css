@@ -311,3 +311,10 @@
     grid-column: 1 / -1;
   }
 }
+
+.content-page .detail-page .topbar-page-title h1 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.content-page .detail-page .page-header-actions { flex-wrap: wrap; }

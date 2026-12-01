@@ -8,7 +8,8 @@ import { resolveUserNavigation, userDestinationMap } from '../../app/user-destin
 import { UserMobileDock } from '../../app/UserMobileDock'
 import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
-import { SettingsActionBar, SettingsConfirmation, SettingsIconButton, SettingsSection } from '../../ui/SettingsActionBar'
+import { SettingsActionBar, SettingsConfirmation, SettingsIconButton } from '../../ui/SettingsActionBar'
+import { SettingsSection } from '../../ui/patterns/SettingsPage'
 import './user-navigation.css'
 
 const path = '/api/admin/system/user-navigation'

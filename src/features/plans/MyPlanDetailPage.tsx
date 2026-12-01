@@ -7,11 +7,9 @@ import { Link, useParams } from 'react-router-dom'
 import { copyToClipboard } from '../../app/clipboard'
 import { api, jsonBody } from '../../app/api'
 import { RedeemPlanDialog } from './RedeemPlanDialog'
-import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { DetailAttributes, DetailPage } from '../../ui/patterns/DetailPage'
 import {
   errorText, formatPlanTime, planRangeText, planSourceLabel, planStatusLabel, planStatusTone,
   remainingSecondsText,
@@ -66,51 +64,46 @@ export function MyPlanDetailPage() {
 
   const blocked = plan ? importBlockedReason(plan) : null
 
-  return <PageContainer width="detail">
-    <div className="page-stack upd-page upd-plans">
-      <PageHeader title={plan?.name ?? '套餐详情'} placement="inline"
-        actions={<button className="button secondary" type="button" onClick={() => setRedeemOpen(true)}>兑换套餐</button>}
-        leading={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>} />
-      {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
-        : !plan || plan.instanceId !== instanceId ? <DetailSkeleton /> : <>
-          <section className="upd-plan-detail" aria-label="套餐详情">
-            <div className="upd-plan-detail-head">
-              <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>
-            </div>
-            <p className="upd-plan-range">{planRangeText(plan.startsAt, plan.expiresAt)}</p>
-            {plan.description ? <p className="upd-plan-description">{plan.description}</p> : null}
-            <DetailList items={[
-              { id: 'startsAt', label: '生效时间', value: formatPlanTime(plan.startsAt) },
-              { id: 'expiresAt', label: '到期时间', value: formatPlanTime(plan.expiresAt) },
-              { id: 'remaining', label: '剩余有效期', value: remainingSecondsText(plan.remainingSeconds) ?? '—' },
-              { id: 'source', label: '领取方式', value: planSourceLabel(plan.source) },
-            ]} />
-          </section>
-          <PlanMembers key={plan.instanceId} instanceId={plan.instanceId} />
-          <PlanActivation key={plan.instanceId} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
-          <TrafficLedger {...plan} />
-          {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
-            <h2 id="plan-groups-title">包含节点组 ({plan.nodeGroupCount})</h2>
-            {plan.nodeGroups.length === 0 ? <p className="upd-plan-empty">这个套餐没有关联节点组</p>
-              : <ul className="upd-plan-group-list">
-                {plan.nodeGroups.map(group => <li key={group.id}><span>{group.name}</span>{group.enabled ? null : <span className="upd-plan-group-off">已停用</span>}</li>)}
-              </ul>}
-          </section>}
-          <div className="upd-plan-actions">
-            {plan.status === 'active' && <Link className="button secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Link>}
-            {plan.status === 'active' && plan.activationStatus === 'activated' && <>
-              <button className="button secondary" type="button" disabled={copyStatus.instanceId === instanceId && copyStatus.busy}
-                onClick={() => void copyPackageLink()}>复制此套餐链接</button>
-              {copyStatus.instanceId === instanceId && copyStatus.message && <p role="status">{copyStatus.message}</p>}
-            </>}
-            {blocked
-              ? <p className="upd-plan-blocked" role="note">{blocked}</p>
-              : <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
-                查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
-              </Link>}
-          </div>
-        </>}
-      <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => setRevision(value => value + 1)} />
-    </div>
-  </PageContainer>
+  return <DetailPage title={plan?.name ?? '套餐详情'} className="upd-page upd-plans"
+    actions={<button className="button secondary" type="button" onClick={() => setRedeemOpen(true)}>兑换套餐</button>}
+    back={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>}
+    status={!error && plan?.instanceId === instanceId && <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>}>
+    {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />
+      : !plan || plan.instanceId !== instanceId ? <DetailSkeleton /> : <>
+        <section className="upd-plan-detail" aria-label="套餐详情">
+          <p className="upd-plan-range">{planRangeText(plan.startsAt, plan.expiresAt)}</p>
+          {plan.description ? <p className="upd-plan-description">{plan.description}</p> : null}
+          <DetailAttributes items={[
+            { id: 'startsAt', label: '生效时间', value: formatPlanTime(plan.startsAt) },
+            { id: 'expiresAt', label: '到期时间', value: formatPlanTime(plan.expiresAt) },
+            { id: 'remaining', label: '剩余有效期', value: remainingSecondsText(plan.remainingSeconds) ?? '—' },
+            { id: 'source', label: '领取方式', value: planSourceLabel(plan.source) },
+          ]} />
+        </section>
+        <PlanMembers key={plan.instanceId} instanceId={plan.instanceId} />
+        <PlanActivation key={plan.instanceId} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
+        <TrafficLedger {...plan} />
+        {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
+          <h2 id="plan-groups-title">包含节点组 ({plan.nodeGroupCount})</h2>
+          {plan.nodeGroups.length === 0 ? <p className="upd-plan-empty">这个套餐没有关联节点组</p>
+            : <ul className="upd-plan-group-list">
+              {plan.nodeGroups.map(group => <li key={group.id}><span>{group.name}</span>{group.enabled ? null : <span className="upd-plan-group-off">已停用</span>}</li>)}
+            </ul>}
+        </section>}
+        <div className="upd-plan-actions">
+          {plan.status === 'active' && <Link className="button secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Link>}
+          {plan.status === 'active' && plan.activationStatus === 'activated' && <>
+            <button className="button secondary" type="button" disabled={copyStatus.instanceId === instanceId && copyStatus.busy}
+              onClick={() => void copyPackageLink()}>复制此套餐链接</button>
+            {copyStatus.instanceId === instanceId && copyStatus.message && <p role="status">{copyStatus.message}</p>}
+          </>}
+          {blocked
+            ? <p className="upd-plan-blocked" role="note">{blocked}</p>
+            : <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
+              查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
+            </Link>}
+        </div>
+      </>}
+    <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => setRevision(value => value + 1)} />
+  </DetailPage>
 }

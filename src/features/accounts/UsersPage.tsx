@@ -7,12 +7,11 @@ import { api, peekApi, watchApi, ApiClientError, jsonBody, type AdminUsersRespon
 import { copyToClipboard } from '../../app/clipboard'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
-import { DataTable, type DataTableColumn } from '../../ui/DataTable'
+import type { DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
 import { EmptyState } from '../../ui/EmptyState'
-import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
-import { Pagination } from '../../ui/Pagination'
+import { ListResults } from '../../ui/patterns/ListPage'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { FilterBar } from '../../ui/FilterBar'
@@ -24,7 +23,7 @@ type BatchKind = 'enable' | 'disable' | 'delete'
 type StatusFilter = 'all' | 'enabled' | 'disabled'
 type UsersView = 'active' | 'trash'
 type ConfirmKind = 'promote' | 'soft-delete' | 'purge'
-type DirectoryPhase = 'loading' | 'error' | 'ready'
+type DirectoryPhase = 'loading' | 'refreshing' | 'error' | 'ready'
 type RowAction = 'edit-email' | 'reset-password' | 'promote' | 'enable' | 'disable' | 'subscription-plan' | 'soft-delete' | 'restore' | 'purge'
 type MenuItem = { key: RowAction; label: string; danger?: boolean; disabled?: boolean; title?: string }
 
@@ -232,71 +231,48 @@ export function UsersDirectory({
     },
   ]
 
-  return (
-    <div className="usr-directory">
-      <FilterBar className="usr-filter">
-        <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={onQuery} />
-        <label className="filter-field">
-          <span>状态</span>
-          <FormSelect aria-label="用户状态" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}>
-            <option value="all">全部状态</option>
-            <option value="enabled">正常</option>
-            <option value="disabled">已停用</option>
-          </FormSelect>
-        </label>
-        {expiryLabel ? <button type="button" className="button ghost" onClick={onClearExpiry}>{expiryLabel}</button> : null}
-      </FilterBar>
-      {phase === 'error' ? <ErrorState message={loadError} onRetry={onRetry} /> : (
-        <>
-          {view === 'active' ? (
-            <div className="usr-batch">
-              <BatchToolbar
-                selectedCount={selectedIds.size}
-                totalCount={users.length}
-                onSelectAll={() => onToggleAll(true)}
-                onClear={() => onToggleAll(false)}
-                actions={batchActions}
-                busy={mutating}
-                progress={batchProgress}
-              />
-            </div>
-          ) : null}
-          {phase === 'ready' && view === 'active' && users.length > 0 ? (
-            <div className="usr-select-all-narrow">
-              <Checkbox
-                type="checkbox"
-                aria-label="选择全部用户"
-                checked={allSelected}
-                disabled={mutating}
-                onChange={(event) => onToggleAll(event.currentTarget.checked)}
-              />
-              <span>全选</span>
-            </div>
-          ) : null}
-          {phase === 'ready' && total === 0 ? (
-            <>
-              <EmptyState icon={Users} title={view === 'trash' ? '回收站是空的' : expiryLabel ? '暂无符合到期条件的用户' : '暂无用户，请先创建邀请'} />
-              <footer className="section-footer">
-                <span className="sp-table-summary">共 {total} 位用户</span>
-                <Pagination compact page={page} pageCount={pageCount} onPageChange={onPage} />
-              </footer>
-            </>
-          ) : (
-            <DataTable
-              className="usr-table"
-              columns={columns}
-              rows={phase === 'loading' ? [] : users}
-              rowKey={(user) => user.id}
-              empty="暂无匹配用户"
-              loadingLabel={phase === 'loading' ? '正在加载用户' : undefined}
-              summary={phase === 'ready' ? (`共 ${total} 位用户`) : undefined}
-              pagination={phase === 'ready' ? { compact: true, page, pageCount, onPageChange: onPage } : undefined}
-            />
-          )}
-        </>
-      )}
-    </div>
-  )
+  const emptyTitle = view === 'trash' ? '回收站是空的'
+    : expiryLabel ? '暂无符合到期条件的用户'
+    : query.trim() || statusFilter !== 'all' ? '暂无匹配用户'
+    : '暂无用户，请先创建邀请'
+  const state = phase === 'error' ? { kind: 'error', message: loadError, onRetry } as const
+    : phase === 'loading' ? { kind: 'loading', label: '正在加载用户' } as const
+    : phase === 'refreshing' ? { kind: 'refreshing', label: '正在更新用户列表' } as const
+    : total === 0 ? { kind: 'empty', content: <EmptyState icon={Users} title={emptyTitle} /> } as const
+    : { kind: 'ready' } as const
+
+  return <ListResults className="usr-directory"
+    filters={<FilterBar className="usr-filter">
+      <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={onQuery} />
+      <label className="filter-field">
+        <span>状态</span>
+        <FormSelect aria-label="用户状态" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}>
+          <option value="all">全部状态</option>
+          <option value="enabled">正常</option>
+          <option value="disabled">已停用</option>
+        </FormSelect>
+      </label>
+      {expiryLabel ? <button type="button" className="button ghost" onClick={onClearExpiry}>{expiryLabel}</button> : null}
+    </FilterBar>}
+    selection={view === 'active' && <>
+      {selectedIds.size > 0 && <div className="usr-batch">
+        <BatchToolbar selectedCount={selectedIds.size} totalCount={users.length}
+          onSelectAll={() => onToggleAll(true)} onClear={() => onToggleAll(false)}
+          actions={batchActions} busy={mutating} progress={batchProgress} />
+      </div>}
+      {phase !== 'loading' && users.length > 0 && <div className="usr-select-all-narrow">
+        <Checkbox type="checkbox" aria-label="选择全部用户" checked={allSelected}
+          disabled={mutating} onChange={(event) => onToggleAll(event.currentTarget.checked)} />
+        <span>全选</span>
+      </div>}
+    </>}
+    state={state}
+    table={{
+      className: 'usr-table', columns, rows: users, rowKey: (user) => user.id, empty: '暂无匹配用户',
+      summary: phase !== 'loading' ? `共 ${total} 位用户` : undefined,
+      pagination: phase !== 'loading' ? { compact: true, page, pageCount, onPageChange: onPage } : undefined,
+    }}
+  />
 }
 
 export function UsersPage({ view = 'active' }: { view?: UsersView }) {
@@ -321,6 +297,7 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
   const [total, setTotal] = useState(() => peekApi<AdminUsersResponse>(usersPath)?.total ?? 0)
   const [loading, setLoading] = useState(() => peekApi(usersPath) === undefined)
   const [loadError, setLoadError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
   const [editUser, setEditUser] = useState<UserSummary | null>(null)
   const [editEmail, setEditEmail] = useState('')
   const [passwordDirty, setPasswordDirty] = useState(false)
@@ -341,16 +318,21 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
 
   const loadUsers = useCallback(async () => {
     const seq = ++usersRequestSeq.current
-    await watchApi<AdminUsersResponse>(usersPath, (result) => {
-      if (seq !== usersRequestSeq.current) return
-      setUsers(result.users)
-      setTotal(result.total)
-      setLoadError('')
-      setSelectedUsers((current) => {
-        const retained = [...current].filter((id) => result.users.some((user) => user.id === id))
-        return retained.length === current.size ? current : new Set(retained)
+    setRefreshing(true)
+    try {
+      await watchApi<AdminUsersResponse>(usersPath, (result) => {
+        if (seq !== usersRequestSeq.current) return
+        setUsers(result.users)
+        setTotal(result.total)
+        setLoadError('')
+        setSelectedUsers((current) => {
+          const retained = [...current].filter((id) => result.users.some((user) => user.id === id))
+          return retained.length === current.size ? current : new Set(retained)
+        })
       })
-    })
+    } finally {
+      if (seq === usersRequestSeq.current) setRefreshing(false)
+    }
   }, [usersPath])
 
   const load = useCallback(async () => {
@@ -640,7 +622,7 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
   return (
     <>
       <UsersDirectory
-        phase={loading ? 'loading' : loadError ? 'error' : 'ready'}
+        phase={loading ? 'loading' : loadError ? 'error' : refreshing ? 'refreshing' : 'ready'}
         loadError={loadError}
         onRetry={retry}
         view={view}
