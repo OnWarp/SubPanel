@@ -97,6 +97,7 @@ export function MyPlanDetailPage() {
               </ul>}
           </section>}
           <div className="upd-plan-actions">
+            {plan.status === 'active' && <Link className="button secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Link>}
             {plan.status === 'active' && plan.activationStatus === 'activated' && <>
               <button className="button secondary" type="button" disabled={copyStatus.instanceId === instanceId && copyStatus.busy}
                 onClick={() => void copyPackageLink()}>复制此套餐链接</button>

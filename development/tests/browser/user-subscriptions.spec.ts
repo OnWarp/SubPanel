@@ -135,7 +135,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(page.getByRole('link', { name: '我的', exact: true })).toBeVisible()
     const link = page.locator('.del-link-text')
     await expect(link).toHaveText(/\/s\/••••••••$/u)
-    await page.getByRole('button', { name: '复制', exact: true }).click()
+    await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
     await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
     const originalLink = await clipboard()
@@ -153,7 +153,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await resetDialog.getByRole('button', { name: '重置', exact: true }).click()
     await expect(resetDialog).toBeHidden()
     await expect(link).toBeVisible()
-    await page.getByRole('button', { name: '复制', exact: true }).click()
+    await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
     await expect.poll(clipboard).not.toBe(originalLink)
     const rotated = await clipboard()
     expect((await download(originalLink)).status()).toBe(404)
@@ -168,7 +168,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(packages).toHaveCount(1)
     await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0)
 
-    await page.route('**/api/user/subscription', async route => {
+    await page.route('**/api/me/subscriptions?view=account', async route => {
       const response = await route.fetch()
       const summary = await response.json()
       const [example] = summary.packages
@@ -180,6 +180,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
             ...example,
             instanceId: `pagination-${index + 1}`,
             name: `分页测试套餐 ${index + 1}`,
+            expiresAt: index + 1,
           })),
         },
       })
@@ -201,7 +202,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(packages).toHaveCount(20)
     await expect(page).toHaveURL(/subscription=pagination-21$/)
 
-    const packageSection = page.getByRole('region', { name: '套餐订阅' })
+    const packageSection = page.getByRole('region', { name: '我的订阅' })
     for (const [device, viewport] of [
       ['desktop', desktop],
       ['mobile', { width: 390, height: 844 }],

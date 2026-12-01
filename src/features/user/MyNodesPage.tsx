@@ -1,8 +1,8 @@
-import { subscriptionError, unifiedSubscriptionPath, useUnifiedSubscription, type SubscriptionNode } from '../delivery/unified-subscription'
+import { subscriptionError, unifiedSubscriptionPath } from '../delivery/unified-subscription'
 import { GateEmptyState } from '../../ui/GateEmptyState'
 import { Network } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api, peekApi, watchApi, ApiClientError } from '../../app/api'
 import { FormSelect } from '../../ui/Controls'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -39,11 +39,11 @@ type UserNodesResponse = {
 const PAGE_SIZE = 20
 const EMPTY_REFS: NodeRef[] = []
 
-function NodesPageFrame({ children }: { children: ReactNode }) {
+function NodesPageFrame({ children, total }: { children: ReactNode; total?: number }) {
   return (
     <PageContainer width="list">
       <div className="page-stack node-page upd-page upd-nodes">
-        <PageHeader title="我的节点" />
+        <PageHeader title="我的节点" status={total === undefined ? undefined : <span>{total} 个节点</span>} />
         {children}
       </div>
     </PageContainer>
@@ -246,35 +246,144 @@ function LegacyMyNodesPage() {
   )
 }
 
-function UnifiedNodes({ reloadSummary }: { reloadSummary: () => void }) {
-  const [nodes, setNodes] = useState<SubscriptionNode[]>()
-  const [error, setError] = useState('')
+type BrowserNode = Pick<UserNode, 'id' | 'name' | 'protocol' | 'subscriptions'>
+type NodeBrowserResponse = {
+  hasActiveSubscription: boolean
+  nodes: BrowserNode[]
+  total: number
+  matched: number
+  protocols: string[]
+  groups: Array<NodeRef & { count: number }>
+  nextCursor: string | null
+}
+
+function useNodeBrowser(path: string) {
   const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{ path: string; data?: NodeBrowserResponse; error?: unknown }>()
   useEffect(() => {
     const controller = new AbortController()
-    void api<{ nodes: SubscriptionNode[] }>(`${unifiedSubscriptionPath}/nodes`, { signal: controller.signal, cache: 'no-store' })
-      .then(result => { if (!controller.signal.aborted) setNodes(result.nodes) })
-      .catch(cause => {
-        if (!controller.signal.aborted) setError(subscriptionError(cause, '加载节点失败'))
-      })
+    void api<NodeBrowserResponse>(path, { signal: controller.signal, cache: 'no-store' })
+      .then(data => { if (!controller.signal.aborted) setResult({ path, data }) })
+      .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ path, error }) })
     return () => controller.abort()
-  }, [revision])
-  return <NodesPageFrame>
-    {error ? <ErrorState message={error} onRetry={() => {
-      setError(''); setRevision(value => value + 1); reloadSummary()
-    }} /> : !nodes ? <LoadingState label="正在加载节点" /> : <>
-      <DataTable rows={nodes.map((node, index) => ({ ...node, index }))} rowKey={node => node.index} empty="暂无可用节点"
-        columns={[{ key: 'name', header: '节点' }, { key: 'protocol', header: '协议' }]} />
-      {!nodes.length && <Link to="/subscriptions">打开订阅</Link>}
-    </>}
+  }, [path, revision])
+  return { result: result?.path === path ? result : undefined, retry: () => {
+    setResult(undefined)
+    setRevision(value => value + 1)
+  } }
+}
+
+const browserColumns: Array<DataTableColumn<BrowserNode>> = [
+  { key: 'name', header: '节点名', render: node => <strong>{node.name}</strong> },
+  { key: 'protocol', header: '协议' },
+  { key: 'subscriptions', header: '所属订阅', render: ({ subscriptions: [first, ...others] }) =>
+    first && <div>{first.name}{others.length > 0 && <details>
+      <summary>另 {others.length} 份</summary>
+      <ul>{others.map(item => <li key={item.id}>{item.name}</li>)}</ul>
+    </details>}</div> },
+]
+
+const nodeBrowserPath = `${unifiedSubscriptionPath}/node-browser`
+function BrowserRows({ data, previous, next }: { data: NodeBrowserResponse; previous?: () => void; next: (cursor: string) => void }) {
+  const cursor = data.nextCursor
+  return <>
+    <DataTable className="stage2-node-table" rows={data.nodes} rowKey={row => row.id} columns={browserColumns} />
+    {(previous || cursor) && <div className="upd-pager">
+      <button type="button" disabled={!previous} onClick={previous}>上一页</button>
+      <button type="button" disabled={!cursor} onClick={() => { if (cursor) next(cursor) }}>下一页</button>
+    </div>}
+  </>
+}
+
+function InstanceRows({ path }: { path: string }) {
+  const [cursors, setCursors] = useState<string[]>([])
+  const cursor = cursors.at(-1)
+  const { result, retry } = useNodeBrowser(cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path)
+  if (!result) return <LoadingState label="正在加载订阅节点" />
+  if (!result.data) return <ErrorState message="加载订阅节点失败，请重试或选择其他订阅" onRetry={retry} />
+  if (!result.data.matched) return <p>此订阅暂无匹配的节点</p>
+  return <BrowserRows data={result.data} previous={cursors.length ? () => setCursors(cursors.slice(0, -1)) : undefined}
+    next={value => setCursors([...cursors, value])} />
+}
+
+function UnifiedNodeBrowser({ view, query, protocol, selected, onChange }: {
+  view: 'all' | 'subscriptions'; query: string; protocol: string; selected: string | null
+  onChange: (changes: Record<string, string | null>, replace?: boolean) => void
+}) {
+  const filterKey = JSON.stringify([query, protocol])
+  const [pages, setPages] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] })
+  const cursors = pages.key === filterKey ? pages.cursors : []
+  const setCursors = (next: string[]) => setPages({ key: filterKey, cursors: next })
+  if (pages.key !== filterKey) setCursors([])
+  const filters = new URLSearchParams({ view, q: query, protocol })
+  const cursor = cursors.at(-1)
+  const page = new URLSearchParams(filters)
+  if (cursor) page.set('cursor', cursor)
+  const { result, retry } = useNodeBrowser(`${nodeBrowserPath}?${page}`)
+  const error = result?.error
+  const data = result?.data
+  const filtered = Boolean(query.trim() || protocol)
+  const clear = () => onChange({ q: null, protocol: null })
+  if (error instanceof ApiClientError && error.code === 'UNIFIED_SUBSCRIPTION_DISABLED') return <LegacyMyNodesPage />
+
+  const groups = data?.groups ?? []
+  const opened = selected ?? (groups.length === 1 ? groups[0].id : null)
+  return <NodesPageFrame total={data?.total}>
+    <div className="node-toolbar upd-filters">
+      <FormSelect aria-label="节点视图" value={view} onChange={event => onChange({
+        view: event.target.value === 'all' ? null : event.target.value, instance: null,
+      })}>
+        <option value="all">全部节点</option>
+        <option value="subscriptions">按订阅</option>
+      </FormSelect>
+      <SearchInput label="搜索节点名称" placeholder="搜索节点名称" value={query}
+        onChange={value => onChange({ q: value || null }, true)} />
+      <details className="upd-more-filters" open={protocol ? true : undefined}>
+        <summary>更多筛选</summary>
+        <FormSelect aria-label="按协议筛选" value={protocol} onChange={event => onChange({ protocol: event.target.value || null })}>
+          <option value="">全部协议</option>
+          {[...new Set([...(data?.protocols ?? []), ...(protocol ? [protocol] : [])])].map(value =>
+            <option key={value} value={value}>{value}</option>)}
+        </FormSelect>
+      </details>
+    </div>
+    {!result ? <LoadingState label="正在加载节点" /> : !data ?
+      <ErrorState message={subscriptionError(error, '加载节点失败')} onRetry={retry} />
+      : !data.hasActiveSubscription ? <GateEmptyState icon={<Network size={48} />} message="需要有效订阅才能查看节点"
+        action={<Link className="button primary" to="/subscriptions">去订阅</Link>} />
+      : data.total === 0 ? <EmptyState icon={Network} title="套餐有效，暂无可用节点" /> : null}
+    {data && data.total > 0 && data.matched === 0 && filtered && <EmptyState icon={Network} title="没有匹配的节点">
+      <button className="button ghost" type="button" onClick={clear}>清除筛选</button>
+    </EmptyState>}
+    {data && view === 'all' && (data.nodes.length > 0 || cursors.length > 0) &&
+      <BrowserRows data={data} previous={cursors.length ? () => setCursors(cursors.slice(0, -1)) : undefined}
+        next={value => setCursors([...cursors, value])} />}
+    {data && view === 'subscriptions' && data.hasActiveSubscription && <section className="stage2-node-groups" aria-label="按订阅查看节点">
+      {selected && selected !== 'closed' && !groups.some(group => group.id === selected) && <p role="status">所选订阅已不可用</p>}
+      {groups.map(group => <section key={group.id} className="data-section">
+        <h2><button className="button ghost" type="button" aria-expanded={opened === group.id}
+          onClick={() => onChange({ instance: opened === group.id ? 'closed' : group.id })}>{group.name} · {group.count} 个节点</button></h2>
+        {opened === group.id && (group.count > 0
+          ? <InstanceRows key={filterKey} path={`${nodeBrowserPath}?${new URLSearchParams({ ...Object.fromEntries(filters), instance: group.id })}`} />
+          : <p>{filtered ? '此订阅暂无匹配的节点' : '此订阅暂无可用节点'}</p>)}
+      </section>)}
+    </section>}
   </NodesPageFrame>
 }
 
 export function MyNodesPage() {
-  const { state, reload } = useUnifiedSubscription()
-  if (state.kind === 'legacy') return <LegacyMyNodesPage />
-  if (state.kind === 'ready') return <UnifiedNodes reloadSummary={reload} />
-  return <NodesPageFrame>
-    {state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message={state.message} onRetry={reload} />}
-  </NodesPageFrame>
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') === 'subscriptions' ? 'subscriptions' : 'all'
+  const query = params.get('q') ?? ''
+  const protocol = params.get('protocol') ?? ''
+  const selected = params.get('instance')
+  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected}
+    onChange={(changes, replace) => {
+      const next = new URLSearchParams(params)
+      for (const [name, value] of Object.entries(changes)) {
+        if (value === null) next.delete(name)
+        else next.set(name, value)
+      }
+      setParams(next, { replace })
+    }} />
 }

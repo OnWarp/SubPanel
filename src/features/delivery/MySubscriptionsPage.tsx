@@ -21,22 +21,63 @@ import { subscriptionFormatLink } from '../user/client-import'
 import { formatExpiryTime } from './expiry'
 import { LegacySubscriptionsPage } from './LegacySubscriptionsPage'
 import { CLIENT_LABELS } from './platforms'
+import { PackageSubscriptions } from './PackageSubscriptions'
 import { SubscriptionImports } from './SubscriptionImports'
-import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, type UnifiedSubscription } from './unified-subscription'
+import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, useSubscriptionPresentation, type UnifiedSubscription } from './unified-subscription'
 
 const PAGE_SIZE = 20
 
-function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; reload: () => void }) {
-  const [params] = useSearchParams()
-  const [dialog, setDialog] = useState<'import' | 'reset' | 'share' | 'revoke' | 'redeem' | null>(null)
+function SubscriptionManagement({ canReset, shareEnabled, available, onReset }: {
+  canReset: boolean; shareEnabled: boolean; available: boolean; onReset: () => void
+}) {
+  const [dialog, setDialog] = useState<'reset' | 'share' | 'revoke' | null>(null)
   const [shareUrl, setShareUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [retiredLink, setRetiredLink] = useState<string | null>(null)
-  const link = summary.subscriptionUrl === retiredLink ? null : summary.subscriptionUrl
   const close = () => { setDialog(null); setError('') }
   const open = (next: typeof dialog) => { setDialog(next); setShareUrl(''); setError(''); setNotice('') }
+
+  async function submit(path: string, message: string) {
+    setBusy(true)
+    setError('')
+    try {
+      await api(path, { method: 'POST', body: jsonBody({}) })
+      close()
+      setNotice(message)
+      if (path.endsWith('reset-token')) onReset()
+    } catch (cause) {
+      setError(subscriptionError(cause, '操作失败，请重试'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
+    <div className="upd-import-actions">
+        {shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
+        {canReset && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
+    </div>
+    <Dialog open={shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
+      footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
+      {dialog === 'share' && available && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
+        : <CreateShareForm scope={{ type: 'unified' }} onCancel={close} onPending={setBusy} onCreated={(_share, url) => setShareUrl(url)} />)}
+    </Dialog>
+    <ConfirmDialog open={dialog === 'reset' || (shareEnabled && dialog === 'revoke')} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
+      description={error || (dialog === 'reset' ? '旧链接将立即失效，请重新导入客户端' : '现有分享链接将失效')}
+      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={dialog === 'revoke' ? () => { setDialog('share'); setError('') } : close}
+      onConfirm={() => dialog === 'reset' ? submit(`${unifiedSubscriptionPath}/reset-token`, '旧链接已失效') : submit('/api/shares/revoke-all', '已撤销全部分享')} />
+  </>
+}
+
+function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubscription; reload: () => void; onRedeemed: () => void }) {
+  const [params] = useSearchParams()
+  const [dialog, setDialog] = useState<'import' | 'redeem' | null>(null)
+  const [retiredLink, setRetiredLink] = useState<string | null>(null)
+  const link = summary.subscriptionUrl === retiredLink ? null : summary.subscriptionUrl
+  const close = () => setDialog(null)
+  const open = setDialog
 
   // Plans can be several instances; `?subscription=` names the one the user
   // opened from the detail page. The aggregate link stays the copy target.
@@ -52,21 +93,6 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
     setPagination({ page: currentPage, focusedId, focusedPage })
   }
   const visiblePackages = packages.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-
-  async function submit(path: string, message: string) {
-    setBusy(true)
-    setError('')
-    try {
-      await api(path, { method: 'POST', body: jsonBody({}) })
-      close()
-      setNotice(message)
-      if (path.endsWith('reset-token')) { setRetiredLink(link); reload() }
-    } catch (cause) {
-      setError(subscriptionError(cause, '操作失败，请重试'))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const expiry = summary.expiresAt ?? summary.lastExpiredAt
   const entries = link ? summary.importPlatforms.map(({ platform, displayName }) => ({
@@ -92,12 +118,11 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
           : <p>订阅链接暂不可用</p>}
       </div>
       {!summary.hasAvailableNodes && <p role="status">{summary.status === 'expired' ? '订阅已过期，可兑换或联系管理员续期' : '暂无可用节点'}</p>}
-      {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
       <div className="upd-import-actions">
         {entries.length > 0 && summary.hasAvailableNodes && <Button onClick={() => open('import')}>导入客户端</Button>}
-        {summary.shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
-        {link && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
       </div>
+      <SubscriptionManagement canReset={Boolean(link)} shareEnabled={summary.shareEnabled} available={summary.hasAvailableNodes}
+        onReset={() => { setRetiredLink(link); reload() }} />
     </section>
     {packages.length > 0 ? <section className="content-section upd-sub-packages" aria-labelledby="sub-packages-title">
       <h2 id="sub-packages-title">套餐订阅</h2>
@@ -122,26 +147,33 @@ function UnifiedDetails({ summary, reload }: { summary: UnifiedSubscription; rel
     <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
       {dialog === 'import' && <SubscriptionImports entries={entries} />}
     </Dialog>
-    <RedeemPlanDialog open={dialog === 'redeem'} onClose={close} onRedeemed={reload} />
-    <Dialog open={summary.shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
-      footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
-      {dialog === 'share' && summary.hasAvailableNodes && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
-        : <CreateShareForm scope={{ type: 'unified' }} onCancel={close} onPending={setBusy} onCreated={(_share, url) => setShareUrl(url)} />)}
-    </Dialog>
-    <ConfirmDialog open={dialog === 'reset' || (summary.shareEnabled && dialog === 'revoke')} appearance="content" title={dialog === 'reset' ? '重置订阅链接' : '撤销全部分享'}
-      description={error || (dialog === 'reset' ? '旧链接将立即失效，请重新导入客户端' : '现有分享链接将失效')}
-      confirmLabel={dialog === 'reset' ? '重置' : '撤销'} danger busy={busy} onClose={dialog === 'revoke' ? () => { setDialog('share'); setError('') } : close}
-      onConfirm={() => dialog === 'reset' ? submit(`${unifiedSubscriptionPath}/reset-token`, '旧链接已失效') : submit('/api/shares/revoke-all', '已撤销全部分享')} />
+    <RedeemPlanDialog open={dialog === 'redeem'} onClose={close} onRedeemed={() => { reload(); onRedeemed() }} />
     </div>
   </PageContainer>
 }
 
-export function MySubscriptionsPage() {
+function PreviousSubscriptionsPage({ onRedeemed }: { onRedeemed: () => void }) {
   const { state, reload } = useUnifiedSubscription()
   if (state.kind === 'legacy') return <PageContainer width="list"><LegacySubscriptionsPage /></PageContainer>
-  if (state.kind === 'ready') return <UnifiedDetails summary={state.summary} reload={reload} />
+  if (state.kind === 'ready') return <UnifiedDetails summary={state.summary} reload={reload} onRedeemed={onRedeemed} />
   return <PageContainer width="list">
     <PageHeader title="我的订阅" />
     {state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message={state.message} onRetry={reload} />}
+  </PageContainer>
+}
+
+export function MySubscriptionsPage() {
+  const { state, reload } = useSubscriptionPresentation()
+  if (state.kind === 'legacy') return <PageContainer width="list"><LegacySubscriptionsPage /></PageContainer>
+  if (state.kind === 'ready') {
+    const { presentation } = state
+    if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} />
+    return <PackageSubscriptions presentation={presentation}
+      management={(refresh, issued, available) => <SubscriptionManagement canReset={issued}
+        shareEnabled={presentation.shareEnabled} available={available} onReset={refresh} />} />
+  }
+  return <PageContainer width="list">
+    <PageHeader title="我的订阅" />
+    {state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message="加载订阅失败" onRetry={reload} />}
   </PageContainer>
 }

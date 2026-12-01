@@ -72,3 +72,26 @@ export function useUnifiedSubscription() {
   }, [revision])
   return { state, reload }
 }
+
+export type SubscriptionPresentation = Pick<UnifiedSubscription, 'importPlatforms' | 'shareEnabled'> & { ownsInstances: boolean }
+
+export function useSubscriptionPresentation() {
+  const [state, setState] = useState<
+    { kind: 'loading' } | { kind: 'legacy' } | { kind: 'error' } |
+    { kind: 'ready'; presentation: SubscriptionPresentation }
+  >({ kind: 'loading' })
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<SubscriptionPresentation>(`${unifiedSubscriptionPath}/presentation`, { signal: controller.signal, cache: 'no-store' })
+      .then(presentation => {
+        if (!controller.signal.aborted) setState({ kind: 'ready', presentation })
+      })
+      .catch(cause => {
+        if (!controller.signal.aborted) setState({ kind: cause instanceof ApiClientError &&
+          cause.code === 'UNIFIED_SUBSCRIPTION_DISABLED' ? 'legacy' : 'error' })
+      })
+    return () => controller.abort()
+  }, [revision])
+  return { state, reload: () => setRevision(value => value + 1) }
+}
