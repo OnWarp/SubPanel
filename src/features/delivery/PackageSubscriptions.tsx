@@ -42,12 +42,13 @@ function linkError(cause: unknown) {
   return subscriptionError(cause, '获取订阅链接失败，请重试')
 }
 
-function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = false }: {
+function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = false, onCopied }: {
   instanceId: string | null
   canImport: boolean
   platforms: SubscriptionPresentation['importPlatforms']
   disabled: boolean
   importOnly?: boolean
+  onCopied?: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; success?: boolean }>()
@@ -62,6 +63,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
     try {
       const { subscriptionUrl: url } = await requestPackageUrl(instanceId)
       if (!url) { setMessage({ text: '未配置订阅主域，请联系管理员' }); return }
+      onCopied?.()
       if (action === 'import') { setDialog({ kind: 'import', url }); return }
       try {
         await copyToClipboard(url)
@@ -175,7 +177,7 @@ export function PackageSubscriptions({ presentation, management }: {
             : !aggregate.copyable ? <p>订阅链接无法恢复，请联系管理员处理</p>
             : aggregate.nodeCount === 0 && <p>{aggregate.activeCount ? '套餐有效，暂无可用节点' : '暂无有效套餐'}</p>}
           <LinkActions instanceId={null} canImport={aggregate.nodeCount > 0} platforms={presentation.importPlatforms}
-            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} />
+            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} />
           {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
         </section>
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">

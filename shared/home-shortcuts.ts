@@ -82,7 +82,7 @@ export function validateHomeShortcutItems(items: unknown): items is HomeShortcut
     if (typeof enabled !== 'boolean') return false
     if (type === 'internal') {
       if (!isHomeShortcutDestinationId(target)) return false
-      if (label !== undefined && (typeof label !== 'string' || label.length === 0 || label.length > 32)) return false
+      if (label !== undefined && (typeof label !== 'string' || label.trim().length === 0 || label.length > 32)) return false
       if (icon !== undefined) return false
     } else {
       if (typeof target !== 'string') return false
@@ -93,7 +93,7 @@ export function validateHomeShortcutItems(items: unknown): items is HomeShortcut
       } catch {
         return false
       }
-      if (typeof label !== 'string' || label.length === 0 || label.length > 32) return false
+      if (typeof label !== 'string' || label.trim().length === 0 || label.length > 32) return false
       if (icon !== undefined && (typeof icon !== 'string' || !homeShortcutIconNames.includes(icon as HomeShortcutIconName))) {
         return false
       }

@@ -1,4 +1,5 @@
 import { ArrowUpRight, ChevronRight, ExternalLink } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { MouseEventHandler, ReactNode } from 'react'
 
 type QuickEntryCardProps = {
@@ -19,6 +20,7 @@ export function QuickEntryCard({ icon, title, href, onClick, isExternal = false 
       <ChevronRight className="sp-quick-entry-arrow" size={16} aria-hidden="true" />
     )}
   </>
+  if (href !== undefined && !isExternal) return <Link className="sp-quick-entry" to={href} onClick={onClick as MouseEventHandler<HTMLAnchorElement>}>{content}</Link>
   return href !== undefined ? (
     <a
       className="sp-quick-entry"

@@ -145,6 +145,31 @@ test('aligns five local account fixtures with the actual subscription output', a
     expect(nodes.map((node: { name: string }) => node.name).sort()).toEqual(names)
     return list
   }
+  const homeSummary = async (tab: Page, active: number, nodes: number) => {
+    await tab.goto('/home')
+    const summary = tab.getByRole('region', { name: '身份与服务摘要' })
+    await expect(summary.getByRole('button', { name: new RegExp(`有效订阅.*${active}`) })).toBeVisible()
+    await expect(summary.getByRole('button', { name: new RegExp(`可用节点.*${nodes}`) })).toBeVisible()
+    return summary
+  }
+  await multi.tab.addInitScript(key => localStorage.setItem(key, '1'), `subpanel:expiry-reminder:${multi.id}`)
+  await pending.tab.addInitScript(key => localStorage.removeItem(key), `subpanel:expiry-reminder:${pending.id}`)
+  const multiSummary = await homeSummary(multi.tab, 2, 3)
+  const expiry = multi.tab.getByRole('region', { name: '需要处理的事' }).locator('.form-message').filter({ hasText: `A-${suffix}` })
+  await expiry.getByRole('link', { name: '前往处理' }).click()
+  await expect(multi.tab).toHaveURL(url => url.pathname === `/me/plans/${a}`)
+  await multi.tab.goBack()
+  await multiSummary.getByRole('button', { name: /有效订阅/ }).click()
+  await expect(multi.tab).toHaveURL(/\/subscriptions$/)
+  await multi.tab.goBack()
+  await multiSummary.getByRole('button', { name: /可用节点/ }).click()
+  await expect(multi.tab).toHaveURL(/\/nodes$/)
+  await homeSummary(legacy.tab, 1, 1)
+  await homeSummary(member.tab, 0, 0)
+  await homeSummary(pending.tab, 0, 0)
+  await pending.tab.getByRole('link', { name: '前往处理' }).click()
+  await expect(pending.tab).toHaveURL(url => url.pathname === `/me/plans/${pendingInstance.id}`)
+  await homeSummary(empty.tab, 0, 0)
   await page.goto('/api/health')
   const list = await summary(multi.tab, 2, ['N1', 'N2', 'N3'])
   expect(list.aggregate).toMatchObject({ issued: false, subscriptionUrl: `https://${fixtureHost}/s/••••••••` })
@@ -181,6 +206,7 @@ test('aligns five local account fixtures with the actual subscription output', a
   expect(noPlans.aggregate.issued).toBe(false)
 
   await json(await admin(`/api/admin/user-plans/${a}`, { version: 1, expiresAt: Date.now() - 1 }, 'PATCH'), 200)
+  await homeSummary(multi.tab, 1, 2)
   await summary(multi.tab, 1, ['N2', 'N3'])
   expect(await download(aPath)).toEqual([])
   expect(await download(bPath)).toEqual(['N2', 'N3'])

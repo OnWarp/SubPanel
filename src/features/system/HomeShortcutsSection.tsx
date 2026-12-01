@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUp, X, ExternalLink, Home, Network, Download, BookOpen, Bell, LifeBuoy, UserRound, Rss } from 'lucide-react'
+import { ArrowDown, ArrowUp, X, ExternalLink } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
-import { homeShortcutDestinationIds, type HomeShortcutDestinationId, type HomeShortcutItem, type HomeShortcutIconName, homeShortcutIconNames, defaultHomeShortcuts, getHomeShortcutIcon } from '../../../shared/home-shortcuts'
+import { homeShortcutDestinationIds, type HomeShortcutDestinationId, type HomeShortcutItem, type HomeShortcutIconName, homeShortcutIconNames, defaultHomeShortcuts, getHomeShortcutIcon, validateHomeShortcutItems } from '../../../shared/home-shortcuts'
 import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
-import { SettingsActionBar, SettingsIconButton, SettingsSection } from '../../ui/SettingsActionBar'
+import { SettingsActionBar, SettingsConfirmation, SettingsIconButton, SettingsSection } from '../../ui/SettingsActionBar'
 import './home-shortcuts.css'
 
 const path = '/api/admin/system/home-shortcuts'
@@ -14,17 +14,18 @@ type Configuration = {
   schemaVersion: number
   revision: number
   items: unknown
-  defaultItems: Array<HomeShortcutItem & { destinationLabel: string | null }>
+  defaultItems: HomeShortcutItem[]
   modules: { knowledge: boolean; downloads: boolean | null }
 }
 
-function supported(config: Configuration): config is Configuration & { items: Array<HomeShortcutItem & { destinationLabel: string | null }> } {
-  return config.schemaVersion === 1 && Array.isArray(config.items)
+function supported(config: Configuration): config is Configuration & { items: HomeShortcutItem[] } {
+  return config.schemaVersion === 1 && validateHomeShortcutItems(config.items)
 }
 
-function sameItems(left: unknown, right: readonly (HomeShortcutItem & { destinationLabel: string | null })[]) {
+function sameItems(left: unknown, right: readonly HomeShortcutItem[]) {
   if (!Array.isArray(left) || left.length !== right.length) return false
   return left.every((item, index) => {
+    if (!item || typeof item !== 'object') return false
     const r = right[index]
     return item.id === r.id && item.type === r.type && item.enabled === r.enabled && item.target === r.target
       && item.label === r.label && item.icon === r.icon
@@ -57,7 +58,7 @@ export function HomeShortcutsSection() {
   const addHeadingId = useId()
   const validationId = useId()
   const [base, setBase] = useState<Configuration>()
-  const [draft, setDraft] = useState<Array<HomeShortcutItem & { destinationLabel: string | null }>>([])
+  const [draft, setDraft] = useState<HomeShortcutItem[]>([])
   const [latest, setLatest] = useState<Configuration>()
   const [pending, setPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -80,7 +81,7 @@ export function HomeShortcutsSection() {
   }, [attempt])
 
   const canRestore = base?.schemaVersion === 1
-  const dirty = canRestore && draft.length > 0 && !sameItems(base.items, draft)
+  const dirty = canRestore && !sameItems(base.items, draft)
   const blocker = useBlocker(dirty || pending)
   useBeforeUnload(event => {
     if (dirty || pending) {
@@ -89,20 +90,19 @@ export function HomeShortcutsSection() {
     }
   })
 
-  function edit(items: Array<HomeShortcutItem & { destinationLabel: string | null }>) {
+  function edit(items: HomeShortcutItem[]) {
     setDraft(items)
     setStatus('')
   }
 
   async function save() {
     if (!base || !dirty || latest || pending) return
-    const items = draft.map(({ destinationLabel, ...item }) => item)
     setPending(true)
     setStatus('')
     setError('')
     try {
       adopt(await api<Configuration>(path, {
-        method: 'PUT', body: jsonBody({ expectedRevision: base.revision, items }),
+        method: 'PUT', body: jsonBody({ expectedRevision: base.revision, items: draft }),
       }))
       setStatus('首页快捷入口已保存')
     } catch (cause) {
@@ -136,16 +136,15 @@ export function HomeShortcutsSection() {
   }
 
   function addInternal(id: HomeShortcutDestinationId) {
-    const info = destinationInfo(id)
-    edit([...draft, { id, type: 'internal', enabled: true, target: id, destinationLabel: info.label }])
+    edit([...draft, { id: crypto.randomUUID(), type: 'internal', enabled: true, target: id }])
   }
 
   function addExternal() {
-    const id = `ext-${Date.now()}`
-    edit([...draft, { id, type: 'external', enabled: true, target: '', label: '', icon: 'external-link', destinationLabel: null }])
+    const id = crypto.randomUUID()
+    edit([...draft, { id, type: 'external', enabled: true, target: '', label: '', icon: 'external-link' }])
   }
 
-  function updateItem(index: number, patch: Partial<HomeShortcutItem & { destinationLabel: string | null }>) {
+  function updateItem(index: number, patch: Partial<HomeShortcutItem>) {
     const next = [...draft]
     next[index] = { ...next[index], ...patch }
     edit(next)
@@ -156,7 +155,9 @@ export function HomeShortcutsSection() {
   const canEdit = !!base && !readOnly && !pending
 
   const availableInternal = homeShortcutDestinationIds.filter(id => !draft.some(item => item.type === 'internal' && item.target === id))
-  const validationError = !readOnly && draft.length > 6 ? '最多只能添加 6 个入口' : ''
+  const validationError = dirty && !validateHomeShortcutItems(draft) ? '请为每个外部入口填写标题和无凭据的 HTTPS 链接' : ''
+
+  const preview = draft.filter(item => item.enabled && !displayItem(item, modules ?? { knowledge: true, downloads: true }).disabled)
 
   const retry = !base && error ? () => {
     setError('')
@@ -169,7 +170,7 @@ export function HomeShortcutsSection() {
       ? '无法读取已保存的顺序，可以恢复默认并保存'
       : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
     {latest && <SettingsActionBar>
-      <p>最新顺序（版本 {latest.revision}）{Array.isArray(latest.items) ? latest.items.map(i => 'label' in i ? i.label : String(i)).join('、') : '无法读取'}</p>
+      <p>最新顺序（版本 {latest.revision}）{supported(latest) ? latest.items.map(item => displayItem(item, latest.modules).label).join('、') : '无法读取'}</p>
       <Button type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</Button>
       {supported(latest) && <Button type="button" onClick={() => {
         setBase(latest)
@@ -186,8 +187,26 @@ export function HomeShortcutsSection() {
             const { label, icon: iconName, disabled } = displayItem(item, modules ?? { knowledge: true, downloads: true })
             const Icon = getHomeShortcutIcon(iconName)
             return <li key={item.id} className={disabled ? 'disabled' : ''}>
-              <span className="home-shortcut-name"><Icon aria-hidden="true" size={18} />{label}</span>
+              <span className="home-shortcut-name"><Icon aria-hidden={true} size={18} />{label}</span>
               {disabled && <small>模块停用，用户暂不可见</small>}
+              <label>
+                <input type="checkbox" checked={item.enabled} disabled={!canEdit}
+                  onChange={e => updateItem(index, { enabled: e.currentTarget.checked })} />
+                启用
+              </label>
+              <label>
+                类型
+                <select value={item.type} disabled={!canEdit} onChange={e => {
+                  const { id, enabled } = item
+                  const next: HomeShortcutItem = e.currentTarget.value === 'internal'
+                    ? { id, enabled, type: 'internal', target: availableInternal[0] }
+                    : { id, enabled, type: 'external', target: '', label: '' }
+                  edit(draft.map((entry, position) => position === index ? next : entry))
+                }}>
+                  <option value="internal" disabled={item.type === 'external' && !availableInternal.length}>站内入口</option>
+                  <option value="external">外部链接</option>
+                </select>
+              </label>
               <SettingsActionBar>
                 <SettingsIconButton aria-label={`上移${label}`} disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={16} /></SettingsIconButton>
                 <SettingsIconButton aria-label={`下移${label}`} disabled={!canEdit || index >= draft.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={16} /></SettingsIconButton>
@@ -195,7 +214,13 @@ export function HomeShortcutsSection() {
               </SettingsActionBar>
               {item.type === 'internal' ? (
                 <div className="home-shortcut-internal-meta">
-                  <small>站内：{item.target}</small>
+                  <label>
+                    目的地
+                    <select value={item.target} disabled={!canEdit} onChange={e => updateItem(index, { target: e.currentTarget.value })}>
+                      {homeShortcutDestinationIds.filter(id => id === item.target || availableInternal.includes(id))
+                        .map(id => <option key={id} value={id}>{destinationInfo(id).label}</option>)}
+                    </select>
+                  </label>
                   {item.label && <small>自定义标题：{item.label}</small>}
                 </div>
               ) : (
@@ -221,7 +246,7 @@ export function HomeShortcutsSection() {
               )}
             </li>
           })}
-        </ol> : <p>{Array.isArray(base.items) ? base.items.map(i => 'label' in i ? i.label : String(i)).join('、') : '无法读取已保存的顺序'}</p>}
+        </ol> : <p>无法读取已保存的顺序</p>}
         {!readOnly && <>
           <h3 id={addHeadingId}>添加入口</h3>
           {draft.length >= 6 && <p>已达到上限（6 个），请先移除一项</p>}
@@ -232,7 +257,7 @@ export function HomeShortcutsSection() {
                 const Icon = getHomeShortcutIcon(info.icon)
                 return <Button type="button" key={id} aria-label={`添加${info.label}`}
                   disabled={!canEdit || draft.length >= 6}
-                  onClick={() => addInternal(id)}><Icon aria-hidden="true" size={16} />{info.label}</Button>
+                  onClick={() => addInternal(id)}><Icon aria-hidden={true} size={16} />{info.label}</Button>
               })}
               <Button type="button" aria-label="添加外部链接"
                 disabled={!canEdit || draft.length >= 6}
@@ -245,22 +270,25 @@ export function HomeShortcutsSection() {
       {(supported(base) || dirty) && <div>
         <h3>预览</h3>
         <div className="home-shortcuts-preview" role="list" aria-label="首页快捷入口预览">
-          {draft.filter(item => item.enabled).map(item => {
+          {preview.map(item => {
             const { label, icon: iconName } = displayItem(item, modules ?? { knowledge: true, downloads: true })
             const Icon = getHomeShortcutIcon(iconName)
             return <div key={item.id} className="home-shortcut-preview-item" role="listitem">
-              <Icon aria-hidden="true" size={20} />
+              <Icon aria-hidden={true} size={20} />
               <span>{label}</span>
               {item.type === 'external' && <ExternalLink aria-hidden="true" size={14} className="external-indicator" />}
             </div>
           })}
-          {draft.filter(item => item.enabled).length === 0 && <p className="sys-hint">无可见入口</p>}
+          {preview.length === 0 && <p className="sys-hint">无可见入口</p>}
         </div>
       </div>}
     </div>}
     {base && canRestore && (!readOnly || !latest) && <SettingsActionBar>
-      <Button variant="primary" type="button" loading={pending} disabled={!dirty || !!latest} onClick={() => void save()}>保存</Button>
-      <Button type="button" disabled={pending} onClick={() => edit(defaultHomeShortcuts.map(item => ({ ...item, destinationLabel: destinationInfo(item.target as HomeShortcutDestinationId).label })))}>恢复默认</Button>
+      <Button variant="primary" type="button" loading={pending} disabled={!dirty || !!latest || !!validationError} onClick={() => void save()}>保存</Button>
+      <Button type="button" disabled={pending} onClick={() => edit(base.defaultItems ?? [...defaultHomeShortcuts])}>恢复默认</Button>
     </SettingsActionBar>}
+    <SettingsConfirmation open={blocker.state === 'blocked'} title="离开首页快捷入口设置？"
+      description="未保存的草稿将丢失" cancelLabel="继续编辑" confirmLabel="离开"
+      onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
   </SettingsSection>
 }

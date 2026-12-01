@@ -53,7 +53,7 @@ describe('user page presentation', () => {
     const html = page(createElement(HomePage))
     expect(html).toContain('upd-home')
     expect(html).toContain('打开订阅')
-    expect(html).toContain('正在加载订阅')
+    expect(html).toContain('正在加载摘要')
     expect(html).not.toContain('复制订阅链接')
     expect(html).not.toContain('重置订阅')
     expect(html).not.toContain('流量配额')
@@ -162,7 +162,7 @@ describe('user page presentation', () => {
   it('keeps every subscription action and the centered auth fields', () => {
     const subscriptions = page(createElement(MySubscriptionsPage))
     expect(subscriptions).toContain('我的订阅')
-    expect(subscriptions).toContain('正在加载订阅')
+    expect(subscriptions).toContain('正在加载摘要')
     expect(subscriptions).not.toContain('查看我的权益')
     expect(subscriptions).not.toContain('aria-label="选择订阅"')
     const source = readFileSync(new URL('../../../src/features/delivery/MySubscriptionsPage.tsx', import.meta.url), 'utf8')

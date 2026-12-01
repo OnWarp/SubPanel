@@ -29,7 +29,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
 
   test('copies and imports the unified subscription, then rotates its public link', async ({ page, context }) => {
     test.setTimeout(60_000)
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
 
@@ -69,7 +69,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     })
 
     await post(page, '/api/admin/notices', {
-      title: '订阅服务公告', body: '可在首页复制聚合订阅链接', sortOrder: 0, visible: true,
+      title: '订阅服务公告', body: '可在订阅页复制聚合订阅链接', sortOrder: 0, visible: true,
     })
 
     await page.locator('.sidebar .admin-account summary').click()
@@ -81,7 +81,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const screenshots = 'screenshots/home-fix'
     await mkdir(screenshots, { recursive: true })
     const desktop = page.viewportSize()!
-    const quick = page.getByRole('region', { name: '快捷订阅' })
+    const identity = page.getByRole('region', { name: '身份与服务摘要' })
     for (const { device, viewport } of [
       { device: 'desktop', viewport: desktop },
       { device: 'mobile', viewport: { width: 390, height: 844 } },
@@ -93,9 +93,9 @@ test.describe.serial('Ordinary user subscription workspace', () => {
           expect((await page.goto('/'))?.status()).toBe(200)
           await expect(page).toHaveURL(/\/home$/)
           await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-          await expect(page.getByRole('button', { name: '订阅服务公告' })).toBeVisible()
-          await expect(quick.getByText('聚合订阅')).toBeVisible()
-          await expect(quick.getByText(/\/s\/••••••••$/u)).toBeVisible()
+          await expect(page.getByRole('link', { name: '订阅服务公告' })).toBeVisible()
+          await expect(identity.getByRole('button', { name: /有效订阅.*1/ })).toBeVisible()
+          await expect(identity.getByRole('button', { name: /可用节点.*1/ })).toBeVisible()
           await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
           await page.screenshot({ path: `${screenshots}/${device}-${theme}.png` })
         })
@@ -103,16 +103,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     }
     await page.setViewportSize(desktop)
     await page.emulateMedia({ colorScheme: 'light' })
-    await quick.getByRole('button', { name: '复制订阅链接' }).click()
-    const homeClipboard = () => page.evaluate(() => navigator.clipboard.readText())
-    await expect.poll(homeClipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
-    const homeLink = await homeClipboard()
-    await quick.getByRole('button', { name: '导入客户端' }).click()
-    const homeImport = page.getByRole('dialog', { name: '导入客户端' })
-    await expect(homeImport.getByRole('link', { name: 'Mihomo', exact: true }))
-      .toHaveAttribute('href', `clash://install-config?url=${encodeURIComponent(`${homeLink}/mihomo`)}`)
-    await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: '订阅服务公告' }).click()
+    await page.getByRole('link', { name: '订阅服务公告' }).click()
     await expect(page).toHaveURL(/\/notices\?notice=\d+$/)
     await expect(page.getByRole('heading', { name: '订阅服务公告' })).toBeVisible()
 
@@ -123,8 +114,8 @@ test.describe.serial('Ordinary user subscription workspace', () => {
       page.waitForResponse(response => new URL(response.url()).pathname === '/api/notices' && response.ok()),
     ])
     expect(homeResponse?.status()).toBe(200)
-    await expect(quick).toBeVisible()
-    await expect(page.locator('.sp-notice-carousel')).toHaveCount(0)
+    await expect(identity).toBeVisible()
+    await expect(page.getByRole('region', { name: '公告', exact: true })).toHaveCount(0)
     await page.unroute(noticesPath)
 
     await page.getByRole('link', { name: '订阅', exact: true }).click()
@@ -139,7 +130,6 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
     await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
     const originalLink = await clipboard()
-    expect(originalLink).toBe(homeLink)
     const download = (url: string) => page.request.get(`${new URL(url).pathname}/mihomo`)
     expect((await download(originalLink)).status()).toBe(200)
     await page.getByRole('button', { name: '导入客户端' }).click()
@@ -202,7 +192,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(packages).toHaveCount(20)
     await expect(page).toHaveURL(/subscription=pagination-21$/)
 
-    const packageSection = page.getByRole('region', { name: '我的订阅' })
+    const packageSection = page.getByRole('region', { name: '我的套餐' })
     for (const [device, viewport] of [
       ['desktop', desktop],
       ['mobile', { width: 390, height: 844 }],

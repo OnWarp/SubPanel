@@ -24,8 +24,9 @@ export type PlanSummary = {
 }
 
 export type PlanOverview = {
-  user: { id: string; username: string; email: string | null; avatarUrl: string | null }
+  user: { id: string; username: string; email: string | null; avatarUrl: string | null; display_name?: string | null }
   plans: PlanSummary
+  nodeCount: number
   serverTime: string
 }
 

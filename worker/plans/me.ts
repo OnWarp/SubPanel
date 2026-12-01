@@ -1,5 +1,6 @@
 import { activationView, type ActivationFields } from './activation-state.js'
 import { resolveAvatar } from '../accounts/avatar.js'
+import { readProfileFields } from '../accounts/profiles.js'
 import { findAccountUserById } from '../accounts/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
@@ -280,7 +281,7 @@ export async function readMyPlanDetail(db: D1Database, userId: string, instanceI
 }
 
 export type PlanOverview = {
-  user: { id: string; username: string; email: string | null; avatarUrl: string | null }
+  user: { id: string; username: string; email: string | null; avatarUrl: string | null; display_name: string | null }
   plans: PlanSummary
   nodeCount: number
   serverTime: string
@@ -289,15 +290,17 @@ export type PlanOverview = {
 export async function readOverview(env: DataEnv, userId: string, now = Date.now()): Promise<PlanOverview> {
   const user = await readPlanUser(env.DB, userId)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const [account, summary, { nodes }] = await Promise.all([
+  const [account, summary, { nodes }, profile] = await Promise.all([
     findAccountUserById(env, userId),
     readPlanSummary(env.DB, userId, now),
     new EntitlementResolver(env.DB).resolve(user, null, now),
+    readProfileFields(env.DB, userId),
   ])
   return {
     user: {
       id: userId,
       username: account?.username ?? '',
+      display_name: profile.display_name,
       email: account?.email ?? null,
       avatarUrl: account ? resolveAvatar(account).url : null,
     },

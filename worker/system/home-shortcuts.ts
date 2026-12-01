@@ -1,9 +1,9 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
 import {
-  defaultHomeShortcuts, filterVisibleShortcuts, homeShortcutIconNames, type HomeShortcutItem, validateHomeShortcutItems,
+  defaultHomeShortcuts, filterVisibleShortcuts, homeShortcutIconNames, validateHomeShortcutItems,
 } from '../../shared/home-shortcuts.js'
-import type { HomeShortcutDestinationId, HomeShortcutIconName } from '../../shared/home-shortcuts.js'
+import { hasEffectivePermission } from '../accounts/permissions.js'
 import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
 import { getShowAppDownloads } from '../db/settings-repository.js'
@@ -49,63 +49,37 @@ async function readConfiguration(db: D1Database) {
   }
 }
 
-async function getCapabilities(db: D1Database) {
-  const downloads = await getShowAppDownloads(db).catch(() => null)
-  // Knowledge access is per-user; admin view always shows it as available
-  return { downloads, knowledge: true }
-}
-
-function toAdminItem(item: HomeShortcutItem, destinationMap: Record<HomeShortcutDestinationId, { label: string; icon: HomeShortcutIconName }>) {
-  if (item.type === 'internal') {
-    const dest = destinationMap[item.target as HomeShortcutDestinationId]
-    return {
-      ...item,
-      label: item.label ?? dest.label,
-      icon: dest.icon,
-      destinationLabel: dest.label,
-    }
-  }
-  return {
-    ...item,
-    icon: item.icon ?? 'external-link',
-    destinationLabel: null,
-  }
-}
-
 async function adminView(db: D1Database, config: Awaited<ReturnType<typeof readConfiguration>>) {
-  const capabilities = await getCapabilities(db)
-  const destinationMap: Record<HomeShortcutDestinationId, { label: string; icon: HomeShortcutIconName }> = {
-    subscriptions: { label: '订阅', icon: 'rss' },
-    nodes: { label: '节点', icon: 'network' },
-    notices: { label: '公告', icon: 'bell' },
-    tickets: { label: '工单', icon: 'life-buoy' },
-    knowledge: { label: '知识库', icon: 'book-open' },
-    downloads: { label: '下载', icon: 'download' },
+  return {
+    ...config,
+    defaultItems: defaultHomeShortcuts,
+    modules: { downloads: await getShowAppDownloads(db), knowledge: true },
   }
-  const defaultItems = defaultHomeShortcuts.map(item => toAdminItem(item, destinationMap))
-  const items = (config.items as HomeShortcutItem[] ?? []).map(item => toAdminItem(item, destinationMap))
-  return { ...config, defaultItems, items, modules: capabilities }
 }
 
 export async function getAdminHomeShortcuts(c: Context<AppEnv>) {
+  c.header('Cache-Control', 'private, no-store')
   return c.json(await adminView(c.env.DB, await readConfiguration(c.env.DB)))
 }
 
 export async function getUserHomeShortcuts(c: Context<AppEnv>) {
   const config = await readConfiguration(c.env.DB)
-  const items = (config.items as HomeShortcutItem[] ?? [])
-  const userId = c.get('principal').id
-  // Knowledge access is per-user. Check if user has knowledge.read permission.
-  const knowledge = await c.env.DB.prepare(
-    `SELECT 1 FROM user_permissions WHERE user_id = ? AND permission_key = 'knowledge.read' AND effect = 'allow'`
-  ).bind(userId).first()
-  const downloads = await getShowAppDownloads(c.env.DB).catch(() => true)
-  const capabilities = { downloads, knowledge: !!knowledge }
-  const visible = filterVisibleShortcuts(items, capabilities)
-  return c.json({ ...config, items: visible })
+  const items = config.items
+  const { id, role } = c.get('principal')
+  const [knowledge, showDownloads, downloadPermission] = await Promise.all([
+    role === 'admin' || hasEffectivePermission(c.env.DB, id, 'knowledge.read'),
+    getShowAppDownloads(c.env.DB),
+    role === 'admin' || hasEffectivePermission(c.env.DB, id, 'app.download'),
+  ])
+  c.header('Cache-Control', 'private, no-store')
+  const visible = config.schemaVersion === schemaVersion && validateHomeShortcutItems(items)
+    ? filterVisibleShortcuts(items, { downloads: showDownloads && downloadPermission, knowledge })
+    : []
+  return c.json({ schemaVersion: config.schemaVersion, revision: config.revision, items: visible })
 }
 
 export async function putAdminHomeShortcuts(c: Context<AppEnv>) {
+  c.header('Cache-Control', 'private, no-store')
   const { expectedRevision, items } = await readJson(c, inputSchema, 400)
 
   if (!validateHomeShortcutItems(items)) {
@@ -135,7 +109,7 @@ export async function putAdminHomeShortcuts(c: Context<AppEnv>) {
   const [result] = await db.batch([
     write,
     auditStatement(db, actor, 'put.system.home-shortcuts', 'system', key, {
-      before: { items: before.items, revision: before.revision }, after: { items, revision },
+      before: { revision: before.revision }, after: { revision },
     }, now, true),
   ])
   if (result.meta.changes !== 1) throw await conflict()
