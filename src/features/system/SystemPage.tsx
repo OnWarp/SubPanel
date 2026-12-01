@@ -15,6 +15,7 @@ import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { Section } from '../../ui/Section'
 import { ModuleTabs } from '../../ui/SectionTabs'
+import { StatusMessage } from '../../ui/StatusMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
 import { formatDate } from '../catalog/catalog-utils'
@@ -47,6 +48,7 @@ function RegistrationSection() {
   const [mode, setMode] = useState<RegistrationMode | null>(() => peekApi<{ mode: RegistrationMode }>('/api/admin/system/registration')?.mode ?? null)
   const [loading, setLoading] = useState(() => peekApi<{ mode: RegistrationMode }>('/api/admin/system/registration') === undefined)
   const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const toast = useToast()
 
@@ -69,6 +71,7 @@ function RegistrationSection() {
   const changeMode = async (next: RegistrationMode) => {
     if (!mode || mode === next || saving) return
     setSaving(true)
+    setSaveError('')
     try {
       const result = await api<{ mode: RegistrationMode }>('/api/admin/system/registration', {
         method: 'PUT',
@@ -77,7 +80,7 @@ function RegistrationSection() {
       setMode(result.mode)
       toast.notify('注册模式已更新')
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '更新注册模式失败'))
+      setSaveError(errorMessage(cause, '更新注册模式失败'))
     } finally {
       setSaving(false)
     }
@@ -95,6 +98,7 @@ function RegistrationSection() {
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && mode ? (
         <div className="sys-body">
+          {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
           <EmailDomains />
         </div>
       ) : null}

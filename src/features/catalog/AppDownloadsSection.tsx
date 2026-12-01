@@ -4,6 +4,7 @@ import { DataHeader } from '../../ui/DataHeader'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
+import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
@@ -15,6 +16,7 @@ export function AppDownloadsSection() {
   const [enabled, setEnabled] = useState<boolean | null>(() => peekApi<{ enabled: boolean }>('/api/admin/system/app-downloads')?.enabled ?? null)
   const [loading, setLoading] = useState(() => peekApi<{ enabled: boolean }>('/api/admin/system/app-downloads') === undefined)
   const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const toast = useToast()
 
@@ -35,7 +37,9 @@ export function AppDownloadsSection() {
   useEffect(() => { load().catch(() => undefined) }, [load])
 
   const toggle = async (next: boolean) => {
+    if (saving) return
     setSaving(true)
+    setSaveError('')
     try {
       const data = await api<{ enabled: boolean }>('/api/admin/system/app-downloads', {
         method: 'PUT',
@@ -44,7 +48,7 @@ export function AppDownloadsSection() {
       setEnabled(data.enabled)
       toast.notify(data.enabled ? '已显示客户端下载板块' : '已隐藏客户端下载板块')
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '保存客户端下载设置失败'))
+      setSaveError(errorMessage(cause, '保存客户端下载设置失败'))
     } finally {
       setSaving(false)
     }
@@ -62,6 +66,7 @@ export function AppDownloadsSection() {
               <Switch checked={enabled} onChange={(checked) => { toggle(checked).catch(() => undefined) }} disabled={saving} ariaLabel="显示客户端下载板块" />
             </FormField>
           </div>
+          {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
         </div>
       ) : null}
     </section>

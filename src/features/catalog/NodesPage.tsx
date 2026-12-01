@@ -83,13 +83,33 @@ export function NodesPage() {
   const [batchError, setBatchError] = useState('')
   const editorTrigger = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState('')
-  const [protocol, setProtocol] = useState('all')
-  const [sourceId, setSourceId] = useState('all')
-  const [params] = useSearchParams()
-  const [status, setStatus] = useState<NodeStatusFilter>(() => params.get('status') === 'enabled' ? 'enabled' : 'all')
-  const [pageSize, setPageSize] = useState(20)
-  const [page, setPage] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const protocol = params.get('protocol') ?? 'all'
+  const sourceId = params.get('source') ?? 'all'
+  const groupId = params.get('group') ?? 'all'
+  const status = NODE_STATUS_FILTERS.find(item => item.value === params.get('status'))?.value ?? 'all'
+  const pageSizeParam = Number(params.get('pageSize'))
+  const pageSize = [50, 100, 200].includes(pageSizeParam) ? pageSizeParam : 20
+  const requestedPage = Math.max(1, Math.trunc(Number(params.get('page')) || 1))
+
+  function updateFilters(values: Record<string, string>) {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next, { replace: true })
+  }
+
+  function setPage(page: number) {
+    const next = new URLSearchParams(params)
+    if (page > 1) next.set('page', String(page))
+    else next.delete('page')
+    setParams(next)
+  }
+
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<CatalogNode | null>(null)
   const [nodeForm, setNodeForm] = useState<NodeForm>({ displayName: '', enabled: true, retained: false, protocol: '', server: '', port: '', tags: '', region: '' })
@@ -102,7 +122,6 @@ export function NodesPage() {
   const [testResult, setTestResult] = useState<{ outputNodes: number; body: string; diagnostics: Array<{ code: string; message: string }> } | null>(null)
   const [editorError, setEditorError] = useState('')
   const [detail, setDetail] = useState<CatalogNode | null>(null)
-  const [groupId, setGroupId] = useState('all')
   const [pending, setPending] = useState<BatchMutation | null>(null)
   const [progress, setProgress] = useState('')
   const toast = useToast()
@@ -146,11 +165,9 @@ export function NodesPage() {
     return true
   }), [groupId, groupMembers, nodes, protocol, query, sourceId, status])
   const pageCount = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
+  const page = Math.min(requestedPage, pageCount)
   const visibleNodes = useMemo(() => filteredNodes.slice((page - 1) * pageSize, page * pageSize), [filteredNodes, page, pageSize])
   const visibleRows = useMemo<NodeRow[]>(() => visibleNodes.map((node, index) => ({ ...node, sequence: (page - 1) * pageSize + index + 1 })), [page, pageSize, visibleNodes])
-
-  useEffect(() => { setPage(1) }, [groupId, pageSize, protocol, query, sourceId, status])
-  useEffect(() => { setPage((current) => Math.min(current, pageCount)) }, [pageCount])
 
   useEffect(() => {
     const visible = new Set(filteredNodes.map((node) => node.id))
@@ -364,21 +381,21 @@ export function NodesPage() {
         <AdminModuleTabs />
         <FilterBar className="catalog-filters" searchRef={searchRef}
           onReset={query || protocol !== 'all' || sourceId !== 'all' || groupId !== 'all' || status !== 'all'
-            ? () => { setQuery(''); setProtocol('all'); setSourceId('all'); setGroupId('all'); setStatus('all') }
+            ? () => updateFilters({ q: '', protocol: '', source: '', group: '', status: '' })
             : undefined}
           moreActive={protocol !== 'all' || sourceId !== 'all' || groupId !== 'all'}
           more={<>
-            <label className="filter-field"><span>协议</span><FormSelect aria-label="节点协议" value={protocol} onChange={(event) => setProtocol(event.currentTarget.value)}><option value="all">全部</option>{protocols.map((item) => <option key={item} value={item}>{item}</option>)}</FormSelect></label>
-            <label className="filter-field"><span>来源</span><FormSelect aria-label="节点来源" value={sourceId} onChange={(event) => setSourceId(event.currentTarget.value)}><option value="all">全部</option>{sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</FormSelect></label>
-            <label className="filter-field"><span>分组</span><FormSelect aria-label="节点分组" value={groupId} onChange={(event) => setGroupId(event.currentTarget.value)}>
+            <label className="filter-field"><span>协议</span><FormSelect aria-label="节点协议" value={protocol} onChange={(event) => updateFilters({ protocol: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}><option value="all">全部</option>{protocols.map((item) => <option key={item} value={item}>{item}</option>)}</FormSelect></label>
+            <label className="filter-field"><span>来源</span><FormSelect aria-label="节点来源" value={sourceId} onChange={(event) => updateFilters({ source: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}><option value="all">全部</option>{sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</FormSelect></label>
+            <label className="filter-field"><span>分组</span><FormSelect aria-label="节点分组" value={groupId} onChange={(event) => updateFilters({ group: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>
               <option value="all">全部</option>{groupMembers.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
             </FormSelect></label>
+            <label className="filter-field"><span>每页显示</span><FormSelect aria-label="每页显示" value={pageSize} onChange={(event) => updateFilters({ pageSize: event.currentTarget.value === '20' ? '' : event.currentTarget.value })}>
+              {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+            </FormSelect></label>
           </>}>
-          <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索名称、服务器或协议" value={query} onChange={setQuery} />
-          <label className="filter-field"><span>状态</span><FormSelect aria-label="节点状态" value={status} onChange={(event) => setStatus(event.currentTarget.value as NodeStatusFilter)}>{NODE_STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
-          <label className="filter-field"><span>每页显示</span><FormSelect aria-label="每页显示" value={pageSize} onChange={(event) => setPageSize(Number(event.currentTarget.value))}>
-            {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
-          </FormSelect></label>
+          <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索名称、服务器或协议" value={query} onChange={q => updateFilters({ q })} />
+          <label className="filter-field"><span>状态</span><FormSelect aria-label="节点状态" value={status} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{NODE_STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
         {batchError && <ErrorState message={batchError} />}

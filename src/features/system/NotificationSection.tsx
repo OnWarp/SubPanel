@@ -1,9 +1,12 @@
+import { DetailList } from '../../ui/DetailList'
+import { Dialog } from '../../ui/Dialog'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { Input, FormSelect } from '../../ui/Controls'
 import { DataTable } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
+import { StatusMessage } from '../../ui/StatusMessage'
 import { Section } from '../../ui/Section'
 import { useToast } from '../../ui/Toast'
 import {
@@ -23,15 +26,16 @@ type Data = {
   connections: Connection[]
   targets: Target[]
   rules: Array<Omit<NotificationRule, 'enabled'> & { enabled: number; target_id: string; event_key: string }>
-  deliveries: Array<{ id: number; target_id: string; event_key: string; status: string; created_at: number }>
+  deliveries: Array<{ id: number; target_id: string; event_key: string; status: string; created_at: number; delivered_at: number | null; attempts: number }>
   events: typeof notificationEvents
 }
+type SaveFailure = { path: string; message: string }
 type Mutate = (path: string, method: string, body?: unknown) => Promise<{ id?: string } | null>
 const labels: Record<string, string> = {
   pending: '待投递', sending: '投递中', sent: '已送达', failed: '失败', cancelled: '已取消',
 }
 
-function ConnectionForm({ connection, mutate, busy }: { connection?: Connection; mutate: Mutate; busy: boolean }) {
+function ConnectionForm({ connection, mutate, busy, failure }: { connection?: Connection; mutate: Mutate; busy: boolean; failure?: SaveFailure }) {
   const [name, setName] = useState(connection?.name ?? '')
   const [secret, setSecret] = useState(connection?.secret_ref ?? '')
   const secretChanged = secret !== connection?.secret_ref
@@ -54,11 +58,12 @@ function ConnectionForm({ connection, mutate, busy }: { connection?: Connection;
         {connection && <span>{!secretChanged && connection.verified ? '已验证' : '待验证'}</span>}
       </div>
     </fieldset>
+    {failure && [path, path + '/verify', path + '/test'].includes(failure.path) && <StatusMessage tone="error">{failure.message}</StatusMessage>}
   </form>
 }
 
-function TargetForm({ target, connections, mutate, busy, onCreated }: {
-  target?: Target; connections: Connection[]; mutate: Mutate; busy: boolean; onCreated: (id: string) => void
+function TargetForm({ target, connections, mutate, busy, failure, onCreated }: {
+  target?: Target; connections: Connection[]; mutate: Mutate; busy: boolean; failure?: SaveFailure; onCreated: (id: string) => void
 }) {
   const [name, setName] = useState(target?.name ?? '')
   const [address, setAddress] = useState(target?.address ?? '')
@@ -91,11 +96,12 @@ function TargetForm({ target, connections, mutate, busy, onCreated }: {
         {target && <span>{!dirty && verified ? '已验证' : '待验证'}</span>}
       </div>
     </fieldset>
+    {failure && [path, path + '/verify', path + '/test'].includes(failure.path) && <StatusMessage tone="error">{failure.message}</StatusMessage>}
   </form>
 }
 
-function RuleForm({ eventKey, target, data, busy, mutate }: {
-  eventKey: NotificationEventKey; target: Target; data: Data; busy: boolean; mutate: Mutate
+function RuleForm({ eventKey, target, data, busy, mutate, failure }: {
+  eventKey: NotificationEventKey; target: Target; data: Data; busy: boolean; mutate: Mutate; failure?: SaveFailure
 }) {
   const event = data.events[eventKey]
   const existing = data.rules.find(row => row.target_id === target.id && row.event_key === eventKey)
@@ -106,9 +112,10 @@ function RuleForm({ eventKey, target, data, busy, mutate }: {
   const live = liveNotificationEvents.some(key => key === eventKey)
   let preview = ''
   try { preview = renderNotification(eventKey, rule.template, event.example, rule.time_zone) } catch { /* Invalid draft time zone. */ }
+  const path = '/targets/' + target.id + '/rules/' + eventKey
   function save(e: FormEvent) {
     e.preventDefault()
-    void mutate('/targets/' + target.id + '/rules/' + eventKey, 'PUT', rule)
+    void mutate(path, 'PUT', rule)
   }
   return <details>
     <summary>{event.label} · {eventKey}{live ? '' : ' · 仅登记'}{existing?.enabled ? ' · 已启用' : ''}</summary>
@@ -131,6 +138,7 @@ function RuleForm({ eventKey, target, data, busy, mutate }: {
         <p className="notification-preview">预览　{preview}</p>
         <button className="button" type="submit">保存规则</button>
       </fieldset>
+      {failure?.path === path && <StatusMessage tone="error">{failure.message}</StatusMessage>}
     </form>
   </details>
 }
@@ -139,7 +147,9 @@ export function NotificationSection() {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<SaveFailure>()
   const [view, setView] = useState('targets')
+  const [deliveryId, setDeliveryId] = useState<number | null>(null)
   const [targetId, setTargetId] = useState('')
   const toast = useToast()
   const load = useCallback(() => api<Data>(root, { cache: 'no-store' }).then(result => {
@@ -149,14 +159,16 @@ export function NotificationSection() {
   const reload = () => { void load().catch(() => setError('加载通知设置失败')) }
   useEffect(() => { void load().catch(() => setError('加载通知设置失败')) }, [load])
   const mutate: Mutate = async (path, method, body) => {
+    if (busy) return null
     setBusy(true)
+    setFailure(undefined)
     try {
       const result = await api<{ id?: string }>(root + path, { method, body: body === undefined ? undefined : jsonBody(body) })
       toast.notify(path.endsWith('/test') ? '测试消息已发送' : path.endsWith('/verify') ? '验证成功' : '已保存')
       try { await load() } catch { setError('加载通知设置失败') }
       return result
     } catch (cause) {
-      toast.notifyError(cause instanceof Error ? cause.message : '操作失败')
+      setFailure({ path, message: cause instanceof Error ? cause.message : '操作失败' })
       return null
     } finally {
       setBusy(false)
@@ -166,15 +178,19 @@ export function NotificationSection() {
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (!data) return <LoadingState label="正在加载通知设置" />
   const target = data.targets.find(row => row.id === targetId)
+  const delivery = data.deliveries.find(row => row.id === deliveryId)
+  const targetName = (id: string) => data.targets.find(item => item.id === id)?.name ?? id
+  const time = (value: number | null) => value === null ? '—' : new Date(value).toLocaleString('zh-CN')
   return <Section title="通知" actions={
     <label><input type="checkbox" disabled={busy} checked={data.enabled}
       onChange={e => void mutate('/switch', 'PUT', { enabled: e.target.checked })} /> 启用正式通知</label>
   }>
     <div className="sys-body content-stack notification-settings">
+      {failure?.path === '/switch' && <StatusMessage tone="error">{failure.message}</StatusMessage>}
       <div className="sys-test-row">
         {[['targets', '接收目标'], ['connections', '渠道连接'], ['deliveries', '投递记录']].map(([key, title]) =>
           <button key={key} type="button" className={view === key ? 'button primary' : 'button'}
-            aria-pressed={view === key} onClick={() => { setView(key); setTargetId('') }}>{title}</button>)}
+            aria-pressed={view === key} onClick={() => { setView(key); setTargetId(''); setFailure(undefined) }}>{title}</button>)}
       </div>
       {view === 'targets' && !target && <>
         <DataTable rows={data.targets} rowKey={row => row.id} empty="暂无接收目标" flat columns={[
@@ -185,29 +201,39 @@ export function NotificationSection() {
           { key: 'connection_id', header: '连接状态', render: row =>
             data.connections.find(connection => connection.id === row.connection_id)?.verified ? '已验证' : '待验证' },
         ]} />
-        {data.connections.length ? <TargetForm connections={data.connections} mutate={mutate} busy={busy} onCreated={setTargetId} />
+        {data.connections.length ? <TargetForm connections={data.connections} mutate={mutate} busy={busy} failure={failure} onCreated={setTargetId} />
           : <p>请先添加 Telegram 渠道连接。</p>}
       </>}
       {view === 'targets' && target && <>
         <button className="button" type="button" onClick={() => setTargetId('')}>返回目标列表</button>
         <h3>{target.name}</h3>
-        <TargetForm key={target.id} target={target} connections={data.connections} mutate={mutate} busy={busy} onCreated={setTargetId} />
+        <TargetForm key={target.id} target={target} connections={data.connections} mutate={mutate} busy={busy} failure={failure} onCreated={setTargetId} />
         <h3>事件规则</h3>
         {Object.keys(data.events).filter(isNotificationEvent).map(key =>
-          <RuleForm key={target.id + key} eventKey={key} target={target} data={data} busy={busy} mutate={mutate} />)}
+          <RuleForm key={target.id + key} eventKey={key} target={target} data={data} busy={busy} mutate={mutate} failure={failure} />)}
       </>}
       {view === 'connections' && <>
-        {data.connections.map(connection => <ConnectionForm key={connection.id} connection={connection} mutate={mutate} busy={busy} />)}
-        <ConnectionForm mutate={mutate} busy={busy} />
+        {data.connections.map(connection => <ConnectionForm key={connection.id} connection={connection} mutate={mutate} busy={busy} failure={failure} />)}
+        <ConnectionForm mutate={mutate} busy={busy} failure={failure} />
       </>}
       {view === 'deliveries' && <>
         <button className="button" type="button" onClick={reload}>刷新记录</button>
         <DataTable rows={data.deliveries} rowKey={row => row.id} empty="暂无投递记录" flat columns={[
-          { key: 'target_id', header: '目标', render: row => data.targets.find(item => item.id === row.target_id)?.name ?? row.target_id },
+          { key: 'target_id', header: '目标', render: row => targetName(row.target_id) },
           { key: 'event_key', header: '事件' },
           { key: 'status', header: '状态', render: row => labels[row.status] },
-          { key: 'created_at', header: '创建时间', render: row => new Date(row.created_at).toLocaleString('zh-CN') },
-        ]} />
+          { key: 'created_at', header: '创建时间', render: row => time(row.created_at) },
+        ]} rowActions={row => <button className="button ghost" type="button" onClick={() => setDeliveryId(row.id)}>查看详情</button>} />
+        <Dialog open={Boolean(delivery)} title="投递详情" onClose={() => setDeliveryId(null)}>
+          {delivery && <DetailList items={[
+            { id: 'target', label: '目标', value: targetName(delivery.target_id) },
+            { id: 'event', label: '事件类型', value: isNotificationEvent(delivery.event_key) ? data.events[delivery.event_key]?.label ?? delivery.event_key : delivery.event_key },
+            { id: 'status', label: '状态', value: labels[delivery.status] },
+            { id: 'created', label: '创建时间', value: time(delivery.created_at) },
+            { id: 'delivered', label: '送达时间', value: time(delivery.delivered_at) },
+            { id: 'attempts', label: '尝试次数', value: delivery.attempts },
+          ]} />}
+        </Dialog>
       </>}
     </div>
   </Section>

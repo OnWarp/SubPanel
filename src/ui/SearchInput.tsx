@@ -6,12 +6,13 @@ type SearchInputProps = {
   onChange: (value: string) => void
   placeholder?: string
   label?: string
+  maxLength?: number
   disabled?: boolean
   inputRef?: React.Ref<HTMLInputElement>
   className?: string
 }
 
-export function SearchInput({ value, onChange, placeholder, label, disabled = false, inputRef, className }: SearchInputProps) {
+export function SearchInput({ value, onChange, placeholder, label, maxLength, disabled = false, inputRef, className }: SearchInputProps) {
   return (
     <div className={`sp-search${className ? ` ${className}` : ''}`}>
       <Search aria-hidden="true" size={16} />
@@ -22,6 +23,7 @@ export function SearchInput({ value, onChange, placeholder, label, disabled = fa
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={label ?? placeholder ?? '搜索'}
+        maxLength={maxLength}
         disabled={disabled}
       />
     </div>
