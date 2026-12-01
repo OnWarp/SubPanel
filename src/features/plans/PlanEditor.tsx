@@ -33,7 +33,7 @@ export function PlanEditor({
   onClose: () => void
   onSaved: () => void
 }) {
-  const initialDuration = durationState(plan?.duration_seconds ?? 30 * DAY_SECONDS)
+  const initialDuration = durationState(plan ? plan.duration_seconds : 30 * DAY_SECONDS)
   const [name, setName] = useState(plan?.name ?? '')
   const [description, setDescription] = useState(plan?.description ?? '')
   const [note, setNote] = useState(plan?.note ?? '')
@@ -125,6 +125,15 @@ export function PlanEditor({
     }
   }
 
+  const previousGroupIds = plan?.nodeGroupIds ?? []
+  const groupChanges = [
+    { label: '新增节点组', ids: groupIds.filter(id => !previousGroupIds.includes(id)) },
+    { label: '保留节点组', ids: groupIds.filter(id => previousGroupIds.includes(id)) },
+    { label: '移除节点组', ids: previousGroupIds.filter(id => !groupIds.includes(id)) },
+  ]
+  const groupNames = new Map((plan?.nodeGroups ?? []).map(group => [group.id, group.name]))
+  for (const group of groups) groupNames.set(group.id, group.name)
+
   const emptyNames = preview?.nodeGroups.filter((group) => group.empty).map((group) => group.name) ?? []
 
   return (
@@ -159,6 +168,11 @@ export function PlanEditor({
             )) : <p className="dialog-note">暂无匹配节点组</p>}
           </div>
           <p role="status">已选 {groupIds.length} 个节点组{preview ? ` · 去重后 ${preview.nodeCount} 个节点` : ''}</p>
+          <dl aria-label="节点组变更预览">
+            {groupChanges.map(({ label, ids }) => <div key={label}>
+              <dt>{label}</dt><dd>{ids.map(id => groupNames.get(id) ?? id).join('、') || '无'}</dd>
+            </div>)}
+          </dl>
           {emptyNames.length > 0 ? <StatusMessage tone="warning">{`空节点组：${emptyNames.join('、')}`}</StatusMessage> : null}
           {previewError ? <StatusMessage tone="error">{previewError}</StatusMessage> : null}
         </FormField>
