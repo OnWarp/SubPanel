@@ -106,17 +106,19 @@ export function MineSettingsPage() {
   )
 }
 
-function ProfileHeader({ overview }: { overview: PlanOverview }) {
+function ProfileHeader({ overview }: { overview?: PlanOverview }) {
   const { profile, update } = useAccountProfile()
   const { refresh } = useSession()
   const [editing, setEditing] = useState<'display_name' | 'username' | null>(null)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const username = profile?.user.username ?? overview.user.username
-  const displayName = profile?.user.display_name
-  const email = profile?.user.email ?? overview.user.email
-  const avatar = overview.user.avatarUrl ?? profile?.avatar.url
+  const profileUsername = profile?.user?.username
+  const username = (typeof profileUsername === 'string' && profileUsername.trim()) || overview?.user?.username || '用户名未设置'
+  const displayName = profile?.user?.display_name ?? overview?.user?.display_name
+  const profileEmail = profile?.user?.email
+  const email = (typeof profileEmail === 'string' && profileEmail) || overview?.user?.email || null
+  const avatar = overview?.user?.avatarUrl ?? profile?.avatar?.url
   const begin = (field: 'display_name' | 'username') => {
     setValue(field === 'username' ? username : displayName ?? '')
     setError('')
@@ -148,7 +150,7 @@ function ProfileHeader({ overview }: { overview: PlanOverview }) {
         {profile?.canChangeUsername && <Button variant="ghost" onClick={() => begin('username')}>改名</Button>}
       </div>
       <span title={email ?? undefined}>{email ?? '未绑定邮箱'}</span>
-      {profile?.user.last_login_at && <span>上次登录 {formatProfileDate(profile.user.last_login_at)}</span>}
+      {profile?.user?.last_login_at && <span>上次登录 {formatProfileDate(profile.user.last_login_at)}</span>}
     </div>
     {profile && <Button variant="ghost" onClick={() => begin('display_name')}>编辑</Button>}
     <Dialog open={editing !== null} title={`编辑${label}`} onClose={() => setEditing(null)} busy={busy} size="s"
@@ -164,7 +166,8 @@ function ProfileHeader({ overview }: { overview: PlanOverview }) {
   </section>
 }
 
-function PlanOverviewCard({ plans, now }: { plans: PlanSummary; now: number }) {
+function PlanOverviewCard({ overview, now }: { overview: PlanOverview; now: number }) {
+  const { plans, nodeCount } = overview
   const heading = plans.accessStatus === 'active'
     ? plans.hasPermanentActivePlan ? '订阅有效期' : '订阅有效期至'
     : '订阅状态'
@@ -179,6 +182,8 @@ function PlanOverviewCard({ plans, now }: { plans: PlanSummary; now: number }) {
       <p className="upd-mine-caption">{heading}</p>
       <p className={`upd-mine-date ${tone}`}><strong>{bigValue}</strong><span className={`upd-mine-status ${tone}`}>{status}</span></p>
       {soon ? <p className="upd-mine-hint">{soon}</p> : null}
+      <p className="upd-mine-hint">{nodeCount} 个可用节点</p>
+      {plans.total === 0 && <Link to="/subscriptions">暂无套餐，去兑换套餐</Link>}
     </div>
     <MyPlansRow plans={plans} />
   </section>
@@ -224,22 +229,24 @@ function OverviewSkeleton() {
 }
 
 export function MinePage() {
+  const { user } = useSession()
+  return <MineContent key={user ? `${user.role}:${user.id}` : 'guest'} />
+}
+
+function MineContent() {
   const directory = useUserDirectory()
   const { state, reload } = usePlanOverview()
   return <MineFrame title="个人中心">
-    {state.kind === 'ready' ? <>
-      <ProfileHeader overview={state.data} />
-      <PlanOverviewCard plans={state.data.plans} now={Date.now()} />
-    </> : state.kind === 'error' ? <>
-      {/* The account settings and the plans link stay usable when only the
-          overview request fails; the retry is local to this card. */}
-      <section className="upd-mine-overview" aria-label="套餐概览">
-        <div className="upd-mine-overview-top">
-          <ErrorState message={state.message} onRetry={reload} />
-        </div>
-        <MyPlansRow />
-      </section>
-    </> : <OverviewSkeleton />}
+    {state.kind !== 'loading' && <ProfileHeader overview={state.kind === 'ready' ? state.data : undefined} />}
+    {state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} />
+      : state.kind === 'error' ? (
+        <section className="upd-mine-overview" aria-label="套餐概览">
+          <div className="upd-mine-overview-top">
+            <ErrorState message={state.message} onRetry={reload} />
+          </div>
+          <MyPlansRow />
+        </section>
+      ) : <OverviewSkeleton />}
     <section aria-labelledby="mine-directory-title">
       <h2 id="mine-directory-title">常用功能</h2>
       <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">
