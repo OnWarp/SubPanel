@@ -1,3 +1,4 @@
+import type { RefreshJob } from '../../shared/admin-overview.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { CatalogImportError, catalogSyncErrorCode, refreshSource } from './import-service.js'
@@ -8,23 +9,7 @@ const leaseMs = 150_000
 const active = "status IN ('queued','running')"
 const iso = (ms = Date.now()) => new Date(ms).toISOString()
 
-export type RefreshJobStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'interrupted' | 'empty'
-
-type JobRow = {
-  id: string
-  trigger: 'manual' | 'scheduled'
-  status: RefreshJobStatus
-  createdAt: string
-  startedAt: string | null
-  finishedAt: string | null
-  errorCode: string | null
-  busy: number
-  total: number
-  succeeded: number
-  failed: number
-  skipped: number
-  completed: number
-}
+export type RefreshJobStatus = RefreshJob['status']
 
 const jobProjection = `SELECT j.id, trigger,
   CASE WHEN ${active} AND lease_until <= ?1 THEN 'interrupted' ELSE status END AS status,
@@ -42,13 +27,13 @@ const jobProjection = `SELECT j.id, trigger,
 
 async function projectJob(db: D1Database, selector: string, now: string, id?: string) {
   const statement = db.prepare(jobProjection + selector + ') GROUP BY j.id')
-  return (id === undefined ? statement.bind(now) : statement.bind(now, id)).first<JobRow>()
+  return (id === undefined ? statement.bind(now) : statement.bind(now, id)).first<RefreshJob>()
 }
 
 export async function listRefreshJobs(db: D1Database) {
   const { results } = await db.prepare(jobProjection + `SELECT id FROM catalog_refresh_jobs
     ORDER BY created_at DESC, id DESC LIMIT 20) GROUP BY j.id ORDER BY j.created_at DESC, j.id DESC`)
-    .bind(iso()).all<JobRow>()
+    .bind(iso()).all<RefreshJob>()
   return results
 }
 

@@ -134,7 +134,7 @@ adminAccountRoutes.get('/users', async (c) => {
       countAdminUsers(c.env.DB, filters),
     ])
     return c.json({
-      users: listed.map((user) => ({ ...toPublicAccountUser(user), subscriptionCount: user.subscriptionCount })),
+      users: listed.map((user) => ({ ...toPublicAccountUser(user), subscriptionCount: user.subscriptionCount, expiringPlans: user.expiringPlans })),
       total,
       page,
       pageSize,

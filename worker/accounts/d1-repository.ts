@@ -202,11 +202,16 @@ export interface AdminUserFilters {
   planExpiryDays?: 1 | 7
 }
 
-export type AdminUser = AccountUser & { subscriptionCount: number }
+export type AdminUser = AccountUser & { subscriptionCount: number; expiringPlans?: ExpiringPlan[] }
+
+type ExpiringPlan = { id: string; name: string; expiresAt: number }
 
 interface AdminUserRow extends UserRow {
   subscription_count: number
+  expiring_plans: string | null
 }
+
+const expiringPlansCte = `WITH expiring_plans AS (${expiringPlanInstances})`
 
 function adminUserWhere(filters: AdminUserFilters, now = Date.now()): { clause: string, binds: Array<string | number> } {
   const clauses: string[] = []
@@ -242,8 +247,8 @@ function adminUserWhere(filters: AdminUserFilters, now = Date.now()): { clause: 
     binds.push(now, now, end)
   }
   if (filters.planExpiryDays) {
-    clauses.push(`u.enabled=1 AND u.id IN (${expiringPlanInstances})`)
-    binds.push(now, now, now + filters.planExpiryDays * DAY_MS)
+    clauses.push(`u.enabled=1 AND u.id IN (SELECT user_id FROM expiring_plans)`)
+    binds.unshift(now, now, now + filters.planExpiryDays * DAY_MS)
   }
   return { clause: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', binds }
 }
@@ -255,9 +260,13 @@ export async function listAdminUsers(
   offset: number,
 ): Promise<AdminUser[]> {
   const { clause, binds } = adminUserWhere(filters)
+  const expiryCte = filters.planExpiryDays ? expiringPlansCte : ''
+  const expiryProjection = filters.planExpiryDays ? `(SELECT json_group_array(json_object(
+    'id', id, 'name', name, 'expiresAt', expires_at))
+    FROM (SELECT id, name, expires_at FROM expiring_plans WHERE user_id=u.id ORDER BY expires_at, id))` : 'NULL'
   const listed = await db
     .prepare(
-      `SELECT ${USER_COLUMNS.split(', ').map((column) => `u.${column}`).join(', ')}, COUNT(b.id) AS subscription_count
+      `${expiryCte} SELECT ${USER_COLUMNS.split(', ').map((column) => `u.${column}`).join(', ')}, COUNT(b.id) AS subscription_count, ${expiryProjection} AS expiring_plans
        FROM users u
        LEFT JOIN user_plans b ON b.user_id = u.id AND b.status = 'active'
          AND EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=b.plan_id
@@ -269,13 +278,15 @@ export async function listAdminUsers(
     )
     .bind(...binds, limit, offset)
     .all<AdminUserRow>()
-  return listed.results.map((row) => ({ ...rowToAccountUser(row), subscriptionCount: Number(row.subscription_count) }))
+  return listed.results.map((row) => ({ ...rowToAccountUser(row), subscriptionCount: Number(row.subscription_count),
+    ...(row.expiring_plans === null ? {} : { expiringPlans: JSON.parse(row.expiring_plans) as ExpiringPlan[] }),
+  }))
 }
 
 export async function countAdminUsers(db: AppDatabase, filters: AdminUserFilters): Promise<number> {
   const { clause, binds } = adminUserWhere(filters)
   const row = await queryFirst<{ count: number }>(
-    db.prepare(`SELECT COUNT(*) AS count FROM users u ${clause}`).bind(...binds),
+    db.prepare(`${filters.planExpiryDays ? expiringPlansCte : ''} SELECT COUNT(*) AS count FROM users u ${clause}`).bind(...binds),
   )
   return Number(row?.count ?? 0)
 }
