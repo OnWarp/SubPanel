@@ -44,6 +44,22 @@ npm run dev
 
 打开终端显示的本地地址，首次访问时创建管理员。本地 KV 数据保存在 `.wrangler/`，不需要 `.env` 或 `.dev.vars`。
 
+## 新页面先选模板
+
+新页面不要从空白页开始拼。先读 `UI_GUIDE.md` 的“按任务找模板”表，按页面任务选模板：
+
+| 你要做的页面 | 用这个模板 |
+| --- | --- |
+| 管理一批对象：搜索、筛选、翻页、批量操作 | 列表管理页 `ListPage` + `ListResults`（`src/ui/patterns/ListPage.tsx`） |
+| 改一组配置：分组字段、保存、重试、恢复默认 | 设置页 `SettingsPage` + `SettingsSection`（`src/ui/patterns/SettingsPage.tsx`） |
+| 看一个对象的详情：状态、属性、次要操作 | 详情页 `DetailPage` + `DetailAttributes`（`src/ui/patterns/DetailPage.tsx`） |
+
+最小可运行示例在 `src/ui/patterns/__examples__/`（`ListExample.tsx`、`SettingsExample.tsx`、`DetailExample.tsx`），开发环境下可直接打开路由 `/__examples/patterns/:pattern` 查看，`?state=` 切换边界状态（列表 `loading` / `empty` / `error`；设置 `error` / `conflict` / `readonly`；详情 `expired`）。示例路由仅开发环境可见，不进正式导航。
+
+页面规则摘要（完整版见 `UI_GUIDE.md`，含组件索引）：一个页面最多一个主要提交动作；按钮用动词说明实际结果（如“保存设置”，不要用“确定”“提交”）；异步写操作要防重复触发，失败后仍可编辑和重试；字段错误靠近输入框，整页读取错误提供重试；320px 最窄布局无横向溢出；常规模板优先做到无需新增页面 CSS。
+
+改动检查：`npm run check:patterns` 检查本次改动是否选用模板、有无手写按钮类名与业务 CSS 裸色值；`npm run check` 跑完整类型与 lint 检查。
+
 ## 验证与部署
 
 ```powershell
