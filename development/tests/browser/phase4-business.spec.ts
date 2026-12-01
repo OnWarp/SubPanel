@@ -450,26 +450,32 @@ test('real local API covers authorization, redemption, delivery and shell checks
         await page.setViewportSize({ width, height })
         await page.goto('/dashboard')
         await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
+        const trigger = page.getByRole('button', { name: '打开管理菜单' })
+        if (width < 768) {
+          await expect(trigger).toBeVisible()
+          await trigger.click()
+        } else {
+          await expect(trigger).toBeHidden()
+        }
         const metrics = await page.evaluate((currentWidth) => {
-          const overflow = document.documentElement.scrollWidth - window.innerWidth
-          const dock = document.querySelector('.admin-mobile-dock')
-          const selector = currentWidth < 768 ? '.admin-mobile-dock a, .admin-mobile-dock button' : 'a, button'
+          const selector = currentWidth < 768 ? '.admin-drawer :is(a, button), .admin-drawer-toggle' : 'a, button'
           const targets = Array.from(document.querySelectorAll(selector))
-            .filter((element) => (element as HTMLElement).getClientRects().length > 0)
-            .map((element) => {
+            .filter(element => element.getClientRects().length > 0)
+            .map(element => {
               const box = element.getBoundingClientRect()
               return Math.min(box.width, box.height)
             })
           return {
-            overflow,
-            dock: Boolean(dock && getComputedStyle(dock).display !== 'none' && dock.getClientRects().length > 0),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
             minTarget: targets.length ? Math.round(Math.min(...targets)) : 0,
           }
         }, width)
         if (metrics.overflow > 1) throw new Error(`${width}px 横向溢出 ${metrics.overflow}px`)
-        if (width < 768 && !metrics.dock) throw new Error(`${width}px 没有移动底栏`)
-        if (width >= 768 && metrics.dock) throw new Error(`${width}px 仍显示移动底栏`)
-        if (width < 768 && metrics.minTarget < 24) throw new Error(`${width}px 触控目标只有 ${metrics.minTarget}px`)
+        if (width < 768) {
+          if (metrics.minTarget < 44) throw new Error(`${width}px 触控目标只有 ${metrics.minTarget}px`)
+          await page.keyboard.press('Escape')
+          await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+        }
         const contrast = await contrastOf(page, '.workspace-topbar, .admin-desktop-topbar, h1')
         if (contrast < 4.5) throw new Error(`${width}px 标题对比度 ${contrast.toFixed(2)}`)
         await page.screenshot({ path: `${outDir}/viewports/dashboard-${width}.png` })

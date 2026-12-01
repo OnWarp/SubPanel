@@ -2,16 +2,17 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OperationsActions, OperationsFooter } from '../../../src/features/admin/OperationsCard'
 import { AppRouter } from '../../../src/app/router'
 import { navigationActive, userSidebar } from '../../../src/app/navigation'
 import { ToastProvider } from '../../../src/ui/Toast'
 
-const session = vi.hoisted(() => ({ role: 'admin' }))
+const session = vi.hoisted(() => ({ role: 'admin', mobile: false }))
 vi.mock('../../../src/app/session', () => ({
   useSession: () => ({ initialized: true, loading: false, user: { id: 'usr_1', username: 'test', role: session.role }, logout: async () => undefined }),
 }))
+vi.mock('../../../src/app/layout', () => ({ useMobileViewport: () => session.mobile }))
 vi.mock('../../../src/theme/ThemeProvider', () => ({
   useTheme: () => ({ mode: 'light', preference: 'system', setPreference: () => undefined }),
 }))
@@ -22,43 +23,39 @@ vi.mock('react-router-dom', async importOriginal => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
   return { ...actual, Navigate: ({ to }: { to: string }) => createElement('span', { 'data-redirect': to }) }
 })
-function render(path: string, role = 'admin') {
+afterEach(() => vi.unstubAllGlobals())
+
+function render(path: string, role = 'admin', mobile = false) {
+  vi.stubGlobal('document', { hidden: false })
   session.role = role
+  session.mobile = mobile
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] }, createElement(ToastProvider, null, createElement(AppRouter))))
 }
 function nav(html: string, label: string) {
   return html.match(new RegExp(`<nav[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)</nav>`))?.[1] ?? ''
 }
 function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]) }
-function mobileDock(html: string) {
-  return html.match(/<nav[^>]*class="admin-mobile-dock"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? ''
+function drawer(html: string) {
+  return html.match(/<dialog[^>]*class="[^"]*admin-drawer"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? ''
 }
 const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置']
-const mobileDockLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录']
-const mobileDockRoutes = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events']
 
 describe('navigation ownership and route compatibility', () => {
   const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/delivery/tickets', '/system/registration']
-  it('renders seven ungrouped desktop destinations and a single-row mobile dock', () => {
+  it('renders seven ungrouped desktop destinations and a closed mobile drawer with the same destinations', () => {
     const html = render('/invites')
     const sidebar = nav(html, '主导航')
     expect(links(sidebar)).toEqual(desktopDomains)
     expect(sidebar).not.toContain('nav-label')
     expect(sidebar.match(/aria-label="([^"]+)"/g)).toEqual(desktopLabels.map(label => `aria-label="${label}"`))
-    const dock = mobileDock(html)
-    expect(links(dock)).toEqual(mobileDockRoutes)
-    expect([...dock.matchAll(/<span>([^<]*)<\/span>/g)].map(match => match[1])).toEqual(mobileDockLabels)
-    expect(dock).not.toContain('运营管理')
-    expect(dock).not.toContain('系统设置')
-    expect(dock).not.toContain('更多')
-    expect(dock).not.toContain('<button')
-    expect(dock).toMatch(/<a(?=[^>]*href="\/users")(?=[^>]*aria-current="location")(?=[^>]*class="admin-mobile-dock-item active")/)
-    expect(html).not.toContain('更多导航')
-    const css = readFileSync(new URL('../../../src/styles/app.css', import.meta.url), 'utf8')
-    expect(css).toContain('.dock, .admin-mobile-dock { display: none; }')
-    expect(css).toMatch(/:is\(\.dock, \.admin-mobile-dock\) \{[^}]*display:\s*flex[^}]*flex-wrap:\s*nowrap/)
-    expect(css).not.toMatch(/\.admin-mobile-dock \{[^}]*grid-template-columns:\s*repeat\(3/)
-    expect(css).not.toMatch(/\.admin-mobile-dock-item span \{[^}]*text-overflow:\s*ellipsis/)
+    const mobile = render('/invites', 'admin', true)
+    const panel = drawer(mobile)
+    expect(links(panel)).toEqual(desktopDomains)
+    expect([...panel.matchAll(/<span>([^<]*)<\/span>/g)].map(match => match[1])).toEqual(desktopLabels)
+    expect(panel).toMatch(/<a(?=[^>]*href="\/users")(?=[^>]*aria-current="location")/)
+    expect(panel).not.toMatch(/<dialog[^>]* open[ =>]/)
+    expect(mobile).toMatch(/<button(?=[^>]*aria-label="打开管理菜单")(?=[^>]*aria-expanded="false")/)
+    expect(mobile).not.toContain('nav-dock')
     expect(nav(render('/dashboard'), '节点管理导航')).toBe('')
   })
 
@@ -67,7 +64,7 @@ describe('navigation ownership and route compatibility', () => {
     ['套餐管理导航', '/plans', ['/plans', '/delivery/shares', '/delivery/redemptions']],
     ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin']],
     ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps']],
-    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/distribution', '/system/status', '/audit-logs']],
+    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/status', '/audit-logs']],
   ] as const)('keeps %s visible across its routes and highlights the current page and domain', (label, owner, routes) => {
     for (const path of routes) {
       const html = render(path)
@@ -78,13 +75,9 @@ describe('navigation ownership and route compatibility', () => {
       expect(tabs.match(/aria-current="page"/g)).toHaveLength(1)
       expect(sidebar).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
       expect(tabs).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
-      const dock = mobileDock(html)
-      if (mobileDockRoutes.includes(owner)) {
-        expect(dock.match(/aria-current="location"/g)).toHaveLength(1)
-        expect(dock).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
-      } else {
-        expect(dock).not.toContain('aria-current')
-      }
+      const panel = drawer(render(path, 'admin', true))
+      expect(panel.match(/aria-current="location"/g)).toHaveLength(1)
+      expect(panel).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
     }
   })
 
@@ -92,16 +85,20 @@ describe('navigation ownership and route compatibility', () => {
     const html = render('/delivery/redemptions')
     expect(links(nav(html, '套餐管理导航'))).toContain('/delivery/redemptions')
     expect(links(nav(html, '主导航'))).not.toContain('/delivery/redemptions')
-    expect(links(mobileDock(html))).not.toContain('/delivery/redemptions')
+    expect(links(drawer(render('/delivery/redemptions', 'admin', true)))).not.toContain('/delivery/redemptions')
   })
 
-  it('highlights operations in the sidebar and leaves list tabs off the ticket detail', () => {
-    const html = render('/delivery/tickets/tkt_1')
-    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/delivery\/tickets")(?=[^>]*aria-current="location")/)
-    expect(nav(html, '运营管理导航')).toBe('')
-    expect(html).toContain('返回工单')
-    expect(mobileDock(html)).not.toContain('aria-current')
-    expect(mobileDock(html)).not.toContain('/delivery/tickets')
+  it.each([
+    ['/plans/plan_1', '/plans', '套餐管理导航'],
+    ['/delivery/tickets/tkt_1', '/delivery/tickets', '运营管理导航'],
+  ])('highlights the drawer domain without repeating list tabs on %s', (path, owner, label) => {
+    const desktop = render(path)
+    const mobile = render(path, 'admin', true)
+    const destination = new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`)
+    expect(nav(desktop, '主导航')).toMatch(destination)
+    expect(nav(desktop, label)).toBe('')
+    expect(drawer(mobile)).toMatch(destination)
+    expect(nav(mobile, label)).toBe('')
   })
   it('keeps user and settings tab queries on navigation', () => {
     expect(links(nav(render('/invites/?keep=1'), '用户管理子页'))).toEqual(
@@ -110,7 +107,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/status?keep=1')
   })
   it.each([
-    ['/dashboard', '概览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/catalog/groups', '节点组'],
+    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/catalog/groups', '节点组'],
     ['/plans', '套餐管理'], ['/delivery/redemptions', '兑换码'], ['/delivery/shares', '分享管理'], ['/users/usr_2', '用户详情'],
     ['/delivery/tickets', '工单'], ['/delivery/tickets/tkt_1', '工单'], ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'], ['/operations/notices', '公告'], ['/audit-logs', '审计日志'], ['/account', '账户安全'],
@@ -145,19 +142,10 @@ describe('navigation ownership and route compatibility', () => {
   ])('maps legacy location %s to %s and preserves other query parameters', (path, target) => {
     expect(render(path)).toContain(`data-redirect="${target}"`)
   })
-  it('renders the overview heading and seven real metrics, pending work first', () => {
-    const html = render('/dashboard')
-    expect(html).toContain('<header><h1>概览</h1></header>')
-    const section = html.match(/<section[^>]*aria-busy="true"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? ''
-    const labels = [...section.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1])
-    expect(labels).toEqual(['待处理工单', '7 日内到期', '总用户', '有效订阅', '节点', '分组', '计划'])
-    expect(section).toContain('href="/delivery/tickets?status=open"')
-    expect(section).toContain('href="/users?expiry=soon"')
-    expect(section).toContain('href="/users"')
-    expect(section).toContain('href="/catalog/nodes"')
-    expect(section).toContain('href="/catalog/groups"')
-    expect(section).not.toContain('href="/plans"')
-    expect(section).not.toContain('href="/delivery/subscriptions')
+  it('renders the overview title and loading state before metrics arrive', () => {
+    const html = render('/dashboard', 'admin', true)
+    expect(html).toContain('<h1>管理员总览</h1>')
+    expect(html).toContain('content-skeleton')
   })
   it.each([
     ['/plans', '套餐管理'],
@@ -221,30 +209,15 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).toContain('浅色')
     expect(html).toContain('深色')
   })
-  it('keeps the administrator account menu reachable on narrow screens', () => {
-    const html = render('/users')
+  it('keeps a single account menu on mobile with account actions and appearance', () => {
+    const html = render('/users', 'admin', true)
     expect(html).toContain('class="topbar-account"')
-    expect(html.match(/aria-label="管理员账号菜单"/g)?.length).toBe(2)
-  })
-  it('puts operations and system settings on the narrow account menu ahead of the existing items', () => {
-    const html = render('/users')
-    const menus = [...html.matchAll(/<nav[^>]*aria-label="管理员账号菜单"[^>]*>([\s\S]*?)<\/nav>/g)].map(match => match[1])
-    expect(menus).toHaveLength(2)
-    expect(menus[0]).not.toContain('运营管理')
-    expect(menus[0]).not.toContain('系统设置')
-    expect(menus[0]).toContain('href="/account"')
-    const topbar = menus[1] ?? ''
-    const labels = ['运营管理', '系统设置', '账户安全', '外观', '退出登录']
-    let cursor = -1
-    for (const label of labels) {
-      const at = topbar.indexOf(label)
-      expect(at).toBeGreaterThan(cursor)
-      cursor = at
-    }
-    expect(topbar).toContain('href="/delivery/tickets"')
-    expect(topbar).toContain('href="/system/registration"')
-    expect(topbar).toContain('href="/account"')
-    expect(topbar).toContain('退出登录')
+    expect(html.match(/aria-label="管理员账号菜单"/g)).toHaveLength(1)
+    const menu = nav(html, '管理员账号菜单')
+    expect(links(menu)).toEqual(['/account'])
+    expect(menu).toContain('外观')
+    expect(menu).toContain('退出登录')
+    expect(menu).not.toContain('底栏')
   })
   it.each(['/home', '/subscriptions', '/nodes', '/me', '/apps', '/notices', '/kb', '/kb/article_1', '/tickets', '/tickets/tkt_1', '/account', '/entitlement', '/entitlements'])('keeps user route %s reachable with identical desktop and mobile navigation', path => {
     const html = render(path, 'user')
@@ -266,8 +239,8 @@ describe('navigation ownership and route compatibility', () => {
       expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/me")(?=[^>]*aria-current="page")/)
     }
   })
-  it('places support links in Mine, downloads on subscriptions and the home CTA on subscriptions', () => {
-    expect(links(nav(render('/me/support', 'user'), '帮助与支持'))).toEqual(['/notices', '/kb', '/tickets', '/apps'])
+  it('keeps available support links in Mine and the home CTA on subscriptions', () => {
+    expect(links(nav(render('/me/support', 'user'), '帮助与支持'))).toEqual(['/notices', '/tickets'])
     expect(render('/me', 'user')).toContain('href="/me/support"')
     const home = render('/home', 'user')
     expect(home).toContain('打开订阅')
