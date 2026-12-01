@@ -196,6 +196,77 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
   expect(await denied.json()).toEqual(await unknown.json())
 })
 
+it('aligns the overview, list, nodes and delivery for two overlapping owned instances', async () => {
+  const catalog = await readCatalog(env)
+  await writeCatalog(env, { ...catalog, nodes: catalog.nodes.map((node, index) =>
+    ({ ...node, displayName: `N${index + 1}` })) })
+  const stamp = new Date().toISOString()
+  await db.batch([
+    db.prepare("INSERT INTO domains (id,hostname,verification_status,verified_at,created_at,updated_at) VALUES ('stage1','stage1.test','verified',?,?,?)")
+      .bind(stamp, stamp, stamp),
+    db.prepare("INSERT INTO domain_bindings (id,domain_id,purpose,enabled,is_primary,created_at,updated_at) VALUES ('stage1','stage1','subscription',1,1,?,?)")
+      .bind(stamp, stamp),
+  ])
+  const get = (path: string, session = cookie) => call(path, withCookie(session))
+  const copy = (instanceId: string | null, session = cookie) =>
+    call('/api/me/subscriptions/copy', withCookie(session, jsonRequest({ instanceId })))
+  const a = await grant((await def(groupIds.slice(0, 2))).id)
+  const b = await grant((await def(groupIds.slice(1))).id)
+  const oldAlias = 'stage1LegacyAlis' // 16 chars: /sub/ only accepts 16-char alnum aliases (tokenPattern)
+  const oldPath = `/sub/${oldAlias}/clash`
+  await db.prepare("INSERT INTO legacy_subscription_routes VALUES (?,'package',?,NULL)")
+    .bind(await hashToken(oldAlias), a.instance.id).run()
+  expect((await nodeNames(await call(oldPath))).sort()).toEqual(['N1', 'N2'])
+  const credentials = async () => (await db.prepare('SELECT scope, user_plan_id, token_digest, revoked_at FROM subscription_tokens ORDER BY id').all()).results
+  const before = await credentials()
+  const list = await get('/api/me/subscriptions')
+  expect(await list.json()).toMatchObject({
+    plans: { active: 2 },
+    aggregate: { nodeCount: 3, issued: false, subscriptionUrl: 'https://stage1.test/s/••••••••' },
+    packages: expect.arrayContaining([
+      expect.objectContaining({ instanceId: a.instance.id, nodeCount: 2, status: 'active' }),
+      expect.objectContaining({ instanceId: b.instance.id, nodeCount: 2, status: 'active' }),
+    ]),
+  })
+  expect(await credentials()).toEqual(before)
+  const { raw: aggregate } = await changeToken(env, actor, null, actor, 'copy')
+  const seeded = await credentials()
+  const expectCopy = async (instanceId: string | null, raw: string, names: string[]) => {
+    const response = await copy(instanceId)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    const { subscriptionUrl } = await response.json<{ subscriptionUrl: string }>()
+    const url = new URL(subscriptionUrl)
+    expect(url.origin).toBe('https://stage1.test')
+    expect(url.pathname === `/s/${raw}`).toBe(true)
+    expect((await nodeNames(await call(`${url.pathname}/clash`))).sort()).toEqual(names)
+  }
+  const expectSummary = async (active: number, names: string[]) => {
+    const overview = await get('/api/me/overview')
+    expect(await overview.json()).toMatchObject({ plans: { active }, nodeCount: names.length })
+    const nodes = await get('/api/user/subscription/nodes')
+    expect(nodes.status).toBe(200)
+    expect((await nodes.json<{ nodes: { name: string }[] }>()).nodes.map(node => node.name).sort()).toEqual(names)
+  }
+  await expectSummary(2, ['N1', 'N2', 'N3'])
+  await expectCopy(null, aggregate, ['N1', 'N2', 'N3'])
+  await expectCopy(a.instance.id, a.token!, ['N1', 'N2'])
+  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'])
+  const memberCookie = await login('member', 'a synthetic test password')
+  expect((await copy(a.instance.id, memberCookie)).status).toBe(404)
+  expect(await (await get('/api/me/subscriptions', memberCookie)).json()).toMatchObject({
+    plans: { total: 0 }, aggregate: { nodeCount: 0, issued: false }, packages: [],
+  })
+  expect((await nodeNames(await call(oldPath))).sort()).toEqual(['N1', 'N2'])
+  await mutateInstance(db, a.instance.id, { action: 'patch', expiresAt: now }, actor)
+  await expectSummary(1, ['N2', 'N3'])
+  await expectCopy(null, aggregate, ['N2', 'N3'])
+  await expectCopy(a.instance.id, a.token!, [])
+  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'])
+  expect(await nodeNames(await call(oldPath))).toEqual([])
+  expect(await credentials()).toEqual(seeded)
+})
+
 it('preserves the original migrated aggregate URL and direct nodes without a group grant', async () => {
   // Seed the pre-0033 source records so this test exercises the actual migration.
   const stamp = new Date(now).toISOString()
@@ -378,6 +449,14 @@ it('filters protected nodes from package and aggregate pulls, aliases and condit
   const pending = await call(`/sub/${alias}/clash`, { headers: { 'If-None-Match': staleEtag } })
   expect(pending.headers.get('etag')).toBeNull()
   expect(await nodeNames(pending)).toEqual([])
+  const pendingList = await call('/api/me/subscriptions', withCookie(cookie))
+  expect(await pendingList.json()).toMatchObject({ plans: { active: 1, pending: 1 },
+    packages: expect.arrayContaining([expect.objectContaining({
+      instanceId: result.instance.id, status: 'pending', nodeCount: 0, subscriptionUrl: null, copyable: false,
+    })]),
+  })
+  expect((await call('/api/me/subscriptions/copy', withCookie(cookie,
+    jsonRequest({ instanceId: result.instance.id })))).status).toBe(409)
   expect(await db.prepare('SELECT activated_at FROM p5_instance_activations WHERE instance_id=?')
     .bind(result.instance.id).first()).toEqual({ activated_at: null })
   await activateInstance(db, actor, result.instance.id, crypto.randomUUID())
@@ -469,6 +548,18 @@ it('gates sharing on the snapshot and authorizes only the named member and the o
   const etag = fetched.headers.get('etag')!
   expect(await nodeNames(fetched)).toEqual(['Same'])
   expect(await resolve(other)).toEqual([nodeIds[1]])
+  expect(new URL(subscriptionUrl).origin).toBe('https://subs.test')
+  expect(new URL(subscriptionUrl).pathname.startsWith('/sub/')).toBe(true)
+  const nodesPath = `/api/me/shared-plans/${next.membershipId}/nodes`
+  expect(await (await call(nodesPath, withCookie(memberCookie))).json()).toMatchObject({
+    nodes: [{ displayName: 'Same' }],
+  })
+  expect((await call(nodesPath, withCookie(cookie))).status).toBe(404)
+  expect((await action(next.membershipId, 'subscription-link', cookie)).status).toBe(404)
+  expect((await post('/api/me/subscriptions/copy', memberCookie, { instanceId: next.membershipId })).status).toBe(404)
+  expect(await (await call('/api/me/subscriptions', withCookie(memberCookie))).json()).toMatchObject({
+    plans: { active: 1 }, aggregate: { nodeCount: 1 },
+  })
   const conditional = () => call(path, { headers: { 'If-None-Match': etag } })
   expect((await conditional()).status).toBe(304)
   await mutateInstance(db,instance.id,{ action: 'pause' },actor)
