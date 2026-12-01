@@ -1,13 +1,14 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { configurableUserMobileDestinations, isValidUserMobileNavigation, maxUserMobileItems, minUserMobileItems,
   type UserMobileDestinationId } from '../../../shared/user-mobile-navigation'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { resolveUserNavigation, userDestinationMap } from '../../app/user-destinations'
 import { UserMobileDock } from '../../app/UserMobileDock'
-import { Dialog } from '../../ui/Dialog'
-import { Section } from '../../ui/Section'
+import { Button } from '../../ui/Button'
+import { InlineMessage } from '../../ui/InlineMessage'
+import { SettingsActionBar, SettingsConfirmation, SettingsIconButton, SettingsSection } from '../../ui/SettingsActionBar'
 import './user-navigation.css'
 
 const path = '/api/admin/system/user-navigation'
@@ -34,6 +35,8 @@ function label(id: unknown) {
 }
 
 export function UserNavigationSection() {
+  const addHeadingId = useId()
+  const validationId = useId()
   const [base, setBase] = useState<Configuration>()
   const [draft, setDraft] = useState<UserMobileDestinationId[]>([])
   const [latest, setLatest] = useState<Configuration>()
@@ -115,25 +118,27 @@ export function UserNavigationSection() {
   const available = configurableUserMobileDestinations.filter(id => !draft.includes(id))
   const preview = resolveUserNavigation(draft, { knowledge: modules?.knowledge === true, downloads: modules?.downloads === true })
 
-  return <Section title="用户移动端底栏">
-    {error && <p role="alert">{error}</p>}
-    {status && <p role="status">{status}</p>}
-    {!base && (error
-      ? <button className="button" type="button" onClick={() => { setError(''); setAttempt(attempt + 1) }}>重试</button>
-      : <p role="status">正在加载用户导航</p>)}
+  const validationError = !readOnly && draft.length < minUserMobileItems ? '请至少添加一个入口' : ''
+  const retry = !base && error ? () => {
+    setError('')
+    setAttempt(previous => previous + 1)
+  } : undefined
+
+  return <SettingsSection title="用户移动端底栏" error={error} onRetry={retry}
+    status={pending ? '正在保存用户移动端底栏' : status || (!base && !error ? '正在加载用户导航' : '')}>
     {readOnly && <p role="status">{base?.schemaVersion === 1 && !latest
       ? '无法读取已保存的顺序，可以恢复默认并保存'
       : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
-    {latest && <div className="user-navigation-actions">
+    {latest && <SettingsActionBar>
       <p>最新顺序（版本 {latest.revision}）{Array.isArray(latest.items) ? latest.items.map(label).join('、') : '无法读取'}</p>
-      <button className="button" type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</button>
-      {supported(latest) && <button className="button" type="button" onClick={() => {
+      <Button type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</Button>
+      {supported(latest) && <Button type="button" onClick={() => {
         setBase(latest)
         setLatest(undefined)
         setError('')
         setStatus('已采用最新版本，请确认草稿后保存')
-      }}>保留草稿并采用最新版本</button>}
-    </div>}
+      }}>保留草稿并采用最新版本</Button>}
+    </SettingsActionBar>}
     {base && <div className="user-navigation-editor">
       <div>
         <h3>当前底栏</h3>
@@ -144,23 +149,25 @@ export function UserNavigationSection() {
               <span className="user-navigation-name"><Icon aria-hidden="true" size={18} />{label}</span>
               {(id === 'knowledge' || id === 'downloads') && modules?.[id] === false &&
                 <small>模块停用，用户暂不可见</small>}
-              {id === 'me' ? <small>固定末位</small> : <div className="user-navigation-actions">
-                <button className="icon-button" aria-label={`上移${label}`} type="button" disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp size={16} /></button>
-                <button className="icon-button" aria-label={`下移${label}`} type="button" disabled={!canEdit || index >= draft.length - 2} onClick={() => move(index, 1)}><ArrowDown size={16} /></button>
-                <button className="icon-button" aria-label={`移除${label}`} type="button" disabled={!canEdit} onClick={() => edit(draft.filter(item => item !== id))}><X size={16} /></button>
-              </div>}
+              {id === 'me' ? <small>固定末位</small> : <SettingsActionBar>
+                <SettingsIconButton aria-label={`上移${label}`} disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={16} /></SettingsIconButton>
+                <SettingsIconButton aria-label={`下移${label}`} disabled={!canEdit || index >= draft.length - 2} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={16} /></SettingsIconButton>
+                <SettingsIconButton aria-label={`移除${label}`} disabled={!canEdit} onClick={() => edit(draft.filter(item => item !== id))}><X aria-hidden="true" size={16} /></SettingsIconButton>
+              </SettingsActionBar>}
             </li>
           })}
         </ol> : <p>{Array.isArray(base.items) ? base.items.map(label).join('、') : '无法读取已保存的顺序'}</p>}
         {!readOnly && <>
-          <h3>添加板块</h3>
+          <h3 id={addHeadingId}>添加板块</h3>
           {draft.length >= maxUserMobileItems && <p>底栏已满，请先移除一项</p>}
-          <div className="user-navigation-actions">
-            {available.map(id => <button className="button" type="button" key={id} aria-label={`添加${userDestinationMap[id].label}`}
-              disabled={!canEdit || draft.length >= maxUserMobileItems}
-              onClick={() => edit([...draft.slice(0, -1), id, 'me'])}>{userDestinationMap[id].label}</button>)}
+          <div role="group" aria-labelledby={addHeadingId} aria-describedby={validationError ? validationId : undefined}>
+            <SettingsActionBar>
+              {available.map(id => <Button type="button" key={id} aria-label={`添加${userDestinationMap[id].label}`}
+                disabled={!canEdit || draft.length >= maxUserMobileItems}
+                onClick={() => edit([...draft.slice(0, -1), id, 'me'])}>{userDestinationMap[id].label}</Button>)}
+            </SettingsActionBar>
+            {validationError && <div id={validationId}><InlineMessage tone="error">{validationError}</InlineMessage></div>}
           </div>
-          {draft.length < minUserMobileItems && <p>请至少添加一个入口</p>}
         </>}
       </div>
       {(supported(base) || dirty) && <div>
@@ -168,17 +175,12 @@ export function UserNavigationSection() {
         <UserMobileDock dock={preview.dock} preview />
       </div>}
     </div>}
-    {base && canRestore && (!readOnly || !latest) && <div className="user-navigation-actions">
-      <button className="button primary" type="button" disabled={pending || !dirty || !!latest || !isValidUserMobileNavigation(draft)} onClick={() => void save()}>保存</button>
-      <button className="button" type="button" disabled={pending} onClick={() => edit([...base.defaultItems])}>恢复默认</button>
-    </div>}
-    <Dialog open={blocker.state === 'blocked'} title="离开用户导航设置？"
-      onClose={() => blocker.reset?.()}>
-      <p>未保存的草稿将丢失</p>
-      <div className="user-navigation-actions">
-        <button className="button primary" type="button" onClick={() => blocker.reset?.()}>继续编辑</button>
-        <button className="button" type="button" onClick={() => blocker.proceed?.()}>离开</button>
-      </div>
-    </Dialog>
-  </Section>
+    {base && canRestore && (!readOnly || !latest) && <SettingsActionBar>
+      <Button variant="primary" type="button" loading={pending} disabled={!dirty || !!latest || !isValidUserMobileNavigation(draft)} onClick={() => void save()}>保存</Button>
+      <Button type="button" disabled={pending} onClick={() => edit([...base.defaultItems])}>恢复默认</Button>
+    </SettingsActionBar>}
+    <SettingsConfirmation open={blocker.state === 'blocked'} title="离开用户导航设置？"
+      description="未保存的草稿将丢失" cancelLabel="继续编辑" confirmLabel="离开"
+      onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
+  </SettingsSection>
 }

@@ -27,6 +27,32 @@
   white-space: nowrap;
 }
 
+.nav-dock .dock-item {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-body);
+  font-weight: var(--weight-medium);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.nav-dock .dock-item svg {
+  flex: 0 0 auto;
+  width: 23px;
+  height: 23px;
+}
+
 .nav-dock .dock-item.active {
   background: #5e6ad2;
   color: #fff;
@@ -34,6 +60,7 @@
 }
 
 .nav-dock .dock-item span {
+  display: block;
   overflow: visible;
   max-width: none;
   text-overflow: clip;
@@ -273,15 +300,6 @@
 }
 
 @media (width < 768px) {
-  .nav-dock .dock-item {
-    min-width: 0;
-    height: 54px;
-    padding: 0;
-    overflow: visible;
-    gap: 5px;
-    border-radius: var(--radius-pill);
-  }
-
   .node-page .sp-chip { min-height: var(--size-touch-target); }
 }
 

@@ -1,0 +1,13 @@
+.settings-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (width < 768px), (pointer: coarse) {
+  .icon-button.settings-icon-button {
+    width: var(--size-touch-target);
+    height: var(--size-touch-target);
+  }
+}
