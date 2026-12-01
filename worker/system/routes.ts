@@ -17,7 +17,12 @@ import {
 } from './mail-settings.js'
 import { readSystemStatus } from './status.js'
 
+import { getAdminUserNavigation, putAdminUserNavigation } from './user-navigation.js'
+
 export const adminSystemRoutes = new Hono<AppEnv>()
+
+adminSystemRoutes.get('/system/user-navigation', getAdminUserNavigation)
+adminSystemRoutes.put('/system/user-navigation', putAdminUserNavigation)
 
 const registrationBodySchema = z.object({ mode: registrationModeSchema }).strict()
 

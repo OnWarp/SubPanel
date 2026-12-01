@@ -18,6 +18,7 @@ import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
 import { readCronStatus } from './operations/cron.js'
+import { getUserNavigation } from './system/user-navigation.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
 import { adminDomainRoutes, domainProbeRoutes, publicSystemRoutes, userDomainRoutes } from './domains/routes.js'
@@ -54,6 +55,7 @@ app.use('/api/subscriptions', requireAuth)
 app.use('/api/subscriptions/*', requireAuth)
 app.use('/api/user/subscriptions', requireAuth)
 app.use('/api/user/subscriptions/*', requireAuth)
+app.get('/api/user/navigation', requireAuth, getUserNavigation)
 app.use('/api/user/nodes', requireAuth)
 app.use('/api/user/nodes/*', requireAuth)
 app.use('/api/apps', requireAuth)
