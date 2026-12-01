@@ -1,4 +1,5 @@
 import { UserNavigationSection } from './UserNavigationSection'
+import { HomeShortcutsSection } from './HomeShortcutsSection'
 import { NotificationSection } from './NotificationSection'
 import { Input, FormSelect } from '../../ui/Controls'
 import { AdminMailSection } from './AdminMailSection'
@@ -468,7 +469,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications', 'user-navigation']
+const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications', 'user-navigation', 'home-shortcuts']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -494,6 +495,7 @@ export function SystemPage() {
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
         {active === 'notifications' ? <NotificationSection /> : null}
         {active === 'user-navigation' ? <UserNavigationSection /> : null}
+        {active === 'home-shortcuts' ? <HomeShortcutsSection /> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </PageContainer>
