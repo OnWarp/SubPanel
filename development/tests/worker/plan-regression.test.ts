@@ -6,7 +6,7 @@ import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { readCatalog } from '../../../worker/catalog/repository'
 import { parseShareUri } from '../../../worker/import/uri'
-import { readPlanUser } from '../../../worker/plans/entitlements'
+import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
@@ -138,4 +138,63 @@ it('parses every supported client format from plan links for valid and empty sub
       expectNodes(client, await response.text(), 0)
     }
   }
+})
+
+it('deduplicates shared node IDs and preserves the aggregate token across instance lifecycle changes', async () => {
+  const source = await admin('/catalog/sources', {
+    name: 'Exclusive source', type: 'manual',
+    content: `ss://${btoa('aes-128-gcm:fixture')}@two.test:8388#Exclusive`,
+  })
+  expect(source.status).toBe(201)
+  const catalog = await readCatalog(env)
+  const exclusive = catalog.nodes.find(node => node.displayName === 'Exclusive')!
+  const shared = catalog.nodes.find(node => node.displayName === 'Same')!
+  const group = await admin('/catalog/groups', {
+    name: 'Exclusive group', sourceIds: [], includedNodeIds: [exclusive.id], excludedNodeIds: [], nodeOrder: [],
+  })
+  expect(group.status).toBe(201)
+  const { group: { id: exclusiveGroup } } = await group.json<{ group: { id: string } }>()
+
+  const plan = await definition()
+  const other = await definition()
+  await updateDefinition(db, other.id, other.version, { nodeGroupIds: [groupId, exclusiveGroup] }, actor)
+  // Starts 1s before the granted instance so the instant before the grant starts is observable.
+  await assignPlan(env, actor, plan.id, { durationMode: 'permanent', startsAt: now - 2000 }, actor, now)
+  const end = Date.now() + 120_000
+  const { instance, token } = await grant(other.id, end)
+  const user = (await readPlanUser(db, actor))!
+  const resolver = new EntitlementResolver(db)
+  const resolved = async (time: number, id: string | null = null) =>
+    (await resolver.resolve(user, id, time)).nodes.map(node => node.id).sort()
+  expect(await resolved(instance.starts_at - 1)).toEqual([shared.id])
+  expect(await resolved(instance.starts_at)).toEqual([shared.id, exclusive.id].sort())
+  expect(await resolved(end - 1)).toEqual([shared.id, exclusive.id].sort())
+  expect(await resolved(end)).toEqual([shared.id])
+  expect(await resolved(end, instance.id)).toEqual([])
+
+  const { raw: aggregate } = await changeToken(env, actor, null, actor, 'copy')
+  const expectAggregate = async (count: number) => {
+    const response = await publicLink(aggregate, 'clash')
+    expect(response.status).toBe(200)
+    expectNodes('clash', await response.text(), count)
+  }
+  await expectAggregate(2)
+  await mutateInstance(db, instance.id, { action: 'pause' }, actor)
+  await expectAggregate(1)
+  expectNodes('clash', await (await publicLink(token!, 'clash')).text(), 0)
+  await mutateInstance(db, instance.id, { action: 'resume' }, actor)
+  await expectAggregate(2)
+  await mutateInstance(db, instance.id, { action: 'patch', expiresAt: now - 500 }, actor)
+  await expectAggregate(1)
+  expectNodes('clash', await (await publicLink(token!, 'clash')).text(), 0)
+  await mutateInstance(db, instance.id, { action: 'patch', expiresAt: end }, actor)
+  await expectAggregate(2)
+  await mutateInstance(db, instance.id, { action: 'revoke' }, actor)
+  await expectAggregate(1)
+  expect((await publicLink(token!, 'clash')).status).toBe(404)
+  expect((await changeToken(env, actor, null, actor, 'copy')).raw).toBe(aggregate)
+
+  const { raw: reset } = await changeToken(env, actor, null, actor, 'reset')
+  expect((await publicLink(aggregate, 'clash')).status).toBe(404)
+  expectNodes('clash', await (await publicLink(reset, 'clash')).text(), 1)
 })

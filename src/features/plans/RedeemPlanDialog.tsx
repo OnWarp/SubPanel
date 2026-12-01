@@ -13,7 +13,7 @@ import { formatPlanDate, formatPlanTime } from './my-plan-model'
 type RedeemedInstance = ActivationState & { id: string; planId: string; name: string; status: string; startsAt: number; expiresAt: number | null; nodeCount: number }
 type RenewalDates = { beforeExpiry: number; afterExpiry: number }
 type TrafficEstimate = { addedBytes: number; beforeQuotaBytes: number; quotaBytes: number }
-type RedeemResponse = { instance: RedeemedInstance; effect?: RenewalDates | Omit<TrafficEstimate, 'beforeQuotaBytes'> }
+type RedeemResponse = { purpose?: 'create' | 'renew' | 'traffic'; instance: RedeemedInstance; effect?: RenewalDates | Omit<TrafficEstimate, 'beforeQuotaBytes'> }
 type Preview = {
   purpose: 'create' | 'renew' | 'traffic'
   summary: { name: string }
@@ -38,7 +38,7 @@ const redeemErrors: Record<string, string> = {
 
 function redeemMessage(cause: unknown): string {
   if (cause instanceof ApiClientError) {
-    if (cause.code === 'NETWORK_ERROR' || cause.status === 0) return '网络异常，结果可能已生效，请先刷新套餐列表再重试'
+    if (cause.code === 'NETWORK_ERROR' || cause.status === 0) return '网络异常，请在此重试同一笔兑换'
     return redeemErrors[cause.code] ?? cause.message
   }
   return '兑换失败，请稍后重试'
@@ -115,6 +115,8 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
         <div><dt>套餐</dt><dd>{result.instance.name}</dd></div>
         {result.effect && 'beforeExpiry' in result.effect && <div><dt>原到期时间</dt><dd>{formatPlanDate(result.effect.beforeExpiry)}</dd></div>}
         {result.effect && 'quotaBytes' in result.effect && <div><dt>加额后额度</dt><dd>{formatQuotaBytes(result.effect.quotaBytes)}</dd></div>}
+        {(!result.purpose || result.purpose === 'create') && <div><dt>生效方式</dt><dd>{result.instance.activationStatus
+          ? '手动激活，有效期自兑换起算' : '兑换后立即生效'}</dd></div>}
         {result.instance.activationStatus === 'pending' && <div><dt>待激活</dt><dd>截止 {formatPlanTime(result.instance.activationDeadline ?? null)}</dd></div>}
         {result.instance.activationStatus === 'activationExpired' && <div><dt>激活期限已过</dt><dd>请联系管理员</dd></div>}
         <div><dt>有效期至</dt><dd>{result.instance.activationStatus

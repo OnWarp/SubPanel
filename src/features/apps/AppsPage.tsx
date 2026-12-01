@@ -46,7 +46,7 @@ export function AppsPage() {
   const [response, setResponse] = useState<AppsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [platform, setPlatform] = useState<PlatformName>('windows')
+  const [selectedPlatform, setPlatform] = useState<PlatformName>('windows')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -63,6 +63,12 @@ export function AppsPage() {
   }, [])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
+
+  const platforms = useMemo(() => {
+    const available = new Set(response?.apps.flatMap(app => app.platforms.map(entry => entry.platform)))
+    return PLATFORM_TABS.filter(option => available.has(option.value))
+  }, [response])
+  const platform = platforms.find(option => option.value === selectedPlatform)?.value ?? platforms[0]?.value
 
   const entries = useMemo(() => {
     const visible: Array<{ app: UserApp; entry: UserPlatform }> = []
@@ -83,9 +89,9 @@ export function AppsPage() {
       ) : null}
       {!loading && !error && response?.downloadsEnabled ? (
         <>
-          <div className="appu-filters">
-            <SegmentedControl label="平台" value={platform} options={PLATFORM_TABS} onChange={setPlatform} />
-          </div>
+          {platform && <div className="appu-filters">
+            <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} />
+          </div>}
           {entries.length ? (
             <div className="appu-grid">
               {entries.map(({ app, entry }) => (
