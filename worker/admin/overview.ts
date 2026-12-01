@@ -1,3 +1,7 @@
+import type { AdminOverview, NotificationOverviewState, OverviewSystemStatus } from '../../shared/admin-overview.js'
+import { liveNotificationEvents } from '../../shared/notification-events.js'
+import { getSetting } from '../db/settings-repository.js'
+import { connectionIsVerified, notificationSwitch } from '../notifications/delivery.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -17,7 +21,7 @@ async function collect<T>(collectedAt: string, read: () => Promise<T>) {
   }
 }
 
-async function catalogCounts(env: DataEnv) {
+async function catalogCounts(env: DataEnv, onDatabaseRead: () => void) {
   if (!await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) {
     const { nodes, sources } = await readCatalogKv(env.DATA)
     const monitored = sources.filter(source => source.enabled && source.type === 'remote' && source.lastAttemptAt)
@@ -31,7 +35,7 @@ async function catalogCounts(env: DataEnv) {
       latestFailureAt: failures.map(source => source.lastAttemptAt!).sort().at(-1) ?? null,
     }
   }
-  return (await env.DB.prepare(`SELECT (SELECT count(*) FROM nodes WHERE enabled=1) AS enabledNodes,
+  const counts = (await env.DB.prepare(`SELECT (SELECT count(*) FROM nodes WHERE enabled=1) AS enabledNodes,
     count(*) FILTER (WHERE enabled=1) AS enabledSources,
     count(*) FILTER (WHERE last_error_code IS NOT NULL) AS failedSources,
     count(*) FILTER (WHERE enabled=1 AND type='remote' AND last_attempt_at IS NOT NULL) AS monitoredSources,
@@ -40,13 +44,17 @@ async function catalogCounts(env: DataEnv) {
     FROM sources`).first<{
     enabledNodes: number; enabledSources: number; failedSources: number; monitoredSources: number; monitoredFailures: number; latestFailureAt: string | null
   }>())!
+  onDatabaseRead()
+  return counts
 }
 
-async function countEnabledUsers(env: DataEnv) {
+async function countEnabledUsers(env: DataEnv, onDatabaseRead: () => void) {
   if (!await isModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)) {
     return (await readAccountsKv(env.DATA)).users.filter(user => user.enabled && !user.deletedAt).length
   }
-  return (await env.DB.prepare('SELECT count(*) AS count FROM users WHERE enabled=1 AND deleted_at IS NULL').first<number>('count')) ?? 0
+  const count = (await env.DB.prepare('SELECT count(*) AS count FROM users WHERE enabled=1 AND deleted_at IS NULL').first<number>('count')) ?? 0
+  onDatabaseRead()
+  return count
 }
 
 function countExpiring(db: D1Database, now: number, end: number) {
@@ -54,35 +62,87 @@ function countExpiring(db: D1Database, now: number, end: number) {
     JOIN users u ON u.id=b.user_id WHERE u.enabled=1 AND u.deleted_at IS NULL`).bind(now, now, end).first<number>('count')
 }
 
-type SystemState = 'normal' | 'error' | 'disabled' | 'no_data' | 'stale'
-function status(id: string, state: SystemState, collectedAt: string, reason?: string, observedAt?: string) {
-  return { id, state, collectedAt, availability: state === 'no_data' || state === 'disabled' ? state : 'available', reason, observedAt }
+async function readNotificationStatus(env: Env, onDatabaseRead: () => void) {
+  const enabled = await getSetting(env.DB, notificationSwitch)
+  onDatabaseRead()
+  if (enabled !== 'true') return { state: 'unconfigured' as const }
+
+  // Use the last terminal outcome per eligible target and event, scoped to
+  // the current connection and address versions.
+  const { results } = await env.DB.prepare(`SELECT c.secret_ref, c.credential_hash,
+      o.status, o.delivered_at
+    FROM notification_rules r
+    JOIN notification_targets t ON t.id=r.target_id
+    JOIN notification_connections c ON c.id=t.connection_id
+    LEFT JOIN notification_outbox o ON o.id=(
+      SELECT id FROM notification_outbox
+      WHERE target_id=t.id AND event_key=r.event_key AND connection_version=c.version
+        AND address_version=t.address_version AND status IN ('sent','failed')
+      ORDER BY id DESC LIMIT 1
+    )
+    WHERE r.event_key IN (?,?) AND r.enabled=1 AND r.mode='immediate' AND r.outcome IN ('any','success')
+      AND c.channel='telegram' AND c.verified_at IS NOT NULL
+      AND t.enabled=1 AND t.verified_at IS NOT NULL AND t.verified_connection_version=c.version`)
+    .bind(...liveNotificationEvents).all<{
+      secret_ref: string; credential_hash: string | null; status: 'sent' | 'failed' | null; delivered_at: number | null
+    }>()
+  const verified = await Promise.all(results.map(row => connectionIsVerified(env, row)))
+  const active = results.filter((_, index) => verified[index])
+  const lastSent = active.reduce((latest, row) => Math.max(latest, row.delivered_at ?? 0), 0)
+  const state: NotificationOverviewState = active.length === 0 ? 'unconfigured'
+    : active.some(row => row.status === 'failed') ? 'failed'
+    : active.some(row => row.status === 'sent') ? 'sent' : 'awaiting_delivery'
+  return { state, observedAt: state === 'sent' && lastSent ? new Date(lastSent).toISOString() : undefined }
 }
 
-export async function readAdminOverview(env: DataEnv, now = Date.now()) {
+function status(id: OverviewSystemStatus['id'], state: OverviewSystemStatus['state'], collectedAt: string,
+  reason?: string, observedAt?: string): OverviewSystemStatus {
+  return {
+    id, state, collectedAt, availability: state === 'no_data' || state === 'disabled' ? state : 'available',
+    readAvailability: 'available', reason, observedAt,
+  }
+}
+
+export async function readAdminOverview(env: Env, now = Date.now()): Promise<AdminOverview> {
   const generatedAt = new Date(now).toISOString()
-  const [catalog, users, week, day, nodeRefresh, cron] = await Promise.all([
-    collect(generatedAt, () => catalogCounts(env)),
-    collect(generatedAt, () => countEnabledUsers(env)),
+  let databaseRead = false
+  const onDatabaseRead = () => { databaseRead = true }
+  const [catalog, users, week, day, nodeRefresh, cron, notifications] = await Promise.all([
+    collect(generatedAt, () => catalogCounts(env, onDatabaseRead)),
+    collect(generatedAt, () => countEnabledUsers(env, onDatabaseRead)),
     collect(generatedAt, () => countExpiring(env.DB, now, now + 7 * DAY_MS)),
     collect(generatedAt, () => countExpiring(env.DB, now, now + DAY_MS)),
     collect(generatedAt, () => readNodeRefresh(env.DB, generatedAt)),
     collect(generatedAt, () => readCronStatus(env.DATA)),
+    collect(generatedAt, () => readNotificationStatus(env, onDatabaseRead)),
   ])
   const counts = catalog.data
   const cronRecord = cron.data
-  const systemStatuses = [
+  const databaseAvailable = databaseRead || [week, day, nodeRefresh].some(block => block.availability === 'available')
+  const notificationState = notifications.data?.state ?? 'unavailable'
+  const notificationLegacyState = {
+    unconfigured: 'disabled', awaiting_delivery: 'no_data', sent: 'normal', failed: 'error', unavailable: 'no_data',
+  } as const
+  const systemStatuses: OverviewSystemStatus[] = [
     counts?.monitoredFailures
       ? status('sources', 'error', generatedAt, '有启用的远程来源刷新失败', counts.latestFailureAt ?? undefined)
-      : status('sources', counts?.monitoredSources ? 'normal' : 'no_data', generatedAt,
+      : { ...status('sources', counts?.monitoredSources ? 'normal' : 'no_data', generatedAt,
         catalog.availability === 'unavailable' ? '来源状态读取失败' : undefined),
+        ...(catalog.availability === 'unavailable' ? { readAvailability: catalog.availability } : {}) },
     cronRecord
       ? { ...status('scheduler', cronRecord.status === 'failed' ? 'error' : 'normal', generatedAt,
         cronRecord.status === 'failed' ? '最近一次单源调度失败' : cronRecord.status === 'idle' ? '当轮无到期来源' : '最近一次单源调度成功',
         cronRecord.finishedAt), startedAt: cronRecord.ranAt, sourceId: cronRecord.sourceId }
-      : status('scheduler', 'no_data', generatedAt, cron.availability === 'unavailable' ? '调度状态读取失败' : undefined),
-    status('database', 'no_data', generatedAt),
-    status('notifications', 'disabled', generatedAt),
+      : { ...status('scheduler', 'no_data', generatedAt, cron.availability === 'unavailable' ? '调度状态读取失败' : undefined),
+        ...(cron.availability === 'unavailable' ? { readAvailability: cron.availability } : {}) },
+    databaseAvailable ? status('database', 'normal', generatedAt)
+      : { ...status('database', 'no_data', generatedAt, '数据库读取失败'), readAvailability: 'unavailable' },
+    {
+      ...status('notifications', notificationLegacyState[notificationState], generatedAt, undefined,
+        notifications.data?.observedAt),
+      ...(notificationState === 'unavailable' ? { readAvailability: 'unavailable' as const } : {}),
+      notificationState,
+    },
   ]
   const serviceAvailable = [catalog, users, week, day, nodeRefresh].some(block => block.availability === 'available')
   return {

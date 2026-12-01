@@ -1,3 +1,4 @@
+import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, ApiClientError } from '../../app/api'
@@ -15,31 +16,13 @@ const jobLabels = {
   queued: '排队', running: '运行中', success: '成功', partial: '部分成功',
   failed: '失败', interrupted: '中断', empty: '无可拉取来源',
 }
-type Job = {
-  id: string
-  status: keyof typeof jobLabels
-  trigger: 'manual' | 'scheduled'
-  startedAt: string | null
-  finishedAt: string | null
-  busy: number
-  completed: number
-  total: number
-  succeeded: number
-  failed: number
-  skipped: number
-  errorCode: string | null
-}
-type NodeRefresh = {
-  current: Job | null
-  lastCompleted: Job | null
-  lastAttempt: Job | null
-  lastAllSucceededAt: string | null
-}
-
 const systemLabels = { sources: '节点来源', scheduler: '调度任务', database: '数据库', notifications: '通知投递' }
 const stateLabels = { normal: '正常', error: '异常', disabled: '未启用', no_data: '暂无数据', stale: '数据过期' }
+const notificationLabels: Record<NotificationOverviewState, string> = {
+  unconfigured: '未配置', awaiting_delivery: '已配置尚无投递', sent: '最近成功', failed: '存在失败', unavailable: '读取失败',
+}
 const systemLinks: Partial<Record<keyof typeof systemLabels, string>> = {
-  sources: '/catalog/sources', scheduler: '/system/status',
+  sources: '/catalog/sources', scheduler: '/system/status', notifications: '/system/notifications',
 }
 const itemLabels = { success: '成功', failed: '失败', skipped: '跳过' }
 const dataLabels = { updated: '节点已提交', retained: '保留旧节点', no_data: '无旧节点' }
@@ -55,20 +38,6 @@ const metrics = [
   { id: 'enabledUsers', label: '有效用户', to: '/users?status=enabled' },
   { id: 'expiringPlans', label: '7 天内到期套餐', to: '/users?expiry=plans-7d' },
 ] as const
-type Overview = {
-  availability: 'available' | 'unavailable'
-  metrics: Record<(typeof metrics)[number]['id'], number | null>
-  nodeRefresh: { data: NodeRefresh | null }
-  attentionItems: { sourceFailures: number | null; expiringPlans: number | null }
-  systemStatuses: {
-    id: keyof typeof systemLabels
-    state: keyof typeof stateLabels
-    reason?: string
-    observedAt?: string
-    sourceId?: string
-  }[]
-  subscriptionAccess: { availability: 'no_data' }
-}
 type Item = {
   sourceId: string
   name: string
@@ -169,8 +138,56 @@ function RefreshHistory() {
   </>
 }
 
+const attentionLinks = [
+  { key: 'sourceFailures', label: '来源刷新失败', suffix: '个来源刷新失败', to: '/catalog/sources?status=error' },
+  { key: 'expiringPlans', label: '24 小时内到期套餐', suffix: '个套餐将在 24 小时内到期', to: '/users?expiry=plans-24h' },
+] as const
+
+function OverviewAttention({ items, refreshing, onRetry }: {
+  items: AdminOverview['attentionItems']; refreshing: boolean; onRetry: () => void
+}) {
+  const hasAttention = items.availability !== 'available' || attentionLinks.some(item => items[item.key] !== 0)
+  if (!hasAttention) return null
+  return <section aria-labelledby="overview-attention-title" aria-busy={refreshing}>
+    <h2 id="overview-attention-title">待处理事项</h2>
+    <p>上次读取 · <time dateTime={items.collectedAt}>{date(items.collectedAt)}</time>{refreshing && ' · 正在刷新'}</p>
+    <ul>{attentionLinks.map(item => {
+      const count = items[item.key]
+      if (count === 0) return null
+      return <li key={item.key}>{count === null ? <>
+        {item.label} · 暂时无法读取{' '}
+        <button className="button ghost" type="button" disabled={refreshing} onClick={onRetry}>重试</button>
+      </> : <Link to={item.to}>{count} {item.suffix}</Link>}</li>
+    })}</ul>
+  </section>
+}
+
+export function OverviewSummary({ overview, refreshing, onRetry }: {
+  overview: AdminOverview; refreshing: boolean; onRetry: () => void
+}) {
+  return <>
+    <dl className="admin-overview-metrics" aria-label="关键指标">{metrics.map(metric =>
+      <div key={metric.id}><dt>{metric.label}</dt><dd><Link to={metric.to}>{overview.metrics[metric.id] ?? '—'}</Link></dd></div>
+    )}</dl>
+
+    <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
+
+    <section aria-labelledby="overview-system-title">
+      <h2 id="overview-system-title">系统状态</h2>
+      <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
+        <tbody>{overview.systemStatuses.map(item => <tr key={item.id}>
+          <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}</th>
+          <td>{item.notificationState ? notificationLabels[item.notificationState]
+            : item.readAvailability === 'unavailable' ? '读取失败' : stateLabels[item.state]}</td>
+          <td>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
+        </tr>)}</tbody>
+      </table>
+    </section>
+  </>
+}
+
 export function DashboardPage() {
-  const [overview, setOverview] = useState<Overview | null>(null)
+  const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [current, setCurrent] = useState<Job | null>(null)
   const [detailsId, setDetailsId] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -178,6 +195,8 @@ export function DashboardPage() {
   const [actionError, setActionError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [settledRevision, setSettledRevision] = useState(-1)
+  const refreshing = settledRevision !== revision
   const [visible, setVisible] = useState(() => !document.hidden)
   const requestId = useRef<string | null>(null)
 
@@ -189,17 +208,15 @@ export function DashboardPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    api<Overview>(overviewPath, { signal: controller.signal }).then(data => {
+    api<AdminOverview>(overviewPath, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return
-      if (data.availability === 'unavailable') {
-        setLoadError('状态服务暂不可用')
-        return
-      }
+      setLoadError(data.availability === 'unavailable' ? '状态服务暂不可用' : '')
       setOverview(data)
       setCurrent(data.nodeRefresh.data?.current ?? null)
-      setLoadError('')
     }).catch(() => {
       if (!controller.signal.aborted) setLoadError('状态服务暂不可用')
+    }).finally(() => {
+      if (!controller.signal.aborted) setSettledRevision(revision)
     })
     return () => controller.abort()
   }, [revision])
@@ -261,14 +278,14 @@ export function DashboardPage() {
 
   const refresh = overview?.nodeRefresh.data
   const last = refresh?.lastAttempt
-  const hasAttention = Boolean(overview?.attentionItems.sourceFailures || overview?.attentionItems.expiringPlans)
+  const retryOverview = () => setRevision(n => n + 1)
   return <PageContainer width="list">
     <PageHeader title="管理员总览" actions={
       <button className="button primary" type="button" disabled={submitting || !!activeId || !overview || !!loadError}
         onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</button>
     } />
     <div className="admin-overview">
-      {loadError && <ErrorState message={loadError} onRetry={() => setRevision(n => n + 1)} />}
+      {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
       {actionError && <p role="alert">{actionError}</p>}
       {!overview && !loadError && <Skeleton />}
       {overview && <>
@@ -297,32 +314,7 @@ export function DashboardPage() {
           {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
         </section>
 
-        <dl className="admin-overview-metrics" aria-label="关键指标">{metrics.map(metric =>
-          <div key={metric.id}><dt>{metric.label}</dt><dd><Link to={metric.to}>{overview.metrics[metric.id] ?? '—'}</Link></dd></div>
-        )}</dl>
-
-        {hasAttention && <section aria-labelledby="overview-attention-title">
-          <h2 id="overview-attention-title">待处理事项</h2>
-          <ul>
-            {!!overview.attentionItems.sourceFailures && <li><Link to="/catalog/sources?status=error">{overview.attentionItems.sourceFailures} 个来源刷新失败</Link></li>}
-            {!!overview.attentionItems.expiringPlans && <li><Link to="/users?expiry=plans-24h">{overview.attentionItems.expiringPlans} 个套餐将在 24 小时内到期</Link></li>}
-          </ul>
-        </section>}
-
-        <section aria-labelledby="overview-system-title">
-          <h2 id="overview-system-title">系统状态</h2>
-          <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
-            <tbody>{overview.systemStatuses.map(item => <tr key={item.id}>
-              <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}</th>
-              <td>{stateLabels[item.state]}</td>
-              <td>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
-            </tr>)}</tbody>
-          </table>
-        </section>
-
-        <section aria-labelledby="overview-access-title"><h2 id="overview-access-title">最近订阅访问</h2>
-          <p>{overview.subscriptionAccess.availability === 'no_data' && '暂无数据'}</p>
-        </section>
+        <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} />
       </>}
     </div>
   </PageContainer>

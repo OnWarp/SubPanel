@@ -1,8 +1,14 @@
 import { createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import notificationSql from '../../../migrations/0045_notification_tables.sql?raw'
 import planSql from '../../../migrations/0031_plan_schema.sql?raw'
 import refreshSql from '../../../migrations/0046_catalog_refresh_jobs.sql?raw'
+import { readAdminOverview } from '../../../worker/admin/overview.js'
+import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch.js'
+import { putSetting } from '../../../worker/db/settings-repository.js'
+import { credentialHash } from '../../../worker/notifications/telegram.js'
+import { DAY_MS } from '../../../worker/plans/expiry-window.js'
 import { app } from '../../../worker/app.js'
 import { createSource, refreshSource } from '../../../worker/catalog/import-service.js'
 import { readCatalog } from '../../../worker/catalog/repository.js'
@@ -24,7 +30,7 @@ beforeEach(async () => {
   await resetData()
   await emptyDatabase()
   await enableD1Modules()
-  await env.DB.batch([...splitSqlStatements(planSql), ...splitSqlStatements(refreshSql)].map(sql => env.DB.prepare(sql)))
+  await env.DB.batch([...splitSqlStatements(planSql), ...splitSqlStatements(notificationSql), ...splitSqlStatements(refreshSql)].map(sql => env.DB.prepare(sql)))
 })
 
 describe('administrator overview', () => {
@@ -42,11 +48,99 @@ describe('administrator overview', () => {
         data: { current: null, lastCompleted: null, lastAllSucceededAt: null } },
       systemStatuses: expect.arrayContaining([
         expect.objectContaining({ id: 'sources', state: 'no_data' }),
-        expect.objectContaining({ id: 'notifications', state: 'disabled' }),
+        expect.objectContaining({ id: 'notifications', state: 'disabled', notificationState: 'unconfigured' }),
+        expect.objectContaining({ id: 'database', state: 'normal' }),
       ]),
       attentionItems: { sourceFailures: 0, expiringPlans: 0 },
       subscriptionAccess: { availability: 'no_data' },
     })
+  })
+
+  it('distinguishes notification states and ignores obsolete and disabled deliveries', async () => {
+    const now = Date.now()
+    const credential = '123:fixture'
+    const overviewEnv = { DATA: env.DATA, DB: env.DB, TELEGRAM_BOT_TEST: credential } as Env
+    const notification = async () => (await readAdminOverview(overviewEnv, now)).systemStatuses.find(row => row.id === 'notifications')
+    expect(await notification()).toMatchObject({ notificationState: 'unconfigured' })
+    await putSetting(env.DB, 'notifications_enabled', true)
+    const addTarget = (id: string) => env.DB.batch([
+      env.DB.prepare(`INSERT INTO notification_targets
+        (id,connection_id,name,address,enabled,verified_at,verified_connection_version)
+        VALUES (?,'connection',?,'123',1,?,1)`).bind(id, id, now),
+      env.DB.prepare(`INSERT INTO notification_rules(target_id,event_key,enabled)
+        VALUES (?,'user.registered',1)`).bind(id),
+    ])
+    await env.DB.prepare(`INSERT INTO notification_connections
+      (id,channel,name,secret_ref,verified_at,credential_hash)
+      VALUES ('connection','telegram','test','TELEGRAM_BOT_TEST',?,?)`).bind(now, await credentialHash(credential)).run()
+    await addTarget('current')
+    await addTarget('old')
+    expect(await notification()).toMatchObject({ notificationState: 'awaiting_delivery' })
+    const deliver = (target: string, status: 'sent' | 'failed', addressVersion = 1) => env.DB.prepare(`INSERT INTO notification_outbox
+      (target_id,event_id,event_key,dedupe_key,connection_version,address_version,snapshot,created_at,expires_at,next_attempt_at,status,delivered_at)
+      VALUES (?,'event','user.registered',?,1,?,'{}',?,?,?,?,?)`)
+      .bind(target, crypto.randomUUID(), addressVersion, now, now + DAY_MS, now, status, status === 'sent' ? now : null).run()
+    await deliver('current', 'sent')
+    expect(await notification()).toMatchObject({ notificationState: 'sent', observedAt: new Date(now).toISOString() })
+    await deliver('old', 'failed')
+    expect(await notification()).toMatchObject({ notificationState: 'failed' })
+    await env.DB.prepare("UPDATE notification_targets SET enabled=0 WHERE id='old'").run()
+    await deliver('current', 'failed', 2)
+    expect(await notification()).toMatchObject({ notificationState: 'sent' })
+    await env.DB.prepare("UPDATE notification_connections SET credential_hash='rotated'").run()
+    expect(await notification()).toMatchObject({ notificationState: 'unconfigured' })
+    await env.DB.prepare('DROP TABLE notification_outbox').run()
+    const result = await readAdminOverview(overviewEnv, now)
+    expect(result.systemStatuses).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'notifications', notificationState: 'unavailable', readAvailability: 'unavailable' }),
+      expect.objectContaining({ id: 'database', state: 'normal' }),
+    ]))
+    expect(result.metrics.expiringPlans).toBe(0)
+  })
+
+  it('counts three expiring instances and drills down to the two matching users with dates', async () => {
+    await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)
+    await setupAdmin()
+    const now = Date.now()
+    const timestamp = new Date(now).toISOString()
+    for (const id of ['usr_2', 'usr_3']) {
+      await env.DB.prepare(`INSERT INTO users (id,username,role,enabled,password_algorithm,password_iterations,
+        password_salt,password_hash,session_version,created_at,updated_at)
+        SELECT ?,?,'user',1,password_algorithm,password_iterations,password_salt,password_hash,0,?,?
+        FROM users WHERE id='usr_1'`).bind(id, id, timestamp, timestamp).run()
+    }
+    const fixtures = [
+      { id: 'p1', user: 'usr_2', name: '套餐一', expiresAt: now + 2 * DAY_MS },
+      { id: 'p2', user: 'usr_2', name: '套餐二', expiresAt: now + 3 * DAY_MS },
+      { id: 'p3', user: 'usr_3', name: '套餐三', expiresAt: now + 6 * DAY_MS },
+      { id: 'p4', user: 'usr_3', name: '窗口外', expiresAt: now + 8 * DAY_MS },
+    ]
+    for (const fixture of fixtures) {
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO plan_definitions (id,name,created_at,updated_at) VALUES (?,?,?,?)')
+          .bind(fixture.id, fixture.name, timestamp, timestamp),
+        env.DB.prepare(`INSERT INTO user_plans (id,user_id,plan_id,starts_at,expires_at,status,source,created_at,updated_at)
+          VALUES (?,?,?,?,?,'active','admin',?,?)`)
+          .bind(fixture.id, fixture.user, fixture.id, now, fixture.expiresAt, timestamp, timestamp),
+      ])
+    }
+    expect((await readAdminOverview(env, now)).metrics.expiringPlans).toBe(3)
+    const response = await app.fetch(new Request(`${TEST_ORIGIN}/api/admin/users?expiry=plans-7d`, {
+      headers: { cookie: await login() },
+    }), env, createExecutionContext())
+    expect(response.status).toBe(200)
+    const plan = ({ id, name, expiresAt }: typeof fixtures[number]) => ({ id, name, expiresAt })
+    expect(await response.json()).toMatchObject({ total: 2, users: [
+      { id: 'usr_2', expiringPlans: fixtures.slice(0, 2).map(plan) },
+      { id: 'usr_3', expiringPlans: [plan(fixtures[2])] },
+    ] })
+  })
+
+  it('reports a failed attention query independently from a successful zero count', async () => {
+    await env.DB.prepare('ALTER TABLE sources RENAME COLUMN last_error_code TO missing_error_code').run()
+    const result = await readAdminOverview(env)
+    expect(result.availability).toBe('available')
+    expect(result.attentionItems).toMatchObject({ availability: 'partial', sourceFailures: null, expiringPlans: 0 })
   })
 
   it('records exclusions without calling a source or marking the round successful', async () => {
