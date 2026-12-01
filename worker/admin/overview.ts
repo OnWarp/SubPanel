@@ -1,3 +1,4 @@
+import { apiError } from '../platform/api-error.js'
 import type { AdminOverview, NotificationOverviewState, OverviewSystemStatus } from '../../shared/admin-overview.js'
 import { liveNotificationEvents } from '../../shared/notification-events.js'
 import { getSetting } from '../db/settings-repository.js'
@@ -5,7 +6,7 @@ import { connectionIsVerified, notificationSwitch } from '../notifications/deliv
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
-import { enqueueRefreshJob, getRefreshJob, listRefreshJobs, readNodeRefresh, readRefreshDetails, runRefreshStep } from '../catalog/refresh-jobs.js'
+import { enqueueRefreshJob, getRefreshJob, listRefreshJobs, readNodeRefresh, readRefreshAttempts, readRefreshDetails } from '../catalog/refresh-jobs.js'
 import { readCatalogKv } from '../catalog/repository.js'
 import { ACCOUNTS_D1_READY_KEY, CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
 import { readAccountsKv } from '../accounts/repository.js'
@@ -174,33 +175,35 @@ adminOverviewRoutes.get('/overview', async c => c.json(await readAdminOverview(c
 
 const jobs = '/catalog/refresh-jobs'
 
-// A background window can finish small runs after navigation. Longer runs use
-// the same leased step from the progress screen, one bounded source per step.
-async function runRefreshWindow(env: DataEnv, id: string) {
-  const stopAt = Date.now() + 8_000
-  let job = await runRefreshStep(env, id)
-  while (job.status === 'running' && !job.busy && Date.now() < stopAt) {
-    job = await runRefreshStep(env, id)
-  }
-  return job
-}
-
 adminOverviewRoutes.get(jobs, async c => c.json({ jobs: await listRefreshJobs(c.env.DB) }))
 adminOverviewRoutes.post(jobs, async c => {
   const { requestId } = await readJson(c, z.object({ requestId: z.uuid() }))
-  const job = await enqueueRefreshJob(c.env, requestId)
-  if (job.status === 'queued') {
-    c.executionCtx.waitUntil(runRefreshWindow(c.env, job.id).catch(() => console.warn('catalog_refresh_step_failed')))
+  const existing = await c.env.DB.prepare('SELECT job_id FROM catalog_refresh_requests WHERE id=?')
+    .bind(requestId).first<string>('job_id')
+  if (existing) return c.json({ job: await getRefreshJob(c.env.DB, existing) }, 202)
+  const queue = c.env.CATALOG_REFRESH_QUEUE
+  if (!queue) throw apiError(503, 'REFRESH_QUEUE_UNAVAILABLE', '拉取执行服务暂不可用')
+  try {
+    // Publish before creating the request so a saved job always has a durable wakeup.
+    await queue.send({ requestId }, { delaySeconds: 1 })
+  } catch {
+    throw apiError(503, 'REFRESH_QUEUE_UNAVAILABLE', '拉取执行服务暂不可用')
   }
-  return c.json({ job }, 202)
+  return c.json({ job: await enqueueRefreshJob(c.env, requestId) }, 202)
 })
+
 adminOverviewRoutes.get(`${jobs}/:id`, async c => c.json({ job: await getRefreshJob(c.env.DB, c.req.param('id')) }))
-adminOverviewRoutes.post(`${jobs}/:id/run`, async c => {
-  const step = runRefreshStep(c.env, c.req.param('id'))
-  c.executionCtx.waitUntil(step.catch(() => {}))
-  return c.json({ job: await step })
-})
 adminOverviewRoutes.get(`${jobs}/:id/items`, async c => {
   const job = await getRefreshJob(c.env.DB, c.req.param('id'))
   return c.json(await readRefreshDetails(c.env.DB, job.id))
+})
+
+adminOverviewRoutes.get(`${jobs}/:id/attempts`, async c => {
+  const job = await getRefreshJob(c.env.DB, c.req.param('id'))
+  const parsed = z.object({ time: z.iso.datetime(), id: z.uuid() }).optional().safeParse(
+    c.req.query('beforeTime') !== undefined || c.req.query('beforeId') !== undefined
+      ? { time: c.req.query('beforeTime'), id: c.req.query('beforeId') } : undefined,
+  )
+  if (!parsed.success) throw apiError(400, 'REFRESH_CURSOR_INVALID', '尝试记录游标无效')
+  return c.json(await readRefreshAttempts(c.env.DB, job.id, parsed.data))
 })

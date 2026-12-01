@@ -100,13 +100,15 @@ export async function enqueueRefreshJob(env: DataEnv, requestId: string) {
   return getRefreshJob(db, request.results[0].job_id)
 }
 
-export async function runRefreshStep(env: DataEnv, id: string, fetcher?: typeof fetch) {
+export async function runRefreshStep(env: DataEnv, id: string, fetcher?: typeof fetch, completed?: number) {
   const db = env.DB
   const now = Date.now()
   const claimed = await db.prepare(`UPDATE catalog_refresh_jobs
     SET status='running', working=1, started_at=coalesce(started_at,?), lease_until=?
-    WHERE id=? AND ${active} AND working=0 AND lease_until > ?`)
-    .bind(iso(now), iso(now + leaseMs), id, iso(now)).run()
+    WHERE id=? AND ${active} AND working=0 AND lease_until > ?
+      AND (? IS NULL OR ?=(SELECT count(*) FROM catalog_refresh_items
+        WHERE job_id=? AND in_scope=1 AND outcome IS NOT NULL))`)
+    .bind(iso(now), iso(now + leaseMs), id, iso(now), completed ?? null, completed ?? null, id).run()
   if (!claimed.meta.changes) return getRefreshJob(db, id)
 
   try {
@@ -139,7 +141,7 @@ export async function runRefreshStep(env: DataEnv, id: string, fetcher?: typeof 
     const finished = iso()
     await db.batch([
       db.prepare(`UPDATE catalog_refresh_items SET outcome=?,error_code=?,duration_ms=?,data_state=?,added=?,updated=?,removed=?
-        WHERE job_id=? AND source_id=? AND EXISTS (SELECT 1 FROM catalog_refresh_jobs
+        WHERE job_id=? AND source_id=? AND outcome IS NULL AND EXISTS (SELECT 1 FROM catalog_refresh_jobs
           WHERE id=? AND status='running' AND working=1 AND lease_until>?)`)
         .bind(outcome, errorCode, Date.now() - now, dataState, changes?.added ?? null, changes?.updated ?? null,
           changes?.removed ?? null, id, item.source_id, id, finished),
@@ -165,21 +167,108 @@ export async function runRefreshStep(env: DataEnv, id: string, fetcher?: typeof 
   return getRefreshJob(db, id)
 }
 
-export async function readRefreshDetails(db: D1Database, id: string) {
-  const [items, attempts] = await db.batch([
-    db.prepare(`SELECT source_id AS sourceId, name, in_scope AS inScope, outcome, error_code AS errorCode,
-      duration_ms AS durationMs, data_state AS dataState, added, updated, removed
-      FROM catalog_refresh_items WHERE job_id=? ORDER BY in_scope DESC, source_id`).bind(id),
-    db.prepare(`SELECT id, source_id AS sourceId, status, started_at AS startedAt, finished_at AS finishedAt,
-      error_code AS errorCode, retry
-      FROM catalog_refresh_attempts WHERE job_id=? AND retry=1 ORDER BY started_at DESC LIMIT 100`).bind(id),
-  ])
-  return { items: items.results, attempts: attempts.results }
+const retryEligible = `i.in_scope=1 AND i.outcome IS NOT 'success'
+  AND (j.status NOT IN ('queued','running') OR j.lease_until<=?)
+  AND NOT EXISTS (SELECT 1 FROM catalog_refresh_retry_operations o
+    WHERE o.job_id=i.job_id AND o.source_id=i.source_id)
+  AND NOT EXISTS (SELECT 1 FROM catalog_refresh_attempts a
+    WHERE a.job_id=i.job_id AND a.source_id=i.source_id AND a.retry=1 AND a.status='success')`
+
+const attemptColumns = `id, source_id AS sourceId, status, started_at AS startedAt,
+  finished_at AS finishedAt, error_code AS errorCode, retry`
+
+type Attempt = {
+  id: string
+  sourceId: string
+  status: 'success' | 'failed' | 'cancelled'
+  startedAt: string
+  finishedAt: string
+  errorCode: string | null
+  retry: number
 }
 
-export async function assertRefreshRetry(db: D1Database, id: string, sourceId: string) {
-  const job = await getRefreshJob(db, id)
-  if (job.status === 'queued' || job.status === 'running' || !await db.prepare(
-    `SELECT 1 FROM catalog_refresh_items WHERE job_id=? AND source_id=? AND in_scope=1 AND outcome IS NOT 'success'`,
-  ).bind(id, sourceId).first()) throw apiError(409, 'REFRESH_RETRY_UNAVAILABLE', '该来源暂不可重试')
+export async function readRefreshDetails(db: D1Database, id: string) {
+  const { results } = await db.prepare(`SELECT i.source_id AS sourceId, i.name, i.in_scope AS inScope,
+      i.outcome, i.error_code AS errorCode, i.duration_ms AS durationMs, i.data_state AS dataState,
+      i.added, i.updated, i.removed, (${retryEligible}) AS canRetry,
+      (SELECT json_object('id', a.id, 'sourceId', a.source_id, 'status', a.status, 'startedAt', a.started_at,
+        'finishedAt', a.finished_at, 'errorCode', a.error_code, 'retry', a.retry)
+        FROM catalog_refresh_attempts a WHERE a.job_id=i.job_id AND a.source_id=i.source_id AND a.retry=1
+        ORDER BY a.started_at DESC, a.id DESC LIMIT 1) AS latestRetry,
+      CASE WHEN o.id IS NULL OR EXISTS (SELECT 1 FROM catalog_refresh_attempts WHERE id=o.id) THEN NULL
+        WHEN o.started_at<=? THEN 'interrupted' ELSE 'pending' END AS retryState
+    FROM catalog_refresh_items i JOIN catalog_refresh_jobs j ON j.id=i.job_id
+    LEFT JOIN catalog_refresh_retry_operations o ON o.job_id=i.job_id AND o.source_id=i.source_id
+    WHERE i.job_id=? ORDER BY i.in_scope DESC, i.source_id`)
+    .bind(iso(), iso(Date.now() - leaseMs), id).all<{
+      canRetry: number
+      latestRetry: string | null
+      retryState: 'pending' | 'interrupted' | null
+    }>()
+  return { items: results.map(item => ({
+    ...item,
+    canRetry: !!item.canRetry,
+    latestRetry: item.latestRetry ? JSON.parse(item.latestRetry) as Attempt : null,
+  })) }
+}
+
+export async function readRefreshAttempts(db: D1Database, id: string, before?: { time: string; id: string }) {
+  const pageSize = 50
+  const query = db.prepare(`WITH history AS (
+    SELECT ${attemptColumns} FROM catalog_refresh_attempts WHERE job_id=?1
+    UNION ALL
+    SELECT o.id, o.source_id, CASE WHEN o.started_at<=?2 THEN 'interrupted' ELSE 'pending' END,
+      o.started_at, NULL, CASE WHEN o.started_at<=?2 THEN 'RUNNER_INTERRUPTED' END, 1
+    FROM catalog_refresh_retry_operations o WHERE o.job_id=?1
+      AND NOT EXISTS (SELECT 1 FROM catalog_refresh_attempts a WHERE a.id=o.id)
+  )
+  SELECT * FROM history ${before ? 'WHERE (startedAt,id)<(?4,?5)' : ''}
+  ORDER BY startedAt DESC,id DESC LIMIT ?3`)
+  const cutoff = iso(Date.now() - leaseMs)
+  const { results } = await (before ? query.bind(id, cutoff, pageSize + 1, before.time, before.id)
+    : query.bind(id, cutoff, pageSize + 1)).all<Attempt | (Omit<Attempt, 'status' | 'finishedAt'> & {
+      status: 'pending' | 'interrupted'; finishedAt: null
+    })>()
+  const attempts = results.slice(0, pageSize)
+  const last = attempts.at(-1)
+  return { attempts, nextCursor: results.length > pageSize && last ? { time: last.startedAt, id: last.id } : null }
+}
+
+async function assertRefreshRetry(db: D1Database, id: string, sourceId: string) {
+  await getRefreshJob(db, id)
+  const operation = { id: crypto.randomUUID(), startedAt: iso() }
+  const claim = await db.prepare(`INSERT INTO catalog_refresh_retry_operations (job_id,source_id,id,started_at)
+    SELECT i.job_id,i.source_id,?,? FROM catalog_refresh_items i JOIN catalog_refresh_jobs j ON j.id=i.job_id
+    WHERE i.job_id=? AND i.source_id=? AND ${retryEligible} ON CONFLICT(job_id,source_id) DO NOTHING`)
+    .bind(operation.id, operation.startedAt, id, sourceId, operation.startedAt).run()
+  if (claim.meta.changes) return { ...operation, claimed: true }
+  const existing = await db.prepare(`SELECT id,started_at AS startedAt FROM catalog_refresh_retry_operations
+    WHERE job_id=? AND source_id=?`).bind(id, sourceId).first<typeof operation>()
+  if (!existing) throw apiError(409, 'REFRESH_RETRY_UNAVAILABLE', '该来源暂不可重试')
+  return { ...existing, claimed: false }
+}
+
+export async function retryRefreshSource(env: DataEnv, id: string, sourceId: string, fetcher?: typeof fetch) {
+  const operation = await assertRefreshRetry(env.DB, id, sourceId)
+  if (operation.claimed) {
+    try {
+      await refreshSource(env, sourceId, {
+        refreshJobId: id, retry: true, requireEnabled: true, refreshAttemptId: operation.id,
+        now: operation.startedAt, fetcher,
+      })
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code
+        : error instanceof CatalogImportError || error instanceof RemoteFetchError ? catalogSyncErrorCode(error)
+          : 'RUNNER_INTERRUPTED'
+      await env.DB.prepare(`INSERT INTO catalog_refresh_attempts
+        (id,job_id,source_id,started_at,finished_at,status,retry,error_code) VALUES (?,?,?,?,?,'failed',1,?)
+        ON CONFLICT(id) DO NOTHING`).bind(operation.id, id, sourceId, operation.startedAt, iso(), code).run()
+    }
+  }
+
+  const result = await env.DB.prepare(`SELECT status,error_code AS errorCode FROM catalog_refresh_attempts WHERE id=?`)
+    .bind(operation.id).first<Pick<Attempt, 'status' | 'errorCode'>>()
+  if (result) return { success: result.status === 'success', errorCode: result.errorCode }
+  if (Date.parse(operation.startedAt) + leaseMs <= Date.now()) return { success: false, errorCode: 'RUNNER_INTERRUPTED' }
+  return { success: false, pending: true }
 }

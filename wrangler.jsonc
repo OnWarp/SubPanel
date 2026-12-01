@@ -5,7 +5,18 @@
   "compatibility_date": "2026-07-23",
   "assets": {
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/home", "/home/", "/api/*", "/sub", "/sub/*", "/s", "/s/*", "/.well-known/subpanel-verify", "/.well-known/subpanel-verify/*"],
+    "run_worker_first": [
+      "/",
+      "/home",
+      "/home/",
+      "/api/*",
+      "/sub",
+      "/sub/*",
+      "/s",
+      "/s/*",
+      "/.well-known/subpanel-verify",
+      "/.well-known/subpanel-verify/*"
+    ],
     "not_found_handling": "single-page-application"
   },
   "vars": {
@@ -14,7 +25,10 @@
     "REDEMPTION_ROLLOUT_PERCENT": "100"
   },
   "services": [
-    { "binding": "REMOTE_FETCH_GATEWAY", "service": "subpanel-fetch-gateway" }
+    {
+      "binding": "REMOTE_FETCH_GATEWAY",
+      "service": "subpanel-fetch-gateway"
+    }
   ],
   "kv_namespaces": [
     {
@@ -33,7 +47,27 @@
   "observability": {
     "redact_query_string": true,
     "enabled": true,
-    "logs": { "invocation_logs": false }
+    "logs": {
+      "invocation_logs": false
+    }
   },
-  "upload_source_maps": true
+  "upload_source_maps": true,
+  "queues": {
+    "producers": [
+      {
+        "binding": "CATALOG_REFRESH_QUEUE",
+        "queue": "subpanel-catalog-refresh"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "subpanel-catalog-refresh",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_concurrency": 1,
+        "max_retries": 6,
+        "retry_delay": 30
+      }
+    ]
+  }
 }

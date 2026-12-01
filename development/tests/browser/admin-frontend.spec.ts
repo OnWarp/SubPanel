@@ -54,19 +54,69 @@ test.describe.serial('Administrator frontend', () => {
       requested = true
       return route.fulfill({ status: 202, json: { job } })
     })
-    await page.route(`**/api/admin/catalog/refresh-jobs/${job.id}`, route => route.fulfill({ json: { job } }))
+    let reads = 0
+    await page.route(`**/api/admin/catalog/refresh-jobs/${job.id}`, route => {
+      expect(route.request().method()).toBe('GET')
+      reads += 1
+      return route.fulfill({ json: { job: { ...job, busy: 0 } } })
+    })
+    await page.route(`**/api/admin/catalog/refresh-jobs/${job.id}/run`, () => {
+      throw new Error('The dashboard must not advance refresh jobs')
+    })
     await loginAdmin(page)
     await expect(page.getByText('尚未执行', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: '' }).getByText('未启用')).toBeVisible()
     await page.getByRole('button', { name: '立即拉取节点' }).click()
     await expect(page.getByRole('progressbar', { name: '来源拉取进度' })).toHaveAttribute('value', '1')
     expect(requested).toBe(true)
+    await expect.poll(() => reads).toBeGreaterThan(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('progressbar')).toBeVisible()
     const metric = page.locator('.admin-overview-metrics').getByRole('link', { name: '2', exact: true })
     await expect(metric).toHaveAttribute('href', '/catalog/sources?status=enabled')
     await metric.click()
     await expect(page.getByLabel('来源状态')).toHaveText('正常')
+  })
+
+  test('shows the latest source retry independently of the attempt history', async ({ page }) => {
+    const id = 'admin-retry-smoke'
+    const sourceId = 'src_1'
+    const finishedAt = '2026-11-30T10:00:00.000Z'
+    let retried = false
+    await page.route('**/api/admin/overview', route => route.fulfill({ json: {
+      availability: 'available',
+      metrics: { enabledNodes: 0, enabledSources: 1, enabledUsers: 1, expiringPlans: 0 },
+      nodeRefresh: { data: { current: null, lastCompleted: null, lastAllSucceededAt: null, lastAttempt: {
+        id, status: 'failed', trigger: 'manual', startedAt: finishedAt, finishedAt,
+        total: 1, completed: 1, succeeded: 0, failed: 1, skipped: 0,
+      } } },
+      systemStatuses: [],
+      attentionItems: { sourceFailures: 1, expiringPlans: 0 },
+    } }))
+    await page.route(`**/api/admin/catalog/refresh-jobs/${id}/items`, route => route.fulfill({ json: {
+      items: [{
+        sourceId, name: '重试冒烟来源', outcome: 'failed', canRetry: !retried,
+        latestRetry: retried ? { status: 'success', finishedAt } : null,
+        retryState: null, errorCode: null, dataState: null, durationMs: null, added: null,
+      }],
+    } }))
+    await page.route(new RegExp(`/sources/${sourceId}/refresh\\?refreshJobId=${id}$`), route => {
+      expect(retried).toBe(false)
+      expect(route.request().method()).toBe('POST')
+      retried = true
+      return route.fulfill({ json: { success: true } })
+    })
+    await page.route(`**/api/admin/catalog/refresh-jobs/${id}/attempts`, route => route.fulfill({
+      json: { attempts: [], nextCursor: null },
+    }))
+    await loginAdmin(page)
+    await page.getByRole('button', { name: '来源结果', exact: true }).click()
+    await page.getByRole('button', { name: '重试来源', exact: true }).click()
+    await expect(page.getByText('重试成功', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: '重试来源', exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: '查看尝试记录', exact: true }).click()
+    await expect(page.getByText('暂无尝试记录', { exact: true })).toBeVisible()
+    await expect(page.getByText('重试成功', { exact: false })).toBeVisible()
   })
 
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {
