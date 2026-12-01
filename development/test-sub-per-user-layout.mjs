@@ -51,8 +51,8 @@ try {
   for (const width of [1440, 1024, 390]) {
     await viewport(width)
     if (width === 390) {
-      await expect(page.locator('.admin-mobile-dock')).toBeVisible()
-      await expect(shell).toHaveAttribute('data-mobile-bar', 'inset')
+      await expect(page.getByRole('button', { name: '打开管理菜单' })).toBeVisible()
+      await expect(shell).not.toHaveAttribute('data-mobile-bar')
     } else {
       await expect(topbar).toBeVisible()
     }
@@ -75,9 +75,6 @@ try {
       await ready()
     }
 
-    await mobile.click()
-    await page.getByRole('button', { name: '悬浮' }).click()
-    await expect(shell).toHaveAttribute('data-mobile-bar', 'floating')
     await viewport(1440)
     await topbar.click()
     await page.getByRole('button', { name: '侧边栏' }).click()
@@ -99,8 +96,6 @@ try {
     await sidebar.click()
     await page.getByRole('button', { name: '顶部导航' }).click()
     await viewport(390)
-    await mobile.click()
-    await page.getByRole('button', { name: '内嵌' }).click()
     await logout(mobile)
 
     layoutDefaults = { pc: { navigation: 'topbar', sidebarCollapsed: false }, mobile: { bar: 'inset' }, theme: 'light' }
@@ -110,12 +105,12 @@ try {
     await ready()
     await expect(sidebar).toBeVisible()
     await expect(shell).toHaveClass(/sidebar-collapsed/)
-    await expect(shell).toHaveAttribute('data-mobile-bar', 'floating')
+    await expect(shell).toHaveAttribute('data-mobile-bar', 'inset')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     await logout(sidebar)
     await login('layout-b')
     await expect(topbar).toBeVisible()
-    await expect(shell).toHaveAttribute('data-mobile-bar', 'inset')
+    await expect(shell).toHaveAttribute('data-mobile-bar', 'floating')
     await expect(html).toHaveAttribute('data-theme', 'light')
     console.log('Legacy migration, account isolation, logout, reload and bootstrap layout defaults passed')
   }

@@ -92,3 +92,16 @@ it('preserves future configuration for admins and makes user reads compatible', 
   await env.DB.prepare("UPDATE user_navigation_settings SET items_json = 'invalid'").run()
   expect(await (await request(userPath, user)).json()).toMatchObject({ items: defaultUserMobileNavigation })
 })
+
+it.each(['invalid', '["future-module","me"]'])('restores defaults over schema 1 items %s', async itemsJson => {
+  expect((await put(admin, 0, published)).status).toBe(200)
+  await env.DB.prepare('UPDATE user_navigation_settings SET items_json = ?').bind(itemsJson).run()
+  const current = await (await request(adminPath, admin)).json<{ revision: number; defaultItems: string[] }>()
+  expect((await put(admin, current.revision - 1, current.defaultItems)).status).toBe(409)
+  const restored = await put(admin, current.revision, current.defaultItems)
+  expect(restored.status).toBe(200)
+  expect(await restored.json()).toMatchObject({ schemaVersion: 1, revision: 2, items: defaultUserMobileNavigation })
+  expect(await (await request(userPath, user)).json()).toEqual({
+    schemaVersion: 1, revision: 2, items: defaultUserMobileNavigation,
+  })
+})

@@ -113,23 +113,38 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   expect(await (await page.request.get(adminPath)).json()).toMatchObject({ revision: current.revision + 1, items: defaults })
 })
 
-test('blocks overwrite of newer configurations and warns before leaving a draft', async ({ page }) => {
+test('protects newer configurations, restores damaged settings and warns before leaving a draft', async ({ page }) => {
   const admin = { id: 'admin', username: 'admin', role: 'admin', enabled: true }
   const modules = { knowledge: true, downloads: false }
-  let config: { schemaVersion: number; revision: number; items: string[] } = {
+  let config: { schemaVersion: number; revision: number; items: unknown } = {
     schemaVersion: 2, revision: 1, items: ['future', 'me'],
   }
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/bootstrap') return route.fulfill({ json: { initialized: true, user: admin } })
-    if (path === adminPath) return route.fulfill({ json: { ...config, modules, defaultItems: defaults } })
+    if (path === adminPath) {
+      if (route.request().method() === 'PUT') {
+        expect(route.request().postDataJSON()).toEqual({ expectedRevision: 2, items: defaults })
+        config = { schemaVersion: 1, revision: 3, items: defaults }
+      }
+      return route.fulfill({ json: { ...config, modules, defaultItems: defaults } })
+    }
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto('/system/user-navigation')
   await expect(page.getByText(/当前仅可查看/)).toBeVisible()
   await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
 
-  config = { schemaVersion: 1, revision: 2, items: ['downloads', 'home', 'me'] }
+  config = { schemaVersion: 1, revision: 2, items: null }
+  await page.reload()
+  const save = page.getByRole('button', { name: '保存', exact: true })
+  await expect(save).toBeDisabled()
+  await page.getByRole('button', { name: '恢复默认' }).click()
+  await expect(page.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
+  await save.click()
+  await expect(page.getByText('用户移动端底栏已保存')).toBeVisible()
+
+  config = { schemaVersion: 1, revision: 4, items: ['downloads', 'home', 'me'] }
   await page.reload()
   await expect(page.getByText('模块停用，用户暂不可见')).toBeVisible()
   await page.getByRole('button', { name: '恢复默认' }).click()

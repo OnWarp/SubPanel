@@ -61,7 +61,7 @@ export async function putAdminUserNavigation(c: Context<AppEnv>) {
     const current = await adminView(db, await readConfiguration(db))
     return apiError(409, 'NAVIGATION_CONFLICT', '配置已更新或需要新版管理界面', { currentRevision: current.revision, current })
   }
-  if (before.revision !== expectedRevision || before.schemaVersion !== schemaVersion || !isValidUserMobileNavigation(before.items)) {
+  if (before.revision !== expectedRevision || before.schemaVersion !== schemaVersion) {
     throw await conflict()
   }
 

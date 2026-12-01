@@ -65,7 +65,6 @@ type AdminLayoutState = {
   preferences: AdminPreferences
   changeNavigation: (navigation: AdminLayout) => void
   toggleSidebar: () => void
-  changeMobileBar: (bar: MobileBarStyle) => void
 }
 
 const AdminLayoutContext = createContext<AdminLayoutState | null>(null)
@@ -119,7 +118,6 @@ export function AdminLayoutProvider({ userId, children }: { userId: string; chil
     preferences,
     changeNavigation: (navigation: AdminLayout) => update(current => ({ ...current, pc: { ...current.pc, navigation } })),
     toggleSidebar: () => update(current => ({ ...current, pc: { ...current.pc, sidebarCollapsed: !current.pc.sidebarCollapsed } })),
-    changeMobileBar: (bar: MobileBarStyle) => update(current => ({ ...current, mobile: { bar } })),
   }
 
   return (
