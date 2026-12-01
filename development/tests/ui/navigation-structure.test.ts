@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OperationsActions, OperationsFooter } from '../../../src/features/admin/OperationsCard'
 import { AppRouter } from '../../../src/app/router'
@@ -29,7 +29,10 @@ function render(path: string, role = 'admin', mobile = false) {
   vi.stubGlobal('document', { hidden: false })
   session.role = role
   session.mobile = mobile
-  return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] }, createElement(ToastProvider, null, createElement(AppRouter))))
+  const router = createMemoryRouter([
+    { path: '*', element: createElement(ToastProvider, null, createElement(AppRouter)) },
+  ], { initialEntries: [path] })
+  return renderToStaticMarkup(createElement(RouterProvider, { router }))
 }
 function nav(html: string, label: string) {
   return html.match(new RegExp(`<nav[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)</nav>`))?.[1] ?? ''
@@ -64,7 +67,7 @@ describe('navigation ownership and route compatibility', () => {
     ['套餐管理导航', '/plans', ['/plans', '/delivery/shares', '/delivery/redemptions']],
     ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin']],
     ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps']],
-    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/status', '/audit-logs']],
+    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/user-navigation', '/system/status', '/audit-logs']],
   ] as const)('keeps %s visible across its routes and highlights the current page and domain', (label, owner, routes) => {
     for (const path of routes) {
       const html = render(path)

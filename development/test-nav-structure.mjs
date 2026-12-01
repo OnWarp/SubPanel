@@ -11,28 +11,64 @@ let role = 'admin'
 let signedOut = false
 let downloadsEnabled = true
 const calls = []
+const defaultItems = ['home', 'subscriptions', 'nodes', 'me']
+const userNavigation = { schemaVersion: 1, revision: 0, items: defaultItems }
+const subscription = {
+  source: 'plans', status: 'none', expiresAt: null, lastExpiredAt: null, latestExpiresAt: null,
+  nextExpiryAt: null, expiringSoonCount: 0, permanent: false, subscriptionUrl: null,
+  supportedFormats: [], importPlatforms: [], shareEnabled: false, hasAvailableNodes: false, nodeCount: 0, packages: [],
+}
+const serverTime = new Date().toISOString()
+const available = { collectedAt: serverTime, availability: 'available' }
+const overview = {
+  generatedAt: serverTime,
+  availability: 'available',
+  metrics: { ...available, enabledUsers: 0, enabledNodes: 0, enabledSources: 0, expiringPlans: 0 },
+  nodeRefresh: { ...available, data: { current: null, lastCompleted: null, lastAttempt: null, lastAllSucceededAt: null } },
+  attentionItems: { ...available, sourceFailures: 0, expiringPlans: 0 },
+  systemStatuses: [],
+  subscriptionAccess: { collectedAt: serverTime, availability: 'no_data' },
+}
 const errors = []
 page.on('pageerror', error => errors.push(error.message))
-await page.route('http://nav.test/**', async route => {
+// localhost is a secure context, so the built client can use crypto.randomUUID during render.
+await page.route('http://localhost/**', async route => {
   const url = new URL(route.request().url())
   if (!url.pathname.startsWith('/api/')) {
-    const file = url.pathname.startsWith('/assets/') || url.pathname === '/theme-init.js' ? url.pathname : '/index.html'
-    return route.fulfill({ body: await readFile(resolve('dist/client' + file)), contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' })
+    const path = url.pathname
+    const file = path.startsWith('/assets/') || ['/theme-init.js', '/logo.png'].includes(path) ? path : '/index.html'
+    const contentType = file.endsWith('.js') ? 'text/javascript'
+      : file.endsWith('.css') ? 'text/css' : file.endsWith('.png') ? 'image/png' : 'text/html'
+    return route.fulfill({ body: await readFile(resolve('dist/client' + file)), contentType })
   }
   calls.push(url.pathname + url.search)
-  let body = {}
-  if (url.pathname === '/api/bootstrap') body = { initialized: true, user: signedOut ? null : { id: 'usr_1', username: 'test', role, enabled: true } }
+  const user = { id: role === 'admin' ? 'usr_admin' : 'usr_member', username: 'test', role, enabled: true, email: null, emailVerifiedAt: null }
+  let body
+  if (url.pathname === '/api/bootstrap') body = { initialized: true, user: signedOut ? null : user }
+  else if (url.pathname === '/api/admin/overview') body = overview
+  else if (url.pathname === '/api/register/config') body = { mode: 'closed' }
   else if (url.pathname === '/api/account/logout') { signedOut = true; body = { ok: true } }
   else if (url.pathname === '/api/admin/users') body = { users: [], total: 0, page: 1, pageSize: 20 }
   else if (url.pathname === '/api/admin/invitations') body = { invitations: [], total: 0 }
-  else if (url.pathname === '/api/admin/catalog') body = { sources: [], nodes: [], groups: [] }
+  else if (url.pathname === '/api/admin/catalog') body = { schemaVersion: 2, revision: 1, updatedAt: serverTime, sources: [], nodes: [], groups: [] }
+  else if (url.pathname === '/api/user/navigation') body = userNavigation
+  else if (url.pathname === '/api/admin/system/user-navigation') body = { ...userNavigation, defaultItems, modules: { knowledge: true, downloads: downloadsEnabled } }
+  else if (url.pathname === '/api/user/subscription') body = subscription
+  else if (url.pathname === '/api/me/overview') body = {
+    user: { id: user.id, username: user.username, email: null, avatarUrl: null },
+    plans: {
+      total: 0, active: 0, expired: 0, pending: 0, disabled: 0, accessStatus: 'none',
+      validUntil: null, hasPermanentActivePlan: false, nextExpiryAt: null, expiringSoonCount: 0, lastExpiredAt: null,
+    },
+    serverTime,
+  }
   else if (url.pathname === '/api/admin/shares') body = { shares: [] }
   else if (url.pathname === '/api/admin/plans') body = { plans: [] }
   else if (url.pathname === '/api/admin/tickets') body = { tickets: [], total: 0 }
   else if (url.pathname === '/api/admin/kb/categories') body = { categories: [] }
   else if (url.pathname === '/api/admin/kb/articles') body = { articles: [], total: 0 }
-  else if (url.pathname === '/api/admin/audit-logs') body = { logs: [], pagination: { pageCount: 1 } }
-  else if (url.pathname.endsWith('/subscriptions')) body = { subscriptions: [] }
+  else if (url.pathname === '/api/admin/audit-logs') body = { logs: [], pagination: { total: 0, pageCount: 1 } }
+  else if (['/api/account/subscriptions', '/api/admin/subscriptions'].includes(url.pathname)) body = { subscriptions: [] }
   else if (url.pathname === '/api/admin/system/registration') body = { mode: 'open' }
   else if (url.pathname === '/api/admin/email-domains') body = { domains: [] }
   else if (url.pathname === '/api/admin/system/mail') body = { settings: { provider: 'smtp', from: '', smtpHost: '', smtpPort: null, smtpUser: '', smtpPasswordSet: false, resendApiKeySet: false } }
@@ -43,31 +79,33 @@ await page.route('http://nav.test/**', async route => {
   else if (url.pathname.endsWith('/subscription-platforms')) body = { platforms: [] }
   else if (url.pathname === '/api/admin/share-settings') body = { settings: { enabled: true, createAllowed: true, maxSharesPerSubscription: 10, maxActiveSharesPerUser: 10, maxValidityDays: 30, defaultAllowOriginalLink: false, defaultAccessControl: 'none', requireLoginDefault: false, publicBaseUrl: '' } }
   else if (url.pathname === '/api/admin/system/subscription-templates') body = { templates: [], defaultId: null }
-  else if (url.pathname === '/api/health') body = { ok: true, version: '0.1.0', cron: null }
+  else if (url.pathname === '/api/admin/operations/status') body = { ok: true, version: '0.1.0', cron: null }
   else if (url.pathname === '/api/admin/system/status') body = { status: { databaseName: 'test', modules: [], migrations: [] } }
   else if (url.pathname === '/api/admin/system/app-downloads') body = { enabled: true }
   else if (url.pathname === '/api/admin/apps') body = { apps: [] }
   else if (url.pathname.endsWith('/notices')) body = { notices: [], total: 0 }
   else if (url.pathname === '/api/apps') body = { downloadsEnabled, apps: [] }
-  else if (url.pathname === '/api/account/profile') body = { user: { id: 'usr_1', username: 'test', email: null }, avatar: { url: '', kind: 'dicebear', seed: 'test' }, emailBound: false, session: null }
+  else if (url.pathname === '/api/account/profile') body = { user, avatar: { url: '', kind: 'dicebear', seed: 'test' }, emailBound: false, session: null }
   else if (url.pathname === '/api/user/nodes') body = { hasActiveSubscription: false, nodes: [], total: 0, groupOptions: [], subscriptionOptions: [] }
   else if (url.pathname === '/api/tickets') body = { tickets: [], total: 0 }
-  else if (url.pathname === '/api/kb') body = { articles: [], total: 0 }
-  return route.fulfill({ json: body })
+  else if (url.pathname === '/api/kb') body = { categories: [] }
+  return body === undefined
+    ? route.fulfill({ status: 404, json: { message: 'Fixture endpoint not found' } })
+    : route.fulfill({ json: body })
 })
 const main = () => page.locator('main.workspace-content')
-const go = path => page.goto('http://nav.test' + path)
+const go = path => page.goto('http://localhost' + path)
 try {
   await go('/dashboard')
   const sidebar = page.getByRole('navigation', { name: '主导航' })
   await sidebar.waitFor()
-  assert.deepEqual(await sidebar.getByRole('link').allTextContents(), ['概览', '节点管理', '订阅管理', '用户管理', '运营管理', '系统设置'])
-  assert.equal(await page.locator('.sidebar').evaluate(element => element.getBoundingClientRect().width), 224)
+  assert.deepEqual(await sidebar.getByRole('link').allTextContents(), ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
+  assert.equal(await page.locator('.sidebar').evaluate(element => element.getBoundingClientRect().width), 216)
   assert.equal(await sidebar.evaluate(element => element.scrollHeight <= element.clientHeight), true)
   await page.getByRole('button', { name: '收起侧栏' }).click()
   await page.reload()
   await page.getByRole('button', { name: '展开侧栏' }).waitFor()
-  assert.equal(await page.locator('.sidebar').evaluate(element => element.getBoundingClientRect().width), 64)
+  assert.equal(await page.locator('.sidebar').evaluate(element => element.getBoundingClientRect().width), 56)
   const nodeLink = sidebar.getByRole('link', { name: '节点管理' })
   assert.equal(await nodeLink.getAttribute('title'), '节点管理')
   await nodeLink.focus()
@@ -75,8 +113,8 @@ try {
   await page.waitForURL('**/catalog/nodes')
   await page.getByRole('button', { name: '展开侧栏' }).click()
   for (const [domain, name, destinations] of [
-    ['节点管理', '节点管理导航', [['来源', '/catalog/sources'], ['分组', '/catalog/groups']]],
-    ['订阅管理', '订阅管理导航', [['分享', '/delivery/shares'], ['权益计划', '/plans']]],
+    ['节点管理', '节点管理导航', [['来源', '/catalog/sources'], ['节点组', '/catalog/groups']]],
+    ['套餐管理', '套餐管理导航', [['分享', '/delivery/shares'], ['套餐', '/plans']]],
     ['运营管理', '运营管理导航', [['公告', '/operations/notices'], ['知识库', '/kb/manage'], ['客户端下载', '/catalog/apps']]],
   ]) {
     await sidebar.getByRole('link', { name: domain, exact: true }).click()
@@ -86,7 +124,7 @@ try {
       await tab.click()
       await page.waitForURL('**' + path)
       await expect(tab).toHaveAttribute('aria-current', 'page')
-      await expect(sidebar.getByRole('link', { name: domain, exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(sidebar.getByRole('link', { name: domain, exact: true })).toHaveAttribute('aria-current', 'location')
     }
   }
 
@@ -107,10 +145,14 @@ try {
 
   await go('/system?section=domain&subscription=sub_1')
   await page.waitForURL('**/system/distribution?subscription=sub_1')
-  await main().getByRole('heading', { name: '面板域名', exact: true }).waitFor()
-  await main().getByRole('heading', { name: '订阅域名', exact: true }).waitFor()
+  const usage = main().getByRole('navigation', { name: '域名用途' })
+  await expect(main().getByRole('region', { name: '面板域名', exact: true })).toBeVisible()
+  await usage.getByRole('link', { name: '订阅域名', exact: true }).click()
+  await expect(main().getByRole('region', { name: '订阅域名', exact: true })).toBeVisible()
+  await usage.getByRole('link', { name: '面板域名', exact: true }).click()
+  await page.waitForURL('**/system/distribution?subscription=sub_1')
   const settings = () => page.getByRole('navigation', { name: '系统设置导航' })
-  for (const [label, key] of [['注册设置', 'registration'], ['邮件设置', 'mail'], ['运行状态', 'status'], ['订阅分发', 'distribution']]) {
+  for (const [label, key] of [['注册设置', 'registration'], ['邮件设置', 'mail'], ['运行状态', 'status'], ['用户导航', 'user-navigation'], ['订阅分发', 'distribution']]) {
     await settings().getByRole('link', { name: label, exact: true }).click()
     await page.waitForURL(`**/system/${key}?subscription=sub_1`)
     await page.reload()
@@ -126,16 +168,19 @@ try {
   await page.getByRole('heading', { name: '客户端下载', exact: true }).first().waitFor()
   await go('/system#notices')
   await page.waitForURL('**/operations/notices')
-  await main().getByText('发布公告', { exact: true }).waitFor()
+  await main().getByRole('button', { name: '新建公告', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新建公告' }).getByRole('button', { name: '发布公告' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   await page.locator('.sidebar .user-center summary').click()
-  await page.getByRole('navigation', { name: '管理员账号菜单' }).getByRole('link', { name: '账户安全' }).click()
+  const accountMenu = page.locator('.sidebar').getByRole('navigation', { name: '管理员账号菜单' })
+  await accountMenu.getByRole('link', { name: '账户安全' }).click()
   await page.waitForURL('**/account')
   await page.locator('.sidebar .user-center summary').click()
   await page.getByRole('button', { name: '外观', exact: true }).click()
   await page.getByRole('menuitem', { name: '深色', exact: true }).click()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
-  await page.getByRole('navigation', { name: '管理员账号菜单' }).getByRole('button', { name: '退出登录' }).click()
+  await accountMenu.getByRole('button', { name: '退出登录' }).click()
   await page.waitForURL('**/login')
 
   signedOut = false
@@ -160,23 +205,34 @@ try {
     await go('/me')
     const nav = width === 390 ? page.locator('.nav-dock') : page.locator('.nav-sidebar')
     assert.deepEqual(await nav.getByRole('link').allTextContents(), ['首页', '订阅', '节点', '我的'])
+    await expect(page.getByRole('navigation', { name: '常用功能' }).getByRole('link'))
+      .toHaveText(['首页', '订阅', '节点', '公告', '工单', '知识库', '下载'])
+    await page.getByRole('link', { name: '帮助与支持', exact: true }).click()
     const help = page.getByRole('navigation', { name: '帮助与支持' })
-    assert.deepEqual(await help.getByRole('link').allTextContents(), ['公告', '知识库', '工单', '客户端下载'])
+    await expect(help.getByRole('link')).toHaveText(['公告', '知识库', '工单', '客户端下载'])
     await help.getByRole('link', { name: '公告', exact: true }).click()
     await expect(nav.getByRole('link', { name: '我的', exact: true })).toHaveAttribute('aria-current', 'page')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   }
   await go('/home')
-  await main().getByRole('link', { name: '打开订阅', exact: true }).first().click()
+  await page.getByRole('link', { name: '打开订阅', exact: true }).click()
   await page.waitForURL('**/subscriptions')
-  await main().getByRole('link', { name: '下载客户端', exact: true }).click()
+  await expect(main().getByText('未开通', { exact: true })).toBeVisible()
+  await page.goBack()
+  await page.waitForURL('**/home')
+  await main().getByRole('navigation', { name: '快捷入口' }).getByRole('link', { name: '下载客户端', exact: true }).click()
   await page.waitForURL('**/apps')
   await go('/system/distribution')
   await page.waitForURL('**/subscriptions')
   downloadsEnabled = false
+  const downloadsResponse = page.waitForResponse('**/api/apps')
   await go('/me')
-  await page.getByRole('navigation', { name: '帮助与支持' }).waitFor()
-  await page.waitForFunction(() => !document.querySelector('[aria-label="帮助与支持"] a[href="/apps"]'))
+  assert.equal((await (await downloadsResponse).json()).downloadsEnabled, false)
+  await expect(page.getByRole('navigation', { name: '常用功能' }).getByRole('link'))
+    .toHaveText(['首页', '订阅', '节点', '公告', '工单', '知识库'])
+  await page.getByRole('link', { name: '帮助与支持', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '帮助与支持' }).getByRole('link'))
+    .toHaveText(['公告', '知识库', '工单'])
   assert.deepEqual(errors, [])
   console.log('PASS: user-management/history/refresh, settings/legacy query mapping, operations ownership, avatar/security/theme/logout, mobile admin drawer, four user entries, support ownership and role guards')
 } finally { await browser.close() }
