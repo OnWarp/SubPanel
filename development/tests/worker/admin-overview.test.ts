@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import notificationSql from '../../../migrations/0045_notification_tables.sql?raw'
 import planSql from '../../../migrations/0031_plan_schema.sql?raw'
+import retrySql from '../../../migrations/0047_catalog_refresh_retry_operations.sql?raw'
 import refreshSql from '../../../migrations/0046_catalog_refresh_jobs.sql?raw'
 import { readAdminOverview } from '../../../worker/admin/overview.js'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch.js'
@@ -10,9 +11,10 @@ import { putSetting } from '../../../worker/db/settings-repository.js'
 import { credentialHash } from '../../../worker/notifications/telegram.js'
 import { DAY_MS } from '../../../worker/plans/expiry-window.js'
 import { app } from '../../../worker/app.js'
-import { createSource, refreshSource } from '../../../worker/catalog/import-service.js'
+import { createSource } from '../../../worker/catalog/import-service.js'
 import { readCatalog } from '../../../worker/catalog/repository.js'
-import { enqueueRefreshJob, getRefreshJob, readNodeRefresh, readRefreshDetails, runRefreshStep } from '../../../worker/catalog/refresh-jobs.js'
+import { enqueueRefreshJob, getRefreshJob, readNodeRefresh, readRefreshAttempts, readRefreshDetails, retryRefreshSource, runRefreshStep } from '../../../worker/catalog/refresh-jobs.js'
+import { consumeRefreshMessage, handleRefreshQueue, type RefreshMessage } from '../../../worker/catalog/refresh-queue.js'
 import { emptyDatabase, splitSqlStatements } from './d1.js'
 import { enableD1Modules, login, resetData, setupAdmin, TEST_ORIGIN } from './helpers.js'
 
@@ -30,7 +32,7 @@ beforeEach(async () => {
   await resetData()
   await emptyDatabase()
   await enableD1Modules()
-  await env.DB.batch([...splitSqlStatements(planSql), ...splitSqlStatements(notificationSql), ...splitSqlStatements(refreshSql)].map(sql => env.DB.prepare(sql)))
+  await env.DB.batch([...splitSqlStatements(planSql), ...splitSqlStatements(notificationSql), ...splitSqlStatements(refreshSql), ...splitSqlStatements(retrySql)].map(sql => env.DB.prepare(sql)))
 })
 
 describe('administrator overview', () => {
@@ -181,9 +183,11 @@ describe('administrator overview', () => {
     expect(await readRefreshDetails(env.DB, job.id)).toMatchObject({
       items: expect.arrayContaining([expect.objectContaining({ sourceId: second.id, outcome: 'failed', dataState: 'retained' })]),
     })
-    await refreshSource(env, second.id, { refreshJobId: job.id, retry: true, fetcher: async () => good() })
+    await retryRefreshSource(env, job.id, second.id, async () => good())
     expect(await readRefreshDetails(env.DB, job.id)).toMatchObject({
-      attempts: [expect.objectContaining({ sourceId: second.id, status: 'success', retry: 1 })],
+      items: expect.arrayContaining([expect.objectContaining({
+        sourceId: second.id, canRetry: false, latestRetry: expect.objectContaining({ status: 'success', retry: 1 }),
+      })]),
     })
     expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'partial' })
 
@@ -207,5 +211,136 @@ describe('administrator overview', () => {
     })
     expect((await enqueueRefreshJob(env, crypto.randomUUID())).id).not.toBe(job.id)
     expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'interrupted', errorCode: 'RUNNER_INTERRUPTED' })
+  })
+})
+
+
+function queueFixture() {
+  const messages: RefreshMessage[] = []
+  const send = vi.fn<Queue<RefreshMessage>['send']>(async body => {
+    messages.push(body)
+    return {} as QueueSendResponse
+  })
+  return { messages, send }
+}
+
+describe('catalog refresh queue and retry operations', () => {
+  it('publishes before storing the job and advances a slow batch after the admin leaves', async () => {
+    await source('one')
+    await source('two')
+    await setupAdmin()
+    const queue = queueFixture()
+    const routeEnv = { ...env, CATALOG_REFRESH_QUEUE: queue }
+    const cookie = await login()
+    const requestId = crypto.randomUUID()
+    const response = await app.fetch(new Request(`${TEST_ORIGIN}/api/admin/catalog/refresh-jobs`, {
+      method: 'POST', headers: { cookie, origin: TEST_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ requestId }),
+    }), routeEnv, createExecutionContext())
+    expect(response.status).toBe(202)
+    const { job } = await response.json<{ job: { id: string } }>()
+    expect(queue.messages).toEqual([{ requestId }])
+    const wallTime = Date.now
+    let elapsed = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => wallTime() + elapsed)
+    try {
+      const fetcher = vi.fn<typeof fetch>(async () => {
+        elapsed += 9000
+        return good()
+      })
+      while (queue.messages.length > 0) {
+        expect(await consumeRefreshMessage(env, queue, queue.messages.shift()!, fetcher)).toBe(true)
+      }
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(elapsed).toBeGreaterThan(8000)
+      expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 2 })
+      expect(queue.send).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('deduplicates delivery and republishes after an interruption between commit and send', async () => {
+    await source('one')
+    await source('two')
+    const job = await enqueueRefreshJob(env, crypto.randomUUID())
+    const first = { jobId: job.id, completed: 0 }
+    const queue = queueFixture()
+    const fetcher = vi.fn<typeof fetch>(async () => good())
+    queue.send.mockRejectedValueOnce(new Error('consumer interrupted before publishing successor'))
+    await expect(consumeRefreshMessage(env, queue, first, fetcher)).rejects.toThrow('consumer interrupted')
+    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ completed: 1 })
+    expect(await consumeRefreshMessage(env, queue, first, fetcher)).toBe(true)
+    const next = queue.messages[0]
+    await Promise.all([consumeRefreshMessage(env, queue, next, fetcher), consumeRefreshMessage(env, queue, next, fetcher)])
+    expect(await consumeRefreshMessage(env, queue, next, fetcher)).toBe(true)
+    expect(await consumeRefreshMessage(env, queue, first, fetcher)).toBe(true)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect((await readRefreshAttempts(env.DB, job.id)).attempts).toHaveLength(2)
+    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 2 })
+  })
+
+  it('backs off while an abandoned claim is leased and acknowledges it once interrupted', async () => {
+    await source('one')
+    const job = await enqueueRefreshJob(env, crypto.randomUUID())
+    await env.DB.prepare("UPDATE catalog_refresh_jobs SET status='running', working=1 WHERE id=?").bind(job.id).run()
+    const queue = queueFixture()
+    const message = { body: { jobId: job.id, completed: 0 }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
+    const batch = { queue: 'subpanel-catalog-refresh', messages: [message] } as unknown as MessageBatch<RefreshMessage>
+    const queueEnv = { ...env, CATALOG_REFRESH_QUEUE: queue }
+    await handleRefreshQueue(batch, queueEnv)
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 30 })
+    expect(message.ack).not.toHaveBeenCalled()
+    await env.DB.prepare('UPDATE catalog_refresh_jobs SET lease_until=? WHERE id=?')
+      .bind(new Date(Date.now() - 1000).toISOString(), job.id).run()
+    await handleRefreshQueue(batch, queueEnv)
+    expect(message.ack).toHaveBeenCalledTimes(1)
+    expect(queue.send).not.toHaveBeenCalled()
+    expect((await readRefreshAttempts(env.DB, job.id)).attempts).toHaveLength(0)
+    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'interrupted', completed: 0 })
+  })
+
+  it('reuses the concurrent retry result and keeps it visible beyond 100 newer attempts', async () => {
+    const first = await source('one')
+    const second = await source('two')
+    const job = await enqueueRefreshJob(env, crypto.randomUUID())
+    await runRefreshStep(env, job.id, async () => bad())
+    await runRefreshStep(env, job.id, async () => bad())
+    expect((await readRefreshDetails(env.DB, job.id)).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceId: first.id, canRetry: true, latestRetry: null }),
+    ]))
+    const entered = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<Response>()
+    const fetcher = vi.fn<typeof fetch>(() => {
+      entered.resolve()
+      return finish.promise
+    })
+    const running = retryRefreshSource(env, job.id, first.id, fetcher)
+    await entered.promise
+    expect(await retryRefreshSource(env, job.id, first.id, fetcher)).toMatchObject({ pending: true })
+    const during = await readRefreshDetails(env.DB, job.id)
+    expect(during.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceId: first.id, canRetry: false, retryState: 'pending' }),
+    ]))
+    finish.resolve(good())
+    const result = await running
+    expect(result).toMatchObject({ success: true })
+    expect(await retryRefreshSource(env, job.id, first.id, fetcher)).toEqual(result)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    const startedAt = new Date(Date.now() + 1000).toISOString()
+    await env.DB.batch(Array.from({ length: 105 }, () => env.DB.prepare(`INSERT INTO catalog_refresh_attempts
+      (id,job_id,source_id,started_at,finished_at,status,retry) VALUES (?,?,?,?,?,'failed',1)`)
+      .bind(crypto.randomUUID(), job.id, second.id, startedAt, startedAt)))
+    expect(await readRefreshDetails(env.DB, job.id)).toMatchObject({
+      items: expect.arrayContaining([expect.objectContaining({
+        sourceId: first.id, canRetry: false, latestRetry: expect.objectContaining({ status: 'success' }),
+      })]),
+    })
+    const pageOne = await readRefreshAttempts(env.DB, job.id)
+    const pageTwo = await readRefreshAttempts(env.DB, job.id, pageOne.nextCursor!)
+    const pageThree = await readRefreshAttempts(env.DB, job.id, pageTwo.nextCursor!)
+    expect([pageOne.attempts.length, pageTwo.attempts.length, pageThree.attempts.length]).toEqual([50, 50, 8])
+    expect(pageThree.nextCursor).toBeNull()
+    expect(new Set([...pageOne.attempts, ...pageTwo.attempts, ...pageThree.attempts].map(attempt => attempt.id)).size).toBe(108)
   })
 })

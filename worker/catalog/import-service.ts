@@ -43,6 +43,7 @@ export type ImportServiceOptions = {
   fetcher?: typeof fetch
   previewId?: string
   refreshJobId?: string
+  refreshAttemptId?: string
   retry?: boolean
   requireEnabled?: boolean
 }
@@ -689,7 +690,7 @@ async function recordRun(
   env: DataEnv, sourceId: string, startedAt: string, status: string,
   details: { errorCode?: string; [key: string]: unknown }, options?: ImportServiceOptions,
 ) {
-  const id = crypto.randomUUID()
+  const id = options?.refreshAttemptId ?? crypto.randomUUID()
   const finishedAt = new Date().toISOString()
   const sourceRun = env.DB.prepare(
     'INSERT INTO catalog_sync_runs (id, source_id, started_at, finished_at, status, details) VALUES (?, ?, ?, ?, ?, ?)',

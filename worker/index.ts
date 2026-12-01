@@ -1,3 +1,4 @@
+import { handleRefreshQueue } from './catalog/refresh-queue.js'
 import { deliverNotifications } from './notifications/delivery.js'
 import { expireInvitations } from './plans/memberships.js'
 import { runAssignments } from './plans/assignments.js'
@@ -6,6 +7,7 @@ import { runCron } from './operations/cron.js'
 
 const worker = {
   fetch: app.fetch,
+  queue: handleRefreshQueue,
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil(deliverNotifications(env).catch(() => console.warn('notification_dispatch_failed')))
     ctx.waitUntil(expireInvitations(env.DB).catch(() => console.warn('plan_membership_expiry_failed')))

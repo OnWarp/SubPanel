@@ -49,11 +49,15 @@ type Item = {
   added: number | null
   updated: number | null
   removed: number | null
+  canRetry: boolean
+  latestRetry: Attempt | null
+  retryState: 'pending' | 'interrupted' | null
 }
 type Attempt = {
   id: string
   sourceId: string
   status: 'success' | 'failed' | 'cancelled'
+  startedAt: string
   finishedAt: string
   errorCode: string | null
   retry: number | null
@@ -62,28 +66,83 @@ type Attempt = {
 const isActive = (job: Job) => job.status === 'queued' || job.status === 'running'
 const date = (value: string | null | undefined) => formatDate(value ?? undefined)
 
+type HistoryAttempt = Attempt | (Omit<Attempt, 'status' | 'finishedAt'> & {
+  status: 'pending' | 'interrupted'
+  finishedAt: null
+})
+type AttemptsPage = { attempts: HistoryAttempt[]; nextCursor: { time: string; id: string } | null }
+const attemptLabels = { ...itemLabels, cancelled: '已取消', pending: '进行中', interrupted: '中断' }
+
+function AttemptHistory({ jobId }: { jobId: string }) {
+  const [attempts, setAttempts] = useState<HistoryAttempt[]>([])
+  const [cursor, setCursor] = useState<AttemptsPage['nextCursor']>()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(false)
+
+  async function load() {
+    setLoading(true)
+    setError(false)
+    const query = cursor ? '?' + new URLSearchParams({ beforeTime: cursor.time, beforeId: cursor.id }) : ''
+    try {
+      const page = await api<AttemptsPage>(`${jobsPath}/${jobId}/attempts${query}`)
+      setAttempts(previous => [...previous, ...page.attempts])
+      setCursor(page.nextCursor)
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return <>
+    {attempts.length > 0 && <ul>{attempts.map(attempt => <li key={attempt.id}>
+      {attempt.sourceId} · {attempt.retry ? '重试' : '拉取'} · {date(attempt.finishedAt ?? attempt.startedAt)} · {
+        attemptLabels[attempt.status]
+      }{attempt.errorCode && ` · ${attempt.errorCode}`}
+    </li>)}</ul>}
+    {cursor === null && attempts.length === 0 && <p>暂无尝试记录</p>}
+    {error && <p role="alert">尝试记录暂不可用</p>}
+    {cursor !== null && <button className="button ghost" type="button" disabled={loading}
+      onClick={() => void load()}>{cursor ? '加载更多尝试记录' : '查看尝试记录'}</button>}
+  </>
+}
+
 function RefreshDetails({ job }: { job: Job }) {
-  const [details, setDetails] = useState<{ items: Item[]; attempts: Attempt[] } | null>(null)
+  const [details, setDetails] = useState<{ items: Item[] } | null>(null)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const path = `${jobsPath}/${job.id}/items`
   useEffect(() => {
     const controller = new AbortController()
-    api<{ items: Item[]; attempts: Attempt[] }>(path, { signal: controller.signal }).then(setDetails).catch(() => {
-      if (!controller.signal.aborted) setError('来源结果暂不可用')
-    })
-    return () => controller.abort()
+    let timer: number | undefined
+    async function load() {
+      try {
+        const result = await api<{ items: Item[] }>(path, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setDetails(result)
+        if (result.items.some(item => item.retryState === 'pending')) {
+          timer = window.setTimeout(() => void load(), 2000)
+        }
+      } catch {
+        if (!controller.signal.aborted) setError('来源结果暂不可用')
+      }
+    }
+    void load()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [path, revision])
 
   async function retry(sourceId: string) {
     setPending(sourceId)
     setError('')
     try {
-      const result = await api<{ success: boolean; errorCode?: string }>(
+      const result = await api<{ success: boolean; pending?: boolean; errorCode?: string }>(
         `/api/admin/catalog/sources/${sourceId}/refresh?refreshJobId=${job.id}`, { method: 'POST' },
       )
-      if (!result.success) setError(result.errorCode ?? '来源重试失败')
+      if (!result.success && !result.pending) setError(result.errorCode ?? '来源重试失败')
       setRevision(n => n + 1)
     } catch (cause) {
       setError(cause instanceof ApiClientError ? cause.message : '来源重试失败')
@@ -95,23 +154,24 @@ function RefreshDetails({ job }: { job: Job }) {
   return <div className="admin-overview-details">
     {error && <p role="alert">{error}</p>}
     {details ? <ul>{details.items.map(item => {
-      const retries = details.attempts.filter(attempt => attempt.retry && attempt.sourceId === item.sourceId)
+      const retryResult = item.latestRetry
       return <li key={item.sourceId}>
         <strong>{item.name}</strong>{' · '}{item.outcome ? itemLabels[item.outcome] : '未执行'}
         {item.errorCode && ` · ${reasonLabels[item.errorCode] ?? item.errorCode}`}
         {item.dataState && ` · ${dataLabels[item.dataState]}`}
         {item.durationMs !== null && ` · ${(item.durationMs / 1000).toFixed(1)} 秒`}
         {item.added !== null && <span> · 新增 {item.added} · 更新 {item.updated} · 移除 {item.removed}</span>}
-        {!!item.inScope && item.outcome !== 'success' && retries[0]?.status !== 'success' &&
+        {item.canRetry &&
           <button className="button ghost" type="button" disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
             {pending === item.sourceId ? '重试中' : '重试来源'}
           </button>}
-        {retries.map(attempt => <div key={attempt.id}>重试 · {date(attempt.finishedAt)} · {
-          attempt.status === 'cancelled' ? '已取消' : itemLabels[attempt.status]
-        }{attempt.errorCode && ` · ${attempt.errorCode}`}</div>)}
+        {item.retryState && <div>{item.retryState === 'pending' ? '重试中' : '重试中断'}</div>}
+        {retryResult && <div>重试{attemptLabels[retryResult.status]}
+          {' · '}{date(retryResult.finishedAt)}{retryResult.errorCode && ` · ${retryResult.errorCode}`}</div>}
       </li>
     })}</ul> : !error && <p role="status">正在加载来源结果</p>}
     {details?.items.length === 0 && <p>暂无来源</p>}
+    {details && <AttemptHistory key={revision} jobId={job.id} />}
   </div>
 }
 
@@ -226,37 +286,33 @@ export function DashboardPage() {
     if (!visible || !activeId) return
     const controller = new AbortController()
     let timer: number | undefined
+    let failures = 0
     async function poll(id: string) {
       const path = `${jobsPath}/${id}`
       try {
         const { job } = await api<{ job: Job }>(path, { signal: controller.signal })
         if (controller.signal.aborted) return
         setCurrent(job)
+        failures = 0
         setActionError('')
         if (!isActive(job)) {
           setRevision(n => n + 1)
           return
         }
-        if (!job.busy) {
-          const result = await api<{ job: Job }>(`${path}/run`, { method: 'POST', signal: controller.signal })
-          if (controller.signal.aborted) return
-          setCurrent(result.job)
-          if (!isActive(result.job)) {
-            setRevision(n => n + 1)
-            return
-          }
-        }
       } catch {
+        failures += 1
         if (!controller.signal.aborted) setActionError('暂时无法读取拉取进度')
       }
-      if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(id), 1500)
+      if (!controller.signal.aborted && failures < 4) {
+        timer = window.setTimeout(() => void poll(id), 1500 * 2 ** failures)
+      }
     }
     timer = window.setTimeout(() => void poll(activeId), 800)
     return () => {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [activeId, visible])
+  }, [activeId, visible, revision])
 
   async function start() {
     if (submitting || activeId) return
@@ -286,7 +342,8 @@ export function DashboardPage() {
     } />
     <div className="admin-overview">
       {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
-      {actionError && <p role="alert">{actionError}</p>}
+      {actionError && <p role="alert">{actionError}{activeId && <button className="button ghost" type="button"
+        onClick={retryOverview}>重新读取进度</button>}</p>}
       {!overview && !loadError && <Skeleton />}
       {overview && <>
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
