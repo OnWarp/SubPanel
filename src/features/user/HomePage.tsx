@@ -1,7 +1,7 @@
 import { Download, Network } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, peekApi, watchApi, type AdminSubscription } from '../../app/api'
+import { api, peekApi, peekSessionApi, watchApi, type AdminSubscription, type UserSummary } from '../../app/api'
 import { useSession } from '../../app/session'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -17,7 +17,7 @@ import { CLIENT_LABELS, orderLinkEntries, pickPrimaryLink, useEnabledPlatforms }
 import { SubscriptionImports, type SubscriptionImport } from '../delivery/SubscriptionImports'
 import { CopyButton } from '../../ui/CopyButton'
 import { subscriptionFormatLink } from './client-import'
-import type { Notice } from '../notices/types'
+import { noticesPath, refreshHomeNotices, type NoticesResult, type NoticeSnapshot } from './home-notices'
 import { homeTrafficLine } from './home-traffic'
 import { subscriptionStatus, useUnifiedSubscription } from '../delivery/unified-subscription'
 import { unifiedExpiryReminder, reminderEnabled } from './reminder'
@@ -47,20 +47,29 @@ export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, s
   </>
 }
 
-const noticesPath = '/api/notices'
-type NoticesResult = { notices: Notice[] }
-
-function HomeNotices() {
+function HomeNotices({ user }: { user: UserSummary }) {
   const navigate = useNavigate()
-  const [notices, setNotices] = useState(() => peekApi<NoticesResult>(noticesPath)?.notices ?? [])
+  const [{ notices, failed }, setSnapshot] = useState<NoticeSnapshot>(() => ({
+    notices: peekSessionApi<NoticesResult>(noticesPath, user)?.notices,
+    failed: false,
+  }))
   useEffect(() => {
-    const controller = new AbortController()
-    void watchApi<NoticesResult>(noticesPath, result => setNotices(result.notices), { signal: controller.signal })
-      .catch(() => { if (!controller.signal.aborted) setNotices([]) })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      controller = new AbortController()
+      void refreshHomeNotices(controller.signal, setSnapshot)
+    }
+    load()
+    window.addEventListener('online', load)
+    return () => {
+      window.removeEventListener('online', load)
+      controller?.abort()
+    }
   }, [])
+  if (!notices && failed) return <Link to="/notices">查看公告列表</Link>
   return <NoticeCarousel
-    items={notices.map(notice => ({ id: String(notice.id), title: notice.title }))}
+    items={(notices ?? []).map(notice => ({ id: String(notice.id), title: notice.title }))}
     onSelect={id => navigate(`/notices?notice=${encodeURIComponent(id)}`)}
     labels={{ previous: '上一条公告', next: '下一条公告', close: '关闭公告' }}
   />
@@ -92,11 +101,12 @@ function LegacyQuickSubscription({ subscription }: { subscription?: AdminSubscri
 
 function HomeFrame({ children }: { children: ReactNode }) {
   const downloadsEnabled = useDownloadsEnabled()
+  const { user } = useSession()
   return (
     <PageContainer width="list">
       <div className="page-stack nav-home upd-page upd-home">
         <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
-        <HomeNotices />
+        {user && <HomeNotices key={`${user.role}:${user.id}`} user={user} />}
         {children}
         <nav className="user-quick-grid" aria-label="快捷入口">
           <QuickEntryCard icon={<Network />} title="节点" href="/nodes" />

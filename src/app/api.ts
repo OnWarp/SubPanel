@@ -13,6 +13,7 @@ export type UserSummary = {
   emailVerifiedAt?: string | null
   deletedAt?: string | null
   subscriptionCount?: number
+  expiringPlans?: { id: string; name: string; expiresAt: number }[]
   createdAt?: string
   updatedAt?: string
 }
@@ -475,6 +476,10 @@ export function onSessionChange(listener: () => void): () => void {
 
 export function peekApi<T>(path: string, init: RequestInit = {}): T | undefined {
   return cacheable(path) ? cachedValue<T>(cacheKey(path, init)) : undefined
+}
+
+export function peekSessionApi<T>(path: string, user: Pick<UserSummary, 'id' | 'role'>): T | undefined {
+  return identity === JSON.stringify([user.id, user.role]) ? peekApi<T>(path) : undefined
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
