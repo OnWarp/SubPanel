@@ -5,7 +5,7 @@ import { MyPlanDetailPage } from '../features/plans/MyPlanDetailPage'
 import { MyPlansPage } from '../features/plans/MyPlansPage'
 import { AuditLogsPage } from '../features/admin/AuditLogsPage'
 import { UserDetailPage } from '../features/accounts/UserDetailPage'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountPage } from '../features/accounts/AccountPage'
 import { InvitePage } from '../features/accounts/InvitePage'
@@ -39,6 +39,8 @@ import { MinePage, MineSettingsPage } from '../features/user/MinePage'
 import { MyNodesPage } from '../features/user/MyNodesPage'
 import { AppShell } from './AppShell'
 import { useSession } from './session'
+
+const PatternExamples = import.meta.env.DEV ? lazy(() => import('../ui/patterns/__examples__/PatternExamples')) : null
 
 function RootRedirect() {
   const { initialized, user } = useSession()
@@ -122,6 +124,9 @@ export function AppRouter() {
       <Route path="/system/:section" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/account" element={user?.role === 'user' ? <Navigate to="/me" replace /> : shell(<AccountPage />)} />
+      {PatternExamples && <Route path="/__examples/patterns/:pattern" element={shell(
+        <Suspense fallback={null}><PatternExamples /></Suspense>,
+      )} />}
       <Route path="*" element={<Navigate to={user ? home : signedOut} replace />} />
     </Routes>
   )

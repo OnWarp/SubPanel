@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { focusFirstField } from './focus-field'
+import { focusFirstField, restoreFocus } from './focus-field'
 
 export type DialogSize = 's' | 'm' | 'l' | 'xl'
 
@@ -25,25 +25,6 @@ type DialogProps = {
   closeOnBackdrop?: boolean
   className?: string
   returnFocusRef?: RefObject<HTMLElement | null>
-}
-
-function restoreFocus(trigger: HTMLElement | null, explicitTarget?: RefObject<HTMLElement | null>) {
-  const menuTrigger = trigger?.closest('details')?.querySelector<HTMLElement>(':scope > summary')
-  const active = document.activeElement
-  const activeModal = active?.closest('dialog:modal')
-  for (const target of [explicitTarget?.current, trigger, menuTrigger]) {
-    if (!target?.isConnected || (activeModal && !activeModal.contains(target))) continue
-    target.focus({ preventScroll: true })
-    if (document.activeElement === target) return
-  }
-
-  if (activeModal) return
-  const fallback = document.querySelector<HTMLElement>('main h1, main, .topbar-page-title h1')
-  if (!fallback) return
-  const temporary = !fallback.hasAttribute('tabindex')
-  if (temporary) fallback.tabIndex = -1
-  fallback.focus({ preventScroll: true })
-  if (temporary) fallback.removeAttribute('tabindex')
 }
 
 function trackDialogViewport(element: HTMLDialogElement) {
@@ -119,6 +100,7 @@ export function Dialog({
       if (container) scrollPositions.set(container, { top: container.scrollTop, left: container.scrollLeft })
     }
 
+    const returnFocusTarget = returnFocusRef?.current
     const stopTrackingViewport = trackDialogViewport(element)
     element.showModal()
     const initial = element.querySelector<HTMLElement>('[data-dialog-initial-focus]:not(:disabled)')
@@ -130,7 +112,7 @@ export function Dialog({
       element.close()
       queueMicrotask(() => {
         if (element.open) return
-        restoreFocus(trigger, returnFocusRef)
+        restoreFocus(trigger, returnFocusTarget)
         for (const [container, position] of scrollPositions) {
           if (container.isConnected) container.scrollTo({ ...position, behavior: 'instant' })
         }
