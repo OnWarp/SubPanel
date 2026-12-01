@@ -9,6 +9,8 @@ import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
+import { Button } from '../../ui/Button'
+import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { SectionTabs } from '../../ui/SectionTabs'
 import './activity.css'
 
@@ -135,6 +137,7 @@ function ActivitySettings({ onClose }: { onClose: () => void }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
     const form = new FormData(event.currentTarget)
     setSaving(true)
     setFailed(false)
@@ -151,14 +154,16 @@ function ActivitySettings({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <Dialog open title="记录设置" placement="end" onClose={onClose} busy={saving}>
+  return <Dialog open title="记录设置" placement="end" onClose={onClose} busy={saving}
+    footer={data && !error && <SettingsActionBar>
+      <Button type="submit" form="activity-settings" variant="primary" loading={saving}>{saving ? '保存中' : '保存'}</Button>
+    </SettingsActionBar>}>
     {error ? <ErrorState message="加载记录设置失败" onRetry={retry} /> : !data ? <LoadingState /> :
-      <form className="activity-settings" onSubmit={submit}>
+      <form id="activity-settings" className="activity-settings" onSubmit={submit}>
         <label><input type="checkbox" name="enabled" defaultChecked={data.activity_log_enabled} /> 启用操作记录</label>
         <label><input type="checkbox" name="collectIp" defaultChecked={data.activity_log_collect_ip} /> 采集完整 IP</label>
         <p>操作记录保留 30 天，完整 IP 保留 7 天</p>
         {failed && <p role="alert">保存设置失败</p>}
-        <button className="button primary" type="submit" disabled={saving}>保存</button>
       </form>}
   </Dialog>
 }

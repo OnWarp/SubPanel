@@ -103,6 +103,11 @@ function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubsc
     <div className="page-stack upd-page upd-subs">
     <PageHeader title="我的订阅" />
     <section className="content-section" aria-label="订阅详情">
+      <div className="subscription-link-section">
+        <h2>{packages.length > 0 ? '聚合订阅' : '订阅链接'}</h2>
+        {link ? <div className="del-link-line"><p className="del-link-text">{maskedLink}</p><CopyButton value={link} /></div>
+          : <p>订阅链接暂不可用</p>}
+      </div>
       <DetailList items={[
         { id: 'status', label: '状态', value: <StatusPill tone={summary.status === 'active' ? 'success' : summary.status === 'expired' ? 'danger' : 'neutral'}>{subscriptionStatus[summary.status]}</StatusPill> },
         {
@@ -112,11 +117,6 @@ function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubsc
         },
         ...(packages.length > 0 ? [{ id: 'aggregate', label: '可用节点', value: `${summary.nodeCount} 个` }] : []),
       ]} />
-      <div className="subscription-link-section">
-        <h2>{packages.length > 0 ? '聚合订阅' : '订阅链接'}</h2>
-        {link ? <div className="del-link-line"><p className="del-link-text">{maskedLink}</p><CopyButton value={link} /></div>
-          : <p>订阅链接暂不可用</p>}
-      </div>
       {!summary.hasAvailableNodes && <p role="status">{summary.status === 'expired' ? '订阅已过期，可兑换或联系管理员续期' : '暂无可用节点'}</p>}
       <div className="upd-import-actions">
         {entries.length > 0 && summary.hasAvailableNodes && <Button onClick={() => open('import')}>导入客户端</Button>}

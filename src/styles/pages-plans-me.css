@@ -592,3 +592,9 @@
     grid-row: 1 / span 2;
   }
 }
+
+
+.user-plan-table :is(td, th) { overflow-wrap: anywhere; }
+.user-plan-row-actions { justify-content: end; }
+.user-plan-row-actions > .button { flex: none; }
+.stage2-subscriptions .form-message:empty { position: absolute; }

@@ -12,7 +12,6 @@ import { FormField } from '../../ui/FormField'
 import { RowActions } from '../../ui/RowActions'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
-import { AssignPlanDialog } from './AssignPlanDialog'
 import {
   DAY_SECONDS, errorText, formatInstant, instanceStatus, instanceStatusLabel, sourceLabel,
   type AggregateSubscription, type InstanceStatus, type PlanInstance,
@@ -36,7 +35,7 @@ function localInput(value: number | null) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function UserPlansPanel({ userId, username }: { userId: string; username: string }) {
+export function UserPlansPanel({ userId, assignRevision }: { userId: string; assignRevision: number }) {
   const toast = useToast()
   const [aggregate, setAggregate] = useState<AggregateSubscription | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
@@ -44,12 +43,11 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   const [memberInstance, setMemberInstance] = useState<PlanInstance | null>(null)
-  const [assigning, setAssigning] = useState(false)
   const [link, setLink] = useState<LinkResult | null>(null)
   const [renewing, setRenewing] = useState<PlanInstance | null>(null)
   const [renewDays, setRenewDays] = useState('30')
   const [expiry, setExpiry] = useState<ExpiryDraft | null>(null)
-  const [confirm, setConfirm] = useState<{ kind: 'revoke' | 'reset' | 'reset-aggregate'; instance?: PlanInstance } | null>(null)
+  const [confirm, setConfirm] = useState<{ kind: 'pause' | 'revoke' | 'reset' | 'reset-aggregate'; instance?: PlanInstance } | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -65,7 +63,7 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [revision, userId])
+  }, [revision, assignRevision, userId])
 
   const reload = () => setRevision((value) => value + 1)
 
@@ -102,17 +100,21 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
   }
 
   const columns: Array<DataTableColumn<PlanInstance>> = [
-    { key: 'name', header: '套餐', render: (row) => <Link to={`/plans/${encodeURIComponent(row.plan_id)}`}>{row.name}</Link> },
-    { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
-    { key: 'window', header: '开始 / 到期', render: (row) => `${formatInstant(row.starts_at)} / ${formatInstant(row.expires_at)}` },
-    { key: 'status', header: '状态', render: (row) => { const current = instanceStatus(row); return <StatusBadge tone={tone(current)} size="sm">{instanceStatusLabel(current)}</StatusBadge> } },
-    { key: 'activation', header: '首次激活', render: row => row.activationStatus
-      ? <div>
-        <div>{row.activationStatus === 'pending' ? '待激活' : row.activationStatus === 'activationExpired' ? '激活超时' : '已激活'}</div>
-        <div>{formatInstant(row.activatedAt ?? row.activationDeadline ?? null)}</div>
-        {row.activation_redemption_id && <small>收据 {row.activation_redemption_id}</small>}
-      </div> : '—' },
-    { key: 'nodes', header: '节点数', render: (row) => row.nodeCount },
+    { key: 'name', header: '套餐', render: row => <div>
+      <Link to={`/plans/${encodeURIComponent(row.plan_id)}`}>{row.name}</Link>
+      <div><small>{sourceLabel(row.source)} · {row.nodeCount} 个节点</small></div>
+    </div> },
+    { key: 'status', header: '生效状态', render: row => {
+      const current = instanceStatus(row)
+      return <div>
+        <StatusBadge tone={tone(current)} size="sm">{instanceStatusLabel(current)}</StatusBadge>
+        {row.activationStatus && <div>
+          <small>{row.activationStatus === 'pending' ? '待激活' : row.activationStatus === 'activationExpired' ? '激活超时' : '已激活'} · {formatInstant(row.activatedAt ?? row.activationDeadline ?? null)}</small>
+          {row.activation_redemption_id && <div><small>收据 {row.activation_redemption_id}</small></div>}
+        </div>}
+      </div>
+    } },
+    { key: 'window', header: '有效期', render: row => <div>开始 {formatInstant(row.starts_at)}<br />到期 {formatInstant(row.expires_at)}</div> },
   ]
 
   return (
@@ -121,14 +123,12 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
         <div className="content-toolbar-actions" aria-label="聚合订阅">
           <StatusBadge tone={aggregate.issued ? 'success' : 'muted'} size="sm">{aggregate.issued ? '已签发' : '未签发'}</StatusBadge>
           <span>节点 {aggregate.nodeCount}</span>
-          <span>{aggregate.subscriptionUrl ?? '未配置订阅域名'}</span>
+          <span className="del-link-text">{aggregate.subscriptionUrl ?? '未配置订阅域名'}</span>
           <button className="button secondary" type="button" disabled={busy} onClick={() => void reveal(`/api/admin/users/${encodeURIComponent(userId)}/aggregate-subscription-link`)}>复制链接</button>
           <button className="button ghost" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
         </div>
-        <div className="content-toolbar-actions">
-          <button className="button primary" type="button" onClick={() => setAssigning(true)}>添加套餐</button>
-        </div>
         <DataTable
+          className="user-plan-table"
           columns={columns}
           rows={instances}
           rowKey={(row) => row.id}
@@ -136,17 +136,19 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
           rowActions={(row) => {
             const current = instanceStatus(row)
             return (
-              <RowActions label={`${row.name} 的操作`} actions={[
-                { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
-                { label: '成员与审计', onClick: () => setMemberInstance(row) },
-                { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },
-                current === 'paused'
-                  ? { label: '恢复', disabled: busy, onClick: () => void mutate(row, '/resume') }
-                  : { label: '暂停', disabled: busy || current === 'revoked', onClick: () => void mutate(row, '/pause') },
-                { label: '改到期时间', disabled: busy || current === 'revoked', onClick: () => setExpiry({ instance: row, permanent: row.expires_at === null, local: localInput(row.expires_at) }) },
-                { label: '重置链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => setConfirm({ kind: 'reset', instance: row }) },
-                { label: '撤销', danger: true, disabled: busy || current === 'revoked', onClick: () => setConfirm({ kind: 'revoke', instance: row }) },
-              ]} />
+              <div className="content-toolbar-actions user-plan-row-actions">
+                <button className="button ghost" type="button" aria-label={`查看 ${row.name}`} onClick={() => setMemberInstance(row)}>查看</button>
+                <RowActions label={`${row.name} 的操作`} actions={[
+                  { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
+                  { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },
+                  current === 'paused'
+                    ? { label: '恢复', disabled: busy, onClick: () => void mutate(row, '/resume') }
+                    : { label: '暂停', disabled: busy || current === 'revoked', onClick: () => setConfirm({ kind: 'pause', instance: row }) },
+                  { label: '改到期时间', disabled: busy || current === 'revoked', onClick: () => setExpiry({ instance: row, permanent: row.expires_at === null, local: localInput(row.expires_at) }) },
+                  { label: '重置链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => setConfirm({ kind: 'reset', instance: row }) },
+                  { label: '撤销', danger: true, disabled: busy || current === 'revoked', onClick: () => setConfirm({ kind: 'revoke', instance: row }) },
+                ]} />
+              </div>
             )
           }}
         />
@@ -154,9 +156,8 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
       <Dialog open={memberInstance !== null} title="成员与审计" appearance="content" size="m" onClose={() => setMemberInstance(null)}>
         {memberInstance && <PlanMembers key={memberInstance.id} admin instanceId={memberInstance.id} />}
       </Dialog>
-      {assigning ? <AssignPlanDialog targets={[{ id: userId, label: username }]} onClose={() => setAssigning(false)} onAssigned={reload} /> : null}
       <Dialog open={link !== null} title="订阅链接" appearance="content" size="m" onClose={() => setLink(null)} footer={(close) => <button className="button primary" type="button" onClick={close}>完成</button>}>
-        {link ? <div className="form-stack"><p>链接只在这里完整显示</p><p>{link.subscriptionUrl}</p><CopyButton value={link.subscriptionUrl} label="复制链接" /></div> : null}
+        {link ? <div className="form-stack"><p>链接只在这里完整显示</p><p className="del-link-text">{link.subscriptionUrl}</p><CopyButton value={link.subscriptionUrl} label="复制链接" /></div> : null}
       </Dialog>
       <Dialog open={renewing !== null} title="续期" appearance="content" size="s" busy={busy} onClose={() => { if (!busy) setRenewing(null) }} footer={(close) => <>
         <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>
@@ -187,13 +188,17 @@ export function UserPlansPanel({ userId, username }: { userId: string; username:
         open={confirm !== null}
         danger={confirm?.kind !== 'reset-aggregate'}
         busy={busy}
-        title={confirm?.kind === 'revoke' ? '撤销套餐' : '重置链接'}
-        description={confirm?.kind === 'revoke' ? '撤销后该实例停止下发，且不能恢复' : '重置后旧链接立即失效'}
-        confirmLabel={confirm?.kind === 'revoke' ? '撤销' : '重置链接'}
+        title={confirm?.kind === 'pause' ? '暂停套餐' : confirm?.kind === 'revoke' ? '撤销套餐' : '重置链接'}
+        description={confirm?.kind === 'pause' ? `暂停后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，恢复后可继续使用。`
+          : confirm?.kind === 'revoke' ? `撤销后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，且不能恢复。`
+            : confirm?.kind === 'reset' ? `套餐「${confirm.instance?.name}」（${confirm.instance?.id}）的旧链接立即失效。`
+              : '该账号的聚合订阅旧链接立即失效。'}
+        confirmLabel={confirm?.kind === 'pause' ? '暂停' : confirm?.kind === 'revoke' ? '撤销' : '重置链接'}
         onClose={() => { if (!busy) setConfirm(null) }}
         onConfirm={() => {
           if (!confirm) return
-          if (confirm.kind === 'revoke' && confirm.instance) void mutate(confirm.instance, '', undefined, 'DELETE')
+          if (confirm.kind === 'pause' && confirm.instance) void mutate(confirm.instance, '/pause')
+          else if (confirm.kind === 'revoke' && confirm.instance) void mutate(confirm.instance, '', undefined, 'DELETE')
           else if (confirm.kind === 'reset' && confirm.instance) void reveal(`/api/admin/user-plans/${encodeURIComponent(confirm.instance.id)}/reset-token`)
           else void reveal(`/api/admin/users/${encodeURIComponent(userId)}/reset-aggregate-token`)
         }}

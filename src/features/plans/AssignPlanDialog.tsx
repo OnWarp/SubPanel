@@ -137,7 +137,7 @@ export function AssignPlanDialog({
           </FormField>
         )}
         {chosen.length ? (
-          <ul aria-label="分配结果">
+          <ul aria-label="分配结果" aria-live="polite">
             {chosen.map((target) => (
               <li key={target.id}>{target.label}{results[target.id] ? ` · ${results[target.id].message}` : ''}</li>
             ))}

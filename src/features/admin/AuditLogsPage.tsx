@@ -56,11 +56,14 @@ export function AuditLogsPage() {
     <PageContainer width="list">
       <PageHeader title="审计日志" />
       {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
-      <FilterBar className="audit-filters">
+      <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
+        onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
+        more={<>
+          <label className="filter-field"><span>开始时间</span><DateTimeInput value={from} onChange={(event) => { setFrom(event.target.value); setPage(1) }} /></label>
+          <label className="filter-field"><span>结束时间</span><DateTimeInput value={to} onChange={(event) => { setTo(event.target.value); setPage(1) }} /></label>
+        </>}>
         <label className="filter-field"><span>操作</span><Input value={action} onChange={(event) => { setAction(event.target.value); setPage(1) }} /></label>
         <label className="filter-field"><span>管理员 ID</span><Input value={actor} onChange={(event) => { setActor(event.target.value); setPage(1) }} /></label>
-        <label className="filter-field"><span>开始时间</span><DateTimeInput value={from} onChange={(event) => { setFrom(event.target.value); setPage(1) }} /></label>
-        <label className="filter-field"><span>结束时间</span><DateTimeInput value={to} onChange={(event) => { setTo(event.target.value); setPage(1) }} /></label>
       </FilterBar>
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       <DataTable rows={logs} rowKey={(log) => log.id} empty="暂无日志" summary={`共 ${pagination.total} 条`} pagination={{ compact: true, page, pageCount: pagination.pageCount, onPageChange: setPage }} columns={[

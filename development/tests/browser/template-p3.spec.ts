@@ -34,7 +34,7 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
   await page.getByRole('link', { name: '套餐', exact: true }).click()
   await expect(page).toHaveURL(/\?tab=subscription$/)
   await expect(page.getByText('暂无套餐')).toBeVisible()
-  await page.getByRole('button', { name: '添加套餐' }).click()
+  await page.getByRole('button', { name: '分配套餐' }).click()
   const dialog = page.getByRole('dialog', { name: '分配套餐' })
   await expect(dialog).toHaveAttribute('data-size', 'l')
   await dialog.getByLabel('选择套餐').click()

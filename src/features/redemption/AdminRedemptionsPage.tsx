@@ -10,6 +10,7 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
 import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
+import { SearchInput } from '../../ui/SearchInput'
 import { FilterBar } from '../../ui/FilterBar'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
@@ -209,6 +210,7 @@ export function AdminRedemptionsPage() {
   const status = search.get('status') ?? ''
   const q = search.get('q') ?? ''
   const userId = search.get('user') ?? ''
+  const searchRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
   const [pending, setPending] = useState<Pending>()
   const [busy, setBusy] = useState(false)
@@ -271,7 +273,7 @@ export function AdminRedemptionsPage() {
   return <PageContainer width={batchId ? "detail" : "list"}>
     <div className="page-stack redemption-admin">
     <PageHeader placement="inline" title={batch?.name ?? "兑换码管理"}
-      leading={batchId ? <button type="button" className="button ghost" onClick={() => update({ batch: '', view: '' })}>← 返回批次</button> : undefined}
+      leading={batchId ? <button type="button" className="button ghost" onClick={() => update({ batch: '', view: '', page: search.get('batchPage') ?? '', batchPage: '' })}>← 返回批次</button> : undefined}
       actions={!batchId ? <button className="button primary" type="button"
       onClick={() => setEditing(true)}>生成兑换码</button> : undefined} />
     {!batchId && <AdminModuleTabs />}
@@ -294,15 +296,15 @@ export function AdminRedemptionsPage() {
       <ViewTabs label={batchId ? '批次详情' : '兑换管理视图'} activeTo={viewUrl(view)}
         tabs={views.map(([key, label]) => ({ to: viewUrl(key), label }))} />
       {view === 'batches' && <>
-        <FilterBar>
-          <Input aria-label="搜索批次" placeholder="搜索批次" value={q} maxLength={100} onChange={(event) => update({ q: event.target.value }, true)} />
+        <FilterBar searchRef={searchRef} onReset={q || status ? () => update({ q: '', status: '' }, true) : undefined}>
+          <SearchInput inputRef={searchRef} label="搜索批次" placeholder="搜索批次" value={q} maxLength={100} onChange={q => update({ q }, true)} />
           <FormSelect aria-label="批次状态" value={status} onChange={(event) => update({ status: event.target.value })}>
             <option value="">全部状态</option><option value="active">启用</option><option value="disabled">已停用</option><option value="expired">已截止</option>
           </FormSelect>
         </FilterBar>
         <PagedTable<Batch> {...tableProps} path={`${batchesPath}?${new URLSearchParams({ q, ...(status ? { status } : {}) })}`} empty="没有匹配的批次"
           columns={[
-            { key: 'name', header: '批次', render: (item) => <button type="button" className="button ghost" onClick={() => update({ batch: item.id, view: 'codes' })}>{item.name}</button> },
+            { key: 'name', header: '批次', render: (item) => <button type="button" className="button ghost" onClick={() => update({ batch: item.id, view: 'codes', batchPage: page > 1 ? String(page) : '' })}>{item.name}</button> },
             { key: 'version', header: '模板版本', render: (item) => `${item.templateName} · v${item.templateVersion}` },
             { key: 'quantity', header: '码数' }, { key: 'usedCount', header: '已兑次数' }, { key: 'remaining', header: '可兑次数' },
             { key: 'deadline', header: '可兑截止', render: (item) => date(item.redeemDeadline) },
@@ -322,8 +324,10 @@ export function AdminRedemptionsPage() {
           })}>作废</button> : null },
       ]} />}
       {view === 'records' && <>
-        <FilterBar><Input aria-label="兑换用户 ID" placeholder="按用户 ID 筛选" value={userId} maxLength={100}
-          onChange={(event) => update({ user: event.target.value }, true)} /></FilterBar>
+        <FilterBar searchRef={searchRef} onReset={userId ? () => update({ user: '' }, true) : undefined}>
+          <SearchInput inputRef={searchRef} label="兑换用户 ID" placeholder="按用户 ID 筛选" value={userId} maxLength={100}
+            onChange={user => update({ user }, true)} />
+        </FilterBar>
         <PagedTable<AdminRecord> {...tableProps} path={`${recordsPath}?${new URLSearchParams({
           ...(batchId ? { batchId } : {}), ...(userId.trim() ? { userId: userId.trim() } : {}),
         })}`} empty="暂无兑换记录" columns={[

@@ -414,6 +414,7 @@ export function DomainSettingsSection() {
   const [loadError, setLoadError] = useState('')
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
+  const [restrictionFeedback, setRestrictionFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [restrictionBusy, setRestrictionBusy] = useState(false)
   const [platformSaving, setPlatformSaving] = useState(false)
   const [platformEditor, setPlatformEditor] = useState<PlatformEditor | null>(null)
@@ -666,18 +667,19 @@ export function DomainSettingsSection() {
   }
 
   const toggleRestriction = async (enabled: boolean) => {
+    if (restrictionBusy) return
     const previous = domains?.restrictionEnabled ?? false
     setRestrictionBusy(true)
-    setFeedback(null)
+    setRestrictionFeedback(null)
     setDomains((current) => current ? { ...current, restrictionEnabled: enabled } : current)
     try {
       const result = await api<{ enabled?: boolean }>('/api/admin/system/domain-restriction', { method: 'PUT', body: jsonBody({ enabled }) })
       const next = typeof result.enabled === 'boolean' ? result.enabled : enabled
       setDomains((current) => current ? { ...current, restrictionEnabled: next } : current)
-      setFeedback({ tone: 'success', text: next ? '域名限制已开启' : '域名限制已关闭' })
+      setRestrictionFeedback({ tone: 'success', text: next ? '域名限制已开启' : '域名限制已关闭' })
     } catch (cause) {
       setDomains((current) => current ? { ...current, restrictionEnabled: previous } : current)
-      setFeedback({ tone: 'error', text: errorText(cause) || '保存域名限制开关失败' })
+      setRestrictionFeedback({ tone: 'error', text: errorText(cause) || '保存域名限制开关失败' })
     } finally {
       setRestrictionBusy(false)
     }
@@ -694,6 +696,7 @@ export function DomainSettingsSection() {
               <DomainHint label="域名限制说明">开启后，面板只接受已启用的面板域名访问，订阅与分享只接受已启用的订阅域名访问；某一类没有已启用的域名时，该类不做限制，不会把任何人锁在门外</DomainHint>
             </span>
           </FormField>
+          {restrictionFeedback && <InlineMessage tone={restrictionFeedback.tone}>{restrictionFeedback.text}</InlineMessage>}
         </FormGroup>
       ) : null}
       {domains ? (

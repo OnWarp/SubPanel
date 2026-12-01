@@ -1,5 +1,5 @@
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
@@ -225,24 +225,28 @@ function OverviewAttention({ items, refreshing, onRetry }: {
   </section>
 }
 
-export function OverviewSummary({ overview, refreshing, onRetry }: {
+export function OverviewSummary({ overview, refreshing, onRetry, active = false, refreshSummary }: {
   overview: AdminOverview; refreshing: boolean; onRetry: () => void
+  active?: boolean; refreshSummary?: ReactNode
 }) {
+  const attention = <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
   return <>
+    {active && attention}
     <dl className="admin-overview-metrics" aria-label="关键指标">{metrics.map(metric =>
       <div key={metric.id}><dt>{metric.label}</dt><dd><Link to={metric.to}>{overview.metrics[metric.id] ?? '—'}</Link></dd></div>
     )}</dl>
 
-    <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
+    {!active && attention}
+    {refreshSummary}
 
     <section aria-labelledby="overview-system-title">
       <h2 id="overview-system-title">系统状态</h2>
       <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
-        <tbody>{overview.systemStatuses.map(item => <tr key={item.id}>
+        <tbody role="rowgroup">{overview.systemStatuses.map(item => <tr key={item.id} role="row">
           <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}</th>
           <td>{item.notificationState ? notificationLabels[item.notificationState]
             : item.readAvailability === 'unavailable' ? '读取失败' : stateLabels[item.state]}</td>
-          <td>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
+          <td className="admin-overview-recent" role="cell"><span className="admin-overview-recent-label">最近结果：</span>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
         </tr>)}</tbody>
       </table>
     </section>
@@ -347,17 +351,20 @@ export function DashboardPage() {
     } />
     <div className="admin-overview">
       {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
+      {current && isActive(current) && <section aria-labelledby="overview-progress-title">
+        <h2 id="overview-progress-title">当前拉取进度</h2>
+        <div role="status" className="admin-overview-progress">
+          <strong>{jobLabels[current.status]}</strong> · {current.trigger === 'manual' ? '手动触发' : '定时触发'}
+          {current.startedAt && ` · 开始于 ${date(current.startedAt)}`} · {current.completed}/{current.total} 个来源
+          {current.total > 0 && <progress aria-label="来源拉取进度" value={current.completed} max={current.total} />}
+        </div>
+      </section>}
       {actionError && <p role="alert">{actionError}{activeId && <Button variant="ghost" type="button"
         loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
       {!overview && !loadError && <Skeleton />}
-      {overview && <>
+      {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId} refreshSummary={
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
           <h2 id="overview-refresh-title">上次全局节点拉取</h2>
-          {current && isActive(current) && <div role="status" className="admin-overview-progress">
-            <strong>{jobLabels[current.status]}</strong> · {current.trigger === 'manual' ? '手动触发' : '定时触发'}
-            {current.startedAt && ` · 开始于 ${date(current.startedAt)}`} · {current.completed}/{current.total} 个来源
-            {current.total > 0 && <progress aria-label="来源拉取进度" value={current.completed} max={current.total} />}
-          </div>}
           <p><strong>{refresh ? last ? jobLabels[last.status] : '尚未执行' : '状态服务暂不可用'}</strong>
             {last?.finishedAt && ` · ${date(last.finishedAt)}`}
             {last?.startedAt && ` · ${last.trigger === 'manual' ? '手动触发' : '定时触发'}`}
@@ -374,10 +381,7 @@ export function DashboardPage() {
           {last && <Button variant="ghost" type="button" aria-expanded={historyOpen}
             onClick={() => setHistoryOpen(open => !open)}>历史任务</Button>}
           {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
-        </section>
-
-        <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} />
-      </>}
+        </section>} />}
     </div>
   </PageContainer>
 }

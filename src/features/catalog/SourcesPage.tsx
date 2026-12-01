@@ -136,12 +136,17 @@ export function SourcesPage() {
   const [batchError, setBatchError] = useState('')
   const [warning, setWarning] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState('')
-  const [params] = useSearchParams()
-  const [statusFilter, setStatusFilter] = useState<SourceStatusFilter>(() => {
-    const status = params.get('status')
-    return status === 'enabled' || status === 'error' ? status : 'all'
-  })
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const statusFilter = STATUS_FILTERS.find(item => item.value === params.get('status'))?.value ?? 'all'
+  function updateFilters(values: { q?: string; status?: string }) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next, { replace: true })
+  }
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
   const [form, setForm] = useState<SourceForm>(emptyForm)
@@ -454,9 +459,9 @@ export function SourcesPage() {
         <PageHeader placement="inline" id="sources-title" title="来源" actions={<button ref={createButton} className="button primary" type="button" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</button>} />
         <AdminModuleTabs />
         <FilterBar className="catalog-filters sources-toolbar" searchRef={searchRef}
-          onReset={query || statusFilter !== 'all' ? () => { setQuery(''); setStatusFilter('all') } : undefined}>
-          <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索名称或主机" value={query} onChange={setQuery} />
-          <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value as SourceStatusFilter)}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+          onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
+          <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索名称或主机" value={query} onChange={q => updateFilters({ q })} />
+          <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
         {warning ? <StatusMessage tone="warning">{warning}</StatusMessage> : null}

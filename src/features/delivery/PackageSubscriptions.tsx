@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
@@ -52,6 +52,10 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; success?: boolean }>()
   const [dialog, setDialog] = useState<{ kind: 'import' | 'manual'; url: string }>()
+  // run() awaits the link request while the clicked button is disabled by busy,
+  // so the browser drops focus to <body> before the dialog opens. Keep the
+  // clicked button so Dialog can return focus to it on close.
+  const triggerRef = useRef<HTMLElement | null>(null)
   async function run(action: 'copy' | 'import') {
     setBusy(true)
     setMessage(undefined)
@@ -73,13 +77,13 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
   }
   return <>
     <div className="upd-import-actions">
-      {!importOnly && <Button variant={instanceId === null ? 'primary' : 'secondary'} disabled={disabled || busy} onClick={() => void run('copy')}>
+      {!importOnly && <Button variant={instanceId === null ? 'primary' : 'secondary'} disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('copy') }}>
         {instanceId === null ? '复制聚合链接' : '复制单独链接'}
       </Button>}
-      {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={() => void run('import')}>导入客户端</Button>}
+      {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
     </div>
-    {message && <StatusMessage tone={message.success ? 'success' : 'warning'}>{message.text}</StatusMessage>}
-    <Dialog open={Boolean(dialog)} title={dialog?.kind === 'manual' ? '手动复制订阅链接' : '导入客户端'} onClose={() => setDialog(undefined)}>
+    <StatusMessage tone={message?.success ? 'success' : 'warning'}>{message?.text ?? ''}</StatusMessage>
+    <Dialog open={Boolean(dialog)} title={dialog?.kind === 'manual' ? '手动复制订阅链接' : '导入客户端'} onClose={() => setDialog(undefined)} returnFocusRef={triggerRef}>
       {dialog?.kind === 'manual' && <input aria-label="订阅链接" readOnly value={dialog.url} onFocus={event => event.currentTarget.select()} />}
       {dialog?.kind === 'import' && <SubscriptionImports entries={platforms.map(({ platform, displayName }) => ({
         client: platform, label: displayName || CLIENT_LABELS[platform] || platform, link: subscriptionFormatLink(dialog.url, platform),
@@ -175,7 +179,7 @@ export function PackageSubscriptions({ presentation, management }: {
           {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
         </section>
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">
-          <h2 id="my-subscription-packages">我的订阅</h2>
+          <h2 id="my-subscription-packages">我的套餐</h2>
           {packages.length === 0 && <p>暂无套餐订阅</p>}
           <ul className="upd-sub-package-list">{current.slice((page - 1) * pageSize, page * pageSize).map(row)}</ul>
           {pageCount > 1 && <Pagination compact={false} page={page} pageCount={pageCount} onPageChange={next => setPagination({ focus: focusedId, page: next })} />}
