@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronsLeft, ChevronsRight, LayoutGrid, LogOut, Megaphone, Rss, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronsLeft, ChevronsRight, LayoutGrid, LogOut, Menu, Rss, ShieldCheck, UserRound } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { PageFrame } from '../ui/PageFrame'
@@ -8,8 +8,8 @@ import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { MobileBarContext, useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
-import { MobileBarOptions } from './MobileBarOptions'
-import { adminDomainForPath, adminDomains, adminMobileDock, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
+import { Dialog } from '../ui/Dialog'
+import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, sidebarCollapsedKey, type AdminLayout } from './admin-layout'
 
 const userDock = userSidebar
@@ -18,10 +18,11 @@ const adminLayoutOptions = [
   { value: 'topbar', label: '顶部导航' },
 ] as const
 
-function AdminNavigation({ activeDomain, layout, collapsed }: {
+function AdminNavigation({ activeDomain, layout, collapsed, onSelect }: {
   activeDomain: ReturnType<typeof adminDomainForPath>
   layout: AdminLayout
   collapsed?: boolean
+  onSelect?: (event: MouseEvent<HTMLAnchorElement>, to: string) => void
 }) {
   return (
     <nav className={layout === 'topbar' ? 'admin-top-navigation' : 'sidebar-nav admin-sidebar-nav'} aria-label="主导航">
@@ -29,7 +30,7 @@ function AdminNavigation({ activeDomain, layout, collapsed }: {
         const { to, label, shortLabel, icon: Icon } = domain
         const active = domain === activeDomain
         return (
-          <Link key={to} to={to} title={collapsed ? label : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
+          <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} title={collapsed ? label : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
             aria-label={layout === 'sidebar' ? label : undefined}>
             {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span></> : shortLabel ?? label}
           </Link>
@@ -56,13 +57,12 @@ function UserCenter({ signOut }: { signOut: () => Promise<void> }) {
     </details>{error ? <p role="alert">{error}</p> : null}</div>
 }
 
-function AdminAccount({ signOut, onError, placement, layout, onLayoutChange, showMobileBarOptions }: {
+function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   signOut: () => Promise<void>
   onError: (message: string) => void
   placement: AdminLayout | 'mobile'
   layout?: AdminLayout
   onLayoutChange?: (layout: AdminLayout) => void
-  showMobileBarOptions?: boolean
 }) {
   const { user } = useSession()
   const { profile } = useAccountProfile()
@@ -82,12 +82,6 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange, sho
           <ChevronDown size={16} aria-hidden="true" />
         </summary>
         <nav aria-label="管理员账号菜单">
-          {placement === 'mobile' ? (
-            <>
-              <Link to="/delivery/tickets"><span className="account-menu-icon" aria-hidden="true"><Megaphone size={16} /></span>运营管理</Link>
-              <Link to="/system/registration"><span className="account-menu-icon" aria-hidden="true"><SlidersHorizontal size={16} /></span>系统设置</Link>
-            </>
-          ) : null}
           <Link to="/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>账户安全</Link>
           {layout && onLayoutChange && (
             <div className="admin-layout-options" role="group" aria-label="布局">
@@ -106,7 +100,6 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange, sho
               </div>
             </div>
           )}
-          {showMobileBarOptions && <MobileBarOptions />}
           <ThemeMenu id={placement === 'sidebar' ? 'admin-theme-menu' : placement === 'mobile' ? 'admin-theme-menu-topbar' : 'admin-theme-menu-desktop'} label="外观" />
           <button type="button" onClick={() => { signOut().catch(() => onError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
         </nav>
@@ -120,10 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const admin = useAdminLayout()
-  const mobileBar = useMobileBarPreference(admin ? {
-    style: admin.preferences.mobile.bar,
-    changeStyle: admin.changeMobileBar,
-  } : undefined)
+  const mobileBar = useMobileBarPreference()
   const isMobile = useMobileViewport()
   const shell = useRef<HTMLDivElement>(null)
   const restoreLayoutFocus = useRef(false)
@@ -154,35 +144,43 @@ export function AppShell({ children }: { children: ReactNode }) {
     })
   })
   const isAdmin = user?.role === 'admin'
-  const hasAdminTopbar = isAdmin && adminLayout === 'topbar'
+  const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
   const visibleUserSidebar = userSidebar
+
+  const hasAdminDrawer = isAdmin && isMobile
+  const drawerId = useId()
+  const drawerTrigger = useRef<HTMLButtonElement>(null)
+  const drawerReturnFocus = useRef<HTMLElement | null>(null)
+  const main = useRef<HTMLElement>(null)
+  const [drawerLocation, setDrawerLocation] = useState<typeof location | null>(null)
+  const drawerOpen = hasAdminDrawer && drawerLocation === location
+
+  useLayoutEffect(() => {
+    if (!drawerLocation || drawerOpen) return
+    drawerReturnFocus.current = drawerLocation !== location ? main.current : drawerTrigger.current
+    setDrawerLocation(null)
+  }, [drawerLocation, drawerOpen, location])
+
+  const closeDrawer = () => {
+    drawerReturnFocus.current = drawerTrigger.current
+    setDrawerLocation(null)
+  }
+
+  const selectDrawerDestination = (event: MouseEvent<HTMLAnchorElement>, to: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (to === location.pathname) {
+      event.preventDefault()
+      closeDrawer()
+    }
+  }
 
   const signOut = async () => {
     await logout()
     navigate('/login', { replace: true })
   }
 
-  const mobileDock = isAdmin ? (
-    <nav className="admin-mobile-dock" aria-label="主导航">
-      {adminMobileDock.map((domain) => {
-        const { to, label, icon: Icon } = domain
-        const active = domain === adminDomain
-        return (
-          <Link
-            key={to}
-            to={to}
-            className={active ? 'admin-mobile-dock-item active' : 'admin-mobile-dock-item'}
-            aria-current={active ? (adminDomain?.section ? 'location' : 'page') : undefined}
-            aria-label={label}
-          >
-            <Icon aria-hidden="true" size={23} />
-            <span>{label}</span>
-          </Link>
-        )
-      })}
-    </nav>
-  ) : (
+  const mobileDock = !isAdmin && (
     <nav className="dock nav-dock" aria-label="快捷导航">
       {userDock.map(({ to, label, icon: Icon }) => (
         <Link key={to} to={to} className={`dock-item nav-dock-item${navigationActive(location.pathname, to) ? ' active' : ''}`} aria-current={navigationActive(location.pathname, to) ? 'page' : undefined}>
@@ -193,8 +191,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   )
 
   return (
-    <div ref={shell} data-mobile-bar={mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
-      {!hasAdminTopbar && <aside className="sidebar">
+    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed && !hasAdminDrawer ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
+      {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
         <div className="sidebar-brand">
           <img className="brand-mark" src="/logo.png" alt="" />
           <div><strong>SubPanel</strong></div>
@@ -222,9 +220,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MobileBarContext value={mobileBar}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
-          leadingTools={!hasAdminTopbar && <button className="icon-button sidebar-toggle" type="button" aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{sidebarCollapsed ? <ChevronsRight aria-hidden="true" size={18} /> : <ChevronsLeft aria-hidden="true" size={18} />}</button>}
+          mainRef={hasAdminDrawer ? main : undefined}
+          leadingTools={hasAdminDrawer ? (
+            <button ref={drawerTrigger} className="icon-button admin-drawer-toggle" type="button" aria-label="打开管理菜单" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => {
+              drawerReturnFocus.current = drawerTrigger.current
+              setDrawerLocation(location)
+            }}><Menu size={20} aria-hidden="true" /></button>
+          ) : !hasAdminTopbar && <button className="icon-button sidebar-toggle" type="button" aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{sidebarCollapsed ? <ChevronsRight aria-hidden="true" size={18} /> : <ChevronsLeft aria-hidden="true" size={18} />}</button>}
           tools={!isAdmin && <ThemeMenu />}
-          account={isAdmin && <div className="topbar-account"><AdminAccount placement="mobile" showMobileBarOptions={isMobile} signOut={signOut} onError={setSignOutError} /></div>}
+          account={isAdmin && <div className="topbar-account"><AdminAccount placement="mobile" signOut={signOut} onError={setSignOutError} /></div>}
           tabs={adminDomain?.section && !contentOwnsModuleTabs(location.pathname)
             && !matchPath('/users/:id', location.pathname)
             && !matchPath('/plans/:id', location.pathname)
@@ -235,6 +239,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </PageFrame>
         {mobileDock}
+        {hasAdminDrawer && (
+          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="SubPanel" className="admin-drawer" returnFocusRef={drawerReturnFocus}>
+            <AdminNavigation activeDomain={adminDomain} layout="sidebar" onSelect={selectDrawerDestination} />
+          </Dialog>
+        )}
       </MobileBarContext>
     </div>
   )

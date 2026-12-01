@@ -1,35 +1,7 @@
-import { BookOpen, Download, FolderKanban, Gauge, History, Home, type LucideIcon, LayoutDashboard, Megaphone, MessageSquare, Network, Rss, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Ticket, UserRound, Users } from 'lucide-react'
+import { History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Send, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
-type NavSection = { label: string; items: NavItem[] }
-
-export const adminSections: NavSection[] = [
-  { label: '', items: [{ to: '/dashboard', label: '概览', icon: Gauge }] },
-  { label: '资源', items: [
-    { to: '/catalog/nodes', label: '节点', icon: Network },
-    { to: '/catalog/sources', label: '来源', icon: Rss },
-    { to: '/catalog/groups', label: '分组', icon: FolderKanban },
-  ] },
-  { label: '订阅', items: [
-    { to: '/plans', label: '套餐管理', icon: Send },
-    { to: '/delivery/shares', label: '分享管理', icon: Share2 },
-    { to: '/delivery/redemptions', label: '兑换码', icon: Ticket },
-  ] },
-  { label: '用户', items: [{ to: '/users', label: '用户管理', icon: Users }] },
-  { label: '运营', items: [
-    { to: '/delivery/tickets', label: '工单', icon: MessageSquare },
-    { to: '/operations/notices', label: '公告', icon: Megaphone },
-    { to: '/kb/manage', label: '知识库', icon: BookOpen },
-    { to: '/catalog/apps', label: '客户端下载', icon: Download },
-  ] },
-  { label: '系统', items: [
-    { to: '/system', label: '系统设置', icon: Settings },
-    { to: '/audit-logs', label: '审计日志', icon: ShieldCheck },
-    { to: '/activity-events', label: '操作记录', icon: History },
-  ] },
-]
-
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
 type AdminDomain = NavItem & { shortLabel?: string; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
 
@@ -81,10 +53,6 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
 ]
-
-/** Narrow dock only. Operations and system settings stay on the desktop sidebar and the narrow account menu. */
-const adminMobileDockTargets = new Set(['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events'])
-export const adminMobileDock = adminDomains.filter((domain) => adminMobileDockTargets.has(domain.to))
 
 const contentModulePaths = new Set([
   '/users', '/invites', '/users/recycle-bin',

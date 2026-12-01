@@ -431,7 +431,7 @@
 /* Dialog ----------------------------------------------------------------- */
 html:has(.sp-dialog:modal),
 body:has(.sp-dialog:modal),
-body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar-nav) {
+body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   overflow: hidden;
   overscroll-behavior: none;
 }

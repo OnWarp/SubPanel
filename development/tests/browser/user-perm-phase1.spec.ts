@@ -91,7 +91,8 @@ for (const width of [390, 1440]) {
       const checkLayout = async (tab: Page, path: string) => {
         await tab.goto(path)
         await expect(tab.locator('html')).toHaveAttribute('data-theme', colorScheme)
-        await expect(tab.locator('.app-layout')).toHaveAttribute('data-mobile-bar', 'floating')
+        if (path === '/users' && width < 768) await expect(tab.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
+        else await expect(tab.locator('.app-layout')).toHaveAttribute('data-mobile-bar', 'floating')
         const workspace = tab.locator('.app-layout > .workspace')
         await expect(workspace).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
         await expect(workspace).toHaveCSS('border-top-width', '0px')

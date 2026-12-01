@@ -1,7 +1,7 @@
 /*
  * User navigation, home, mine, and my-nodes.
  * Navigation classes use the nav- prefix. My-nodes classes use the node- prefix.
- * Shared shell rules stay in app.css. Admin dock and sidebar are untouched.
+ * Shared shell rules stay in app.css. Administrator navigation is styled in app.css.
  */
 
 .nav-home,

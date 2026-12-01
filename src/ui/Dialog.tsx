@@ -5,6 +5,7 @@ import { focusFirstField } from './focus-field'
 export type DialogSize = 's' | 'm' | 'l' | 'xl'
 
 type DialogProps = {
+  id?: string
   open: boolean
   onClose: () => void
   title: string
@@ -89,7 +90,7 @@ function trackDialogViewport(element: HTMLDialogElement) {
 }
 
 export function Dialog({
-  open, onClose, title, description, children, footer, size = 'm', busy = false, dirty = false,
+  id, open, onClose, title, description, children, footer, size = 'm', busy = false, dirty = false,
   appearance, placement = 'center', sensitive = false, closeOnBackdrop = true, className, returnFocusRef, headerStatus, headerActions, discardCopy, focusStep,
 }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -199,6 +200,7 @@ export function Dialog({
   const actions = typeof footer === 'function' ? footer(() => requestClose()) : footer
   return (
     <dialog
+      id={id}
       ref={dialog}
       className={`${appearance === 'content' ? 'sp-dialog content-scope content-dialog' : 'sp-dialog'}${className ? ` ${className}` : ''}`}
       data-size={size}

@@ -1,12 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, tabs, children }: {
+export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, children }: {
   path: string
   leadingTools?: ReactNode
   tools?: ReactNode
   account?: ReactNode
   tabs?: ReactNode
+  mainRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
   const [title, setTitle] = useState<HTMLDivElement | null>(null)
@@ -23,7 +24,7 @@ export function PageFrame({ path, leadingTools, tools, account, tabs, children }
           <div ref={setActions} id="page-actions-slot" className="topbar-page-actions" />
           {account}
         </header>
-        <main key={path} className="workspace-content content-scope">
+        <main key={path} ref={mainRef} tabIndex={mainRef ? -1 : undefined} className="workspace-content content-scope">
           {tabs}
           {children}
         </main>

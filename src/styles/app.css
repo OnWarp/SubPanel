@@ -151,8 +151,8 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .sidebar-collapsed .sidebar-account > svg, .sidebar-collapsed .sidebar-account div { display: none; }
 .sidebar-collapsed .sidebar-signout { margin-left: 0; }
 
-/* Mobile dock. Admin dock stays hidden until the narrow breakpoint. */
-.dock, .admin-mobile-dock { display: none; }
+/* User mobile dock. */
+.dock { display: none; }
 .topbar-account { display: none; }
 
 /* Page structure */
@@ -385,7 +385,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .topbar-page-title { gap: 6px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
-  .app-layout {
+  .app-layout[data-mobile-bar] {
     --mobile-bar-height: 68px;
     --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);
     --mobile-bar-floating-offset: calc(9px + var(--mobile-bar-safe-bottom));
@@ -396,14 +396,44 @@ tbody tr:last-child td { border-bottom: 0; }
     --dialog-bottom-reserve: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--mobile-bar-safe-bottom));
   }
   .workspace-content { padding: var(--space-4); }
-  .admin-layout .workspace-content { padding-inline: var(--space-page-inline); }
+  .admin-layout > .workspace {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .admin-layout .workspace-content {
+    padding-inline: var(--space-page-inline);
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .admin-layout .tk-composer { bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px)); }
+  .admin-layout .workspace-topbar .admin-drawer-toggle { flex: 0 0 44px; width: 44px; height: 44px; }
+  html:has(.admin-layout) .sp-toast-stack { bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); }
+  .sp-dialog.admin-drawer[data-size] {
+    inset: var(--dialog-viewport-top, 0px) auto auto var(--dialog-viewport-left, 0px);
+    width: min(320px, 86vw);
+    margin: 0;
+    translate: none;
+  }
+  .admin-drawer .sp-dialog-panel {
+    height: var(--dialog-viewport-height, 100dvh);
+    max-height: none;
+    border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    --dialog-padding: 16px;
+  }
+  .admin-drawer .sp-dialog-heading { align-items: center; }
+  .admin-drawer .sp-dialog-body { padding-top: 4px; }
+  .admin-drawer .sidebar-nav { overflow: visible; }
+  .admin-drawer .sidebar-nav a { flex-basis: 44px; height: 44px; }
   .app-layout[data-mobile-bar="floating"] .workspace-content {
     /* The panel margin already sits below the scrollport. */
     --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--space-2));
     padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
     scroll-padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
   }
-  :is(.dock, .admin-mobile-dock) {
+  .dock {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
@@ -510,7 +540,7 @@ tbody tr:last-child td { border-bottom: 0; }
     height: calc(var(--size-topbar) + var(--mobile-bar-safe-top));
     padding-top: var(--mobile-bar-safe-top);
   }
-  .app-layout[data-mobile-bar="inset"] :is(.dock, .admin-mobile-dock) {
+  .app-layout[data-mobile-bar="inset"] .dock {
     display: flex;
     align-items: center;
     position: static;
@@ -523,7 +553,7 @@ tbody tr:last-child td { border-bottom: 0; }
     box-shadow: none;
     backdrop-filter: none;
   }
-  :root :is(.dock-item, .admin-mobile-dock-item) {
+  :root .dock-item {
     -webkit-tap-highlight-color: transparent;
     transition: none;
   }
@@ -531,10 +561,6 @@ tbody tr:last-child td { border-bottom: 0; }
   .dock-item svg { flex: 0 0 auto; width: 23px; height: 23px; }
   .dock-item span { display: block; overflow: visible; max-width: 100%; font-size: 13px; line-height: 1.15; white-space: nowrap; }
   .dock-item.active { background: #5e6ad2; color: #fff; font-weight: var(--weight-medium); }
-  .admin-mobile-dock-item { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 54px; padding: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-text-muted); font-size: 13px; font-weight: var(--weight-medium); line-height: 1.15; text-align: center; }
-  .admin-mobile-dock-item.active { background: #5e6ad2; color: #fff; }
-  .admin-mobile-dock-item svg { flex: 0 0 auto; width: 23px; height: 23px; }
-  .admin-mobile-dock-item span { display: block; max-width: 100%; overflow: visible; font-size: 13px; line-height: 1.15; white-space: nowrap; }
 }
 
 /* Apply the inset shell through 767px while preserving the floating breakpoint. */
@@ -549,3 +575,9 @@ tbody tr:last-child td { border-bottom: 0; }
   .app-layout[data-mobile-bar="inset"] .topbar-account nav { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; width: 220px; }
   .app-layout[data-mobile-bar="inset"] .mobile-bar-settings { display: grid; }
 }
+
+
+@media (prefers-reduced-motion: no-preference) {
+  .sp-dialog.admin-drawer:modal .sp-dialog-panel { animation: admin-drawer-enter 160ms ease-out; }
+}
+@keyframes admin-drawer-enter { from { transform: translateX(-100%); } }
