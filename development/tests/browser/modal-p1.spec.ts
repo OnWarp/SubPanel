@@ -206,7 +206,7 @@ for (const width of [1440, 1024, 390]) {
       await page.getByRole('menuitem', { name: '套餐', exact: true }).click()
       await expect(page).toHaveURL(/\/users\/member\?tab=subscription$/u)
       await expect(page.getByText('暂无套餐')).toBeVisible()
-      const assign = page.getByRole('button', { name: '添加套餐' })
+      const assign = page.getByRole('main').getByRole('button', { name: '分配套餐', exact: true })
       await assign.click()
       const editor = page.getByRole('dialog', { name: '分配套餐' })
       await checkDialog(page, editor, 'l', width)

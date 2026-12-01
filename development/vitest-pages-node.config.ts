@@ -11,6 +11,7 @@ export default defineConfig({
       'development/tests/ui/user-destinations.test.ts',
       'development/tests/ui/users-page.test.tsx',
       'development/tests/ui/review-pr1.test.tsx',
+      'development/tests/ui/review-pr4.test.tsx',
       'development/tests/ui/data-cache.test.ts',
       'development/tests/ui/user-pages-style.test.tsx',
       'development/tests/ui/my-plans.test.tsx',

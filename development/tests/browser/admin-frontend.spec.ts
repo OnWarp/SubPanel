@@ -411,6 +411,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(section.locator('tbody tr')).toHaveCount(20)
     await section.getByRole('button', { name: '下一页' }).click()
     await expect(section.locator('tbody tr').first().getByRole('cell').nth(1)).toHaveText('21')
+    await section.getByText('更多筛选', { exact: true }).click()
     await section.getByLabel('每页显示').click()
     await section.getByRole('option', { name: '50', exact: true }).click()
     await expect(section.locator('tbody tr')).toHaveCount(25)

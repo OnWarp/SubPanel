@@ -247,6 +247,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
 
     await step('pause-resume', '暂停并恢复套餐', ['update'], async () => {
       await runRowAction(page, planName, '暂停')
+      await page.getByRole('dialog', { name: '暂停套餐' }).getByRole('button', { name: '暂停', exact: true }).click()
       await expect(page.getByRole('row', { name: new RegExp(planName) }).getByText('已暂停')).toBeVisible()
       const paused = await subscriptionSummary(page, state.userId)
       if (paused.effectiveBindingCount !== 0) throw new Error('暂停后有效授权数未归零')
@@ -431,7 +432,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.locator('aside.sidebar')).toBeVisible()
 
       await openSubscription(page, memberName)
-      await page.getByRole('button', { name: '添加套餐', exact: true }).click()
+      await page.getByRole('button', { name: '分配套餐', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '分配套餐' })
       await expect(dialog).toBeVisible()
       const focusedInside = await dialog.evaluate((element) => element.contains(document.activeElement))
@@ -568,7 +569,7 @@ async function openSubscription(page: Page, username: string) {
   await row.getByLabel(`${username} 的操作`).click()
   await row.getByRole('menuitem', { name: '套餐', exact: true }).click()
   await expect(page).toHaveURL(/tab=subscription/)
-  await expect(page.getByRole('button', { name: '添加套餐' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '分配套餐' })).toBeVisible()
 }
 
 async function choosePackage(dialog: Locator, name: string) {
@@ -579,7 +580,7 @@ async function choosePackage(dialog: Locator, name: string) {
 }
 
 async function assignPlan(page: Page, name: string) {
-  await page.getByRole('button', { name: '添加套餐' }).click()
+  await page.getByRole('button', { name: '分配套餐' }).click()
   await choosePackage(page.getByRole('dialog', { name: '分配套餐' }), name)
 }
 

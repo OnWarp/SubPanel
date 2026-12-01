@@ -46,7 +46,7 @@ test('edits member and admin profile fields and grants and revokes rename permis
     await member.getByRole('button', { name: '保存', exact: true }).click()
     await expect(profile.getByText('阶段一测试用户')).toBeVisible()
 
-    await page.goto(`/users/${user.id}`)
+    await page.goto(`/users/${user.id}?tab=profile`)
     await page.getByRole('button', { name: '编辑资料' }).click()
     await page.getByLabel('管理员备注', { exact: true }).fill('阶段一备注')
     await page.getByRole('button', { name: '保存', exact: true }).click()
