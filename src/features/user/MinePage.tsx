@@ -13,8 +13,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Switch } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
-import { useKnowledgeAccess } from '../kb/kb-visibility'
-import { useDownloadsEnabled } from '../apps/downloads-visibility'
+import { useUserDirectory } from '../../app/user-navigation'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
 } from '../plans/my-plan-model'
@@ -57,14 +56,16 @@ function DisplaySettings() {
 }
 
 function SupportSettings() {
-  const downloadsEnabled = useDownloadsEnabled()
-  const { access: knowledgeAccess } = useKnowledgeAccess()
+  const directory = useUserDirectory()
+  const supportIds = ['notices', 'knowledge', 'tickets', 'downloads'] as const
   return <section className="data-section user-account-card">
     <nav className="upd-link-row" aria-label="帮助与支持">
-      <Link className="button ghost" to="/notices">公告</Link>
-      {knowledgeAccess && 'categories' in knowledgeAccess ? <Link className="button ghost" to="/kb">知识库</Link> : null}
-      <Link className="button ghost" to="/tickets">工单</Link>
-      {downloadsEnabled ? <Link className="button ghost" to="/apps">客户端下载</Link> : null}
+      {supportIds.map(id => {
+        const destination = directory.find(item => item.id === id)
+        return destination && <Link key={id} className="button ghost" to={destination.to}>
+          {id === 'downloads' ? '客户端下载' : destination.label}
+        </Link>
+      })}
     </nav>
   </section>
 }
@@ -223,6 +224,7 @@ function OverviewSkeleton() {
 }
 
 export function MinePage() {
+  const directory = useUserDirectory()
   const { state, reload } = usePlanOverview()
   return <MineFrame title="个人中心">
     {state.kind === 'ready' ? <>
@@ -238,6 +240,18 @@ export function MinePage() {
         <MyPlansRow />
       </section>
     </> : <OverviewSkeleton />}
+    <section aria-labelledby="mine-directory-title">
+      <h2 id="mine-directory-title">常用功能</h2>
+      <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">
+        {directory.map(({ id, to, label, icon: Icon }) => (
+          <Link key={id} to={to}>
+            <Icon size={19} aria-hidden="true" />
+            <span>{label}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        ))}
+      </nav>
+    </section>
     <nav className="upd-mine-menu" aria-label="设置">
       {mineSettings.map(({ path, label, icon: Icon }) => (
         <Link key={path} to={`/me/${path}`}>
