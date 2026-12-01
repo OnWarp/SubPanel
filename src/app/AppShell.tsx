@@ -12,28 +12,12 @@ import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, sidebarCollapsedKey, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
-import { activeUserMobileDestination } from './user-destinations'
+import { UserMobileDock } from './UserMobileDock'
 
 const adminLayoutOptions = [
   { value: 'sidebar', label: '侧边栏' },
   { value: 'topbar', label: '顶部导航' },
 ] as const
-
-function UserMobileDock({ dock, path, isMobile }: {
-  dock: ReturnType<typeof useUserNavigation>['dock']; path: string; isMobile: boolean
-}) {
-  const current = activeUserMobileDestination(path, dock)
-  return (
-    <nav className="dock nav-dock" aria-label="快捷导航">
-      {dock.map(({ id, to, label, icon: Icon }) => (
-        <Link key={id} to={to} className={`dock-item nav-dock-item${current === id ? ' active' : ''}`}
-          aria-current={isMobile && current === id ? 'page' : undefined}>
-          <Icon aria-hidden="true" size={23} /><span>{label}</span>
-        </Link>
-      ))}
-    </nav>
-  )
-}
 
 function AdminNavigation({ activeDomain, layout, collapsed, onSelect }: {
   activeDomain: ReturnType<typeof adminDomainForPath>
@@ -163,7 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isAdmin = user?.role === 'admin'
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
-  const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname)
+  const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
   // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
   // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = userSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to

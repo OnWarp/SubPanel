@@ -68,7 +68,7 @@ export function AppRouter() {
   const home = user?.role === 'admin' ? '/dashboard' : '/home'
   const signedOut = initialized ? '/login' : '/setup'
   const returnedShare = readShareReturn()
-  const shell = (content: ReactNode) => user ? <AppShell>{content}</AppShell> : <Navigate to={signedOut} replace />
+  const shell = (content: ReactNode) => user ? <AppShell key={user.id}>{content}</AppShell> : <Navigate to={signedOut} replace />
 
   return (
     <Routes>
