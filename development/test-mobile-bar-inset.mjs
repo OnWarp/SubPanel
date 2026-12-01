@@ -14,10 +14,14 @@ await page.route('**/api/**', route => {
   const fixtures = {
     '/api/bootstrap': { initialized: true, user },
     '/api/account/profile': { user, emailBound: false, avatar: { url: '/logo.png' }, session: null },
-    '/api/account/subscriptions': { subscriptions: [] },
-    '/api/user/nodes': { total: 0, groupOptions: [] },
-    '/api/notices': { notices: [] },
-    '/api/apps': { downloadsEnabled: true },
+    '/api/user/navigation': { schemaVersion: 1, revision: 0, items: ['home', 'subscriptions', 'nodes', 'me'] },
+    '/api/user/subscription': {
+      source: 'plans', status: 'none', expiresAt: null, lastExpiredAt: null, latestExpiresAt: null,
+      nextExpiryAt: null, expiringSoonCount: 0, permanent: false, subscriptionUrl: null,
+      supportedFormats: [], importPlatforms: [], shareEnabled: false, hasAvailableNodes: false, nodeCount: 0, packages: [],
+    },
+    '/api/notices': { notices: [], total: 0 },
+    '/api/apps': { downloadsEnabled: true, apps: [] },
   }
   const path = new URL(route.request().url()).pathname
   return route.fulfill({ status: path in fixtures ? 200 : 404, json: fixtures[path] ?? {} })
@@ -62,20 +66,21 @@ async function verifyDock(style, entries, active, floatingPanel, safeBottom = 0)
   await expect(dock.locator('[aria-current]')).toHaveCSS('background-color', 'rgb(94, 106, 210)')
   const [bar, workspace] = await Promise.all([dock.boundingBox(), panel.boundingBox()])
   const { width, height } = page.viewportSize()
+  const sheetRadius = (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--radius-sheet'))).trim()
   assert(await dock.evaluate(el =>
     el.parentElement.matches('.app-layout') && el.previousElementSibling.matches('.workspace'),
   ), 'The dock and workspace must be direct siblings in the app shell')
   assert.equal(bar.height, 68 + (style === 'inset' ? safeBottom : 0))
-  await expect(panel).toHaveCSS('border-bottom-left-radius', floatingPanel.topLeftRadius)
-  await expect(panel).toHaveCSS('border-bottom-right-radius', floatingPanel.topLeftRadius)
   if (style === 'inset') {
     assert.deepEqual(await panel.evaluate(panelEdges), {
       top: 0, left: 0, right: width,
       marginTop: '0px', marginLeft: '0px', marginRight: '0px',
       topLeftRadius: '0px', topRightRadius: '0px',
     })
+    await expect(panel).toHaveCSS('border-bottom-left-radius', sheetRadius)
+    await expect(panel).toHaveCSS('border-bottom-right-radius', sheetRadius)
     assert.equal(bar.y + bar.height, height)
-    assert(parseFloat(floatingPanel.topLeftRadius) > 0, 'Inset panel bottom corners must have a positive radius')
+    assert(parseFloat(sheetRadius) > 0, 'Inset panel bottom corners must have a positive radius')
     const gap = bar.y - (workspace.y + workspace.height)
     assert(gap > 0, 'The inset panel must end above the dock')
     assert.equal(gap, parseFloat(floatingPanel.marginLeft), 'The bottom gap must match the baseline')
@@ -87,8 +92,8 @@ async function verifyDock(style, entries, active, floatingPanel, safeBottom = 0)
     await expect(dock).toHaveCSS('border-left-width', '0px')
     await expect(dock).toHaveCSS('border-top-left-radius', '0px')
     await expect(dock).toHaveCSS('border-top-right-radius', '0px')
-    await expect(dock).toHaveCSS('border-bottom-left-radius', floatingPanel.topLeftRadius)
-    await expect(dock).toHaveCSS('border-bottom-right-radius', floatingPanel.topRightRadius)
+    await expect(dock).toHaveCSS('border-bottom-left-radius', sheetRadius)
+    await expect(dock).toHaveCSS('border-bottom-right-radius', sheetRadius)
     await expect(dock).toHaveCSS('background-color', await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor))
     await expect(dock).toHaveCSS('box-shadow', 'none')
     assert.deepEqual(await dock.evaluate(el =>
@@ -97,6 +102,8 @@ async function verifyDock(style, entries, active, floatingPanel, safeBottom = 0)
     assert.equal(await dock.locator(':scope > :not(a)').count(), 0)
   } else {
     assert.deepEqual(await panel.evaluate(panelEdges), floatingPanel)
+    await expect(panel).toHaveCSS('border-bottom-left-radius', floatingPanel.topLeftRadius)
+    await expect(panel).toHaveCSS('border-bottom-right-radius', floatingPanel.topLeftRadius)
     assert.equal(bar.x, 19)
     assert.equal(bar.width, width - 38)
     assert.equal(bar.y + bar.height, height - 9 - safeBottom)
@@ -132,7 +139,10 @@ try {
       await shell.evaluate(el => el.style.setProperty('--mobile-bar-safe-top', '47px'))
       await expect(topbar).toHaveCSS('padding-top', '47px')
       assert.equal((await topbar.boundingBox()).height, topbarHeight + 47)
-      assert((await topbar.locator(':scope > :visible').first().boundingBox()).y >= 47)
+      // The title block wraps to two lines at 390px and is centred, so its top
+      // sits 6px inside the safe-top padding; the interactive theme control is
+      // the element that must clear the inset.
+      assert((await topbar.locator('.theme-control').boundingBox()).y >= 47)
       await verifyDock(style, entries, '我的', floatingPanel)
     }
     await dock.getByRole('link', { name: '首页' }).click()

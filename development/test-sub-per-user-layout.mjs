@@ -12,15 +12,25 @@ try {
   const alice = account('layout-a')
   const bob = account('layout-b')
   let user = alice
-  let layoutDefaults = { pc: { navigation: 'topbar', sidebarCollapsed: true }, mobile: { bar: 'inset' }, theme: 'dark' }
+  const collectedAt = new Date().toISOString()
+  const available = { collectedAt, availability: 'available' }
+  const overview = {
+    generatedAt: collectedAt,
+    availability: 'available',
+    metrics: { ...available, enabledUsers: 1284, enabledNodes: 20, enabledSources: 4, expiringPlans: 0 },
+    nodeRefresh: { ...available, data: { current: null, lastCompleted: null, lastAttempt: null, lastAllSucceededAt: null } },
+    attentionItems: { ...available, sourceFailures: 0, expiringPlans: 0 },
+    systemStatuses: [],
+    subscriptionAccess: { collectedAt, availability: 'no_data' },
+  }
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/account/logout') user = null
     if (path === '/api/login') user = route.request().postDataJSON().username === 'layout-a' ? alice : bob
     const fixtures = {
-      '/api/bootstrap': { initialized: true, user, layoutDefaults },
+      '/api/bootstrap': { initialized: true, user },
       '/api/account/profile': { user, emailBound: false, avatar: { url: '/logo.png' }, session: null },
-      '/api/admin/stats': { users: 1284, activeSubscriptions: 936, expiringSubscriptions: 18, pendingTickets: 6, plans: 4, groups: 12, nodes: 20 },
+      '/api/admin/overview': overview,
       '/api/register/config': { mode: 'closed' },
       '/api/account/logout': { ok: true },
       '/api/login': { user },
@@ -34,9 +44,10 @@ try {
     localStorage.setItem('subpanel:sidebar-collapsed', '1')
     localStorage.setItem('subpanel:mobile-bar', 'inset')
     localStorage.setItem('subpanel.theme', 'light')
+    localStorage.setItem('subpanel:layout:guest:theme', 'light')
   })
   const viewport = width => page.setViewportSize({ width, height: 844 })
-  const ready = () => expect(page.getByText('1284', { exact: true })).toBeVisible()
+  const ready = () => expect(page.getByRole('link', { name: '1284', exact: true })).toBeVisible()
   const shell = page.locator('.app-layout')
   const menu = placement => page.locator(`${placement} .admin-account summary`)
   const topbar = menu('.admin-desktop-topbar')
@@ -84,7 +95,7 @@ try {
     await page.getByRole('menuitem', { name: '深色' }).click()
     await expect(html).toHaveAttribute('data-theme', 'dark')
     expect(await page.evaluate(() => localStorage.getItem('subpanel.theme'))).toBe('light')
-    await page.evaluate(() => localStorage.setItem('subpanel.theme', 'dark'))
+    expect(await page.evaluate(() => localStorage.getItem('subpanel:layout:guest:theme'))).toBe('light')
     await logout(sidebar)
 
     await login('layout-b')
@@ -96,9 +107,9 @@ try {
     await sidebar.click()
     await page.getByRole('button', { name: '顶部导航' }).click()
     await viewport(390)
+    await expect(shell).not.toHaveAttribute('data-mobile-bar')
     await logout(mobile)
 
-    layoutDefaults = { pc: { navigation: 'topbar', sidebarCollapsed: false }, mobile: { bar: 'inset' }, theme: 'light' }
     await login('layout-a')
     await viewport(1440)
     await page.reload()
@@ -112,7 +123,7 @@ try {
     await expect(topbar).toBeVisible()
     await expect(shell).toHaveAttribute('data-mobile-bar', 'floating')
     await expect(html).toHaveAttribute('data-theme', 'light')
-    console.log('Legacy migration, account isolation, logout, reload and bootstrap layout defaults passed')
+    console.log('Legacy migration, account isolation, logout, reload and local defaults passed')
   }
 } finally {
   await browser.close()
