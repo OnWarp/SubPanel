@@ -4,7 +4,7 @@ import { findAccountUserById } from '../accounts/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { apiError } from '../platform/api-error.js'
-import { planUserEnabled, readPlanUser, type InstanceStatus } from './entitlements.js'
+import { EntitlementResolver, planUserEnabled, readPlanUser, type InstanceStatus } from './entitlements.js'
 
 export const expiringSoonWindowMs = 7 * 86_400_000
 
@@ -282,15 +282,17 @@ export async function readMyPlanDetail(db: D1Database, userId: string, instanceI
 export type PlanOverview = {
   user: { id: string; username: string; email: string | null; avatarUrl: string | null }
   plans: PlanSummary
+  nodeCount: number
   serverTime: string
 }
 
 export async function readOverview(env: DataEnv, userId: string, now = Date.now()): Promise<PlanOverview> {
   const user = await readPlanUser(env.DB, userId)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const [account, summary] = await Promise.all([
+  const [account, summary, { nodes }] = await Promise.all([
     findAccountUserById(env, userId),
     readPlanSummary(env.DB, userId, now),
+    new EntitlementResolver(env.DB).resolve(user, null, now),
   ])
   return {
     user: {
@@ -300,6 +302,7 @@ export async function readOverview(env: DataEnv, userId: string, now = Date.now(
       avatarUrl: account ? resolveAvatar(account).url : null,
     },
     plans: summary,
+    nodeCount: nodes.length,
     serverTime: new Date(now).toISOString(),
   }
 }
