@@ -113,3 +113,9 @@ Codex 在写完代码与初版报告后撞上用量上限中断（141,067 tokens
 
 - 分支 `task/review-pr3-package-delivery`，提交 `77d69c3`（rebase 后），基底 `origin/main` 4491650，已推到 GitHub。
 - 本次无 schema 改动，无 0049 迁移。精确邮箱绑定、通知投递详情与人工重试留给后续阶段（见上文“迁移演练与后续”）。
+
+### 补记（执行代理，2026-12-02）：UI 子集回归
+
+- 默认 vitest 配置只含 `development/tests/worker/**`，`user-pages-style.test.tsx` 在另一配置 `development/vitest-pages-node.config.ts` 里。复核时发现它断言旧提示文案“请向管理员获取邀请码”，被本次 RegisterPage 改动打破（1 失败 / 5 通过）。
+- 已把断言改为新文案，随本分支一并提交。`vitest-pages-node` 子集重跑：299 通过、1 失败；唯一失败是 `data-cache.test.ts`（基底既有，阶段 B 已记录为 pages 子集 299/300 的唯一失败，与本线改动无关）。
+- 因此最终验证补充：Worker 全量 696 通过、1 跳过、0 失败；UI 子集 299 通过、1 失败（基底既有 data-cache）。

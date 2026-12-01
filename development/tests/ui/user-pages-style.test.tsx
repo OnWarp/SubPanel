@@ -186,7 +186,7 @@ describe('user page presentation', () => {
 
     const invite = page(createElement(RegisterPage, { initialMode: 'invite' }))
     expect(invite).toMatch(/<input[^>]*id="register-invite-code"[^>]*\brequired=""/)
-    expect(invite).toContain('请向管理员获取邀请码')
+    expect(invite).toContain('请填写符合面板注册限制的邮箱。使用有效邀请码注册时无需邮件验证码。')
     expect(invite).not.toContain('id="register-code"')
     expect(invite).not.toContain('发送验证码')
 
