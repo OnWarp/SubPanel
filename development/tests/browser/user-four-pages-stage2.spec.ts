@@ -3,19 +3,26 @@ import { parse } from 'yaml'
 
 test.use({ trace: 'off', screenshot: 'off' })
 
+let requestHeaders: Record<string, string> = {}
 async function send(request: APIRequestContext, path: string, data: unknown, method = 'POST') {
-  const result = await request.fetch(path, { method, data })
+  const result = await request.fetch(path, { method, data, headers: requestHeaders })
   expect(result.ok(), `${method} ${path} returned ${result.status()}`).toBe(true)
   return result.json()
 }
 
-test('copies each subscription scope and browses the same owned nodes before and after expiry', async ({ page, browser, context }) => {
+test('copies each subscription scope and browses the same owned nodes before and after expiry', async ({ page, browser, context, baseURL }) => {
   test.setTimeout(60_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const admin = await browser.newContext()
   try {
+    requestHeaders = { origin: new URL(baseURL!).origin }
     const username = 'stage2-browser-user'
     const password = 'synthetic stage two password'
+    const bootstrap = await admin.request.get('/api/bootstrap')
+    expect(bootstrap.ok()).toBe(true)
+    if (!(await bootstrap.json()).initialized) {
+      await send(admin.request, '/api/setup', { username: 'admin', password: 'correct horse battery staple', setupSecret: process.env.BOOTSTRAP_SECRET })
+    }
     await send(admin.request, '/api/login', { username: 'admin', password: 'correct horse battery staple' })
     await send(admin.request, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
     const { invite } = await send(admin.request, '/api/admin/invites', {})
@@ -74,7 +81,8 @@ test('copies each subscription scope and browses the same owned nodes before and
     await page.goto('/nodes')
     await expect(page.locator('tbody tr')).toHaveCount(3)
     await expect(page.getByText('另 1 份')).toBeVisible()
-    await page.getByLabel('节点视图').selectOption('subscriptions')
+    await page.getByLabel('节点视图').click()
+    await page.getByRole('option', { name: '按订阅', exact: true }).click()
     const groupA = page.getByRole('button', { name: 'Stage 2 A · 2 个节点' })
     const groupB = page.getByRole('button', { name: 'Stage 2 B · 2 个节点' })
     await expect(groupA).toHaveAttribute('aria-expanded', 'false')
