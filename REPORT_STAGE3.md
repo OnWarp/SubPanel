@@ -76,6 +76,13 @@
 - 移动端真机布局（390px 截图为 Playwright 模拟视口，非真机）、同页面账号切换、回退演练（合 main 后为单合并提交，`git revert` 可整体回退，未演练）。
 - 阶段 4（个人中心与视觉回归）保持独立交付。
 
-## 合 main 与部署（协调员接手，待补）
+## 合 main 与部署
+
+- 合 main：分支 `task/user-four-pages-stage3`（`e15c3ed`）经临时分支快进合入 `main`，`main` 现为 `e15c3ed`；基底 `a5ba1ba`。本节由后续提交补记（报告更新本身另成一次 main 提交，不改阶段 3 的单次提交）。
+- 生产 D1 备份：`wrangler d1 export subpanel-d1 --remote`，`/root/subpanel-d1-backup-20261202-stage3.sql`（331,446 字节，迁移前）。
+- 迁移 0049：单文件 `wrangler d1 execute subpanel-d1 --remote --file migrations/0049_home_shortcuts.sql`（禁用 `migrations apply --remote`）；执行成功，`changed_db: true`，表数 95（迁移后），库大小 1,650,688→1,658,880 字节。
+- 迁移前后计数无损：users=2、user_plans=0、p5_subscription_memberships=0、subscription_tokens=0、redeem_codes=0、redemptions=0、system_settings=43、notices=0、tickets=0、shares=0、user_entitlements_legacy=0；新表 `home_shortcuts_settings`=0 行。
+- 部署：hwsg `python3 /root/subpanel-dev/redeploy_subpanel.py`，DONE；新版本 `38dbddaf-4e26-4adf-a65f-097b6854fd27`（100% 流量，2026-12-01T22:04:28Z）。
+- 生产核实（2026-12-02 约 06:10 SGT）：`https://sub.warp.dpdns.org/` 200、`/home` 200、`/api/bootstrap` 200（`{"initialized":true,"user":null}`）；`https://sub.owarp.bond/` 200、`/api/bootstrap` 200。未登录：`/api/me/overview` 401、`/api/me/home-shortcuts` 401、`/api/admin/system/home-shortcuts` 401、`/api/me/notices` 401、`/api/notices` 401。
 
 - 合 main、hwsg 部署（D1 迁移 0049 先备份生产 D1 再单文件 `wrangler d1 execute --remote --file`，禁用 `migrations apply --remote`）、生产核实结果待部署后补记。
