@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
 
@@ -14,6 +14,65 @@ const env = {
   SUBPANEL_EXTERNAL_SERVER: '1',
   XDG_CONFIG_HOME: join(root, '.wrangler', 'xdg'),
 }
+
+// 本地 e2e 种子环境密钥清单。vite dev 的 Worker 只读 `.dev.vars`，
+// 只往进程 env 里加到不了 Worker，所以启动 vite 前先把缺失项补进 `.dev.vars`：
+//   BOOTSTRAP_SECRET: 32 字符 hex（randomBytes(16).toString('hex')）；
+//     setup 校验要求长度 >= 32，否则 POST /api/setup 403
+//   DATA_ENCRYPTION_KEY: 43 字符 base64url（randomBytes(32).toString('base64url')）
+//   SESSION_KEY: 43 字符 base64url，同上
+//   P5_REDEMPTION_FINGERPRINT_KEY: 43 字符 base64url；缺失时
+//     POST /api/admin/redeem-codes 抛 503 REDEMPTION_UNAVAILABLE
+//   REDEMPTION_HMAC_KEYS: {"active":"v1","keys":{"v1":"<43 字符 base64url>"}}；
+//     缺失时兑换码创建 500
+// 缺失项自动生成本地随机值写入（进程 env 里有就沿用），已有项保留。
+// `.dev.vars` 为 gitignored 临时文件，验证完删除，密钥值永不入仓。
+// 注意：spec 从进程 env 读 BOOTSTRAP_SECRET 发 setup，Worker 从 `.dev.vars`
+// 校验，两边须是同一值，ensureDevVars 返回的定稿值会回填子进程 env。
+const devVarsPath = join(root, '.dev.vars')
+const devVarGenerators = {
+  BOOTSTRAP_SECRET: () => randomBytes(16).toString('hex'),
+  DATA_ENCRYPTION_KEY: () => randomBytes(32).toString('base64url'),
+  SESSION_KEY: () => randomBytes(32).toString('base64url'),
+  P5_REDEMPTION_FINGERPRINT_KEY: () => randomBytes(32).toString('base64url'),
+  REDEMPTION_HMAC_KEYS: () => JSON.stringify({ active: 'v1', keys: { v1: randomBytes(32).toString('base64url') } }),
+}
+
+function ensureDevVars() {
+  const raw = existsSync(devVarsPath) ? readFileSync(devVarsPath, 'utf8') : ''
+  const lines = raw ? raw.split('\n') : []
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  const indexByKey = new Map()
+  lines.forEach((line, index) => {
+    if (line.startsWith('#')) return
+    const eq = line.indexOf('=')
+    if (eq > 0) indexByKey.set(line.slice(0, eq).trim(), index)
+  })
+  const filled = []
+  const values = {}
+  for (const [key, generate] of Object.entries(devVarGenerators)) {
+    const index = indexByKey.get(key)
+    if (index !== undefined) {
+      const value = lines[index].slice(lines[index].indexOf('=') + 1)
+      if (value.trim() !== '') {
+        values[key] = value
+        continue
+      }
+      values[key] = process.env[key] || generate()
+      lines[index] = `${key}=${values[key]}`
+    } else {
+      values[key] = process.env[key] || generate()
+      lines.push(`${key}=${values[key]}`)
+    }
+    filled.push(key)
+  }
+  if (filled.length > 0) {
+    writeFileSync(devVarsPath, `${lines.join('\n')}\n`)
+    console.log(`[test-e2e] .dev.vars: filled missing keys: ${filled.join(', ')}`)
+  }
+  return values
+}
+
 const requested = process.argv.slice(2)
 const suites = requested.length ? [requested] : readdirSync(join(root, 'development', 'tests', 'browser'))
   .filter((name) => name.endsWith('.spec.ts'))
@@ -45,6 +104,13 @@ async function runSuite(files) {
     `INSERT INTO system_settings (key,value,updated_at) VALUES ${values} ON CONFLICT (key) DO NOTHING`,
   ])
 
+  // spec 从进程 env 读 BOOTSTRAP_SECRET 发 setup，Worker 从 .dev.vars 校验，
+  // 两边须是同一值，所以以 .dev.vars 为准回填子进程 env（否则 setup 403）。
+  const devVars = ensureDevVars()
+  for (const [key, value] of Object.entries(devVars)) {
+    env[key] = value
+    process.env[key] = value
+  }
   const server = spawn(
     process.execPath,
     [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
