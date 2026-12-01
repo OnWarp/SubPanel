@@ -76,3 +76,40 @@
 
 - 分支 `task/review-pr3-package-delivery`，当前 HEAD 和基底均为 `7e436de`。
 - 提交身份已确认为 `92413270+chuyiyue@users.noreply.github.com`。暂存时共享 Git 元数据目录拒绝创建 `index.lock`，因此没有生成新提交 SHA。GitHub SSH 推送预检同时被系统 SSH 配置的属主／权限校验拒绝，分支尚未推送。
+
+## 执行代理复核与实测（2026-12-02，沙箱外完成）
+
+Codex 在写完代码与初版报告后撞上用量上限中断（141,067 tokens，提示 8:24 PM 后重试），未提交、未推送。剩余收尾（复核、修正、验证、提交、rebase、推送）由执行代理直接在工作树完成，未另派引擎。
+
+### 对 Codex 交付的修正（共 3 处，均已验证）
+
+1. 新增生命周期用例前提错误（测试错、不是产品错）：永久实例与 grant 实例的 startsAt 相同（均为 now-1000），`starts_at - 1` 时刻两者都未生效，期望 `[shared]` 是错的，实测返回 `[]` 才是正确行为。已把永久实例 startsAt 改为 now-2000 并加注释，单文件 4/4 通过。产品侧 `[start, end)` 语义本身正确。
+2. Playwright spec 第 82 行：`默认时长`是自定义 Select（button combobox），不是原生 select，`toHaveValue` 报 Not an input element；改为 `toHaveText('永久')`（与 phase4-business.spec.ts 的用法一致）。
+3. Playwright spec 第 88 行：`filter({ has: editor.getByText(...) })` 的内层定位含 dialog 祖先，无法在候选 div 内匹配；改为 `locator('dl > div', { hasText: label })`。另修正 spec 头注释：`.dev.vars` 不是可选的，vite dev Worker 只读它，`CLOUDFLARE_INCLUDE_PROCESS_ENV=true` 喂不进 Worker。
+
+### Playwright 第一轮失败根因（环境问题，不是产品问题）
+
+第一轮跑在 4173 上已有的旧 vite 服务器上：test-e2e.mjs 的等待循环在自家 vite 报 EADDRINUSE 之前就 fetch 到 200，误认服务已起，整轮跑在旧代码服务器上（注册页显示旧文案为证）。之后改用独立 runner：起 vite 前校验 4173 空闲、重置本地 D1 并种 7 个就绪标志、vite 起后 curl 核对 served 模块含新文案才跑 spec；另发现 npx 包装进程导致 kill 失效、旧 vite 残留占端口，已修 runner 的 kill 逻辑并清理。第一轮的请求可能写进了另一条线的本地 D1，事后在全部 worktree 的本地 D1 里 grep `pr3-` 无命中（对方 harness 每次运行都会清 `.wrangler/state`，或数据本就未落库）。
+
+### 最终验证结果（基底已 rebase 到 origin/main 4491650，用户端四页阶段 2）
+
+| 命令 | 结果 |
+| --- | --- |
+| `npm run check` | 0 错误，78 警告（与 rebase 前一致，改动文件上的 3 条为既有用 effect 模式） |
+| `npm run test`（vitest 全量，无 `.dev.vars`） | 84 文件全部通过；696 通过、1 跳过、0 失败（基底 695＋本线新增 1） |
+| `npm run build` | 通过（仅既有大分块警告） |
+| Playwright `review-pr3.spec.ts` | 1/1 通过（10.4 秒，rebase 前后各通过一次） |
+
+### 发布门槛四项（全部实测通过）
+
+| 门槛 | 覆盖 |
+| --- | --- |
+| 任务永不结束 | `admin-overview.test.ts` 既有用例（正常推进、租约超时中断、队列重投）全量通过 |
+| 同次兑换重复发放 | `plan-redeem.test.ts` 既有用例（事务、同键回放、并发最后一份）＋ Playwright 丢响应后重试只产生一份 |
+| 失效实例继续输出节点 | 新增生命周期用例（到期／暂停／恢复／撤销边界）＋ Playwright A 到期后聚合剩 2 节点 |
+| 有效链接意外作废 | 新增生命周期用例（非重置聚合 token 不变、重置后旧 token 404）＋ Playwright A 到期后聚合地址不变 |
+
+### 分支与提交
+
+- 分支 `task/review-pr3-package-delivery`，提交 `77d69c3`（rebase 后），基底 `origin/main` 4491650，已推到 GitHub。
+- 本次无 schema 改动，无 0049 迁移。精确邮箱绑定、通知投递详情与人工重试留给后续阶段（见上文“迁移演练与后续”）。
