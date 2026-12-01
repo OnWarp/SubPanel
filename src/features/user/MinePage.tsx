@@ -10,6 +10,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { Skeleton } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
+import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Switch } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
@@ -97,12 +98,11 @@ export function MineSettingsPage() {
   if (!setting) return <Navigate to="/me" replace />
   const { label, Content } = setting
   return (
-    <PageContainer width="form">
+    <SettingsPage title={label} leading={<Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>}>
       <div className="page-stack upd-page upd-mine">
-        <PageHeader title={label} leading={<Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>} />
         <Content />
       </div>
-    </PageContainer>
+    </SettingsPage>
   )
 }
 

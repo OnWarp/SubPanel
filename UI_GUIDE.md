@@ -7,7 +7,7 @@
 | 你要做的页面 | 用这个模板 | 最小示例 | 真实调用 |
 | --- | --- | --- | --- |
 | 管理一批对象：搜索、筛选、翻页、批量操作 | 列表管理页 `ListPage` + `ListResults`（`src/ui/patterns/ListPage.tsx`） | `src/ui/patterns/__examples__/ListExample.tsx` | `/users`（`src/features/accounts/UserManagementPage.tsx` + `UsersPage.tsx`） |
-| 改一组配置：分组字段、保存、重试、恢复默认 | 设置页 `SettingsPage` + `SettingsSection`（`src/ui/patterns/SettingsPage.tsx`，组合 PR 2 的 `SettingsSection` / `SettingsActionBar`） | `src/ui/patterns/__examples__/SettingsExample.tsx` | `/system/user-navigation` 的用户移动端底栏区（`src/features/system/UserNavigationSection.tsx`，经 patterns `SettingsSection` + PR 2 `SettingsActionBar`） |
+| 改一组配置：分组字段、保存、重试、恢复默认 | 设置页 `SettingsPage` + `SettingsSection`（`src/ui/patterns/SettingsPage.tsx`，组合 PR 2 的 `SettingsSection` / `SettingsActionBar`） | `src/ui/patterns/__examples__/SettingsExample.tsx` | `/system/user-navigation` 的用户移动端底栏区（`src/features/system/UserNavigationSection.tsx`，经 patterns `SettingsSection` + PR 2 `SettingsActionBar`）；整页壳 `SettingsPage` 的第二个真实调用是 `/me/:section`（`src/features/user/MinePage.tsx` 的 `MineSettingsPage`，PR 4 接入，带返回入口 `leading`） |
 | 看一个对象的详情：状态、属性、次要操作 | 详情页 `DetailPage` + `DetailAttributes`（`src/ui/patterns/DetailPage.tsx`） | `src/ui/patterns/__examples__/DetailExample.tsx` | `/me/plans/:instanceId`（`src/features/plans/MyPlanDetailPage.tsx`） |
 
 示例挂在仅开发环境可见的路由 `/__examples/patterns/:pattern`（`src/ui/patterns/__examples__/PatternExamples.tsx`，`src/app/router.tsx` 用 `import.meta.env.DEV` 守门，不进正式导航）。示例用 `?state=` 切换边界状态：列表 `loading` / `empty` / `error`；设置 `error` / `conflict` / `readonly`；详情 `expired`。
@@ -126,7 +126,7 @@ import { DetailAttributes, DetailPage } from '../../ui/patterns/DetailPage'
 | --- | --- | --- | --- |
 | `ListPage` | 列表管理页外壳：标题 + 主操作 + 内容区 | `PageContainer width="list"` + 工作区 `PageHeader`；`navigation` 插槽放模块标签等；`actions` 放主操作 | `/users` 由 `PageContainer` + `PageHeader` 手工组合迁移而来，视觉结构不变 |
 | `ListResults` | 列表的结果区：筛选 + 批量操作 + 表格/空态/失败 + 分页 | `loading` 只给表格 `aria-busy`；`refreshing` 保留旧行；`error` 只渲染 `ErrorState`，不渲染表格；`empty` 渲染空态并保留分页与汇总 | `/users` 的 `UsersDirectory` 迁移而来；筛选无结果与全空的空态文案现在区分（见下） |
-| `SettingsPage` | 设置页外壳：标题 + 分区 | `PageContainer width="form"` + 工作区 `PageHeader` | 新组件，示例页使用；正式设置页为多分区 `SystemPage`，其分区走 `SettingsSection` |
+| `SettingsPage` | 设置页外壳：标题 + 分区 | `PageContainer width="form"` + 工作区 `PageHeader`；可选 `leading` 放返回入口 | PR 4 起第二个真实调用：`/me/:section`（`MineSettingsPage`）；正式设置页为多分区 `SystemPage`，其分区走 `SettingsSection` |
 | `SettingsSection`（patterns） | 一个设置分区：分组字段 + 就地反馈 + 保存操作区 | 组合 PR 2 的 `SettingsSection`；表单式多传 `onSubmit` / `feedback` / `actions`，非表单只传 `title` / `error` / `status` / `onRetry` / `children` | `/system/user-navigation` 的用户移动端底栏区（试点，只换 import 来源，渲染 DOM 不变）；示例设置页 |
 | `SettingsActionBar`（PR 2，`src/ui/SettingsActionBar.tsx`） | 设置操作区：一行可换行的按钮组 | `display: flex; flex-wrap: wrap; gap: --space-2`；本身不决定按钮语义 | 试点全部操作行（保存/恢复默认、添加板块、排序图标、冲突处理）；示例设置页保存区 |
 | `SettingsIconButton`（PR 2） | 设置行内的图标按钮（上移/下移/移除） | `icon-button` + 窄屏/粗指针下触控区 44px；必须带 `aria-label` | 试点排序行 |
