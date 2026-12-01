@@ -16,6 +16,8 @@ import { MySubscriptionsPage } from '../../../src/features/delivery/MySubscripti
 import { formatTrafficGb, homeTrafficLine } from '../../../src/features/user/home-traffic'
 import { HomeDashboard, HomePage } from '../../../src/features/user/HomePage'
 import { MinePage, MineSettingsPage } from '../../../src/features/user/MinePage'
+import { resolveUserNavigation } from '../../../src/app/user-destinations'
+import { UserNavigationContext } from '../../../src/app/user-navigation'
 import { UserNodesFilters, UserNodesFooter, UserNodesTable, type UserNode } from '../../../src/features/user/MyNodesPage'
 
 function page(node: ReactNode) {
@@ -23,7 +25,14 @@ function page(node: ReactNode) {
 }
 
 function sectionPage(section: string) {
-  return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/me/${section}`] }, createElement(SessionProvider, null, createElement(Routes, null, createElement(Route, { path: '/me/:section', element: createElement(MineSettingsPage) })))))
+  const { directory } = resolveUserNavigation(undefined, { knowledge: true, downloads: true })
+  const routes = createElement(Routes, null, createElement(Route, {
+    path: '/me/:section',
+    element: createElement(MineSettingsPage),
+  }))
+  return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/me/${section}`] },
+    createElement(SessionProvider, null, createElement(UserNavigationContext, { value: directory }, routes)),
+  ))
 }
 
 const node: UserNode = {

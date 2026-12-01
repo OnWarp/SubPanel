@@ -8,6 +8,7 @@ export default defineConfig({
     include: [
       'development/tests/ui/invite-routes.test.ts',
       'development/tests/ui/navigation-structure.test.ts',
+      'development/tests/ui/user-destinations.test.ts',
       'development/tests/ui/users-page.test.tsx',
       'development/tests/ui/review-pr1.test.tsx',
       'development/tests/ui/data-cache.test.ts',

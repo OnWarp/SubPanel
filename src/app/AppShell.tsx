@@ -11,12 +11,29 @@ import { useMobileViewport } from './layout'
 import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, sidebarCollapsedKey, type AdminLayout } from './admin-layout'
+import { UserNavigationContext, useUserNavigation } from './user-navigation'
+import { activeUserMobileDestination } from './user-destinations'
 
-const userDock = userSidebar
 const adminLayoutOptions = [
   { value: 'sidebar', label: '侧边栏' },
   { value: 'topbar', label: '顶部导航' },
 ] as const
+
+function UserMobileDock({ dock, path, isMobile }: {
+  dock: ReturnType<typeof useUserNavigation>['dock']; path: string; isMobile: boolean
+}) {
+  const current = activeUserMobileDestination(path, dock)
+  return (
+    <nav className="dock nav-dock" aria-label="快捷导航">
+      {dock.map(({ id, to, label, icon: Icon }) => (
+        <Link key={id} to={to} className={`dock-item nav-dock-item${current === id ? ' active' : ''}`}
+          aria-current={isMobile && current === id ? 'page' : undefined}>
+          <Icon aria-hidden="true" size={23} /><span>{label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
 
 function AdminNavigation({ activeDomain, layout, collapsed, onSelect }: {
   activeDomain: ReturnType<typeof adminDomainForPath>
@@ -146,7 +163,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isAdmin = user?.role === 'admin'
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
-  const visibleUserSidebar = userSidebar
+  const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname)
+  // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
+  // Only one visible navigation link should expose the current page to assistive technology.
+  const desktopCurrent = userSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
 
   const hasAdminDrawer = isAdmin && isMobile
   const drawerId = useId()
@@ -180,16 +200,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate('/login', { replace: true })
   }
 
-  const mobileDock = !isAdmin && (
-    <nav className="dock nav-dock" aria-label="快捷导航">
-      {userDock.map(({ to, label, icon: Icon }) => (
-        <Link key={to} to={to} className={`dock-item nav-dock-item${navigationActive(location.pathname, to) ? ' active' : ''}`} aria-current={navigationActive(location.pathname, to) ? 'page' : undefined}>
-          <Icon aria-hidden="true" size={23} /><span>{label}</span>
-        </Link>
-      ))}
-    </nav>
-  )
-
   return (
     <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed && !hasAdminDrawer ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
       {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
@@ -201,8 +211,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AdminNavigation activeDomain={adminDomain} layout="sidebar" collapsed={sidebarCollapsed} />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
-            {visibleUserSidebar.map(({ to, label, icon: Icon }) => (
-              <Link key={to} to={to} title={label} className={navigationActive(location.pathname, to) ? 'active' : undefined} aria-current={navigationActive(location.pathname, to) ? 'page' : undefined}>
+            {userSidebar.map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} title={label} className={navigationActive(location.pathname, to) ? 'active' : undefined} aria-current={!isMobile && desktopCurrent === to ? 'page' : undefined}>
                 <Icon aria-hidden="true" size={17} /><span>{label}</span>
               </Link>
             ))}
@@ -236,9 +246,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             ? <SectionTabs {...adminDomain.section} /> : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
-          {children}
+          <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
         </PageFrame>
-        {mobileDock}
+        {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
           <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="SubPanel" className="admin-drawer" returnFocusRef={drawerReturnFocus}>
             <AdminNavigation activeDomain={adminDomain} layout="sidebar" onSelect={selectDrawerDestination} />

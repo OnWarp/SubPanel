@@ -219,7 +219,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(menu).toContain('退出登录')
     expect(menu).not.toContain('底栏')
   })
-  it.each(['/home', '/subscriptions', '/nodes', '/me', '/apps', '/notices', '/kb', '/kb/article_1', '/tickets', '/tickets/tkt_1', '/account', '/entitlement', '/entitlements'])('keeps user route %s reachable with identical desktop and mobile navigation', path => {
+  it.each(['/home', '/subscriptions', '/nodes', '/me', '/apps', '/notices', '/kb', '/kb/article_1', '/tickets', '/tickets/tkt_1', '/me/notifications', '/account', '/entitlement', '/entitlements'])('keeps user route %s reachable with identical desktop and mobile navigation', path => {
     const html = render(path, 'user')
     if (path === '/entitlement' || path === '/entitlements') {
       expect(html).not.toContain('workspace-content')
@@ -233,15 +233,31 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).toContain('workspace-content')
     const expected = userSidebar.map(item => item.to)
     expect(links(nav(html, '主导航'))).toEqual(expected)
-    expect(links(nav(html, '快捷导航'))).toEqual(expected)
+    const mobile = render(path, 'user', true)
+    expect(links(nav(mobile, '快捷导航'))).toEqual(['/home', '/subscriptions', '/nodes', '/me'])
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(mobile.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(nav(mobile, '快捷导航')).toMatch(new RegExp(
+      `<a(?=[^>]*href="${expected.includes(path) ? path : '/me'}")(?=[^>]*aria-current="page")`,
+    ))
     expect(userSidebar.map(item => item.label)).toEqual(['首页', '订阅', '节点', '我的'])
     if (!['/home', '/subscriptions', '/nodes'].includes(path)) {
       expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/me")(?=[^>]*aria-current="page")/)
     }
   })
+  it('preserves desktop highlight classes while emitting one current link for a trailing slash', () => {
+    const desktop = nav(render('/subscriptions/', 'user'), '主导航')
+    expect(desktop).toMatch(/<a(?=[^>]*href="\/subscriptions")(?=[^>]*class="active")(?=[^>]*aria-current="page")/)
+    expect(desktop).toMatch(/<a(?=[^>]*href="\/me")(?=[^>]*class="active")/)
+    expect(desktop.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(navigationActive('/subscriptions/', '/me')).toBe(true)
+  })
   it('keeps available support links in Mine and the home CTA on subscriptions', () => {
     expect(links(nav(render('/me/support', 'user'), '帮助与支持'))).toEqual(['/notices', '/tickets'])
-    expect(render('/me', 'user')).toContain('href="/me/support"')
+    const mine = render('/me', 'user')
+    const directory = mine.match(/<nav[^>]*aria-labelledby="mine-directory-title"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    expect(links(directory)).toEqual(['/home', '/subscriptions', '/nodes', '/notices', '/tickets'])
+    expect(mine).toContain('href="/me/support"')
     const home = render('/home', 'user')
     expect(home).toContain('打开订阅')
     expect(home).not.toContain('复制订阅链接')
