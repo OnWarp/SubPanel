@@ -33,7 +33,7 @@ try {
   const adminMenus = page.locator('.admin-account')
   const mobileBar = adminMenus.locator('[role="group"][aria-label="底栏样式"]')
   const layout = adminMenus.locator('[role="group"][aria-label="布局"]')
-  const dock = page.locator('.admin-mobile-dock')
+  const drawerToggle = page.getByRole('button', { name: '打开管理菜单' })
   const viewport = width => page.setViewportSize({ width, height: 844 })
   const preferences = () => page.evaluate(() => {
     const admin = JSON.parse(localStorage.getItem('subpanel:layout:admin:admin'))
@@ -46,8 +46,7 @@ try {
   const documentBeforeResize = await page.evaluateHandle(() => document)
 
   await mobileAvatar.click()
-  await expect(mobileBar.getByRole('button', { name: '悬浮' })).toBeVisible()
-  await expect(mobileBar.getByRole('button', { name: '内嵌' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(mobileBar).toHaveCount(0)
   await expect(layout).toHaveCount(0)
   await expect.poll(preferences).toEqual(['topbar', 'inset'])
   await page.screenshot({ path: join(output, 'layout-switch-split-390.png') })
@@ -61,18 +60,18 @@ try {
   await page.screenshot({ path: join(output, 'layout-switch-split-1440.png') })
 
   await viewport(390)
-  await expect(mobileBar).toBeVisible()
+  await expect(mobileBar).toHaveCount(0)
   await expect(layout).toHaveCount(0)
   await expect.poll(preferences).toEqual(['topbar', 'inset'])
 
   await viewport(768)
-  await expect(layout).toBeVisible()
+  await expect(desktopAvatar).toBeVisible()
   await expect(mobileBar).toHaveCount(0)
-  await expect(dock).toBeHidden()
+  await expect(drawerToggle).toBeHidden()
   await viewport(767)
-  await expect(mobileBar).toBeVisible()
+  await expect(mobileBar).toHaveCount(0)
   await expect(layout).toHaveCount(0)
-  await expect(dock).toBeVisible()
+  await expect(drawerToggle).toBeVisible()
   expect(await documentBeforeResize.evaluate(original => document === original)).toBe(true)
 
   role = 'user'
@@ -86,7 +85,7 @@ try {
   await expect(settings).toBeVisible()
   await expect(settings.getByRole('button', { name: '内嵌' })).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(preferences).toEqual(['topbar', 'inset'])
-  console.log('Layout switch split, live resizing, mobile dock breakpoint, Mine settings and preference persistence passed')
+  console.log('Layout switch split, live resizing, mobile drawer breakpoint, Mine settings and preference persistence passed')
 } finally {
   await browser.close()
 }

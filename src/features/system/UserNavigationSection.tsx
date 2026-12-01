@@ -57,7 +57,8 @@ export function UserNavigationSection() {
     return () => controller.abort()
   }, [attempt])
 
-  const dirty = !!base && supported(base) && !sameItems(base.items, draft)
+  const canRestore = base?.schemaVersion === 1
+  const dirty = canRestore && draft.length > 0 && !sameItems(base.items, draft)
   const blocker = useBlocker(dirty || pending)
   useBeforeUnload(event => {
     if (dirty || pending) {
@@ -89,7 +90,8 @@ export function UserNavigationSection() {
       if (!conflict && current && supported(current) && sameItems(current.items, draft)) {
         adopt(current)
         setStatus('用户移动端底栏已保存')
-      } else if (current && (conflict || current.revision !== base.revision || !supported(current))) {
+      } else if (current && (conflict || current.revision !== base.revision ||
+        current.schemaVersion !== base.schemaVersion || (supported(base) && !supported(current)))) {
         setLatest(current)
         setError('配置已更新，请查看最新顺序后再保存')
       } else {
@@ -119,7 +121,9 @@ export function UserNavigationSection() {
     {!base && (error
       ? <button className="button" type="button" onClick={() => { setError(''); setAttempt(attempt + 1) }}>重试</button>
       : <p role="status">正在加载用户导航</p>)}
-    {readOnly && <p role="status">已保存的配置需要新版管理界面，当前仅可查看</p>}
+    {readOnly && <p role="status">{base?.schemaVersion === 1 && !latest
+      ? '无法读取已保存的顺序，可以恢复默认并保存'
+      : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
     {latest && <div className="user-navigation-actions">
       <p>最新顺序（版本 {latest.revision}）{Array.isArray(latest.items) ? latest.items.map(label).join('、') : '无法读取'}</p>
       <button className="button" type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</button>
@@ -159,14 +163,14 @@ export function UserNavigationSection() {
           {draft.length < minUserMobileItems && <p>请至少添加一个入口</p>}
         </>}
       </div>
-      {supported(base) && <div>
+      {(supported(base) || dirty) && <div>
         <h3>预览</h3>
         <UserMobileDock dock={preview.dock} preview />
       </div>}
     </div>}
-    {base && !readOnly && <div className="user-navigation-actions">
-      <button className="button primary" type="button" disabled={!canEdit || !dirty || !!latest || !isValidUserMobileNavigation(draft)} onClick={() => void save()}>保存</button>
-      <button className="button" type="button" disabled={!canEdit} onClick={() => edit([...base.defaultItems])}>恢复默认</button>
+    {base && canRestore && (!readOnly || !latest) && <div className="user-navigation-actions">
+      <button className="button primary" type="button" disabled={pending || !dirty || !!latest || !isValidUserMobileNavigation(draft)} onClick={() => void save()}>保存</button>
+      <button className="button" type="button" disabled={pending} onClick={() => edit([...base.defaultItems])}>恢复默认</button>
     </div>}
     <Dialog open={blocker.state === 'blocked'} title="离开用户导航设置？"
       onClose={() => blocker.reset?.()}>

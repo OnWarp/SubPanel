@@ -5,9 +5,8 @@ export type MobileBarStyle = 'floating' | 'inset'
 
 export const MobileBarContext = createContext<ReturnType<typeof useMobileBarPreference> | null>(null)
 
-export function useMobileBarPreference(scoped?: { style: MobileBarStyle; changeStyle: (style: MobileBarStyle) => void }) {
+export function useMobileBarPreference() {
   const [style, setStyle] = useState<MobileBarStyle>(() => {
-    if (scoped) return 'floating'
     try { return localStorage.getItem(mobileBarKey) === 'inset' ? 'inset' : 'floating' }
     catch { return 'floating' }
   })
@@ -17,5 +16,5 @@ export function useMobileBarPreference(scoped?: { style: MobileBarStyle; changeS
     setStyle(next)
   }
 
-  return scoped ?? { style, changeStyle }
+  return { style, changeStyle }
 }
