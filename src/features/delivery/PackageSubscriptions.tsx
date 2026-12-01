@@ -78,7 +78,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
       </Button>}
       {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={() => void run('import')}>导入客户端</Button>}
     </div>
-    {message && <StatusMessage tone={message.success ? 'success' : 'warning'}>{message.text}</StatusMessage>}
+    <StatusMessage tone={message?.success ? 'success' : 'warning'}>{message?.text ?? ''}</StatusMessage>
     <Dialog open={Boolean(dialog)} title={dialog?.kind === 'manual' ? '手动复制订阅链接' : '导入客户端'} onClose={() => setDialog(undefined)}>
       {dialog?.kind === 'manual' && <input aria-label="订阅链接" readOnly value={dialog.url} onFocus={event => event.currentTarget.select()} />}
       {dialog?.kind === 'import' && <SubscriptionImports entries={platforms.map(({ platform, displayName }) => ({
@@ -175,7 +175,7 @@ export function PackageSubscriptions({ presentation, management }: {
           {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
         </section>
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">
-          <h2 id="my-subscription-packages">我的订阅</h2>
+          <h2 id="my-subscription-packages">我的套餐</h2>
           {packages.length === 0 && <p>暂无套餐订阅</p>}
           <ul className="upd-sub-package-list">{current.slice((page - 1) * pageSize, page * pageSize).map(row)}</ul>
           {pageCount > 1 && <Pagination compact={false} page={page} pageCount={pageCount} onPageChange={next => setPagination({ focus: focusedId, page: next })} />}

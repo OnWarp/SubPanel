@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, peekApi, peekSessionApi, watchApi, type AdminSubscription, type UserSummary } from '../../app/api'
 import { useSession } from '../../app/session'
+import { Button } from '../../ui/Button'
+import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { NoticeCarousel } from '../../ui/NoticeCarousel'
@@ -99,13 +101,14 @@ function LegacyQuickSubscription({ subscription }: { subscription?: AdminSubscri
   return <HomeQuickSubscription link={link || null} linkLabel="订阅链接" displayLink={link ? `${new URL(link).origin}/sub/••••••••` : ''} entries={entries} />
 }
 
-function HomeFrame({ children }: { children: ReactNode }) {
+function HomeFrame({ children, subscription }: { children: ReactNode; subscription?: ReactNode }) {
   const downloadsEnabled = useDownloadsEnabled()
   const { user } = useSession()
   return (
     <PageContainer width="list">
       <div className="page-stack nav-home upd-page upd-home">
         <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
+        {subscription}
         {user && <HomeNotices key={`${user.role}:${user.id}`} user={user} />}
         {children}
         <nav className="user-quick-grid" aria-label="快捷入口">
@@ -168,6 +171,7 @@ export function HomePage() {
   const { state, reload } = useUnifiedSubscription()
   const navigate = useNavigate()
   const { user } = useSession()
+  const [redeeming, setRedeeming] = useState(false)
   if (state.kind === 'legacy') return <LegacyHomePage />
   const summary = state.kind === 'ready' ? state.summary : null
   const link = summary?.subscriptionUrl ?? null
@@ -176,7 +180,10 @@ export function HomePage() {
     label: displayName || CLIENT_LABELS[platform] || platform,
     link: subscriptionFormatLink(link, platform),
   })) : []
-  return <HomeFrame>
+  return <HomeFrame subscription={summary && (summary.status === 'active' ? <>
+    <HomeQuickSubscription link={link} linkLabel="聚合订阅" displayLink={link ? `${new URL(link).origin}/s/••••••••` : ''} entries={entries} />
+    {!summary.hasAvailableNodes && <p role="status">套餐有效，暂无可用节点</p>}
+  </> : <Button variant="primary" onClick={() => setRedeeming(true)}>兑换套餐</Button>)}>
     {state.kind === 'ready' ? <>
       <HomeDashboard
         reminder={unifiedExpiryReminder(state.summary, user?.id)}
@@ -188,7 +195,7 @@ export function HomePage() {
         groupSub=""
         onOpenNodes={() => navigate('/nodes')}
       />
-      <HomeQuickSubscription link={link} linkLabel="聚合订阅" displayLink={link ? `${new URL(link).origin}/s/••••••••` : ''} entries={entries} />
+      <RedeemPlanDialog open={redeeming} onClose={() => setRedeeming(false)} onRedeemed={reload} />
     </> : state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message={state.message} onRetry={reload} />}
   </HomeFrame>
 }
