@@ -368,3 +368,33 @@
   cursor: wait;
   opacity: 0.4;
 }
+
+.stage2-node-table td,
+.stage2-node-groups button {
+  overflow-wrap: anywhere;
+}
+
+.stage2-node-groups {
+  display: grid;
+  gap: var(--space-3, 12px);
+}
+
+.stage2-node-groups h2 {
+  margin: 0;
+}
+
+.stage2-node-groups button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+@media (max-width: 760px) {
+  .stage2-node-table .sp-table td[data-label="节点名"] {
+    display: block;
+  }
+
+  .stage2-node-table .sp-table td[data-label="节点名"]::before {
+    content: none;
+  }
+}

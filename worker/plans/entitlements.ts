@@ -135,7 +135,7 @@ export class EntitlementResolver {
       }
     }
     return {
-      catalog, effectivePlans, nodes: [...ids].sort().map(id => enabled.get(id)!),
+      catalog, effectivePlans, nodeIdsByInstance: byInstance, nodes: [...ids].sort().map(id => enabled.get(id)!),
       nodeCounts: new Map([...byInstance].map(([id, nodes]) => [id, nodes.size])),
     }
   }

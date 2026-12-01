@@ -561,3 +561,41 @@
   .upd-mine-date strong { font-size: 26px; }
   .upd-plans-stats dd { font-size: var(--font-lg); }
 }
+
+.stage2-subscriptions .upd-sub-package :is(strong, p) {
+  overflow-wrap: anywhere;
+}
+
+.stage2-subscriptions .upd-import-actions {
+  flex-wrap: wrap;
+}
+
+.stage2-subscriptions .upd-sub-package > .upd-import-actions {
+  justify-content: flex-start;
+}
+
+.stage2-subscriptions .upd-sub-package > .stage2-package-actions {
+  display: grid;
+  justify-content: start;
+  align-content: start;
+}
+
+.stage2-subscriptions .stage2-package-heading .upd-plan-status {
+  flex-shrink: 0;
+}
+
+@media (min-width: 761px) {
+  .stage2-subscriptions .upd-sub-package {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+  }
+
+  .stage2-subscriptions .upd-sub-package > :not(.stage2-package-actions) {
+    grid-column: 1;
+  }
+
+  .stage2-subscriptions .upd-sub-package > .stage2-package-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}

@@ -390,13 +390,14 @@ userPhase3Routes.post('/plans/:instanceId/activate', async c => {
 })
 
 userPhase3Routes.get('/subscriptions', async c => {
-  const page = parsePage(instanceFilters, c.req.query())
+  const accountView = c.req.query('view') === 'account'
+  const page = accountView ? { limit: -1, offset: 0 } : parsePage(instanceFilters, c.req.query())
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
   const now = Date.now()
-  const [instances, { nodes, nodeCounts }, summary, origin, tokens, groupCounts] = await Promise.all([
+  const [instances, { nodes, nodeCounts, effectivePlans }, summary, origin, tokens, groupCounts] = await Promise.all([
     listInstances(c.env.DB, { userId: user.id }, page, now),
-    resolveForApi(c.env.DB, user, null, now), readPlanSummary(c.env.DB, user.id, now),
+    resolveForApi(c.env.DB, user, null, now, accountView), readPlanSummary(c.env.DB, user.id, now),
     new DomainService(c.env.DB).getOrigin('subscription'), listActiveTokens(c.env.DB, user.id),
     planNodeGroupCounts(c.env.DB, user.id),
   ])
@@ -411,6 +412,7 @@ userPhase3Routes.get('/subscriptions', async c => {
     plans: summary,
     aggregate: {
       subscriptionUrl: aggregateMasked,
+      ...(accountView ? { activationRequired: aggregateGated, domainConfigured: origin !== null, activeCount: effectivePlans.length } : {}),
       issued: !aggregateGated && links.has(null),
       copyable: !aggregateGated && (links.get(null) ?? true),
       nodeCount: nodes.length,

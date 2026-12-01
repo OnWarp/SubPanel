@@ -530,3 +530,93 @@ it('caps invitations at five and frees expired invitation slots', async () => {
     expect.objectContaining({ action: 'plan.membership.admin_remove', target_id: sixth.result.membershipId }),
   ]))
 })
+
+it('projects owned packages without issuing credentials and copies the requested delivery scope', async () => {
+  const a = await grant((await def(groupIds.slice(0, 2))).id)
+  const b = await grant((await def(groupIds.slice(1))).id)
+  const stamp = new Date().toISOString()
+  await db.batch([
+    db.prepare(`INSERT INTO domains (id,hostname,verification_status,verified_at,created_at,updated_at)
+      VALUES ('stage2-origin','sub-stage2.test','verified',?,?,?)`).bind(stamp, stamp, stamp),
+    db.prepare(`INSERT INTO domain_bindings(id,domain_id,purpose,enabled,is_primary,created_at,updated_at)
+      VALUES ('stage2-origin','stage2-origin','subscription',1,1,?,?)`).bind(stamp, stamp),
+  ])
+  const tokens = () => db.prepare('SELECT count(*) AS count FROM subscription_tokens WHERE user_id=?').bind(actor).first('count')
+  const countBefore = await tokens()
+  const presentation = await call('/api/user/subscription/presentation', withCookie(cookie))
+  expect(await presentation.json()).toMatchObject({ ownsInstances: true })
+  const read = async () => {
+    const response = await call('/api/me/subscriptions?view=account', withCookie(cookie))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    return response.json()
+  }
+  expect(await read()).toMatchObject({
+    aggregate: { issued: false, nodeCount: 3, activeCount: 2, subscriptionUrl: 'https://sub-stage2.test/s/••••••••' },
+    packages: expect.arrayContaining([
+      expect.objectContaining({ instanceId: a.instance.id, issued: true, nodeCount: 2 }),
+      expect.objectContaining({ instanceId: b.instance.id, issued: true, nodeCount: 2 }),
+    ]),
+  })
+  expect(await tokens()).toBe(countBefore)
+  async function copy(instanceId: string | null) {
+    const response = await call('/api/me/subscriptions/copy', withCookie(cookie, jsonRequest({ instanceId })))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    return new URL((await response.json<{ subscriptionUrl: string }>()).subscriptionUrl).pathname
+  }
+  const fetchNames = (path: string) => call(`${path}/clash`).then(nodeNames)
+  const aggregate = await copy(null)
+  const aLink = await copy(a.instance.id)
+  const bLink = await copy(b.instance.id)
+  expect(await fetchNames(aggregate)).toEqual(['Same', 'Same (2)', 'Third'])
+  expect(await fetchNames(aLink)).toEqual(['Same', 'Same (2)'])
+  expect(await fetchNames(bLink)).toEqual(['Same', 'Third'])
+  await mutateInstance(db, a.instance.id, { action: 'patch', expiresAt: now }, actor)
+  expect(await read()).toMatchObject({ aggregate: { activeCount: 1, nodeCount: 2 } })
+  expect(await fetchNames(aggregate)).toEqual(['Same', 'Third'])
+  expect(await fetchNames(bLink)).toEqual(['Same', 'Third'])
+})
+
+it('browses deduplicated nodes and instance matches with stable, scoped cursors and distinct empty states', async () => {
+  const path = '/api/user/subscription/node-browser'
+  const browse = async (query: Record<string, string> = {}) => {
+    const response = await call(`${path}?${new URLSearchParams(query)}`, withCookie(cookie))
+    expect(response.status).toBe(200)
+    return response.json<ReturnType<typeof import('../../../worker/plans/node-browser').projectNodeBrowser>>()
+  }
+  expect(await browse()).toMatchObject({ hasActiveSubscription: false, total: 0, nodes: [] })
+  const empty = await grant((await def([])).id)
+  expect(await browse()).toMatchObject({ hasActiveSubscription: true, total: 0, nodes: [] })
+  const a = await grant((await def(groupIds.slice(0, 2))).id)
+  const b = await grant((await def(groupIds.slice(1))).id)
+  const all = await browse()
+  expect(all.total).toBe(3)
+  expect(all.nodes.map(node => node.id).sort()).toEqual([...nodeIds].sort())
+  expect(all.nodes.find(node => node.id === nodeIds[1])?.subscriptions.map(plan => plan.id).sort())
+    .toEqual([a.instance.id, b.instance.id].sort())
+  const grouped = await browse({ view: 'subscriptions' })
+  expect(grouped.nodes).toEqual([])
+  expect(grouped.groups).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: a.instance.id, count: 2 }),
+    expect.objectContaining({ id: b.instance.id, count: 2 }),
+    expect.objectContaining({ id: empty.instance.id, count: 0 }),
+  ]))
+  const aRows = await browse({ view: 'subscriptions', instance: a.instance.id })
+  expect(aRows.nodes.map(node => node.id).sort()).toEqual(nodeIds.slice(0, 2).sort())
+  const bRows = await browse({ view: 'subscriptions', instance: b.instance.id })
+  expect(bRows.nodes.map(node => node.id).sort()).toEqual(nodeIds.slice(1).sort())
+  const first = await browse({ q: 'sAmE', limit: '1' })
+  expect(first).toMatchObject({ total: 3, matched: 2 })
+  expect(first.nextCursor).toBeTruthy()
+  const next = await browse({ q: 'sAmE', limit: '1', cursor: first.nextCursor! })
+  expect(next.nextCursor).toBeNull()
+  expect([...first.nodes, ...next.nodes].map(node => node.id).sort()).toEqual(nodeIds.slice(0, 2).sort())
+  expect(await browse({ q: 'missing' })).toMatchObject({ hasActiveSubscription: true, total: 3, matched: 0, nodes: [] })
+  const searchGroups = await browse({ view: 'subscriptions', q: 'Third' })
+  expect(searchGroups.groups.find(group => group.id === a.instance.id)?.count).toBe(0)
+  expect(searchGroups.groups.find(group => group.id === b.instance.id)?.count).toBe(1)
+  const foreign = await grant((await def([groupIds[0]])).id, other)
+  expect((await call(`${path}?view=subscriptions&instance=${foreign.instance.id}`, withCookie(cookie))).status).toBe(404)
+  expect((await call(`${path}?cursor=invalid`, withCookie(cookie))).status).toBe(400)
+})

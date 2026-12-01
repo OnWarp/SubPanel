@@ -1,3 +1,4 @@
+import { parseNodeBrowserQuery, projectNodeBrowser } from '../plans/node-browser.js'
 import { trackSubscription } from '../activity/subscription.js'
 import type { ActivityEvent } from '../activity/events.js'
 import { readMemberAttribution, readMemberScope } from '../plans/memberships.js'
@@ -82,6 +83,28 @@ unifiedUserRoutes.get('/', async c => {
     shareEnabled: shareSettings.enabled && shareSettings.createAllowed,
     latestExpiresAt: summary.expiresAt,
   })
+})
+
+unifiedUserRoutes.get('/presentation', async c => {
+  const { DB } = c.env
+  const userId = c.get('principal').id
+  const [ownsInstances, platforms, shares] = await Promise.all([
+    ownsPlanInstances(DB, userId), listEnabledPlatforms(DB), readShareSettings(c.env),
+  ])
+  return c.json({
+    ownsInstances,
+    importPlatforms: platforms.filter(({ platform }) => platform !== 'auto')
+      .map(({ platform, displayName }) => ({ platform, displayName })),
+    shareEnabled: shares.enabled && shares.createAllowed,
+  })
+})
+
+unifiedUserRoutes.get('/node-browser', async c => {
+  const query = parseNodeBrowserQuery(c.req.query())
+  const user = await readPlanUser(c.env.DB, c.get('principal').id)
+  if (!planUserEnabled(user)) throw subscriptionNotFound()
+  const entitlement = await resolveForApi(c.env.DB, user, null, Date.now(), true)
+  return c.json(projectNodeBrowser(entitlement, query))
 })
 
 unifiedUserRoutes.get('/nodes', async c => {
