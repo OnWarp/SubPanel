@@ -2,6 +2,7 @@ import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, ApiClientError } from '../../app/api'
+import { Button } from '../../ui/Button'
 import { ErrorState } from '../../ui/ErrorState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
@@ -80,6 +81,7 @@ function AttemptHistory({ jobId }: { jobId: string }) {
   const [error, setError] = useState(false)
 
   async function load() {
+    if (loading) return
     setLoading(true)
     setError(false)
     const query = cursor ? '?' + new URLSearchParams({ beforeTime: cursor.time, beforeId: cursor.id }) : ''
@@ -102,8 +104,8 @@ function AttemptHistory({ jobId }: { jobId: string }) {
     </li>)}</ul>}
     {cursor === null && attempts.length === 0 && <p>暂无尝试记录</p>}
     {error && <p role="alert">尝试记录暂不可用</p>}
-    {cursor !== null && <button className="button ghost" type="button" disabled={loading}
-      onClick={() => void load()}>{cursor ? '加载更多尝试记录' : '查看尝试记录'}</button>}
+    {cursor !== null && <Button variant="ghost" type="button" loading={loading}
+      onClick={() => void load()}>{cursor ? '加载更多尝试记录' : '查看尝试记录'}</Button>}
   </>
 }
 
@@ -136,6 +138,7 @@ function RefreshDetails({ job }: { job: Job }) {
   }, [path, revision])
 
   async function retry(sourceId: string) {
+    if (pending !== null) return
     setPending(sourceId)
     setError('')
     try {
@@ -162,9 +165,9 @@ function RefreshDetails({ job }: { job: Job }) {
         {item.durationMs !== null && ` · ${(item.durationMs / 1000).toFixed(1)} 秒`}
         {item.added !== null && <span> · 新增 {item.added} · 更新 {item.updated} · 移除 {item.removed}</span>}
         {item.canRetry &&
-          <button className="button ghost" type="button" disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
+          <Button variant="ghost" type="button" loading={pending === item.sourceId} disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
             {pending === item.sourceId ? '重试中' : '重试来源'}
-          </button>}
+          </Button>}
         {item.retryState && <div>{item.retryState === 'pending' ? '重试中' : '重试中断'}</div>}
         {retryResult && <div>重试{attemptLabels[retryResult.status]}
           {' · '}{date(retryResult.finishedAt)}{retryResult.errorCode && ` · ${retryResult.errorCode}`}</div>}
@@ -189,10 +192,10 @@ function RefreshHistory() {
   if (!jobs) return <p role="status">{error ? '历史任务暂不可用' : '正在加载历史任务'}</p>
   return <>
     <ul>{jobs.filter(job => !isActive(job)).map(job => <li key={job.id}>
-      <button className="button ghost" type="button" aria-expanded={selected?.id === job.id}
+      <Button variant="ghost" type="button" aria-expanded={selected?.id === job.id}
         onClick={() => setSelected(selected?.id === job.id ? null : job)}>
         {date(job.finishedAt)} · {jobLabels[job.status]}
-      </button>
+      </Button>
     </li>)}</ul>
     {selected && <RefreshDetails key={selected.id} job={selected} />}
   </>
@@ -216,7 +219,7 @@ function OverviewAttention({ items, refreshing, onRetry }: {
       if (count === 0) return null
       return <li key={item.key}>{count === null ? <>
         {item.label} · 暂时无法读取{' '}
-        <button className="button ghost" type="button" disabled={refreshing} onClick={onRetry}>重试</button>
+        <Button variant="ghost" type="button" loading={refreshing} onClick={onRetry}>重试</Button>
       </> : <Link to={item.to}>{count} {item.suffix}</Link>}</li>
     })}</ul>
   </section>
@@ -315,7 +318,7 @@ export function DashboardPage() {
   }, [activeId, visible, revision])
 
   async function start() {
-    if (submitting || activeId) return
+    if (submitting || activeId || !overview || loadError) return
     setSubmitting(true)
     setActionError('')
     requestId.current ??= crypto.randomUUID()
@@ -334,16 +337,18 @@ export function DashboardPage() {
 
   const refresh = overview?.nodeRefresh.data
   const last = refresh?.lastAttempt
-  const retryOverview = () => setRevision(n => n + 1)
+  const retryOverview = () => {
+    if (!refreshing) setRevision(n => n + 1)
+  }
   return <PageContainer width="list">
     <PageHeader title="管理员总览" actions={
-      <button className="button primary" type="button" disabled={submitting || !!activeId || !overview || !!loadError}
-        onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</button>
+      <Button variant="primary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}
+        onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</Button>
     } />
     <div className="admin-overview">
       {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
-      {actionError && <p role="alert">{actionError}{activeId && <button className="button ghost" type="button"
-        onClick={retryOverview}>重新读取进度</button>}</p>}
+      {actionError && <p role="alert">{actionError}{activeId && <Button variant="ghost" type="button"
+        loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
       {!overview && !loadError && <Skeleton />}
       {overview && <>
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
@@ -360,14 +365,14 @@ export function DashboardPage() {
           {last && <p>{last.total} 个应拉取来源 · {last.succeeded} 成功 · {last.failed} 失败 · {last.skipped} 跳过（含范围外）
             {last.errorCode && ` · ${reasonLabels[last.errorCode] ?? last.errorCode}`}
             {last.startedAt && last.finishedAt && ` · 耗时 ${Math.round((Date.parse(last.finishedAt) - Date.parse(last.startedAt)) / 1000)} 秒`}
-            {' '}<button className="button ghost" type="button" aria-expanded={detailsId === last.id}
-              onClick={() => setDetailsId(detailsId === last.id ? null : last.id)}>来源结果</button>
+            {' '}<Button variant="ghost" type="button" aria-expanded={detailsId === last.id}
+              onClick={() => setDetailsId(detailsId === last.id ? null : last.id)}>来源结果</Button>
           </p>}
           {refresh?.lastCompleted && refresh.lastCompleted.id !== last?.id && <p>上次实际执行 · {date(refresh.lastCompleted.finishedAt)} · {jobLabels[refresh.lastCompleted.status]}</p>}
           <p>上次全部成功 · {refresh ? refresh.lastAllSucceededAt ? date(refresh.lastAllSucceededAt) : '暂无' : '—'}</p>
           {last && detailsId === last.id && <RefreshDetails key={last.id} job={last} />}
-          {last && <button className="button ghost" type="button" aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen(open => !open)}>历史任务</button>}
+          {last && <Button variant="ghost" type="button" aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen(open => !open)}>历史任务</Button>}
           {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
         </section>
 

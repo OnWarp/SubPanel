@@ -36,8 +36,8 @@ const samples = [
     title: '.workspace-topbar h1', section: '.content-section', row: '.user-navigation-items li',
     field: '.user-navigation-items li:last-child .user-navigation-name',
     help: '.user-navigation-items li:last-child small',
-    actions: '.content-section > .user-navigation-actions > button',
-    primary: '.content-section > .user-navigation-actions > .primary',
+    actions: '.content-section > .settings-action-bar > button',
+    primary: '.content-section > .settings-action-bar > .primary',
   },
   {
     name: 'plan-detail', path: '/me/plans/baseline-plan', user: member, heading: plan.name,
