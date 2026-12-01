@@ -3,9 +3,13 @@ import { PageContainer } from '../PageContainer'
 import { PageHeader } from '../PageHeader'
 import { SettingsSection as BaseSettingsSection } from '../SettingsActionBar'
 
-export function SettingsPage({ title, children }: { title: string; children: ReactNode }) {
+// PR 4: optional `leading` (e.g. a back link) passes straight through to the
+// PageHeader, mirroring how DetailPage passes `back`. Pages that had a
+// hand-built PageHeader with a leading slot keep it when they adopt this
+// template — the first such page is /me/:section.
+export function SettingsPage({ title, leading, children }: { title: string; leading?: ReactNode; children: ReactNode }) {
   return <PageContainer width="form">
-    <PageHeader title={title} />
+    <PageHeader title={title} leading={leading} />
     {children}
   </PageContainer>
 }
