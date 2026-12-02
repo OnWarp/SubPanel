@@ -74,10 +74,6 @@ function ensureDevVars() {
 }
 
 const requested = process.argv.slice(2)
-const suites = requested.length ? [requested] : readdirSync(join(root, 'development', 'tests', 'browser'))
-  .filter((name) => name.endsWith('.spec.ts'))
-  .sort()
-  .map((name) => [name])
 
 async function runLocalD1(action, args) {
   const wrangler = spawn(
@@ -89,7 +85,7 @@ async function runLocalD1(action, args) {
   if (code !== 0) throw new Error(`Local D1 ${action} failed (${code ?? signal})`)
 }
 
-async function runSuite(files) {
+async function runSuite(files, outputArgs = []) {
   rmSync(join(root, '.wrangler', 'state'), { recursive: true, force: true })
   await runLocalD1('migration', ['migrations', 'apply', 'subpanel-d1', '--local'])
 
@@ -116,39 +112,71 @@ async function runSuite(files) {
     [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
     { cwd: root, env, stdio: 'inherit' },
   )
+  const serverExit = once(server, 'exit')
+  // Record a spawn error immediately, including when it occurs during the readiness poll.
+  let serverError
+  serverExit.catch((error) => { serverError = error })
   try {
     const deadline = Date.now() + 120_000
-    while (true) {
-      if (server.exitCode !== null) throw new Error(`Vite exited with ${server.exitCode}`)
-      try {
-        const response = await fetch('http://127.0.0.1:4173/')
-        if (response.ok) break
-      } catch {
-        if (Date.now() >= deadline) throw new Error('Vite did not start within 120 seconds')
-        await new Promise((resolve) => setTimeout(resolve, 250))
+    while (Date.now() < deadline) {
+      if (serverError) throw serverError
+      if (server.exitCode !== null || server.signalCode !== null) {
+        throw new Error(`Vite exited with ${server.exitCode ?? server.signalCode}`)
       }
+      const response = await fetch('http://127.0.0.1:4173/', {
+        signal: AbortSignal.timeout(Math.min(1_000, Math.max(1, deadline - Date.now()))),
+      }).catch(() => null)
+      if (response?.ok) break
+      await new Promise((resolve) => setTimeout(resolve, 250))
     }
+    if (Date.now() >= deadline) throw new Error('Vite did not start within 120 seconds')
 
     const runner = spawn(
       process.execPath,
-      [join(root, 'node_modules', '@playwright', 'test', 'cli.js'), 'test', '--config', 'development/playwright.config.ts', ...files],
+      [join(root, 'node_modules', '@playwright', 'test', 'cli.js'), 'test', '--config', 'development/playwright.config.ts', ...outputArgs, ...files],
       { cwd: root, env, stdio: 'inherit' },
     )
     const [code] = await once(runner, 'exit')
     return typeof code === 'number' ? code : 1
   } finally {
-    server.kill()
-    await Promise.race([
-      once(server, 'exit'),
-      new Promise((resolve) => setTimeout(resolve, 5_000)),
-    ])
+    if (server.pid) {
+      server.kill()
+      const forceStop = setTimeout(() => server.kill('SIGKILL'), 5_000)
+      try {
+        await serverExit
+      } finally {
+        clearTimeout(forceStop)
+      }
+    }
   }
 }
 
-for (const files of suites) {
-  const code = await runSuite(files)
-  if (code !== 0) {
-    process.exitCode = code
-    break
+if (requested.length) {
+  process.exitCode = await runSuite(requested)
+} else {
+  const specs = readdirSync(join(root, 'development', 'tests', 'browser'))
+    .filter((name) => name.endsWith('.spec.ts'))
+    .sort()
+  if (!specs.length) throw new Error('No browser spec files found')
+
+  const results = []
+  for (const spec of specs) {
+    console.log(`\n[test-e2e] RUN ${spec}`)
+    let code
+    try {
+      code = await runSuite([spec], ['--output', join(root, 'test-results', spec)])
+    } catch (error) {
+      console.error(`[test-e2e] ERROR ${spec}`, error)
+      code = 1
+    }
+    results.push({ spec, code })
   }
+
+  console.log('\n[test-e2e] File summary')
+  for (const { spec, code } of results) {
+    console.log(`[test-e2e] ${code === 0 ? 'PASS' : 'FAIL'} ${spec} (exit ${code})`)
+  }
+  const failed = results.filter(({ code }) => code !== 0).length
+  console.log(`[test-e2e] ${results.length - failed} passed, ${failed} failed, ${results.length} files total`)
+  process.exitCode = failed ? 1 : 0
 }

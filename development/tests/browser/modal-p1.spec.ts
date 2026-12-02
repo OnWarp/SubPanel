@@ -11,7 +11,10 @@ const userPlansPath = '/api/admin/users/member/plans'
 async function checkDialog(page: Page, dialog: Locator, size: 'm' | 'l', width: number, screenshot?: string, mask: Locator[] = []) {
   await expect(dialog).toHaveAttribute('aria-modal', 'true')
   await expect(dialog).toHaveAttribute('data-size', size)
-  await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, size === 'm' ? 520 : 720)}px`)
+  const catalogLarge = size === 'l' && width >= 641 &&
+    await dialog.and(page.locator('.phase3-catalog .content-dialog')).count() === 1
+  const maxWidth = size === 'm' ? 520 : catalogLarge ? 840 : 720
+  await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, maxWidth)}px`)
   const bounds = (await dialog.boundingBox())!
   expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0)
   expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)

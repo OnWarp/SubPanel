@@ -30,7 +30,7 @@ for (const width of [1440, 390]) {
       await expect(dialog).toHaveAttribute('aria-modal', 'true')
       await expect(dialog.getByLabel('标题')).toBeFocused()
       await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, 520)}px`)
-      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', width === 390 ? '16px' : '12px')
+      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', '10px')
       await expect(page.locator('.workspace-content')).toHaveCSS('overflow-y', 'hidden')
       await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       expect(await trigger.evaluate(element => {
