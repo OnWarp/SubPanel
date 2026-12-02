@@ -111,11 +111,21 @@ for (const width of [390, 1440]) {
       await expect(overviewCard(page)).toContainText('2 个有效')
       await expect(overviewCard(page)).toContainText('3 个可用节点')
       await expect(overviewCard(page).getByRole('link', { name: '暂无套餐，去兑换套餐' })).toHaveCount(0)
-      const entry = page.getByRole('navigation', { name: '常用功能' }).getByRole('link', { name: '订阅', exact: true })
-      await expect(entry).toHaveAttribute('href', '/subscriptions')
+      const directory = page.getByRole('navigation', { name: '常用功能' })
+      if (width === 390) {
+        // 移动端目录隐藏底栏已有的入口：订阅在底栏里，所以不在目录里，改走底栏进订阅页。
+        await expect(directory.getByRole('link', { name: '订阅', exact: true })).toHaveCount(0)
+      } else {
+        const entry = directory.getByRole('link', { name: '订阅', exact: true })
+        await expect(entry).toHaveAttribute('href', '/subscriptions')
+      }
       await expect(page.getByRole('button', { name: '改名' })).toBeVisible()
       await snapshot('me')
-      await entry.click()
+      if (width === 390) {
+        await page.locator('nav.nav-dock').getByRole('link', { name: '订阅', exact: true }).click()
+      } else {
+        await directory.getByRole('link', { name: '订阅', exact: true }).click()
+      }
       await expect(page).toHaveURL(/\/subscriptions$/)
       const rows = page.getByRole('region', { name: '我的套餐' }).getByRole('listitem')
       await expect(rows).toHaveCount(2)
