@@ -1,34 +1,21 @@
 /* Tokens are available in the content slot and explicitly opted-in dialogs. */
 .content-scope {
-  --content-bg: #fafafa;
-  --content-surface: #fff;
-  --content-surface-muted: #f5f5f5;
-  --content-text-primary: #171717;
-  --content-text-secondary: #666;
-  --content-border: #e5e5e5;
-  --content-border-strong: #898989;
-  --content-primary: var(--color-primary);
-  --content-success: #15803d;
-  --content-warning: #a16207;
-  --content-danger: #b91c1c;
-}
-
-:root[data-theme='dark'] .content-scope {
   --content-bg: var(--color-canvas);
   --content-surface: var(--color-surface);
   --content-surface-muted: var(--color-surface-subtle);
   --content-text-primary: var(--color-text);
   --content-text-secondary: var(--color-text-muted);
   --content-border: var(--color-border);
-  --content-border-strong: var(--color-text-faint);
-  --content-success: var(--color-success);
-  --content-warning: var(--color-warning);
-  --content-danger: var(--color-danger);
+  --content-border-strong: var(--color-border-strong);
+  --content-primary: var(--color-primary);
+  --content-success: var(--color-success-text);
+  --content-warning: var(--color-warning-text);
+  --content-danger: var(--color-danger-text);
 }
 
 :is(.content-page, .content-dialog) {
   --content-control-bg: color-mix(in srgb, var(--content-primary) 90%, black);
-  --content-panel-radius: 8px;
+  --content-panel-radius: var(--radius-card);
   color: var(--content-text-primary);
   font-size: 14px;
   line-height: 20px;

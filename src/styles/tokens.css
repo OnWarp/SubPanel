@@ -1,56 +1,65 @@
 /*
- * Design tokens — Apple x Linear system (UI upgrade plan, sections 3/5/7).
- * One token set for the whole app: pages and components must reference these
- * variables instead of hard-coding colors, radii, shadows or weights.
- * Names stay stable so existing call sites keep working; new semantic names
- * are additive. Derived colors are generated with color-mix.
- *
- * Light theme follows the Apple route (parchment canvas, single blue accent);
- * dark theme follows the Linear route (near-black canvas, surface ladder,
- * hairline borders instead of shadows, single indigo accent).
+ * Cursor-inspired design tokens: warm stone canvas (#F7F7F4), white cards,
+ * no shadows, and signal orange (#F54E00).
  */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --color-canvas: #f5f5f7;
-  --color-surface: #ffffff;
+  --color-canvas: #F7F7F4;
+  --color-canvas-sunken: #EFEEE9;
+  --color-surface: #FFFFFF;
   --color-surface-1: var(--color-surface);
-  --color-surface-subtle: #e9e9ee;
-  --color-surface-raised: #ffffff;
+  --color-surface-raised: #FFFFFF;
   --color-surface-2: var(--color-surface-raised);
-  --color-text: #1d1d1f;
-  --color-text-muted: #6e6e73;
-  --color-text-faint: #86868b;
-  --color-border: rgb(0 0 0 / 0.08);
-  --color-border-strong: rgb(0 0 0 / 0.16);
+  --color-surface-subtle: #F2F1EC;
+  --color-code-bg: var(--color-canvas);
 
-  --color-primary: #0071e3;
+  --color-text: #26251E;
+  --color-text-muted: #6B6A64;
+  --color-text-faint: #8A8984;
+  --color-border: rgb(38 37 30 / 0.10);
+  --color-border-strong: rgb(38 37 30 / 0.20);
+  --color-border-control: #8A8984;
+
+  --color-primary: #F54E00;
   --color-accent: var(--color-primary);
-  --color-accent-text: var(--color-accent);
-  --color-primary-hover: color-mix(in srgb, var(--color-primary) 88%, var(--color-text));
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, var(--color-canvas));
-  --color-primary-contrast: #ffffff;
+  --color-accent-text: #C43D00;
+  --color-primary-hover: #DE4700;
+  --color-primary-active: #C43D00;
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  --color-primary-contrast: #FFFFFF;
 
-  --color-info: #0071e3;
-  --color-success: #008a2e;
-  --color-warning: #b26a00;
-  --color-danger: #d70015;
-  --color-info-soft: color-mix(in srgb, var(--color-info) 10%, var(--color-canvas));
-  --color-success-soft: color-mix(in srgb, var(--color-success) 10%, var(--color-canvas));
-  --color-warning-soft: color-mix(in srgb, var(--color-warning) 12%, var(--color-canvas));
-  --color-danger-soft: color-mix(in srgb, var(--color-danger) 8%, var(--color-canvas));
+  --color-info: #2F6DB5;
+  --color-info-text: #285C9C;
+  --color-success: #1A7F5A;
+  --color-success-text: #17694B;
+  --color-warning: #946200;
+  --color-warning-text: #7A5200;
+  --color-danger: #C42A4F;
+  --color-danger-text: #A81F40;
+  --color-info-soft: color-mix(in srgb, var(--color-info) 10%, var(--color-surface));
+  --color-success-soft: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
+  --color-warning-soft: color-mix(in srgb, var(--color-warning) 11%, var(--color-surface));
+  --color-danger-soft: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
 
-  --color-focus: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  --shadow-focus: 0 0 0 2px color-mix(in srgb, var(--color-accent) 38%, transparent);
-  --color-dialog-overlay: rgb(12 12 14 / 40%);
+  --color-focus: #F54E00;
+  --shadow-focus: none;
+
+  --tl-thinking: #DB9B7F;
+  --tl-read: #94B7DF;
+  --tl-grep: #99CDA7;
+  --tl-edit: #BFA5E2;
+  --tl-done: #C7812B;
+
+  --color-dialog-overlay: rgb(38 37 30 / 0.40);
   --dialog-size-s: 400px;
   --dialog-size-m: 520px;
   --dialog-size-l: 720px;
   --dialog-size-xl: 960px;
 
-  --font-sans: -apple-system, "SF Pro Text", Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Geist Variable", "Geist", "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
   --font-xs: 11px;
   --font-sm: 12px;
   --font-body: 13px;
@@ -62,9 +71,10 @@
   --leading-tight: 1.25;
 
   --weight-regular: 400;
-  --weight-medium: 510;
-  --weight-semibold: 590;
-  --weight-strong: 600;
+  --weight-medium: 500;
+  --weight-semibold: 500;
+  --weight-strong: 500;
+  --weight-heading: 400;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -74,16 +84,18 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --radius-ctl: 6px;
-  --radius-field: 6px;
-  --radius-card: 16px;
-  --radius-card-lg: 20px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-ctl: 10px;
+  --radius-field: 10px;
+  --radius-card: 10px;
+  --radius-card-lg: 10px;
   --radius-inset: 10px;
-  --radius-dock: 12px;
-  --radius-sheet: 12px;
+  --radius-dock: 10px;
+  --radius-sheet: 10px;
   --radius-pill: 999px;
   --radius-control: var(--radius-ctl);
-  --radius-panel: var(--radius-card);
+  --radius-panel: 10px;
 
   --size-sidebar: 216px;
   --size-sidebar-collapsed: 56px;
@@ -91,12 +103,11 @@
   --size-bar: 36px;
   --size-content-max: 1080px;
 
-  --shadow-float: 3px 5px 30px 0 rgb(0 0 0 / 0.22);
+  --shadow-float: none;
   --shadow-panel: none;
-  /* Inset content panel: 14px sits inside the 12–16px shell spec. */
   --space-shell: 14px;
-  --radius-shell: 14px;
-  --shadow-shell: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 10px rgb(0 0 0 / 0.04);
+  --radius-shell: 10px;
+  --shadow-shell: none;
 
   --duration-ui: 160ms;
   --ease-out: cubic-bezier(.2, .7, .3, 1);
@@ -111,48 +122,57 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-canvas: #08090a;
-  --color-surface: #0f1011;
+  --color-canvas: #1A1915;
+  --color-canvas-sunken: #141310;
+  --color-surface: #22211C;
   --color-surface-1: var(--color-surface);
-  --color-surface-subtle: #141516;
-  --color-surface-raised: #191a1b;
+  --color-surface-raised: #22211C;
   --color-surface-2: var(--color-surface-raised);
-  --color-text: #f7f8f8;
-  --color-text-muted: #8a8f98;
-  --color-text-faint: #62666d;
-  --color-border: rgb(255 255 255 / 0.08);
-  --color-border-strong: rgb(255 255 255 / 0.16);
+  --color-surface-subtle: #2B2A24;
+  --color-code-bg: var(--color-canvas);
 
-  --color-primary: #5e6ad2;
-  --color-accent: #7170ff;
-  --color-accent-text: var(--color-accent);
-  --color-primary-hover: color-mix(in srgb, var(--color-primary) 88%, var(--color-text));
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 16%, var(--color-canvas));
-  --color-primary-contrast: #ffffff;
+  --color-text: #EDECE6;
+  --color-text-muted: #A7A6A0;
+  --color-text-faint: #7D7C77;
+  --color-border: rgb(237 236 230 / 0.10);
+  --color-border-strong: rgb(237 236 230 / 0.20);
+  --color-border-control: #7D7C77;
 
-  --color-info: #7170ff;
-  --color-success: #4cb782;
-  --color-warning: #e5a13d;
-  --color-danger: #f2555a;
-  --color-info-soft: color-mix(in srgb, var(--color-info) 16%, var(--color-canvas));
-  --color-success-soft: color-mix(in srgb, var(--color-success) 16%, var(--color-canvas));
-  --color-warning-soft: color-mix(in srgb, var(--color-warning) 16%, var(--color-canvas));
-  --color-danger-soft: color-mix(in srgb, var(--color-danger) 16%, var(--color-canvas));
+  --color-primary: #F54E00;
+  --color-accent: var(--color-primary);
+  --color-accent-text: #FF6A2B;
+  --color-primary-hover: #FF5F14;
+  --color-primary-active: #DE4700;
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+  --color-primary-contrast: #FFFFFF;
 
-  --color-focus: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  --shadow-focus: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  --color-info: #7CA9E0;
+  --color-info-text: #7CA9E0;
+  --color-success: #4FBF93;
+  --color-success-text: #4FBF93;
+  --color-warning: #E0A84A;
+  --color-warning-text: #E0A84A;
+  --color-danger: #F26B8A;
+  --color-danger-text: #F26B8A;
+  --color-info-soft: color-mix(in srgb, var(--color-info) 16%, var(--color-surface));
+  --color-success-soft: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
+  --color-warning-soft: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+  --color-danger-soft: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
 
-  /* Dark surfaces separate by luminance, not shadow (Linear route).
-     The shell keeps a hairline shadow; the border and lighter surface do the separation. */
+  --color-focus: #FF6A2B;
+  --shadow-focus: none;
+
+  --color-dialog-overlay: rgb(0 0 0 / 0.55);
+
   --shadow-float: none;
   --shadow-panel: none;
-  --shadow-shell: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-shell: none;
 }
 
 /* Page and data-view dimensions. Existing component tokens remain available. */
 :root {
   --font-page-title: var(--font-title);
-  --weight-page-title: var(--weight-strong);
+  --weight-page-title: var(--weight-heading);
   --font-page-body: var(--font-body);
   --font-page-meta: var(--font-sm);
   --space-page-inline: clamp(var(--space-5), 3vw, var(--space-6));
@@ -161,7 +181,7 @@
   --size-page-button: var(--size-bar);
   --size-touch-target: 44px;
   --size-divider: 1px;
-  --radius-page-panel: var(--radius-sheet);
+  --radius-page-panel: 10px;
 }
 
 @media (width < 768px) {
