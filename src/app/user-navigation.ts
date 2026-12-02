@@ -61,5 +61,5 @@ export function useUserNavigation(userId: string | undefined, path: string, isMo
   const downloadsSession = needsDirectory || (isMobile && items?.includes('downloads')) ? (userId ?? null) : null
   const { access } = useKnowledgeAccess(knowledgeSession)
   const downloads = useDownloadsEnabled(downloadsSession)
-  return resolveUserNavigation(items, { downloads, knowledge: !!access && 'categories' in access })
+  return resolveUserNavigation(items, { downloads, knowledge: !!access && 'categories' in access }, isMobile)
 }
