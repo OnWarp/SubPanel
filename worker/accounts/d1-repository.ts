@@ -81,6 +81,18 @@ export async function findUserByEmailNormalized(
   return findUserWhere(db, 'email_normalized', emailNormalized)
 }
 
+// Bootstrap only needs to know whether any administrator exists. Answering
+// that with a single-row probe keeps every page load off the full user scan
+// (readAccountsFromD1 reads and validates every row, password hashes
+// included). No deleted filter: the old snapshot check counted soft-deleted
+// administrators too, and this preserves that meaning exactly.
+export async function hasAdminUser(db: AppDatabase): Promise<boolean> {
+  const row = await queryFirst<{ found: number }>(
+    db.prepare('SELECT 1 AS found FROM users WHERE role = ? LIMIT 1').bind('admin'),
+  )
+  return row !== null
+}
+
 export async function readAccountsFromD1(db: AppDatabase): Promise<AccountsSnapshot> {
   const settings = await readSettingMap(db, Object.values(ACCOUNTS_SETTING_KEYS))
   const listed = await db

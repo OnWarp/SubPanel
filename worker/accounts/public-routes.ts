@@ -19,7 +19,7 @@ import {
   recordWindowHit,
   windowStartFor,
 } from './rate-limit.js'
-import { accountsUseD1, findAccountUserForLogin, readAccounts, writeAccounts } from './repository.js'
+import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccounts, writeAccounts } from './repository.js'
 import {
   emailInputSchema,
   passwordInputSchema,
@@ -49,8 +49,12 @@ const loginInputSchema = z
 export const publicAccountRoutes = new Hono<AppEnv>()
 
 publicAccountRoutes.get('/bootstrap', async (c) => {
-  const accounts = await readAccounts(c.env)
-  const initialized = accounts.users.some((candidate) => candidate.role === 'admin')
+  // Every page load waits on this response before rendering anything, so it
+  // must stay cheap: one admin-existence probe instead of reading and
+  // validating the whole account snapshot (every user, password hashes
+  // included) on every load. The session is resolved only once the system
+  // is known to be initialized, exactly as before.
+  const initialized = await hasAdminUser(c.env)
   const user = initialized ? await resolveSessionUser(c) : null
   return c.json({
     initialized,

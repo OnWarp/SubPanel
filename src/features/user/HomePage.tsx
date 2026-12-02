@@ -98,12 +98,24 @@ function HomeShortcuts({ items }: { items: HomeShortcutItem[] }) {
 }
 
 function useHomeResource<T>(path: string, revision = 0) {
-  const [result, setResult] = useState<{ data?: T; failed?: boolean }>({})
+  const { user } = useSession()
+  // Show the last fetched value at once when this identity has one (in
+  // memory, or restored from the previous load), then revalidate in the
+  // background exactly as before. A failed refresh keeps the shown value
+  // and only reports failure when there is nothing to show.
+  const [result, setResult] = useState<{ data?: T; failed?: boolean }>(() => {
+    const data = user ? peekSessionApi<T>(path, user, { cache: 'no-store' }) : undefined
+    return data !== undefined ? { data } : {}
+  })
   useEffect(() => {
     const controller = new AbortController()
     void api<T>(path, { signal: controller.signal, cache: 'no-store' })
       .then(data => { if (!controller.signal.aborted) setResult({ data }) })
-      .catch(() => { if (!controller.signal.aborted) setResult({ failed: true }) })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResult(previous => (previous.data !== undefined ? { ...previous, failed: true } : { failed: true }))
+        }
+      })
     return () => controller.abort()
   }, [path, revision])
   return result

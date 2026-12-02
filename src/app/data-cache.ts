@@ -47,6 +47,90 @@ export function cachedValue<T>(key: string): T | undefined {
   return entries.get(key) as T | undefined
 }
 
+// Cross-load persistence. The in-memory Map dies with every full page load,
+// which is why every reload re-spins each section even though the data was
+// just fetched. Cacheable entries are also written to sessionStorage
+// (tab-scoped, gone when the tab closes) and restored when the session
+// identity becomes known. Entries are tagged with the identity that wrote
+// them and only restored for that same identity, and they expire after
+// PERSIST_TTL_MS. A restored value is only ever displayed while the page
+// revalidates (api() always fetches fresh on mount), so it can show data at
+// most PERSIST_TTL_MS old for about one request round-trip.
+const PERSIST_KEY = 'subpanel:data-cache:v1'
+const PERSIST_TTL_MS = 5 * 60 * 1000
+const PERSIST_MAX_ENTRIES = 200
+
+type PersistedEntry = { identity: string, at: number, value: unknown }
+
+let persistIdentity = ''
+
+export function setPersistIdentity(identity: string) {
+  persistIdentity = identity
+}
+
+function readPersisted(): Record<string, PersistedEntry> {
+  if (typeof sessionStorage === 'undefined') return {}
+  try {
+    const raw = sessionStorage.getItem(PERSIST_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const store: Record<string, PersistedEntry> = {}
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (!entry || typeof entry !== 'object') continue
+      const candidate = entry as Partial<PersistedEntry>
+      if (typeof candidate.identity !== 'string' || typeof candidate.at !== 'number' || !('value' in candidate)) continue
+      store[key] = { identity: candidate.identity, at: candidate.at, value: candidate.value }
+    }
+    return store
+  } catch {
+    return {}
+  }
+}
+
+function writePersisted(store: Record<string, PersistedEntry>) {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(PERSIST_KEY, JSON.stringify(store))
+  } catch {
+    // Storage full or unavailable (private mode): the in-memory cache keeps
+    // working; persistence is best-effort.
+  }
+}
+
+function persistEntry(key: string, value: unknown) {
+  if (!persistIdentity) return
+  const store = readPersisted()
+  store[key] = { identity: persistIdentity, at: Date.now(), value }
+  const keys = Object.keys(store)
+  if (keys.length > PERSIST_MAX_ENTRIES) {
+    keys.sort((a, b) => store[a].at - store[b].at)
+    for (const oldest of keys.slice(0, keys.length - PERSIST_MAX_ENTRIES)) delete store[oldest]
+  }
+  writePersisted(store)
+}
+
+export function restorePersistedCache(identity: string) {
+  if (!identity) return
+  const store = readPersisted()
+  const now = Date.now()
+  for (const [key, entry] of Object.entries(store)) {
+    if (entry.identity !== identity || now - entry.at > PERSIST_TTL_MS) continue
+    if (!entries.has(key)) entries.set(key, entry.value)
+  }
+}
+
+function dropPersisted(matches: (key: string) => boolean) {
+  const store = readPersisted()
+  let changed = false
+  for (const key of Object.keys(store)) {
+    if (!matches(key)) continue
+    delete store[key]
+    changed = true
+  }
+  if (changed) writePersisted(store)
+}
+
 export function invalidateCache(families?: readonly string[]) {
   const matches = (key: string) => !families || families.some((family) => inFamily(requestPath(JSON.parse(key)[0]), family))
   for (const key of entries.keys()) if (matches(key)) entries.delete(key)
@@ -56,6 +140,11 @@ export function invalidateCache(families?: readonly string[]) {
     flight.invalidated = true
     flights.delete(key)
   }
+  // A related write invalidates the persisted copy too, or a reload would
+  // resurrect the stale value for one render. A full invalidation (no
+  // families) only follows a session change: persisted entries stay, because
+  // they are identity-tagged and only restored for the same identity.
+  if (families) dropPersisted(matches)
 }
 
 // Object property order is incidental in JSON; array order is part of the data.
@@ -84,6 +173,7 @@ export function cachedRequest<T>(key: string, signal: AbortSignal | null | undef
         const previous = entries.get(key)
         if (sameData(previous, value)) return previous
         entries.set(key, value)
+        persistEntry(key, value)
         return value
       }).finally(() => {
         if (flights.get(key) === current) flights.delete(key)
