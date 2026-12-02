@@ -154,11 +154,11 @@ function AccountHome({ user }: { user: UserSummary }) {
   const overview = useHomeResource<PlanOverview>('/api/me/overview', overviewRevision)
   const shortcuts = useHomeResource<{ items: HomeShortcutItem[] }>('/api/me/home-shortcuts')
   return <>
+    <HomeNotices user={user} />
     <ServiceSummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
     <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
       onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
-    <HomeNotices user={user} />
     {shortcuts.failed ? <InlineMessage tone="error">加载快捷入口失败</InlineMessage> : <HomeShortcuts items={shortcuts.data?.items ?? []} />}
   </>
 }
