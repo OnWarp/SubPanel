@@ -64,13 +64,7 @@ export function HintTip({ text }: { text: string }) {
         onMouseEnter={() => window.clearTimeout(timer.current)}
         onMouseLeave={hideSoon}
         onToggle={(event) => {
-          if (event.newState === 'closed') {
-            pinned.current = false
-            return
-          }
-          const node = bubble.current
-          const anchor = trigger.current
-          if (node && anchor) scheduleHintPosition(anchor, node)
+          if (event.newState === 'closed') pinned.current = false
         }}
       >{text}</span>
     </span>
