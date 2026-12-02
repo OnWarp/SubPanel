@@ -15,7 +15,7 @@ const nodes = ['东京', '新加坡', '法兰克福'].map((name, index) => ({
   id: `node-${index}`, name, protocol: 'ss', subscriptions: index === 1 ? subscriptions : [subscriptions[index / 2]],
 }))
 
-const identity = (page: Page) => page.getByRole('region', { name: '身份与服务摘要' })
+const identity = (page: Page) => page.getByRole('region', { name: '服务摘要' })
 const overviewCard = (page: Page) => page.getByRole('region', { name: '套餐概览' })
 const redeemButton = (page: Page) => identity(page).getByRole('button', { name: '兑换套餐', exact: true })
 

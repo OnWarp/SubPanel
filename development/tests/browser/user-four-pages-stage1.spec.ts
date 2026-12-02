@@ -147,7 +147,7 @@ test('aligns five local account fixtures with the actual subscription output', a
   }
   const homeSummary = async (tab: Page, active: number, nodes: number) => {
     await tab.goto('/home')
-    const summary = tab.getByRole('region', { name: '身份与服务摘要' })
+    const summary = tab.getByRole('region', { name: '服务摘要' })
     await expect(summary.getByRole('button', { name: new RegExp(`有效订阅.*${active}`) })).toBeVisible()
     await expect(summary.getByRole('button', { name: new RegExp(`可用节点.*${nodes}`) })).toBeVisible()
     return summary

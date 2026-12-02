@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { defaultHomeShortcuts } from '../../../shared/home-shortcuts'
 
-const user = { id: 'stage3-reader', username: 'reader', role: 'user', enabled: true }
+const user = { id: 'stage3-reader', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
 const tickets = { id: 'tickets', type: 'internal', enabled: true, target: 'tickets' }
 const notices = [
   { id: 4, title: '优先公告', sortOrder: 0 },
@@ -10,7 +10,7 @@ const notices = [
   { id: 1, title: '旧公告', sortOrder: 1 },
 ]
 const shortcuts = (page: Page) => page.getByRole('navigation', { name: '快捷入口' })
-const identity = (page: Page) => page.getByRole('region', { name: '身份与服务摘要' })
+const identity = (page: Page) => page.getByRole('region', { name: '服务摘要' })
 const announcement = (page: Page) => page.getByRole('region', { name: '公告' })
 const dock = (page: Page) => page.locator('nav.nav-dock')
 
@@ -25,6 +25,7 @@ async function mockHome(page: Page, options: {
       case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user } })
       case '/api/me/overview': return options.failure === 'overview' ? route.fulfill({ status: 503, json: {} })
         : route.fulfill({ json: { user: { ...user, display_name: '测试昵称', avatarUrl: '/favicon.svg' }, plans: { active: 2 }, nodeCount: 3 } })
+      case '/api/account/profile': return route.fulfill({ json: { user, avatar: { url: '/favicon.svg' }, session: null } })
       case '/api/notices': return options.failure === 'notices' ? route.fulfill({ status: 503, json: {} })
         : route.fulfill({ json: { notices, total: notices.length } })
       case '/api/me/subscriptions': return route.fulfill({ json: { packages: [
@@ -55,10 +56,15 @@ test.use({ viewport: { width: 390, height: 844 } })
 test('renders all four sections and links reminders and announcements to their destinations', async ({ page }) => {
   const forbidden = await mockHome(page)
   await page.goto('/home')
-  await expect(identity(page).getByText('测试昵称')).toBeVisible()
-  await expect(identity(page).locator('img')).toHaveAttribute('src', '/favicon.svg')
   await expect(identity(page).getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
   await expect(identity(page).getByRole('button', { name: /可用节点.*3/ })).toBeVisible()
+  await expect(identity(page).locator('img')).toHaveCount(0)
+  for (const value of ['测试昵称', user.username, user.email, user.id]) {
+    await expect(page.getByText(value, { exact: true })).toHaveCount(0)
+  }
+  const accountMenu = page.getByTitle('用户中心')
+  await expect(accountMenu).toHaveText('用户中心')
+  await expect(accountMenu.locator('img')).toHaveCount(0)
   const reminders = page.getByRole('region', { name: '需要处理的事' })
   await expect(reminders.getByText('套餐 A · 待激活')).toBeVisible()
   const list = announcement(page).getByRole('list')

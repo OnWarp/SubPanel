@@ -41,13 +41,13 @@ function AdminNavigation({ activeDomain, layout, collapsed, onSelect }: {
   )
 }
 
-function UserCenter({ signOut }: { signOut: () => Promise<void> }) {
+function UserCenter({ signOut, showIdentity }: { signOut: () => Promise<void>; showIdentity: boolean }) {
   const { user } = useSession()
   const { profile } = useAccountProfile()
   const [error, setError] = useState('')
   return <div className="user-center"><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心">
-    {profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
-    <span>{profile?.user.email ?? user?.email ?? user?.username}</span><ChevronDown size={16} aria-hidden="true" />
+    {showIdentity && profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
+    <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span><ChevronDown size={16} aria-hidden="true" />
     </summary><nav aria-label="账号菜单">
       <Link to="/me"><span className="account-menu-icon" aria-hidden="true"><UserRound size={16} /></span>个人中心</Link>
       <Link to="/subscriptions"><span className="account-menu-icon" aria-hidden="true"><Rss size={16} /></span>我的订阅</Link>
@@ -202,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
         )}
-        {isAdmin ? <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} /> : <UserCenter key={location.pathname} signOut={signOut} />}
+        {isAdmin ? <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} /> : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!matchPath('/home', location.pathname)} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
