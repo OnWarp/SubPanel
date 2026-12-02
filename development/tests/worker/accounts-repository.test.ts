@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { accountsSnapshotSchema, emptyAccountsSnapshot } from '../../../worker/accounts/schema'
-import { readAccounts, writeAccounts } from '../../../worker/accounts/repository'
+import { hasAdminUser, readAccounts, writeAccounts } from '../../../worker/accounts/repository'
 import { resetData } from './helpers'
 
 beforeEach(resetData)
@@ -66,5 +66,25 @@ describe('accounts snapshot repository', () => {
   it('fails closed when stored JSON is corrupt', async () => {
     await env.DATA.put('state:accounts', '{broken')
     await expect(readAccounts(env)).rejects.toThrow('Accounts snapshot is corrupt')
+  })
+
+  it('reports whether any administrator exists', async () => {
+    expect(await hasAdminUser(env)).toBe(false)
+    const current = await readAccounts(env)
+    await writeAccounts(env, {
+      ...current,
+      users: [{
+        id: 'usr_1',
+        username: 'admin',
+        role: 'admin',
+        enabled: true,
+        password,
+        sessionVersion: 0,
+        createdAt: now,
+        updatedAt: now,
+      }],
+      nextUserId: 2,
+    }, now)
+    expect(await hasAdminUser(env)).toBe(true)
   })
 })

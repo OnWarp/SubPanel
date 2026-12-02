@@ -37,7 +37,10 @@ describe('frontend response cache', () => {
   it('invalidates every variant after a successful related write', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(1)))
     const related = [path, path + '?v=2', '/api/admin/users?page=2', '/api/user/nodes']
-    const unrelated = '/api/kb'
+    // /api/kb is deliberately excluded from the cache (permission-gated
+    // content is always re-requested), so it can never be the surviving
+    // entry here; use another cacheable, unrelated path instead.
+    const unrelated = '/api/notices'
     await Promise.all([...related, unrelated].map((url) => api(url)))
     await api(path + '/sources/source_1', { method: 'PUT' })
     for (const url of related) expect(peekApi(url)).toBeUndefined()
@@ -187,5 +190,84 @@ describe('frontend response cache', () => {
     const render = vi.fn()
     await readData((read) => Promise.all([read(path), read(stats)]), render)
     expect(render.mock.calls).toEqual([[[{ revision: 1 }, { revision: 2 }]], [[{ revision: 1 }, { revision: 3 }]]])
+  })
+})
+
+describe('cross-load persistence', () => {
+  // sessionStorage is absent in the node test env; stub a tab-scoped store.
+  const storage = () => {
+    const values = new Map<string, string>()
+    return {
+      values,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value) },
+      removeItem: (key: string) => { values.delete(key) },
+      clear: () => values.clear(),
+    }
+  }
+  const user = (id: string) => Response.json({ initialized: true, user: { id, role: 'admin' } })
+
+  it('restores a cached view for the same identity after the memory cache is cleared', async () => {
+    const store = storage()
+    vi.stubGlobal('sessionStorage', store)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(user('user-a'))
+      .mockResolvedValueOnce(json(1))
+      .mockResolvedValueOnce(user('user-b'))
+      .mockResolvedValueOnce(user('user-a'))
+    vi.stubGlobal('fetch', fetcher)
+    await api('/api/login', { method: 'POST' })
+    await api(path)
+    expect(peekApi(path)).toEqual({ revision: 1 })
+    // Simulate a full page load: the in-memory cache is gone, the persisted
+    // copy is not.
+    invalidateCache()
+    expect(peekApi(path)).toBeUndefined()
+    await api('/api/bootstrap') // user-b: another identity restores nothing
+    expect(peekApi(path)).toBeUndefined()
+    await api('/api/bootstrap') // user-a again: its persisted copy returns
+    expect(peekApi(path)).toEqual({ revision: 1 })
+  })
+
+  it('drops persisted entries older than the time-to-live', async () => {
+    const store = storage()
+    vi.stubGlobal('sessionStorage', store)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(user('user-a'))
+      .mockResolvedValueOnce(json(1))
+      .mockResolvedValueOnce(user('user-b'))
+      .mockResolvedValueOnce(user('user-a'))
+    vi.stubGlobal('fetch', fetcher)
+    await api('/api/login', { method: 'POST' })
+    await api(path)
+    // Age the persisted copy past the TTL.
+    const [key] = [...store.values.keys()]
+    const parsed = JSON.parse(store.values.get(key)!) as Record<string, { at: number }>
+    for (const entry of Object.values(parsed)) entry.at = Date.now() - 10 * 60 * 1000
+    store.values.set(key, JSON.stringify(parsed))
+    invalidateCache()
+    await api('/api/bootstrap') // user-b
+    await api('/api/bootstrap') // user-a again: the expired copy must not return
+    expect(peekApi(path)).toBeUndefined()
+  })
+
+  it('drops the persisted copy when a related write invalidates it', async () => {
+    const store = storage()
+    vi.stubGlobal('sessionStorage', store)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(user('user-a'))
+      .mockResolvedValueOnce(json(1))
+      .mockResolvedValueOnce(json(0))
+      .mockResolvedValueOnce(user('user-b'))
+      .mockResolvedValueOnce(user('user-a'))
+    vi.stubGlobal('fetch', fetcher)
+    await api('/api/login', { method: 'POST' })
+    await api(path)
+    await api(path + '/sources/source_1', { method: 'PUT' })
+    expect(peekApi(path)).toBeUndefined()
+    invalidateCache()
+    await api('/api/bootstrap') // user-b
+    await api('/api/bootstrap') // user-a again: the invalidated copy must not return
+    expect(peekApi(path)).toBeUndefined()
   })
 })

@@ -3,6 +3,7 @@ import {
   findUserByEmailNormalized,
   findUserById,
   findUserByUsername,
+  hasAdminUser as hasAdminUserD1,
   persistAccountsSnapshot,
   readAccountsFromD1,
 } from './d1-repository.js'
@@ -35,6 +36,15 @@ export async function accountsUseD1(env: DataEnv): Promise<boolean> {
 export async function readAccounts(env: DataEnv): Promise<AccountsSnapshot> {
   if (await accountsUseD1(env)) return readAccountsFromD1(env.DB)
   return readAccountsKv(env.DATA)
+}
+
+// Bootstrap only needs to know whether any administrator exists. In D1 mode
+// this is one indexed probe instead of reading and validating every user;
+// in KV mode the snapshot is a single KV read either way.
+export async function hasAdminUser(env: DataEnv): Promise<boolean> {
+  if (await accountsUseD1(env)) return hasAdminUserD1(env.DB)
+  const accounts = await readAccountsKv(env.DATA)
+  return accounts.users.some((candidate) => candidate.role === 'admin')
 }
 
 export async function writeAccounts(

@@ -1,4 +1,4 @@
-import { cacheable, cachedRequest, cachedValue, cacheKey, inFamily, invalidateCache, requestPath, superseded } from './data-cache'
+import { cacheable, cachedRequest, cachedValue, cacheKey, inFamily, invalidateCache, requestPath, restorePersistedCache, setPersistIdentity, superseded } from './data-cache'
 
 export type Role = 'admin' | 'user'
 
@@ -462,6 +462,11 @@ function changeSession(user?: UserSummary | null) {
   identity = user ? JSON.stringify([user.id, user.role]) : ''
   sessionEpoch++
   invalidateCache()
+  // The in-memory cache is gone on a full page load; restore this identity's
+  // persisted entries (if any) so the first render can show them while the
+  // page revalidates. Entries persisted under another identity never load.
+  setPersistIdentity(identity)
+  restorePersistedCache(identity)
 }
 
 sessionChannel?.addEventListener('message', (event) => {
@@ -478,8 +483,8 @@ export function peekApi<T>(path: string, init: RequestInit = {}): T | undefined 
   return cacheable(path) ? cachedValue<T>(cacheKey(path, init)) : undefined
 }
 
-export function peekSessionApi<T>(path: string, user: Pick<UserSummary, 'id' | 'role'>): T | undefined {
-  return identity === JSON.stringify([user.id, user.role]) ? peekApi<T>(path) : undefined
+export function peekSessionApi<T>(path: string, user: Pick<UserSummary, 'id' | 'role'>, init: RequestInit = {}): T | undefined {
+  return identity === JSON.stringify([user.id, user.role]) ? peekApi<T>(path, init) : undefined
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
