@@ -25,13 +25,12 @@ function page(node: ReactNode) {
 }
 
 function sectionPage(section: string) {
-  const { directory } = resolveUserNavigation(undefined, { knowledge: true, downloads: true })
   const routes = createElement(Routes, null, createElement(Route, {
     path: '/me/:section',
     element: createElement(MineSettingsPage),
   }))
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/me/${section}`] },
-    createElement(SessionProvider, null, createElement(UserNavigationContext, { value: directory }, routes)),
+    createElement(SessionProvider, null, routes),
   ))
 }
 
@@ -204,7 +203,6 @@ describe('user page presentation', () => {
     expect(html).toContain('upd-mine-skeleton')
     expect(html).toContain('通知设置')
     expect(html).toContain('href="/me/security"')
-    expect(html).toContain('href="/me/support"')
     expect(html).toContain('href="/me/plans"')
     // The old duplicate subscription card and redemption entry are gone.
     expect(html).not.toContain('/me/redemption')
@@ -222,11 +220,18 @@ describe('user page presentation', () => {
     const openSecurity = page(createElement(AccountPage, { embedded: true, initialPasswordOpen: true }))
     const passwordDialog = openSecurity.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/)?.[0]
     expect(passwordDialog).toContain('<p>用户名不可修改，新密码须为 12 至 128 个字符</p>')
-    const support = sectionPage('support')
-    expect(support).toContain('aria-label="帮助与支持"')
-    expect(support).toContain('href="/notices"')
-    expect(support).toContain('href="/kb"')
-    expect(support).toContain('href="/tickets"')
-    expect(support).toContain('href="/apps"')
+  })
+
+  it('lists each former support destination once in the Mine directory when available', () => {
+    const { directory } = resolveUserNavigation(undefined, { knowledge: true, downloads: true })
+    const html = page(createElement(UserNavigationContext, { value: directory }, createElement(MinePage)))
+    const menu = html.match(/<nav[^>]*aria-labelledby="mine-directory-title"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    for (const path of ['/notices', '/kb', '/tickets', '/apps']) {
+      const href = `href="${path}"`
+      expect(menu).toContain(href)
+      expect(html.split(href)).toHaveLength(2)
+    }
+    expect(html).not.toContain('帮助与支持')
+    expect(html).not.toContain('/me/support')
   })
 })

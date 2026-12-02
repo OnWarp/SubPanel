@@ -56,7 +56,7 @@ function usePublishedItems(userId: string | undefined) {
 
 export function useUserNavigation(userId: string | undefined, path: string, isMobile: boolean) {
   const items = usePublishedItems(publishedUserNavigationEnabled ? userId : undefined)
-  const needsDirectory = matchPath('/me', path) || matchPath('/me/support', path)
+  const needsDirectory = matchPath('/me', path)
   const knowledgeSession = needsDirectory || (isMobile && items?.includes('knowledge')) ? (userId ?? null) : null
   const downloadsSession = needsDirectory || (isMobile && items?.includes('downloads')) ? (userId ?? null) : null
   const { access } = useKnowledgeAccess(knowledgeSession)

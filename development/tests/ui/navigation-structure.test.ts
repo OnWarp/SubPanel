@@ -255,12 +255,24 @@ describe('navigation ownership and route compatibility', () => {
     expect(desktop.match(/aria-current="page"/g)).toHaveLength(1)
     expect(navigationActive('/subscriptions/', '/me')).toBe(true)
   })
-  it('keeps available support links in Mine and the home CTA on subscriptions', () => {
-    expect(links(nav(render('/me/support', 'user'), '帮助与支持'))).toEqual(['/notices', '/tickets'])
+  it('keeps the available destinations in Mine and redirects the retired settings section', () => {
     const mine = render('/me', 'user')
     const directory = mine.match(/<nav[^>]*aria-labelledby="mine-directory-title"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
-    expect(links(directory)).toEqual(['/home', '/subscriptions', '/nodes', '/notices', '/tickets'])
-    expect(mine).toContain('href="/me/support"')
+    expect(links(directory)).toContain('/notices')
+    expect(links(directory)).toContain('/tickets')
+    expect(links(directory)).not.toContain('/kb')
+    expect(links(directory)).not.toContain('/apps')
+    expect(mine).not.toContain('帮助与支持')
+    expect(mine).not.toContain('href="/me/support"')
+    const retired = render('/me/support', 'user')
+    expect(retired).toContain('data-redirect="/me"')
+    expect(retired).not.toContain('帮助与支持')
+    for (const path of ['/notices', '/tickets', '/kb', '/apps', '/me/support']) {
+      expect(links(retired)).not.toContain(path)
+    }
+  })
+
+  it('keeps the home CTA on subscriptions', () => {
     const home = render('/home', 'user')
     expect(home).toContain('打开订阅')
     expect(home).not.toContain('复制订阅链接')

@@ -1,6 +1,6 @@
 // design-system-pr4.spec.ts — PR 4 acceptance: /me/:section migrated
 // onto the SettingsPage template (the template's second real call; the first
-// was the DEV-only example page). Covers all four sections, the back link,
+// was the DEV-only example page). Covers all three sections, the back link,
 // the preserved 720px content wrapper, and 390/1440 x light/dark screenshots.
 //
 // Run from the repo root against an external vite dev server, as the other
@@ -15,7 +15,6 @@ const sections = [
   { path: 'security', heading: '安全' },
   { path: 'notifications', heading: '通知设置' },
   { path: 'display', heading: '显示设置' },
-  { path: 'support', heading: '帮助与支持' },
 ] as const
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -28,11 +27,13 @@ test.beforeEach(async ({ page, baseURL }) => {
     ['/api/apps', { downloadsEnabled: false, apps: [] }],
     // The shell fetches home notices on mount (home-notices.ts) and the
     // unified subscription for the expiry reminder (unified-subscription.ts).
-    // Probe 2026-12-02: these are the only other GETs the four sections issue.
+    // Probe 2026-12-02: these are the only other GETs the three sections issue.
     ['/api/notices', { notices: [] }],
     ['/api/user/subscription', { status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true, subscriptionUrl: 'https://example.test/s/subscription-token', supportedFormats: ['mihomo'], importPlatforms: [], shareEnabled: false, hasAvailableNodes: true, nodeCount: 1 }],
-    // Support section only: the user directory checks knowledge access (user-navigation.ts).
+    // The user directory on /me checks knowledge access (user-navigation.ts).
     ['/api/kb', { categories: [] }],
+    // Mine overview for the retired-section redirect target (/me).
+    ['/api/me/overview', { user: { id: 'pattern-user', username: 'pattern-user', email: null, avatarUrl: '' }, plans: { total: 0, active: 0, expired: 0, pending: 0, disabled: 0, accessStatus: 'none', validUntil: null, hasPermanentActivePlan: false, nextExpiryAt: null, expiringSoonCount: 0, lastExpiredAt: null }, nodeCount: 0, serverTime: '2026-12-02T00:00:00.000Z' }],
   ])
   await page.route('**/*', async (route) => {
     const request = route.request()
@@ -93,13 +94,15 @@ test('security: password section opens the change-password dialog', async ({ pag
   await expectNoOverflow(page)
 })
 
-test('display: mobile bar options render; support: help links render', async ({ page }) => {
+test('display: mobile bar options render; retired support section redirects to Mine', async ({ page }) => {
   await openSection(page, 'display')
   await expect(page.locator('.upd-mine')).toBeVisible()
   await expectNoOverflow(page)
 
-  await openSection(page, 'support')
-  await expect(page.getByRole('navigation', { name: '帮助与支持' })).toBeVisible()
+  await page.goto('/me/support')
+  await expect(page).toHaveURL(/\/me$/)
+  await expect(page.getByRole('link', { name: '帮助与支持', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '常用功能' }).getByRole('link', { name: '公告', exact: true })).toBeVisible()
   await expectNoOverflow(page)
 })
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, ChevronRight, LifeBuoy, Monitor, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bell, ChevronRight, Monitor, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ApiClientError } from '../../app/api'
@@ -56,21 +56,6 @@ function DisplaySettings() {
   return <section className="data-section user-account-card"><MobileBarOptions /></section>
 }
 
-function SupportSettings() {
-  const directory = useUserDirectory()
-  const supportIds = ['notices', 'knowledge', 'tickets', 'downloads'] as const
-  return <section className="data-section user-account-card">
-    <nav className="upd-link-row" aria-label="帮助与支持">
-      {supportIds.map(id => {
-        const destination = directory.find(item => item.id === id)
-        return destination && <Link key={id} className="button ghost" to={destination.to}>
-          {id === 'downloads' ? '客户端下载' : destination.label}
-        </Link>
-      })}
-    </nav>
-  </section>
-}
-
 function SecuritySettings() {
   return <AccountPage embedded />
 }
@@ -79,7 +64,6 @@ const mineSettings = [
   { path: 'security', label: '安全', icon: ShieldCheck, Content: SecuritySettings },
   { path: 'notifications', label: '通知设置', icon: Bell, Content: NotificationSettings },
   { path: 'display', label: '显示设置', icon: Monitor, Content: DisplaySettings },
-  { path: 'support', label: '帮助与支持', icon: LifeBuoy, Content: SupportSettings },
 ] as const
 
 // Old links keep working: subscription info moves to the subscription page and
