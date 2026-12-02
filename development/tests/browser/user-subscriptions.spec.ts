@@ -81,7 +81,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const screenshots = 'screenshots/home-fix'
     await mkdir(screenshots, { recursive: true })
     const desktop = page.viewportSize()!
-    const identity = page.getByRole('region', { name: '身份与服务摘要' })
+    const identity = page.getByRole('region', { name: '服务摘要' })
     for (const { device, viewport } of [
       { device: 'desktop', viewport: desktop },
       { device: 'mobile', viewport: { width: 390, height: 844 } },

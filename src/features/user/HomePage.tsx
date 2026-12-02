@@ -1,4 +1,3 @@
-import { UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem } from '../../../shared/home-shortcuts'
@@ -110,23 +109,15 @@ function useHomeResource<T>(path: string, revision = 0) {
   return result
 }
 
-function IdentitySummary({ overview, failed, onRedeem }: {
+function ServiceSummary({ overview, failed, onRedeem }: {
   overview?: PlanOverview; failed?: boolean; onRedeem: () => void
 }) {
   const navigate = useNavigate()
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
-    <h2 id="home-identity">身份与服务摘要</h2>
-    {overview ? <div className="identity-grid">
-      <div className="identity-person">
-        <span className="identity-avatar">
-          {overview.user.avatarUrl ? <img src={overview.user.avatarUrl} alt="" /> : <UserRound aria-hidden="true" size={32} />}
-        </span>
-        <strong>{overview.user.display_name?.trim() || overview.user.username}</strong>
-      </div>
-      <div className="identity-stats">
-        <StatCard label="有效订阅" value={String(overview.plans.active)} sub="点击查看订阅列表" onClick={() => navigate('/subscriptions')} />
-        <StatCard label="可用节点" value={String(overview.nodeCount)} sub="点击查看全部节点" onClick={() => navigate('/nodes')} />
-      </div>
+    <h2 id="home-identity">服务摘要</h2>
+    {overview ? <div className="identity-stats">
+      <StatCard label="有效订阅" value={String(overview.plans.active)} sub="点击查看订阅列表" onClick={() => navigate('/subscriptions')} />
+      <StatCard label="可用节点" value={String(overview.nodeCount)} sub="点击查看全部节点" onClick={() => navigate('/nodes')} />
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
     {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
@@ -163,7 +154,7 @@ function AccountHome({ user }: { user: UserSummary }) {
   const overview = useHomeResource<PlanOverview>('/api/me/overview', overviewRevision)
   const shortcuts = useHomeResource<{ items: HomeShortcutItem[] }>('/api/me/home-shortcuts')
   return <>
-    <IdentitySummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
+    <ServiceSummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
     <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
       onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
