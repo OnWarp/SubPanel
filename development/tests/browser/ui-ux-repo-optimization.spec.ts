@@ -483,7 +483,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(dots).toHaveCount(3)
       for (const dot of await dots.all()) {
         await expect(dot).toBeVisible()
-        await expect(dot).toHaveCSS('background-color', 'rgb(94, 106, 210)')
+        await expect(dot).toHaveCSS('background-color', 'rgb(245, 78, 0)')
       }
 
       const animationCount = () => indicator.evaluate(element => element.getAnimations({ subtree: true }).length)
