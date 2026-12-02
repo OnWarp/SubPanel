@@ -3,7 +3,8 @@
     grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
   }
 
-  .app-layout.admin-layout.sidebar-collapsed {
+  /* The saved sidebar state can carry over when switching to top navigation. */
+  .app-layout.admin-layout.sidebar-collapsed:where(:not(.admin-topbar-layout[data-mobile-bar="floating"])) {
     grid-template-columns: var(--size-sidebar-collapsed) minmax(0, 1fr);
   }
 }
@@ -356,8 +357,11 @@
   }
 
   .admin-topbar-layout .workspace {
-    margin-top: var(--space-shell);
     border-radius: var(--radius-page-panel) var(--radius-page-panel) 0 0;
+  }
+
+  .admin-topbar-layout[data-mobile-bar="inset"] > .workspace {
+    margin-top: var(--space-shell);
   }
 
   .admin-topbar-layout .admin-desktop-topbar:has(details[open]) {

@@ -402,6 +402,8 @@ tbody tr:last-child td { border-bottom: 0; }
   }
   .workspace-content { padding: var(--space-4); }
   .admin-layout > .workspace {
+    height: 100svh;
+    margin: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
