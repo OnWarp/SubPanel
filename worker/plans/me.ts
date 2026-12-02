@@ -290,10 +290,10 @@ export type PlanOverview = {
 export async function readOverview(env: DataEnv, userId: string, now = Date.now()): Promise<PlanOverview> {
   const user = await readPlanUser(env.DB, userId)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const [account, summary, { nodes }, profile] = await Promise.all([
+  const [account, summary, nodeCount, profile] = await Promise.all([
     findAccountUserById(env, userId),
     readPlanSummary(env.DB, userId, now),
-    new EntitlementResolver(env.DB).resolve(user, null, now),
+    new EntitlementResolver(env.DB).countNodes(user, now),
     readProfileFields(env.DB, userId),
   ])
   return {
@@ -305,7 +305,7 @@ export async function readOverview(env: DataEnv, userId: string, now = Date.now(
       avatarUrl: account ? resolveAvatar(account).url : null,
     },
     plans: summary,
-    nodeCount: nodes.length,
+    nodeCount,
     serverTime: new Date(now).toISOString(),
   }
 }

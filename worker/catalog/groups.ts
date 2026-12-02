@@ -1,9 +1,14 @@
 import type { CatalogSnapshot, Group, Node } from './schema.js'
 
-export function resolveGroupCandidates(snapshot: CatalogSnapshot, group: Group): Node[] {
-  const sources = new Set(snapshot.sources
-    .filter((source) => source.enabled && group.sourceIds.includes(source.id))
-    .map(({ id }) => id))
+type GroupCandidate = Pick<Node, 'id' | 'sourceIds' | 'retained' | 'tags' | 'protocol' | 'region' | 'displayName'>
+type GroupSelection = Pick<Group, 'sourceIds' | 'includedNodeIds' | 'excludedNodeIds' | 'rules'>
+
+export function resolveGroupCandidates<T extends GroupCandidate>(
+  snapshot: { sources: readonly Pick<CatalogSnapshot['sources'][number], 'id' | 'enabled'>[]; nodes: readonly T[] },
+  group: GroupSelection,
+): T[] {
+  const enabledSources = new Set(snapshot.sources.filter(source => source.enabled).map(({ id }) => id))
+  const sources = new Set(group.sourceIds.filter(id => enabledSources.has(id)))
   const included = new Set(group.includedNodeIds)
   const excluded = new Set(group.excludedNodeIds)
   const { tags, protocols, region, namePattern } = group.rules ?? {}
@@ -13,7 +18,7 @@ export function resolveGroupCandidates(snapshot: CatalogSnapshot, group: Group):
     included.has(node.id) ||
     node.sourceIds.some((id) => sources.has(id)) ||
     (dynamic && (node.retained || node.sourceIds.length === 0 ||
-      node.sourceIds.some((id) => snapshot.sources.some((source) => source.id === id && source.enabled))) &&
+      node.sourceIds.some((id) => enabledSources.has(id))) &&
       (!tags?.length || tags.every((tag) => node.tags?.includes(tag))) &&
       (!protocols?.length || protocols.includes(node.protocol)) &&
       (!region || region.toLowerCase() === node.region?.toLowerCase()) &&

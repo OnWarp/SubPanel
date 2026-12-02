@@ -25,9 +25,8 @@ const jobProjection = `SELECT j.id, trigger,
   FROM catalog_refresh_jobs j LEFT JOIN catalog_refresh_items i ON i.job_id=j.id
   WHERE j.id IN (`
 
-async function projectJob(db: D1Database, selector: string, now: string, id?: string) {
-  const statement = db.prepare(jobProjection + selector + ') GROUP BY j.id')
-  return (id === undefined ? statement.bind(now) : statement.bind(now, id)).first<RefreshJob>()
+function jobStatement(db: D1Database, selector: string) {
+  return db.prepare(jobProjection + selector + ') GROUP BY j.id')
 }
 
 export async function listRefreshJobs(db: D1Database) {
@@ -38,19 +37,20 @@ export async function listRefreshJobs(db: D1Database) {
 }
 
 export async function getRefreshJob(db: D1Database, id: string) {
-  const job = await projectJob(db, 'SELECT ?2', iso(), id)
+  const job = await jobStatement(db, 'SELECT ?2').bind(iso(), id).first<RefreshJob>()
   if (!job) throw apiError(404, 'REFRESH_JOB_NOT_FOUND', '拉取任务不存在')
   return job
 }
 
 export async function readNodeRefresh(db: D1Database, now: string) {
-  const [current, lastCompleted, lastUnstarted, expiredJob, success] = await Promise.all([
-    projectJob(db, `SELECT id FROM catalog_refresh_jobs WHERE ${active} AND lease_until > ?1`, now),
-    projectJob(db, 'SELECT id FROM catalog_refresh_jobs WHERE started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1', now),
-    projectJob(db, "SELECT id FROM catalog_refresh_jobs WHERE started_at IS NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1", now),
-    projectJob(db, `SELECT id FROM catalog_refresh_jobs WHERE ${active} AND lease_until <= ?1`, now),
-    db.prepare("SELECT finished_at AS finishedAt FROM catalog_refresh_jobs WHERE status='success' ORDER BY finished_at DESC LIMIT 1").first<{ finishedAt: string }>(),
+  const rows = await db.batch<RefreshJob>([
+    jobStatement(db, `SELECT id FROM catalog_refresh_jobs WHERE ${active} AND lease_until > ?1`).bind(now),
+    jobStatement(db, 'SELECT id FROM catalog_refresh_jobs WHERE started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1').bind(now),
+    jobStatement(db, 'SELECT id FROM catalog_refresh_jobs WHERE started_at IS NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1').bind(now),
+    jobStatement(db, `SELECT id FROM catalog_refresh_jobs WHERE ${active} AND lease_until <= ?1`).bind(now),
+    db.prepare("SELECT finished_at AS finishedAt FROM catalog_refresh_jobs WHERE status='success' ORDER BY finished_at DESC LIMIT 1"),
   ])
+  const [current, lastCompleted, lastUnstarted, expiredJob, success] = rows.map(row => row.results[0] ?? null)
   const completed = expiredJob?.startedAt && expiredJob.finishedAt! > (lastCompleted?.finishedAt ?? '')
     ? expiredJob : lastCompleted
   const latestUnstarted = expiredJob && !expiredJob.startedAt && expiredJob.finishedAt! > (lastUnstarted?.finishedAt ?? '')

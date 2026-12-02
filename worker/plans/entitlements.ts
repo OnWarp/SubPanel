@@ -1,6 +1,7 @@
 import { activationAllowed, activationView, type ActivationFields } from './activation-state.js'
 import { emptyCatalogSnapshot } from '../catalog/schema.js'
-import { readCatalogFromD1 } from '../catalog/d1-repository.js'
+import { readCatalogFromD1, readGroupMembership } from '../catalog/d1-repository.js'
+import { resolveGroupCandidates } from '../catalog/groups.js'
 import { selectedNodes } from '../delivery/compiler.js'
 import { subscriptionWindowStatus } from '../delivery/expiry.js'
 import type { UserPlanRow } from './repository.js'
@@ -97,6 +98,32 @@ export class EntitlementResolver {
     this.db = db
   }
 
+  private async readPaths(userId: string, instanceId: string | null, now: number,
+    shareScope?: { templateId: string | null }, includePlanSnapshots = false) {
+    const { results } = await this.db.prepare(effectivePaths)
+      .bind(userId, instanceId, instanceId, now, now, Number(shareScope !== undefined),
+        shareScope?.templateId ?? null, shareScope?.templateId ?? null, shareScope?.templateId ?? null, Number(includePlanSnapshots)).all<Path>()
+    return results
+  }
+
+  async countNodes(user: PlanUser, now: number): Promise<number> {
+    if (!planUserEnabled(user)) throw new EntitlementNotFound()
+    const paths = await this.readPaths(user.id, null, now)
+    const groupIds = new Set<string>()
+    const nodeIds = new Set<string>()
+    for (const path of paths) {
+      if (path.kind === 'group') groupIds.add(path.id)
+      if (path.kind === 'node') nodeIds.add(path.id)
+    }
+    if (groupIds.size > 0) {
+      const membership = await readGroupMembership(this.db, [...groupIds])
+      for (const group of membership.groups) {
+        for (const node of resolveGroupCandidates(membership, group)) nodeIds.add(node.id)
+      }
+    }
+    return nodeIds.size
+  }
+
   async resolve(user: PlanUser, instanceId: string | null, now: number,
     shareScope?: { templateId: string | null }, includePlanSnapshots = false) {
     if (!planUserEnabled(user)) throw new EntitlementNotFound()
@@ -107,16 +134,14 @@ export class EntitlementResolver {
     }
     // Group rules include JS regular expressions and source eligibility. Resolve
     // each distinct referenced group once using the canonical catalog matcher.
-    const paths = await this.db.prepare(effectivePaths)
-      .bind(user.id, instanceId, instanceId, now, now, Number(shareScope !== undefined),
-        shareScope?.templateId ?? null, shareScope?.templateId ?? null, shareScope?.templateId ?? null, Number(includePlanSnapshots)).all<Path>()
-    const catalog = paths.results.some(path => path.kind !== 'plan') ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
+    const paths = await this.readPaths(user.id, instanceId, now, shareScope, includePlanSnapshots)
+    const catalog = paths.some(path => path.kind !== 'plan') ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
     const enabled = new Map(catalog.nodes.filter(node => node.enabled).map(node => [node.id, node]))
     const groupIds = new Map<string, string[]>()
     const byInstance = new Map<string, Set<string>>()
     const ids = new Set<string>()
     const effectivePlans: EffectivePlan[] = []
-    for (const path of paths.results) {
+    for (const path of paths) {
       if (path.kind === 'plan') {
         effectivePlans.push(path)
         continue
