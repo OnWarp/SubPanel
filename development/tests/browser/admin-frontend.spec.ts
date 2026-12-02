@@ -34,6 +34,53 @@ test.describe.serial('Administrator frontend', () => {
     await expect(page.getByRole('navigation', { name: '节点管理导航' }).getByRole('link')).toHaveText(['节点', '来源', '节点组'])
   })
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`fills the administrator workspace in ${colorScheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await loginAdmin(page)
+      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+
+      for (const layout of ['sidebar', 'collapsed', 'topbar', 'mobile'] as const) {
+        if (layout === 'collapsed') {
+          await page.getByRole('button', { name: '收起侧栏' }).click()
+          await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+        }
+        if (layout === 'topbar') {
+          await page.locator('.sidebar .admin-account summary').click()
+          await page.getByRole('button', { name: '顶部导航', exact: true }).click()
+          await expect(page.locator('.admin-desktop-topbar')).toBeVisible()
+        }
+        if (layout === 'mobile') {
+          await page.setViewportSize({ width: 390, height: 844 })
+          await expect(page.getByRole('button', { name: '打开管理菜单' })).toBeVisible()
+        }
+
+        for (const [path, heading] of [['/dashboard', '管理员总览'], ['/catalog/nodes', '节点']]) {
+          await test.step(`${layout} ${path}`, async () => {
+            await page.goto(path)
+            await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+            const shell = page.locator('.app-layout.admin-layout')
+            const workspace = shell.locator(':scope > .workspace')
+            await expect(workspace).toHaveCSS('margin', '0px')
+            await expect(workspace).toHaveCSS('box-shadow', 'none')
+            const available = await shell.evaluate(element => {
+              const sidebar = element.querySelector(':scope > .sidebar')
+              const topbar = element.querySelector(':scope > .admin-desktop-topbar')
+              const x = sidebar
+                ? sidebar.getBoundingClientRect().right + Number.parseFloat(getComputedStyle(element).columnGap)
+                : 0
+              const y = topbar?.getBoundingClientRect().bottom ?? 0
+              return { x, y, width: innerWidth - x, height: innerHeight - y }
+            })
+            expect(await workspace.boundingBox()).toEqual(available)
+          })
+        }
+      }
+    })
+  }
+
   test('shows overview progress and the filtered links on desktop and mobile', async ({ page }) => {
     const job = {
       id: 'admin-refresh-smoke', status: 'running', trigger: 'manual', busy: 1,

@@ -53,7 +53,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
       if (layout === 'topbar') {
         const topbarBox = (await topbar.boundingBox())!
         expect(workspaceBox.x).toBe(0)
-        expect(workspaceBox.y).toBeGreaterThan(topbarBox.y + topbarBox.height)
+        expect(workspaceBox.y).toBe(topbarBox.y + topbarBox.height)
         await expect(topbar).toHaveCSS('border-bottom-width', '0px')
         expect(await topbar.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(0)
         expect(await topbar.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgba(0, 0, 0, 0)")
