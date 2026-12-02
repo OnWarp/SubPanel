@@ -116,7 +116,7 @@ for (const width of [390, 1440]) {
         }
         if (path === '/me') {
           await expect(tab.locator('.upd-mine-overview')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          await expect(tab.locator('.upd-mine-menu')).not.toHaveCSS('border-top-width', '0px')
+          await expect(tab.getByRole('navigation', { name: '常用功能' })).not.toHaveCSS('border-top-width', '0px')
         }
         await tab.screenshot({ path: testInfo.outputPath(`${path.slice(1).replaceAll('/', '-')}-${width}-${colorScheme}.png`) })
       }
