@@ -1,3 +1,5 @@
+import { autoUpdate, computePosition, flip, hide, offset, shift } from '@floating-ui/dom'
+import type { Placement } from '@floating-ui/dom'
 import { useEffect } from 'react'
 
 export const HINT_VIEWPORT_MARGIN = 12
@@ -40,12 +42,10 @@ export function hintBubblePosition(
  * Without an anchor, a top-layer popover stays at the viewport origin.
  * Inline margin and coordinates override the UA inset and margin rules.
  */
-export function placeHintBubble(trigger: HTMLElement, bubble: HTMLElement): HintPlaceResult {
+export async function placeHintBubble(trigger: HTMLElement, bubble: HTMLElement): Promise<HintPlaceResult> {
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   const triggerRect = trigger.getBoundingClientRect()
-  const triggerBox = { left: triggerRect.left, top: triggerRect.top, width: triggerRect.width, height: triggerRect.height }
-  if (triggerBox.width < 1 && triggerBox.height < 1) return 'unmeasured'
-  if (!hintTriggerVisible(triggerBox, viewport)) return 'hidden'
+  if (triggerRect.width < 1 && triggerRect.height < 1) return 'unmeasured'
 
   const maxWidth = Math.max(0, Math.min(280, viewport.width - HINT_VIEWPORT_MARGIN * 2))
   const maxHeight = Math.max(0, viewport.height - HINT_VIEWPORT_MARGIN * 2)
@@ -56,29 +56,52 @@ export function placeHintBubble(trigger: HTMLElement, bubble: HTMLElement): Hint
   bubble.style.bottom = 'auto'
   bubble.style.maxWidth = `${maxWidth}px`
   bubble.style.maxHeight = `${maxHeight}px`
-  bubble.style.visibility = 'hidden'
-  bubble.style.left = `${HINT_VIEWPORT_MARGIN}px`
-  bubble.style.top = `${HINT_VIEWPORT_MARGIN}px`
   const measured = bubble.getBoundingClientRect()
   if (measured.width < 1 || measured.height < 1) return 'unmeasured'
-  const pos = hintBubblePosition(triggerBox, measured, viewport)
-  bubble.style.left = `${pos.left}px`
-  bubble.style.top = `${pos.top}px`
-  bubble.style.visibility = ''
+
+  const dialog = trigger.closest('dialog')
+  const controls = dialog?.querySelectorAll('input, textarea, select, button, summary')
+  const placements: Placement[] = dialog ? ['top-start', 'bottom-start', 'right-start', 'left-start'] : ['top-start']
+  const middleware = [
+    offset(HINT_GAP),
+    flip({ padding: HINT_VIEWPORT_MARGIN }),
+    shift({ padding: HINT_VIEWPORT_MARGIN, crossAxis: true }),
+    hide(),
+  ]
+  let position: { x: number; y: number } | undefined
+  for (const placement of placements) {
+    const { x, y, middlewareData } = await computePosition(trigger, bubble, { strategy: 'fixed', placement, middleware })
+    if (middlewareData.hide?.referenceHidden || !bubble.matches(':popover-open')) return 'hidden'
+
+    position ??= { x, y }
+    const overlapsControl = controls && Array.from(controls).some(control => {
+      const rect = control.getBoundingClientRect()
+      return x < rect.right && x + measured.width > rect.left &&
+        y < rect.bottom && y + measured.height > rect.top
+    })
+    if (!overlapsControl) {
+      position = { x, y }
+      break
+    }
+  }
+
+  if (!position) return 'unmeasured'
+  bubble.style.left = `${position.x}px`
+  bubble.style.top = `${position.y}px`
   return 'placed'
 }
 
-export function positionOpenHint(trigger: HTMLElement, bubble: HTMLElement): HintPlaceResult {
+export async function positionOpenHint(trigger: HTMLElement, bubble: HTMLElement): Promise<HintPlaceResult> {
   if (!bubble.matches(':popover-open')) return 'hidden'
-  const result = placeHintBubble(trigger, bubble)
+  const result = await placeHintBubble(trigger, bubble)
   if (result === 'hidden' && bubble.matches(':popover-open')) bubble.hidePopover()
   return result
 }
 
 export function scheduleHintPosition(trigger: HTMLElement, bubble: HTMLElement) {
-  positionOpenHint(trigger, bubble)
+  void positionOpenHint(trigger, bubble)
   requestAnimationFrame(() => {
-    if (bubble.matches(':popover-open')) positionOpenHint(trigger, bubble)
+    void positionOpenHint(trigger, bubble)
   })
 }
 
@@ -87,23 +110,22 @@ export function useHintBubbleTracking(
   bubble: { readonly current: HTMLElement | null },
 ) {
   useEffect(() => {
-    let frame = 0
-    const onChange = () => {
-      cancelAnimationFrame(frame)
-      // Scroll listeners can run before layout, so place on the next frame.
-      frame = requestAnimationFrame(() => {
-        const node = bubble.current
-        const anchor = trigger.current
-        if (!node || !anchor || !node.matches(':popover-open')) return
-        positionOpenHint(anchor, node)
-      })
+    const node = bubble.current
+    const anchor = trigger.current
+    if (!node || !anchor) return
+
+    let cleanup: (() => void) | undefined
+    const onToggle = () => {
+      cleanup?.()
+      cleanup = node.matches(':popover-open')
+        ? autoUpdate(anchor, node, () => { void positionOpenHint(anchor, node) })
+        : undefined
     }
-    window.addEventListener('resize', onChange)
-    window.addEventListener('scroll', onChange, true)
+    node.addEventListener('toggle', onToggle)
+    onToggle()
     return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('resize', onChange)
-      window.removeEventListener('scroll', onChange, true)
+      node.removeEventListener('toggle', onToggle)
+      cleanup?.()
     }
   }, [bubble, trigger])
 }

@@ -35,8 +35,15 @@ async function assertVisibleAndClear(bubble: Locator, controls: Locator) {
   expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height)
   expect.soft(await bubble.evaluate(el => {
     const rect = el.getBoundingClientRect()
-    return [rect.left + 2, rect.right - 2].every(x =>
-      [rect.top + 2, rect.bottom - 2].every(y => el.contains(document.elementFromPoint(x, y))),
+    const style = getComputedStyle(el)
+    const inset = Math.max(
+      parseFloat(style.borderTopLeftRadius),
+      parseFloat(style.borderTopRightRadius),
+      parseFloat(style.borderBottomRightRadius),
+      parseFloat(style.borderBottomLeftRadius),
+    ) + 2
+    return [rect.left + inset, rect.right - inset].every(x =>
+      [rect.top + inset, rect.bottom - inset].every(y => el.contains(document.elementFromPoint(x, y))),
     )
   }), 'viewport and scroll containers should leave all four corners hittable').toBe(true)
   for (const control of await controls.all()) {
