@@ -98,9 +98,25 @@ for (const width of [390, 1440]) {
         await expect(workspace).toHaveCSS('border-top-width', '0px')
         await expect(workspace).toHaveCSS('border-radius', '0px')
         await expect(workspace).toHaveCSS('box-shadow', 'none')
+        if (path !== '/users') {
+          expect(await workspace.evaluate(element => {
+            const shell = element.parentElement!
+            const frame = shell.getBoundingClientRect()
+            const panel = element.getBoundingClientRect()
+            const sidebar = shell.querySelector('.sidebar')!
+            const sidebarBox = sidebar.getBoundingClientRect()
+            const gap = parseFloat(getComputedStyle(shell).columnGap)
+            return {
+              left: panel.left - (sidebarBox.width ? sidebarBox.right + gap : frame.left),
+              top: panel.top - frame.top,
+              right: frame.right - panel.right,
+              bottom: frame.bottom - panel.bottom,
+            }
+          })).toEqual({ left: 0, top: 0, right: 0, bottom: 0 })
+        }
         if (path === '/me') {
           await expect(tab.locator('.upd-mine-overview')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          await expect(tab.locator('.upd-mine-menu')).not.toHaveCSS('border-top-width', '0px')
+          await expect(tab.getByRole('navigation', { name: '常用功能' })).not.toHaveCSS('border-top-width', '0px')
         }
         await tab.screenshot({ path: testInfo.outputPath(`${path.slice(1).replaceAll('/', '-')}-${width}-${colorScheme}.png`) })
       }

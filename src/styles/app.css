@@ -116,6 +116,11 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
   background: transparent;
   box-shadow: none;
 }
+.app-layout[data-mobile-bar="floating"]:not(.admin-layout) > .workspace {
+  --workspace-bottom-gap: 0px;
+  height: 100svh;
+  margin: 0;
+}
 .workspace-topbar { display: flex; height: var(--size-topbar); padding: 0 clamp(24px,4vw,64px); position: relative; z-index: var(--z-topbar); align-items: center; gap: 8px; background: var(--color-surface); }
 .admin-layout .workspace-topbar { padding-inline: var(--space-page-inline); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -428,8 +433,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .admin-drawer .sidebar-nav { overflow: visible; }
   .admin-drawer .sidebar-nav a { flex-basis: 44px; height: 44px; }
   .app-layout[data-mobile-bar="floating"] .workspace-content {
-    /* The panel margin already sits below the scrollport. */
-    --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--space-2));
+    /* Any workspace bottom gap already sits below the scrollport. */
+    --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--workspace-bottom-gap, var(--space-2)));
     padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
     scroll-padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
   }
