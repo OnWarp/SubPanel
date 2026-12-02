@@ -9,7 +9,8 @@ const browserHeaders = {
 type ErrorBody = { error: { code: string; message: string } }
 
 describe('SPA fallback', () => {
-  it('serves the app shell for a browser navigation to a deep link', async () => {
+  // Allow for Worker cold starts on the first request through D1 and Assets.
+  it('serves the app shell for a browser navigation to a deep link', { timeout: 90_000 }, async () => {
     for (const path of ['/login', '/users', '/invites', '/invite/' + 'A'.repeat(43), '/register?inviteCode=' + 'A'.repeat(43)]) {
       const response = await exports.default.fetch(`${ORIGIN}${path}`, { headers: browserHeaders })
       expect(response.status).toBe(200)
