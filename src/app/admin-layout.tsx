@@ -1,3 +1,4 @@
+import { LoadingScreen } from '../ui/LoadingState'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ThemeProvider, type ThemePreference } from '../theme/ThemeProvider'
 import { mobileBarKey, type MobileBarStyle } from './mobile-bar'
@@ -102,7 +103,7 @@ export function AdminLayoutProvider({ userId, children }: { userId: string; chil
   }, [key])
 
   if (!preferences) {
-    return <ThemeProvider storageKey={window.subpanelTheme.guestKey}><main className="loading-screen" role="status">正在加载</main></ThemeProvider>
+    return <ThemeProvider storageKey={window.subpanelTheme.guestKey}><LoadingScreen /></ThemeProvider>
   }
 
   const update = (change: (current: AdminPreferences) => AdminPreferences) => {

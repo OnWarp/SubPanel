@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
+import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
@@ -159,23 +160,47 @@ function RefreshDetails({ job }: { job: Job }) {
     {details ? <ul>{details.items.map(item => {
       const retryResult = item.latestRetry
       return <li key={item.sourceId}>
-        <strong>{item.name}</strong>{' · '}{item.outcome ? itemLabels[item.outcome] : '未执行'}
-        {item.errorCode && ` · ${reasonLabels[item.errorCode] ?? item.errorCode}`}
-        {item.dataState && ` · ${dataLabels[item.dataState]}`}
-        {item.durationMs !== null && ` · ${(item.durationMs / 1000).toFixed(1)} 秒`}
-        {item.added !== null && <span> · 新增 {item.added} · 更新 {item.updated} · 移除 {item.removed}</span>}
+        <strong>{item.name}</strong>
+        <div className="admin-overview-item-meta">
+          <span>{item.outcome ? itemLabels[item.outcome] : '未执行'}</span>
+          {item.dataState && <span>{dataLabels[item.dataState]}</span>}
+          {item.durationMs !== null && <span>{(item.durationMs / 1000).toFixed(1)} 秒</span>}
+        </div>
+        {item.errorCode && <p>{reasonLabels[item.errorCode] ?? item.errorCode}</p>}
+        {item.added !== null && <div className="admin-overview-item-meta">
+          <span>新增 {item.added}</span><span>更新 {item.updated}</span><span>移除 {item.removed}</span>
+        </div>}
+        {item.retryState && <div>{item.retryState === 'pending' ? '重试中' : '重试中断'}</div>}
+        {retryResult && <div className="admin-overview-item-meta">
+          <span>重试{attemptLabels[retryResult.status]}</span><span>{date(retryResult.finishedAt)}</span>
+          {retryResult.errorCode && <span>{retryResult.errorCode}</span>}
+        </div>}
         {item.canRetry &&
           <Button variant="ghost" type="button" loading={pending === item.sourceId} disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
             {pending === item.sourceId ? '重试中' : '重试来源'}
           </Button>}
-        {item.retryState && <div>{item.retryState === 'pending' ? '重试中' : '重试中断'}</div>}
-        {retryResult && <div>重试{attemptLabels[retryResult.status]}
-          {' · '}{date(retryResult.finishedAt)}{retryResult.errorCode && ` · ${retryResult.errorCode}`}</div>}
       </li>
     })}</ul> : !error && <p role="status">正在加载来源结果</p>}
     {details?.items.length === 0 && <p>暂无来源</p>}
     {details && <AttemptHistory key={revision} jobId={job.id} />}
   </div>
+}
+
+function RefreshCounts({ job }: { job: Job }) {
+  const counts = [
+    { label: '成功', count: job.succeeded, tone: 'success' },
+    { label: '失败', count: job.failed, tone: 'danger' },
+    { label: '跳过（含范围外）', count: job.skipped, tone: 'muted' },
+  ]
+  const max = Math.max(1, ...counts.map(({ count }) => count))
+  return <dl className="admin-overview-refresh-counts" aria-label="来源结果计数">
+    {counts.map(({ label, count, tone }) => <div key={tone} className={`is-${tone}`}>
+      <dt>{label}</dt>
+      <dd>{count}<span className="admin-overview-count-track" aria-hidden="true">
+        <span style={{ inlineSize: `${count / max * 100}%` }} />
+      </span></dd>
+    </div>)}
+  </dl>
 }
 
 function RefreshHistory() {
@@ -190,8 +215,10 @@ function RefreshHistory() {
     return () => controller.abort()
   }, [])
   if (!jobs) return <p role="status">{error ? '历史任务暂不可用' : '正在加载历史任务'}</p>
+  const completed = jobs.filter(job => !isActive(job))
+  if (completed.length === 0) return <EmptyState title="暂无已结束的任务" />
   return <>
-    <ul>{jobs.filter(job => !isActive(job)).map(job => <li key={job.id}>
+    <ul>{completed.map(job => <li key={job.id}>
       <Button variant="ghost" type="button" aria-expanded={selected?.id === job.id}
         onClick={() => setSelected(selected?.id === job.id ? null : job)}>
         {date(job.finishedAt)} · {jobLabels[job.status]}
@@ -365,16 +392,21 @@ export function DashboardPage() {
       {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId} refreshSummary={
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
           <h2 id="overview-refresh-title">上次全局节点拉取</h2>
-          <p><strong>{refresh ? last ? jobLabels[last.status] : '尚未执行' : '状态服务暂不可用'}</strong>
-            {last?.finishedAt && ` · ${date(last.finishedAt)}`}
-            {last?.startedAt && ` · ${last.trigger === 'manual' ? '手动触发' : '定时触发'}`}
-          </p>
-          {last && <p>{last.total} 个应拉取来源 · {last.succeeded} 成功 · {last.failed} 失败 · {last.skipped} 跳过（含范围外）
-            {last.errorCode && ` · ${reasonLabels[last.errorCode] ?? last.errorCode}`}
-            {last.startedAt && last.finishedAt && ` · 耗时 ${Math.round((Date.parse(last.finishedAt) - Date.parse(last.startedAt)) / 1000)} 秒`}
-            {' '}<Button variant="ghost" type="button" aria-expanded={detailsId === last.id}
+          <p><strong>{refresh ? last ? jobLabels[last.status] : '尚未执行' : '状态服务暂不可用'}</strong></p>
+          {last && <div className="admin-overview-item-meta">
+            {last.finishedAt && <span>{date(last.finishedAt)}</span>}
+            {last.startedAt && <span>{last.trigger === 'manual' ? '手动触发' : '定时触发'}</span>}
+          </div>}
+          {last && <>
+            <div className="admin-overview-item-meta">
+              <span>{last.total} 个应拉取来源</span>
+              {last.startedAt && last.finishedAt && <span>耗时 {Math.round((Date.parse(last.finishedAt) - Date.parse(last.startedAt)) / 1000)} 秒</span>}
+            </div>
+            <RefreshCounts job={last} />
+            {last.errorCode && <p>{reasonLabels[last.errorCode] ?? last.errorCode}</p>}
+            <Button variant="ghost" type="button" aria-expanded={detailsId === last.id}
               onClick={() => setDetailsId(detailsId === last.id ? null : last.id)}>来源结果</Button>
-          </p>}
+          </>}
           {refresh?.lastCompleted && refresh.lastCompleted.id !== last?.id && <p>上次实际执行 · {date(refresh.lastCompleted.finishedAt)} · {jobLabels[refresh.lastCompleted.status]}</p>}
           <p>上次全部成功 · {refresh ? refresh.lastAllSucceededAt ? date(refresh.lastAllSucceededAt) : '暂无' : '—'}</p>
           {last && detailsId === last.id && <RefreshDetails key={last.id} job={last} />}

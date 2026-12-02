@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem } from '../../../shared/home-shortcuts'
@@ -128,8 +129,8 @@ function ServiceSummary({ overview, failed, onRedeem }: {
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
     <h2 id="home-identity">服务摘要</h2>
     {overview ? <div className="identity-stats">
-      <StatCard label="有效订阅" value={String(overview.plans.active)} sub="点击查看订阅列表" onClick={() => navigate('/subscriptions')} />
-      <StatCard label="可用节点" value={String(overview.nodeCount)} sub="点击查看全部节点" onClick={() => navigate('/nodes')} />
+      <StatCard label={<>有效订阅<ChevronRight size={16} aria-hidden="true" /></>} value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
+      <StatCard label={<>可用节点<ChevronRight size={16} aria-hidden="true" /></>} value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
     {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
@@ -152,10 +153,12 @@ function HomeReminders({ userId }: { userId: string }) {
   return <section className="content-section upd-home-reminder" aria-labelledby="home-reminder">
     <h2 id="home-reminder">需要处理的事</h2>
     {failed && <InlineMessage tone="error">加载提醒失败</InlineMessage>}
-    {reminders.map(({ item, text }) => <div key={item.instanceId} className="form-message warning">
-      <span>{item.name} · {text}</span>
-      <Link className="button secondary" to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>前往处理</Link>
-    </div>)}
+    {reminders.length > 0 && <ul className="upd-home-reminder-list">
+      {reminders.map(({ item, text }) => <li key={item.instanceId}>
+        <Link to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>{item.name}</Link>
+        <span>{text}</span>
+      </li>)}
+    </ul>}
     {packagesWithTrafficRecords >= 2 && <Link to="/subscriptions">查看各套餐用量</Link>}
   </section>
 }

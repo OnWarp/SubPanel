@@ -303,6 +303,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .order-list { list-style: none; }
 .order-list li { justify-content: space-between; }
 .order-list .icon-button { width: 32px; height: 32px; }
+.order-list .order-handle { touch-action: none; cursor: grab; flex: none; }
+.order-list .order-node-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.order-list .row-actions { flex: none; }
+.order-list li.is-dragging { opacity: .65; }
+.order-list .is-dragging .order-handle { cursor: grabbing; }
+.order-list li.is-drop-target { outline: 1px solid var(--color-accent); outline-offset: -1px; }
 .toggle-field { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-body); font-weight: var(--weight-semibold); }
 .dialog-note, .drawer-note, .diagnostic-help { margin: 0; color: var(--color-text-muted); font-size: var(--font-xs); }
 .dialog-inline-actions { display: flex; align-items: center; gap: 8px; }

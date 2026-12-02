@@ -2,9 +2,9 @@ import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, FormSelect, Input } from '../../ui/Controls'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { api, peekApi, watchApi, ApiClientError, jsonBody, type AdminSubscription, type CatalogGroup, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -41,6 +41,95 @@ const emptyForm = (): GroupForm => ({ name: '', sourceIds: [], includedNodeIds: 
 const EMPTY_GROUPS: CatalogGroup[] = []
 const EMPTY_SOURCES: CatalogSource[] = []
 const EMPTY_NODES: CatalogNode[] = []
+
+function NodeOrder({ order, names, onMove }: {
+  order: string[]
+  names: Map<string, string>
+  onMove: (id: string, to: number) => void
+}) {
+  const listRef = useRef<HTMLOListElement>(null)
+  const pointer = useRef<{ id: string; pointerId: number; x: number; y: number; moved: boolean } | null>(null)
+  const frame = useRef(0)
+  const [drag, setDrag] = useState<{ id: string; over: string | undefined }>()
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  function targetAt(x: number, y: number) {
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-order-id]')
+    return row?.parentElement === listRef.current ? row.dataset.orderId : undefined
+  }
+
+  function track() {
+    const current = pointer.current
+    const list = listRef.current
+    if (!list || !current) return
+    const rect = list.getBoundingClientRect()
+    if (current.x >= rect.left && current.x <= rect.right && current.y >= rect.top && current.y <= rect.bottom) {
+      const edge = 28
+      if (current.y < rect.top + edge) list.scrollTop -= 6
+      if (current.y > rect.bottom - edge) list.scrollTop += 6
+    }
+    const over = targetAt(current.x, current.y)
+    setDrag(previous => previous?.over === over ? previous : { id: current.id, over })
+    frame.current = requestAnimationFrame(track)
+  }
+
+  function start(event: PointerEvent<HTMLButtonElement>, id: string) {
+    if (event.button !== 0 || !event.isPrimary || pointer.current) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    pointer.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+  }
+
+  function stop(pointerId: number) {
+    if (pointer.current?.pointerId !== pointerId) return
+    const active = pointer.current
+    pointer.current = null
+    cancelAnimationFrame(frame.current)
+    setDrag(undefined)
+    return active
+  }
+
+  return <ol className="order-list" ref={listRef}>{order.map((id, index) => {
+    const name = names.get(id) ?? id
+    return <li key={id} data-order-id={id} className={drag?.id === id ? 'is-dragging' : drag?.over === id ? 'is-drop-target' : undefined}>
+      <button className="icon-button order-handle" type="button" aria-label={`拖动 ${name}`}
+        onPointerDown={event => start(event, id)}
+        onPointerMove={event => {
+          const current = pointer.current
+          if (current?.pointerId !== event.pointerId) return
+          if (!current.moved) {
+            if (Math.hypot(current.x - event.clientX, current.y - event.clientY) < 4) return
+            current.moved = true
+            setDrag({ id, over: id })
+            frame.current = requestAnimationFrame(track)
+          }
+          current.x = event.clientX
+          current.y = event.clientY
+        }}
+        onPointerUp={event => {
+          if (!stop(event.pointerId)?.moved) return
+          const target = targetAt(event.clientX, event.clientY)
+          if (target !== undefined) onMove(id, order.indexOf(target))
+        }}
+        onPointerCancel={event => stop(event.pointerId)}
+        onLostPointerCapture={event => stop(event.pointerId)}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || !pointer.current) return
+          event.preventDefault()
+          event.stopPropagation()
+          const { pointerId } = pointer.current
+          stop(pointerId)
+          if (event.currentTarget.hasPointerCapture(pointerId)) event.currentTarget.releasePointerCapture(pointerId)
+        }}>
+        <GripVertical aria-hidden="true" size={15} />
+      </button>
+      <span className="order-node-name">{name}</span>
+      <span className="row-actions">
+        <button className="icon-button" type="button" aria-label={`上移 ${name}`} title="上移" disabled={index === 0} onClick={() => onMove(id, index - 1)}><ArrowUp aria-hidden="true" size={15} /></button>
+        <button className="icon-button" type="button" aria-label={`下移 ${name}`} title="下移" disabled={index === order.length - 1} onClick={() => onMove(id, index + 1)}><ArrowDown aria-hidden="true" size={15} /></button>
+      </span>
+    </li>
+  })}</ol>
+}
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiClientError ? cause.message : fallback
@@ -185,13 +274,13 @@ export function GroupsPage() {
     })
   }
 
-  const moveNode = (id: string, direction: -1 | 1) => {
+  const moveNode = (id: string, target: number) => {
     setForm((current) => {
       const index = current.nodeOrder.indexOf(id)
-      const target = index + direction
-      if (index < 0 || target < 0 || target >= current.nodeOrder.length) return current
+      if (index < 0 || target === index || target < 0 || target >= current.nodeOrder.length) return current
       const order = [...current.nodeOrder]
-      ;[order[index], order[target]] = [order[target], order[index]]
+      order.splice(index, 1)
+      order.splice(target, 0, id)
       return { ...current, nodeOrder: order }
     })
   }
@@ -360,7 +449,7 @@ export function GroupsPage() {
 
             <fieldset className="choice-section"><legend>排除节点</legend>{nodes.length ? <><div className="choice-section-actions"><button className="button secondary" type="button" aria-label="全选排除节点" onClick={() => setAllNodeChoices('excludedNodeIds', false)}>全选</button><button className="button secondary" type="button" aria-label="反选排除节点" onClick={() => setAllNodeChoices('excludedNodeIds', true)}>反选</button></div><div className="choice-list">{nodes.map((node) => <label key={node.id} className="choice-row"><Checkbox type="checkbox" aria-label={`排除节点 ${node.displayName}`} checked={form.excludedNodeIds.includes(node.id)} onChange={() => setNodeChoice('excludedNodeIds', node.id)} /><span>{node.displayName}</span></label>)}</div></> : <p className="dialog-note">暂无节点</p>}</fieldset>
 
-            <fieldset className="choice-section"><legend>节点顺序</legend>{form.nodeOrder.length ? <ol className="order-list">{form.nodeOrder.map((id, index) => <li key={id}><span>{nodeNames.get(id) ?? id}</span><span className="row-actions"><button className="icon-button" type="button" aria-label={`上移 ${nodeNames.get(id) ?? id}`} title="上移" disabled={index === 0} onClick={() => moveNode(id, -1)}><ArrowUp aria-hidden="true" size={15} /></button><button className="icon-button" type="button" aria-label={`下移 ${nodeNames.get(id) ?? id}`} title="下移" disabled={index === form.nodeOrder.length - 1} onClick={() => moveNode(id, 1)}><ArrowDown aria-hidden="true" size={15} /></button></span></li>)}</ol> : <p className="dialog-note">暂无节点</p>}</fieldset>
+            <fieldset className="choice-section"><legend>节点顺序</legend>{form.nodeOrder.length ? <NodeOrder order={form.nodeOrder} names={nodeNames} onMove={moveNode} /> : <p className="dialog-note">暂无节点</p>}</fieldset>
           </div>
           {editorError ? <StatusMessage tone="error">{editorError}</StatusMessage> : null}
         </form>

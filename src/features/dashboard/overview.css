@@ -83,3 +83,51 @@
   .admin-overview-recent { grid-column: 1 / -1; }
   .admin-overview-recent-label { display: inline; }
 }
+
+.admin-overview-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  color: var(--color-text-muted);
+}
+
+.admin-overview-details li { padding-block: .4rem; }
+
+.admin-overview-refresh-counts {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 24rem;
+  margin-block: var(--space-3);
+}
+
+.admin-overview-refresh-counts > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  position: relative;
+  padding-block-end: calc(6px + var(--space-1));
+}
+
+.admin-overview-refresh-counts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-overview-count-track {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-subtle);
+  overflow: hidden;
+}
+
+.admin-overview-count-track > span {
+  display: block;
+  block-size: 6px;
+  border-radius: inherit;
+  background: var(--color-text-muted);
+}
+
+.admin-overview-refresh-counts .is-success .admin-overview-count-track > span { background: var(--color-success); }
+.admin-overview-refresh-counts .is-danger .admin-overview-count-track > span { background: var(--color-danger); }

@@ -132,7 +132,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const originalLink = await clipboard()
     const download = (url: string) => page.request.get(`${new URL(url).pathname}/mihomo`)
     expect((await download(originalLink)).status()).toBe(200)
-    await page.getByRole('button', { name: '导入客户端' }).click()
+    await page.getByRole('region', { name: '聚合订阅' }).getByRole('button', { name: '导入客户端' }).click()
     await expect(page.getByRole('link', { name: 'Mihomo', exact: true })).toHaveAttribute('href', /^clash:\/\/install-config\?url=/)
     await page.keyboard.press('Escape')
 

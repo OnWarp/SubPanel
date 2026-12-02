@@ -1,3 +1,4 @@
+import { LoadingScreen } from '../ui/LoadingState'
 import { ActivityPage } from '../features/activity/ActivityPage'
 import { RedeemCodesPage } from '../features/plans/RedeemCodesPage'
 import { PlanDetailPage, PlansPage } from '../features/plans/PlansPage'
@@ -55,7 +56,7 @@ export function AppRouter() {
   const location = useLocation()
   const { initialized, loading, user, bootstrapError, retryBootstrap } = useSession()
   const onPublicShare = /^\/s\/[^/]+$/u.test(location.pathname)
-  if (!onPublicShare && loading) return <main className="loading-screen" role="status">正在加载</main>
+  if (!onPublicShare && loading) return <LoadingScreen />
   if (!onPublicShare && bootstrapError) {
     return (
       <main className="phase-shell">
