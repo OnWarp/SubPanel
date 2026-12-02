@@ -25,6 +25,7 @@ type DialogProps = {
   closeOnBackdrop?: boolean
   className?: string
   returnFocusRef?: RefObject<HTMLElement | null>
+  readReturnFocusOnClose?: boolean
 }
 
 function trackDialogViewport(element: HTMLDialogElement) {
@@ -72,7 +73,8 @@ function trackDialogViewport(element: HTMLDialogElement) {
 
 export function Dialog({
   id, open, onClose, title, description, children, footer, size = 'm', busy = false, dirty = false,
-  appearance, placement = 'center', sensitive = false, closeOnBackdrop = true, className, returnFocusRef, headerStatus, headerActions, discardCopy, focusStep,
+  appearance, placement = 'center', sensitive = false, closeOnBackdrop = true, className, returnFocusRef,
+  readReturnFocusOnClose = false, headerStatus, headerActions, discardCopy, focusStep,
 }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -112,13 +114,14 @@ export function Dialog({
       element.close()
       queueMicrotask(() => {
         if (element.open) return
-        restoreFocus(trigger, returnFocusTarget)
+        // Layout effects can update the target after the dialog cleanup runs.
+        restoreFocus(trigger, readReturnFocusOnClose ? returnFocusRef?.current : returnFocusTarget)
         for (const [container, position] of scrollPositions) {
           if (container.isConnected) container.scrollTo({ ...position, behavior: 'instant' })
         }
       })
     }
-  }, [open, returnFocusRef])
+  }, [open, returnFocusRef, readReturnFocusOnClose])
 
   useLayoutEffect(() => {
     const element = dialog.current

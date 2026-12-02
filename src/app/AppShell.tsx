@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </PageFrame>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
-          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="SubPanel" className="admin-drawer" returnFocusRef={drawerReturnFocus}>
+          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="SubPanel" className="admin-drawer" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
             <AdminNavigation activeDomain={adminDomain} layout="sidebar" onSelect={selectDrawerDestination} />
           </Dialog>
         )}
