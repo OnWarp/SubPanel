@@ -136,7 +136,7 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
       <span title={email ?? undefined}>{email ?? '未绑定邮箱'}</span>
       {profile?.user?.last_login_at && <span>上次登录 {formatProfileDate(profile.user.last_login_at)}</span>}
     </div>
-    {profile && <Button variant="ghost" onClick={() => begin('display_name')}>编辑</Button>}
+    {profile && <Button variant="ghost" onClick={() => begin('display_name')}>编辑显示名称</Button>}
     <Dialog open={editing !== null} title={`编辑${label}`} onClose={() => setEditing(null)} busy={busy} size="s"
       footer={<Button type="submit" form="mine-profile-form" variant="primary" loading={busy}>保存</Button>}>
       <form id="mine-profile-form" className="page-stack" onSubmit={event => { event.preventDefault(); void save() }}>
@@ -164,10 +164,10 @@ function PlanOverviewCard({ overview, now }: { overview: PlanOverview; now: numb
   return <section className="upd-mine-overview" aria-label="套餐概览">
     <div className="upd-mine-overview-top">
       <p className="upd-mine-caption">{heading}</p>
-      <p className={`upd-mine-date ${tone}`}><strong>{bigValue}</strong><span className={`upd-mine-status ${tone}`}>{status}</span></p>
+      <p className={`upd-mine-date ${tone}`}><strong>{bigValue}</strong>{plans.total > 0 && <span className={`upd-mine-status ${tone}`}>{status}</span>}</p>
       {soon ? <p className="upd-mine-hint">{soon}</p> : null}
       <p className="upd-mine-hint">{nodeCount} 个可用节点</p>
-      {plans.total === 0 && <Link to="/subscriptions">暂无套餐，去兑换套餐</Link>}
+      {plans.total === 0 && <Link to="/subscriptions">去兑换套餐</Link>}
     </div>
     <MyPlansRow plans={plans} />
   </section>
@@ -175,7 +175,7 @@ function PlanOverviewCard({ overview, now }: { overview: PlanOverview; now: numb
 
 function MyPlansRow({ plans }: { plans?: PlanSummary }) {
   const countLine = plans === undefined ? '套餐数量暂不可用'
-    : plans.total === 0 ? '暂无套餐'
+    : plans.total === 0 ? ''
       : [plans.active ? `${plans.active} 个有效` : '', plans.expired ? `${plans.expired} 个已过期` : '',
         plans.pending ? `${plans.pending} 个待生效` : '', plans.disabled ? `${plans.disabled} 个已停用` : '']
         .filter(Boolean).join(' · ')
@@ -183,7 +183,7 @@ function MyPlansRow({ plans }: { plans?: PlanSummary }) {
     <div>
       <p className="upd-mine-caption">我的套餐</p>
       <p className="upd-mine-count"><strong>{plans?.total ?? '—'}</strong> 个套餐</p>
-      <p className="upd-mine-subcount">{countLine}</p>
+      {countLine && <p className="upd-mine-subcount">{countLine}</p>}
     </div>
     <ChevronRight size={18} aria-hidden="true" />
   </Link>

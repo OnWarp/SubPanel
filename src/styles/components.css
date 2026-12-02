@@ -232,25 +232,20 @@
   padding: var(--space-6);
   color: var(--color-text-muted);
 }
-.sp-loading-bars { display: grid; width: min(320px, 100%); gap: var(--space-2); }
-.sp-loading-bars i {
-  display: block;
-  height: 10px;
+.loading-screen .sp-loading { color: inherit; }
+.sp-loading-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 12px;
+}
+.sp-loading-indicator > span {
+  width: 6px;
+  height: 6px;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-subtle);
-  animation: sp-loading-pulse 1.4s ease-in-out infinite;
+  background: var(--color-primary);
 }
-.sp-loading-bars i:nth-child(1) { width: 72%; }
-.sp-loading-bars i:nth-child(2) { width: 100%; animation-delay: .12s; }
-.sp-loading-bars i:nth-child(3) { width: 56%; animation-delay: .24s; }
 .sp-loading-label { font-size: var(--font-sm); }
-@keyframes sp-loading-pulse {
-  0%, 100% { opacity: .5; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sp-loading-bars i { animation: none; }
-}
 
 /* ErrorState ------------------------------------------------------------- */
 .sp-error {
@@ -418,7 +413,7 @@
   box-shadow: var(--shadow-float);
   font-size: var(--font-sm);
   font-weight: var(--weight-semibold);
-  animation: sp-toast-in var(--duration-ui) var(--ease-out) both;
+  animation: sp-toast-in var(--motion-enter) both;
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
@@ -568,8 +563,8 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .sp-dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: max(16px, 1em); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sp-dialog:modal .sp-dialog-panel { animation: sp-dialog-enter 160ms ease-out; }
-  .sp-dialog:modal::backdrop { animation: sp-dialog-fade 160ms ease-out; }
+  .sp-dialog:modal .sp-dialog-panel { animation: sp-dialog-enter var(--motion-enter); }
+  .sp-dialog:modal::backdrop { animation: sp-dialog-fade var(--motion-enter); }
 }
 @keyframes sp-dialog-enter { from { opacity: 0; transform: scale(.98); } }
 @keyframes sp-dialog-fade { from { opacity: 0; } }

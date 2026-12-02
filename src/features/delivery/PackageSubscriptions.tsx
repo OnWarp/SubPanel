@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
+import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { Pagination } from '../../ui/Pagination'
@@ -42,16 +43,22 @@ function linkError(cause: unknown) {
   return subscriptionError(cause, '获取订阅链接失败，请重试')
 }
 
-function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = false, onCopied }: {
+type CopyFeedback = {
+  copied: boolean
+  onCopySuccess: () => void
+  onCopyStart: () => void
+}
+
+function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCopySuccess, onCopyStart, onCopied, children }: {
   instanceId: string | null
   canImport: boolean
   platforms: SubscriptionPresentation['importPlatforms']
   disabled: boolean
-  importOnly?: boolean
+  children?: ReactNode
   onCopied?: () => void
-}) {
+} & CopyFeedback) {
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; success?: boolean }>()
+  const [message, setMessage] = useState<string>()
   const [dialog, setDialog] = useState<{ kind: 'import' | 'manual'; url: string }>()
   // run() awaits the link request while the clicked button is disabled by busy,
   // so the browser drops focus to <body> before the dialog opens. Keep the
@@ -60,31 +67,33 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
   async function run(action: 'copy' | 'import') {
     setBusy(true)
     setMessage(undefined)
+    onCopyStart()
     try {
       const { subscriptionUrl: url } = await requestPackageUrl(instanceId)
-      if (!url) { setMessage({ text: '未配置订阅主域，请联系管理员' }); return }
+      if (!url) { setMessage('未配置订阅主域，请联系管理员'); return }
       onCopied?.()
       if (action === 'import') { setDialog({ kind: 'import', url }); return }
       try {
         await copyToClipboard(url)
-        setMessage({ text: '链接已复制', success: true })
+        onCopySuccess()
       } catch {
         setDialog({ kind: 'manual', url })
       }
     } catch (cause) {
-      setMessage({ text: linkError(cause) })
+      setMessage(linkError(cause))
     } finally {
       setBusy(false)
     }
   }
   return <>
     <div className="upd-import-actions">
-      {!importOnly && <Button variant={instanceId === null ? 'primary' : 'secondary'} disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('copy') }}>
+      <Button variant={instanceId === null ? 'primary' : 'secondary'} disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('copy') }}>
         {instanceId === null ? '复制聚合链接' : '复制单独链接'}
-      </Button>}
+      </Button>
       {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
+      {children}
     </div>
-    <StatusMessage tone={message?.success ? 'success' : 'warning'}>{message?.text ?? ''}</StatusMessage>
+    <StatusMessage tone={copied ? 'success' : 'warning'}>{message ?? (copied ? '链接已复制' : '')}</StatusMessage>
     <Dialog open={Boolean(dialog)} title={dialog?.kind === 'manual' ? '手动复制订阅链接' : '导入客户端'} onClose={() => setDialog(undefined)} returnFocusRef={triggerRef}>
       {dialog?.kind === 'manual' && <input aria-label="订阅链接" readOnly value={dialog.url} onFocus={event => event.currentTarget.select()} />}
       {dialog?.kind === 'import' && <SubscriptionImports entries={platforms.map(({ platform, displayName }) => ({
@@ -95,9 +104,10 @@ function LinkActions({ instanceId, canImport, platforms, disabled, importOnly = 
 }
 
 const order: Record<MyPlanStatus, number> = { active: 0, pending: 1, paused: 2, plan_disabled: 3, expired: 4 }
-function PackageRow({ item, duplicate, focused, platforms, domainConfigured }: {
+
+function PackageRow({ item, duplicate, focused, platforms, domainConfigured, feedback }: {
   item: Package; duplicate: boolean; focused: boolean
-  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean
+  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean; feedback: CopyFeedback
 }) {
   const activationBlocked = item.activationStatus === 'pending' || item.activationStatus === 'activationExpired'
   const detail = `/me/plans/${encodeURIComponent(item.instanceId)}`
@@ -114,18 +124,18 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured }: {
       : item.expiresAt === null ? '长期有效' : `到期 ${formatExpiryTime(item.expiresAt)}`} · {item.nodeCount} 个节点</p>
     {item.activationStatus === 'pending' && <p>请在套餐详情中激活后使用</p>}
     {item.status === 'active' && item.nodeCount === 0 && <p>套餐有效，暂无可用节点</p>}
-    {!activationBlocked && !item.copyable && <p>订阅链接无法恢复，请联系管理员处理</p>}
-    <div className="stage2-package-actions"><LinkActions instanceId={item.instanceId} canImport={false} platforms={platforms}
-      disabled={!domainConfigured || !item.copyable} /></div>
-    <details open={focused || undefined}>
-      <summary>订阅详情</summary>
-      <TrafficLedger {...item} />
-      {item.status === 'active' && <Link className="button ghost" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(item.instanceId)}`}>查看节点</Link>}
-      {!activationBlocked && <Link className="button ghost" to={detail}>查看套餐</Link>}
-      {item.status === 'active' && item.nodeCount > 0 && platforms.length > 0 &&
-        <LinkActions importOnly canImport instanceId={item.instanceId} platforms={platforms} disabled={!domainConfigured || !item.copyable} />}
-    </details>
-    {activationBlocked && <Link className="button ghost" to={detail}>查看套餐</Link>}
+    {!activationBlocked && !item.copyable && <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>}
+    <div className="stage2-package-actions">
+      <LinkActions instanceId={item.instanceId} canImport={item.status === 'active' && item.nodeCount > 0}
+        platforms={platforms} disabled={!domainConfigured || !item.copyable} {...feedback} />
+      <details open={focused || undefined}>
+        <summary>订阅详情</summary>
+        <TrafficLedger {...item} />
+        {item.status === 'active' && <Button as="link" variant="ghost" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(item.instanceId)}`}>查看节点</Button>}
+        {!activationBlocked && <Button as="link" variant="ghost" to={detail}>查看套餐</Button>}
+      </details>
+    </div>
+    {activationBlocked && <Button as="link" variant="ghost" to={detail}>查看套餐</Button>}
   </li>
 }
 
@@ -137,6 +147,17 @@ export function PackageSubscriptions({ presentation, management }: {
   const [result, setResult] = useState<PackagesResponse>()
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [copied, setCopied] = useState<{ instanceId: string | null }>()
+  useEffect(() => {
+    if (!copied) return
+    const timeout = window.setTimeout(() => setCopied(undefined), 2500)
+    return () => window.clearTimeout(timeout)
+  }, [copied])
+  const feedback = (instanceId: string | null): CopyFeedback => ({
+    copied: copied?.instanceId === instanceId,
+    onCopySuccess: () => setCopied({ instanceId }),
+    onCopyStart: () => setCopied(current => current?.instanceId === instanceId ? undefined : current),
+  })
   const [redeem, setRedeem] = useState(false)
   const [pagination, setPagination] = useState<{ focus: string | null; page: number }>()
   const reload = () => { setError(false); setRevision(value => value + 1) }
@@ -161,24 +182,27 @@ export function PackageSubscriptions({ presentation, management }: {
   const expired = packages.filter(item => item.status === 'expired')
   const aggregate = result?.aggregate
   const row = (item: Package) => <PackageRow key={item.instanceId} item={item} duplicate={(names.get(item.name) ?? 0) > 1}
-    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} />
+    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} />
 
   return <PageContainer width="list">
     <div className="page-stack upd-page upd-subs stage2-subscriptions">
       <PageHeader title="我的订阅" />
       {error ? <ErrorState message="加载订阅失败" onRetry={reload} /> : !result || !aggregate ? <LoadingState label="正在加载订阅" /> : <>
         <section className="content-section" aria-labelledby="aggregate-subscription">
-          <h2 id="aggregate-subscription">聚合订阅</h2>
-          <p>包含当前账号所有可用订阅的节点</p>
+          <div className="subscription-aggregate-heading">
+            <h2 id="aggregate-subscription">聚合订阅</h2>
+            <HintTip text="包含当前账号所有可用订阅的节点" />
+          </div>
           <p>{aggregate.activeCount} 份有效订阅 · {aggregate.nodeCount} 个去重节点</p>
           {aggregate.subscriptionUrl && <p className="del-link-text">{aggregate.subscriptionUrl}</p>}
-          {aggregate.activationRequired ? <p>请先在套餐详情中激活套餐</p>
-            : !aggregate.domainConfigured ? <p>未配置订阅主域，请联系管理员</p>
-            : !aggregate.copyable ? <p>订阅链接无法恢复，请联系管理员处理</p>
+          {aggregate.activationRequired ? <StatusMessage tone="warning">请先在套餐详情中激活套餐</StatusMessage>
+            : !aggregate.domainConfigured ? <StatusMessage tone="warning">未配置订阅主域，请联系管理员</StatusMessage>
+            : !aggregate.copyable ? <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>
             : aggregate.nodeCount === 0 && <p>{aggregate.activeCount ? '套餐有效，暂无可用节点' : '暂无有效套餐'}</p>}
           <LinkActions instanceId={null} canImport={aggregate.nodeCount > 0} platforms={presentation.importPlatforms}
-            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} />
-          {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
+            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} {...feedback(null)}>
+            {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
+          </LinkActions>
         </section>
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">
           <h2 id="my-subscription-packages">我的套餐</h2>

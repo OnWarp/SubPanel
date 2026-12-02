@@ -40,7 +40,7 @@ test('edits member and admin profile fields and grants and revokes rename permis
 
     await member.goto('/me')
     const profile = member.getByRole('region', { name: '账户信息' })
-    await profile.getByRole('button', { name: '编辑', exact: true }).click()
+    await profile.getByRole('button', { name: '编辑显示名称', exact: true }).click()
     await expect(profile.getByRole('button', { name: '改名' })).toHaveCount(0)
     await member.getByLabel('显示名称', { exact: true }).fill('阶段一测试用户')
     await member.getByRole('button', { name: '保存', exact: true }).click()
@@ -73,7 +73,7 @@ test('edits member and admin profile fields and grants and revokes rename permis
       await expect(page.getByText(override === 'deny' ? /有效结果 拒绝.*用户覆盖/ : /有效结果 拒绝.*默认策略/)).toBeVisible()
     }
     await member.reload()
-    await expect(profile.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
+    await expect(profile.getByRole('button', { name: '编辑显示名称', exact: true })).toBeVisible()
     await expect(profile.getByRole('button', { name: '改名' })).toHaveCount(0)
     expect((await api(member, '/api/account/profile', 'PATCH', { username })).status()).toBe(403)
   } finally {

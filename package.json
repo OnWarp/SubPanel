@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "check": "wrangler types --check && tsc -b && oxlint -c development/oxlint.json",
-  "check:patterns": "node development/scripts/check-page-patterns.mjs",
+    "check:patterns": "node development/scripts/check-page-patterns.mjs",
     "lint": "oxlint -c development/oxlint.json",
     "test": "vitest run --config development/vitest.config.ts",
     "test:watch": "vitest --config development/vitest.config.ts",
@@ -23,6 +23,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "hono": "^4.13.21",
     "lucide-react": "^1.26.0",
+    "motion": "^14.14.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
@@ -32,6 +33,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.1",
+    "@cloudflare/vitest-plugin": "^1.9.0",
     "@playwright/test": "^1.61.1",
     "@types/node": "^24.13.3",
     "@types/qrcode": "^1.5.6",
@@ -43,7 +45,6 @@
     "typescript": "~6.0.2",
     "vite": "^8.3.8",
     "vitest": "^4.1.12",
-    "wrangler": "^4.166.0",
-    "@cloudflare/vitest-plugin": "^1.9.0"
+    "wrangler": "^4.166.0"
   }
 }

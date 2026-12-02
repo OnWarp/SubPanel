@@ -277,7 +277,7 @@ const browserColumns: Array<DataTableColumn<BrowserNode>> = [
   { key: 'name', header: '节点名', render: node => <strong>{node.name}</strong> },
   { key: 'protocol', header: '协议' },
   { key: 'subscriptions', header: '所属订阅', render: ({ subscriptions: [first, ...others] }) =>
-    first && <div>{first.name}{others.length > 0 && <details>
+    first && <div className="node-subscription-names">{first.name}{others.length > 0 && <details>
       <summary>另 {others.length} 份</summary>
       <ul>{others.map(item => <li key={item.id}>{item.name}</li>)}</ul>
     </details>}</div> },
@@ -288,10 +288,13 @@ function BrowserRows({ data, previous, next }: { data: NodeBrowserResponse; prev
   const cursor = data.nextCursor
   return <>
     <DataTable className="stage2-node-table" rows={data.nodes} rowKey={row => row.id} columns={browserColumns} />
-    {(previous || cursor) && <div className="upd-pager">
-      <button type="button" disabled={!previous} onClick={previous}>上一页</button>
-      <button type="button" disabled={!cursor} onClick={() => { if (cursor) next(cursor) }}>下一页</button>
-    </div>}
+    <div className="upd-pager">
+      <span>匹配 {data.matched} 个节点</span>
+      {(previous || cursor) && <>
+        <button type="button" disabled={!previous} onClick={previous}>上一页</button>
+        <button type="button" disabled={!cursor} onClick={() => { if (cursor) next(cursor) }}>下一页</button>
+      </>}
+    </div>
   </>
 }
 
@@ -301,7 +304,7 @@ function InstanceRows({ path }: { path: string }) {
   const { result, retry } = useNodeBrowser(cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path)
   if (!result) return <LoadingState label="正在加载订阅节点" />
   if (!result.data) return <ErrorState message="加载订阅节点失败，请重试或选择其他订阅" onRetry={retry} />
-  if (!result.data.matched) return <p>此订阅暂无匹配的节点</p>
+  if (!result.data.matched) return <EmptyState icon={Network} title="此订阅暂无匹配的节点" />
   return <BrowserRows data={result.data} previous={cursors.length ? () => setCursors(cursors.slice(0, -1)) : undefined}
     next={value => setCursors([...cursors, value])} />
 }
@@ -365,7 +368,7 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, onChange }: {
           onClick={() => onChange({ instance: opened === group.id ? 'closed' : group.id })}>{group.name} · {group.count} 个节点</button></h2>
         {opened === group.id && (group.count > 0
           ? <InstanceRows key={filterKey} path={`${nodeBrowserPath}?${new URLSearchParams({ ...Object.fromEntries(filters), instance: group.id })}`} />
-          : <p>{filtered ? '此订阅暂无匹配的节点' : '此订阅暂无可用节点'}</p>)}
+          : <EmptyState icon={Network} title={filtered ? '此订阅暂无匹配的节点' : '此订阅暂无可用节点'} />)}
       </section>)}
     </section>}
   </NodesPageFrame>

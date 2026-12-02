@@ -111,6 +111,7 @@
 
   --duration-ui: 160ms;
   --ease-out: cubic-bezier(.2, .7, .3, 1);
+  --motion-enter: var(--duration-ui) var(--ease-out);
   --ease-spring: var(--ease-out);
 
   --z-topbar: 20;

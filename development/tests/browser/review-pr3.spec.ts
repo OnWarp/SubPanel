@@ -145,7 +145,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     expect(permanent.expiresAt).toBeNull()
     const packageLink = (instanceId: string) => call<{ subscriptionUrl: string }>(page.request, '/api/me/subscriptions/copy', 'POST', { instanceId })
     expect((await packageLink(instance.id)).subscriptionUrl).not.toEqual((await packageLink(permanent.instanceId)).subscriptionUrl)
-    await page.getByRole('button', { name: '导入客户端' }).click()
+    await page.getByRole('region', { name: '聚合订阅' }).getByRole('button', { name: '导入客户端' }).click()
     const importDialog = page.getByRole('dialog', { name: '导入客户端' })
     const clashImport = importDialog.locator('a[href^="clash://"]').first()
     await expect(clashImport).toBeVisible()

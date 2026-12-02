@@ -27,8 +27,8 @@ import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnif
 
 const PAGE_SIZE = 20
 
-function SubscriptionManagement({ canReset, shareEnabled, available, onReset }: {
-  canReset: boolean; shareEnabled: boolean; available: boolean; onReset: () => void
+function SubscriptionManagement({ canReset, shareEnabled, available, onReset, inline = false }: {
+  canReset: boolean; shareEnabled: boolean; available: boolean; onReset: () => void; inline?: boolean
 }) {
   const [dialog, setDialog] = useState<'reset' | 'share' | 'revoke' | null>(null)
   const [shareUrl, setShareUrl] = useState('')
@@ -53,12 +53,13 @@ function SubscriptionManagement({ canReset, shareEnabled, available, onReset }: 
     }
   }
 
+  const actions = <>
+    {shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
+    {canReset && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
+  </>
   return <>
+    {inline ? actions : <div className="upd-import-actions">{actions}</div>}
     {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
-    <div className="upd-import-actions">
-        {shareEnabled && <Button variant="secondary" onClick={() => open('share')}>分享管理</Button>}
-        {canReset && <Button variant="secondary" onClick={() => open('reset')}>重置链接</Button>}
-    </div>
     <Dialog open={shareEnabled && dialog === 'share'} appearance="content" title="分享管理" onClose={close} busy={busy}
       footer={<Button variant="secondary" disabled={busy} onClick={() => setDialog('revoke')}>撤销全部分享</Button>}>
       {dialog === 'share' && available && (shareUrl ? <CopyButton value={shareUrl} label="复制分享链接" />
@@ -169,7 +170,7 @@ export function MySubscriptionsPage() {
     const { presentation } = state
     if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} />
     return <PackageSubscriptions presentation={presentation}
-      management={(refresh, issued, available) => <SubscriptionManagement canReset={issued}
+      management={(refresh, issued, available) => <SubscriptionManagement inline canReset={issued}
         shareEnabled={presentation.shareEnabled} available={available} onReset={refresh} />} />
   }
   return <PageContainer width="list">

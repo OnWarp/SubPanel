@@ -12,6 +12,7 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  flex-wrap: wrap;
   padding: var(--space-4) 0;
 }
 
@@ -26,6 +27,7 @@
 
 .upd-mine-profile-text {
   display: grid;
+  flex: 1 1 9rem;
   min-width: 0;
   gap: 2px;
 }
@@ -34,6 +36,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -44,17 +47,13 @@
 .upd-mine-profile-text strong {
   font-size: 19px;
   font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .upd-mine-profile-text span {
   color: var(--color-text-muted);
   font-size: var(--font-sm);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .upd-mine-overview {
@@ -563,36 +562,24 @@
   flex-wrap: wrap;
 }
 
-.stage2-subscriptions .upd-sub-package > .upd-import-actions {
-  justify-content: flex-start;
-}
-
 .stage2-subscriptions .upd-sub-package > .stage2-package-actions {
   display: grid;
-  justify-content: start;
-  align-content: start;
+  justify-content: stretch;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
 }
 
-.stage2-subscriptions .stage2-package-heading .upd-plan-status {
-  flex-shrink: 0;
+.stage2-subscriptions .upd-import-actions .form-message { flex-basis: 100%; }
+
+.stage2-subscriptions .stage2-package-heading .upd-plan-status { flex-shrink: 0; }
+
+.subscription-aggregate-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-@media (min-width: 761px) {
-  .stage2-subscriptions .upd-sub-package {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--space-4);
-  }
-
-  .stage2-subscriptions .upd-sub-package > :not(.stage2-package-actions) {
-    grid-column: 1;
-  }
-
-  .stage2-subscriptions .upd-sub-package > .stage2-package-actions {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-}
-
+.subscription-aggregate-heading h2 { margin: 0; }
 
 .user-plan-table :is(td, th) { overflow-wrap: anywhere; }
 .user-plan-row-actions { justify-content: end; }

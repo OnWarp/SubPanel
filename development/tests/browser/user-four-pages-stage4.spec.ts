@@ -110,7 +110,7 @@ for (const width of [390, 1440]) {
       await page.goto('/me')
       await expect(overviewCard(page)).toContainText('2 个有效')
       await expect(overviewCard(page)).toContainText('3 个可用节点')
-      await expect(overviewCard(page).getByRole('link', { name: '暂无套餐，去兑换套餐' })).toHaveCount(0)
+      await expect(overviewCard(page).getByRole('link', { name: '去兑换套餐' })).toHaveCount(0)
       const directory = page.getByRole('navigation', { name: '常用功能' })
       if (width === 390) {
         // 移动端目录隐藏底栏已有的入口：订阅在底栏里，所以不在目录里，改走底栏进订阅页。
@@ -202,7 +202,7 @@ test('refetches the overview when the session account changes on the mounted per
   const editor = page.getByRole('dialog', { name: '编辑用户名' })
   await editor.getByLabel('用户名').fill(fixture.user.username)
   await editor.getByRole('button', { name: '保存' }).click()
-  const redeemLink = overviewCard(page).getByRole('link', { name: '暂无套餐，去兑换套餐' })
+  const redeemLink = overviewCard(page).getByRole('link', { name: '去兑换套餐' })
   await expect(redeemLink).toHaveAttribute('href', '/subscriptions')
   await expect(overviewCard(page)).toContainText('0 个可用节点')
   await expect(overviewCard(page)).not.toContainText('2 个有效')
