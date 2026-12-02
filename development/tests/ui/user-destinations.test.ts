@@ -76,3 +76,44 @@ describe('users’ available destinations', () => {
     expect(activeUserMobileDestination('/me/notifications', nested)).toBe('me')
   })
 })
+
+describe('Mine directory hides what the mobile dock already shows', () => {
+  it('filters the default dock entries on mobile and keeps the rest in order', () => {
+    const { directory, dock } = resolveUserNavigation(undefined, enabled, true)
+    expect(dock.map(({ id }) => id)).toEqual([...defaultUserMobileNavigation])
+    expect(directory.map(({ id }) => id)).toEqual(['notices', 'tickets', 'knowledge', 'downloads'])
+  })
+
+  it('keeps every available entry on desktop because there is no dock', () => {
+    const { directory } = resolveUserNavigation(['home', 'tickets', 'notices', 'nodes', 'me'], enabled, false)
+    expect(directory.map(({ id }) => id)).toEqual(userMobileDestinationIds.filter(id => id !== 'me'))
+  })
+
+  it('follows a custom dock configuration, including a reorder', () => {
+    const { directory, dock } = resolveUserNavigation(['home', 'tickets', 'notices', 'nodes', 'me'], enabled, true)
+    expect(dock.map(({ id }) => id)).toEqual(['home', 'tickets', 'notices', 'nodes', 'me'])
+    expect(directory.map(({ id }) => id)).toEqual(['subscriptions', 'knowledge', 'downloads'])
+    const reordered = resolveUserNavigation(['nodes', 'home', 'me'], enabled, true)
+    expect(reordered.directory.map(({ id }) => id))
+      .toEqual(['subscriptions', 'notices', 'tickets', 'knowledge', 'downloads'])
+  })
+
+  it('filters by the rendered dock, so the home fallback also hides home', () => {
+    const { directory, dock } = resolveUserNavigation(['downloads', 'knowledge', 'me'], disabled, true)
+    expect(dock.map(({ id }) => id)).toEqual(['home', 'me'])
+    expect(directory.map(({ id }) => id)).toEqual(['subscriptions', 'nodes', 'notices', 'tickets'])
+  })
+
+  it('keeps entries the dock drops when their module is stopped', () => {
+    const { directory, dock } = resolveUserNavigation(['home', 'downloads', 'knowledge', 'nodes', 'me'], disabled, true)
+    expect(dock.map(({ id }) => id)).toEqual(['home', 'nodes', 'me'])
+    expect(directory.map(({ id }) => id)).toEqual(['subscriptions', 'notices', 'tickets'])
+  })
+
+  it('falls back to the default dock filter when no configuration is published', () => {
+    for (const configuration of [undefined, null, 'not-an-array']) {
+      expect(resolveUserNavigation(configuration, enabled, true).directory.map(({ id }) => id))
+        .toEqual(['notices', 'tickets', 'knowledge', 'downloads'])
+    }
+  })
+})

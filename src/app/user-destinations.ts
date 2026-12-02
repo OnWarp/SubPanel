@@ -22,7 +22,7 @@ const destinations: UserDestination[] = userMobileDestinationIds.map(id => ({ id
 
 export type UserNavigationCapabilities = { knowledge: boolean; downloads: boolean }
 
-export function resolveUserNavigation(configuration: unknown, capabilities: UserNavigationCapabilities) {
+export function resolveUserNavigation(configuration: unknown, capabilities: UserNavigationCapabilities, isMobile = false) {
   const available = destinations.filter(({ id }) =>
     id === 'knowledge' || id === 'downloads' ? capabilities[id] : true)
   const byId = new Map(available.map(destination => [destination.id, destination]))
@@ -31,9 +31,16 @@ export function resolveUserNavigation(configuration: unknown, capabilities: User
     return destination ? [destination] : []
   })
   if (dock.length === 1) dock.unshift({ id: 'home', ...userDestinationMap.home })
+  // On mobile the dock is visible, so the Mine directory hides the entries it
+  // already shows. The filter reads the rendered dock (after capability
+  // filtering and the home fallback), not the raw configuration: an entry the
+  // dock drops stays in the directory when it is available. Desktop has no
+  // dock, so the directory keeps every available entry.
+  const dockIds = new Set(dock.map(({ id }) => id))
   return {
     dock,
-    directory: available.filter(({ id }) => id !== fixedUserMobileDestination),
+    directory: available.filter(({ id }) =>
+      id !== fixedUserMobileDestination && !(isMobile && dockIds.has(id))),
   }
 }
 
