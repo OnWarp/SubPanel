@@ -305,12 +305,6 @@
 
 .upd-mine .sp-switch { min-height: var(--size-touch-target); }
 
-.upd-link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .upd-subs.page-stack { width: min(100%, 720px); }
 
 .upd-subs .upd-sub-primary,
@@ -593,7 +587,6 @@
 @media (width < 768px) {
   .upd-page .sp-page-hero-actions { width: 100%; }
   .upd-page .sp-page-hero-actions .button,
-  .upd-mine .upd-link-row .button,
   .upd-pager button,
   .upd-more-filters > summary,
   .upd-subs .upd-import-actions .button,
@@ -605,8 +598,6 @@
   .upd-home .object-card + .object-card { border-left: 0; border-top: var(--size-divider) solid var(--color-border); }
   .upd-home .object-card + .object-card .sp-stat-body,
   .upd-home .sp-stat-body { padding-left: 0; }
-  .upd-mine .upd-link-row { display: grid; }
-  .upd-mine .upd-link-row .button { justify-content: flex-start; }
   .upd-subs .ui3-platform-row { grid-template-columns: minmax(0, 1fr) auto; }
   .upd-subs .ui3-platform-row .button,
   .upd-subs .del-link-line .button { width: auto; }

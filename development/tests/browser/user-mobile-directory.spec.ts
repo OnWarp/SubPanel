@@ -79,8 +79,10 @@ test.describe('User mobile navigation', () => {
     expect((await knowledge).status()).toBe(403)
     expect(await (await downloads).json()).toMatchObject({ downloadsEnabled: false })
     await expect(directory(page).getByRole('link')).toHaveText(['公告', '工单'])
-    await page.getByRole('link', { name: '帮助与支持' }).click()
-    await expect(page.getByRole('navigation', { name: '帮助与支持' }).getByRole('link')).toHaveText(['公告', '工单'])
+    await expect(page.getByRole('link', { name: '帮助与支持', exact: true })).toHaveCount(0)
+    await page.goto('/me/support')
+    await expect(page).toHaveURL(/\/me$/)
+    await expect(directory(page).getByRole('link')).toHaveText(['公告', '工单'])
   })
 
   test('follows a custom dock configuration in the Mine directory', async ({ page }) => {

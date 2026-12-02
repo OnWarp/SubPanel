@@ -140,17 +140,19 @@ try {
     await expect(page.locator('.app-layout')).toHaveAttribute('data-mobile-bar', 'floating')
     await back()
 
-    await open('帮助与支持', '/me/support')
-    for (const [label, path] of [['公告', '/notices'], ['知识库', '/kb'], ['工单', '/tickets'], ['客户端下载', '/apps']]) {
-      await open(label, path)
+    await expect(link('帮助与支持')).toHaveCount(0)
+    await page.goto('/me/support')
+    await expect(page).toHaveURL('/me')
+    for (const [label, path, title] of [['公告', '/notices'], ['知识库', '/kb'], ['工单', '/tickets'], ['下载', '/apps', '客户端下载']]) {
+      await open(label, path, title)
       await page.goBack()
-      await expect(heading('帮助与支持')).toBeVisible()
+      await expect(heading('个人中心')).toBeVisible()
     }
     downloadsEnabled = false
     await page.reload()
-    await expect(heading('帮助与支持')).toBeVisible()
-    await expect(link('客户端下载')).toHaveCount(0)
-    await back()
+    await expect(heading('个人中心')).toBeVisible()
+    await expect(link('下载')).toHaveCount(0)
+    await expect(page).toHaveURL('/me')
 
     await open('订阅信息', '/me/subscription')
     await page.goto('/me/subscriptions?from=bookmark#info')
