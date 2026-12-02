@@ -296,6 +296,7 @@ it('preserves the original migrated aggregate URL and direct nodes without a gro
   await run(backfill)
   expect(await readUserAccess(db, { tokenHash })).toMatchObject({ user_id: actor, token_hash: tokenHash })
   expect(await nodeNames(await publicLink(raw))).toEqual(['Third'])
+  expect(await (await call('/api/me/overview', withCookie(cookie))).json()).toMatchObject({ nodeCount: 1 })
   const planId = `migration:template:${templateId}`
   const instanceId = `migration:binding:${JSON.stringify([actor, templateId])}`
   const { raw: independent } = await changeToken(env, actor, instanceId, actor, 'copy')
@@ -409,21 +410,34 @@ it('honors group source eligibility, dynamic rules, exclusions and node disablem
   const catalog = await readCatalog(env)
   const [source] = catalog.sources
   const [group] = catalog.groups
-  const updatedGroup = {
+  const updatedGroup: typeof group = {
     ...group, sourceIds: [source.id], includedNodeIds: [nodeIds[0]], excludedNodeIds: [nodeIds[1]],
-    rules: { namePattern: '^Third$' },
+    rules: { namePattern: '^Third$', protocols: ['shadowsocks'], tags: ['test-match'], region: 'CN' },
   }
-  await writeCatalog(env, { ...catalog, groups: catalog.groups.map(item => item.id === group.id ? updatedGroup : item) })
+  await writeCatalog(env, {
+    ...catalog,
+    groups: catalog.groups.map(item => item.id === group.id ? updatedGroup : item),
+    nodes: catalog.nodes.map(node => node.id === nodeIds[2] ? { ...node, tags: ['test-match'], region: 'cn' } : node),
+  })
   const plan = await def([group.id])
   await grant(plan.id)
+  const expectOverviewCount = async (nodeCount: number) => {
+    const response = await call('/api/me/overview', withCookie(cookie))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ nodeCount })
+  }
   expect(await resolve()).toEqual([nodeIds[0], nodeIds[2]].sort())
+  await expectOverviewCount(2)
   const node = catalog.nodes.find(item => item.id === nodeIds[2])!
   await db.prepare('UPDATE sources SET enabled=0 WHERE id=?').bind(source.id).run()
   expect(await resolve()).toEqual([nodeIds[0]])
+  await expectOverviewCount(1)
   await db.prepare('UPDATE nodes SET retained=1 WHERE id=?').bind(node.id).run()
   expect(await resolve()).toEqual([nodeIds[0], nodeIds[2]].sort())
+  await expectOverviewCount(2)
   await db.prepare('UPDATE nodes SET enabled=0 WHERE id=?').bind(node.id).run()
   expect(await resolve()).toEqual([nodeIds[0]])
+  await expectOverviewCount(1)
 })
 
 it('filters protected nodes from package and aggregate pulls, aliases and conditional requests', async () => {

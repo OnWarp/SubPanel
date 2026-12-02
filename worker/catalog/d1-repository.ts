@@ -20,9 +20,26 @@ import {
 } from '../migration/catalog.js'
 import {
   emptyCatalogSnapshot,
+  groupRulesSchema,
+  nodeSchema,
   upgradeCatalogSnapshot,
   type CatalogSnapshot,
 } from './schema.js'
+
+const groupCandidateSchema = nodeSchema.pick({
+  id: true, protocol: true, displayName: true, sourceIds: true, retained: true, tags: true, region: true,
+})
+
+type GroupCandidateSql = Pick<NodeSql, 'id' | 'protocol' | 'display_name' | 'source_ids' | 'retained'> & {
+  tags: string | null
+  region: string | null
+}
+
+type GroupMembershipSql = Pick<GroupSql, 'id' | 'match_rules'> & {
+  source_ids: string
+  included_ids: string
+  excluded_ids: string
+}
 
 export type CatalogCounts = {
   sources: number
@@ -223,6 +240,36 @@ async function readVariantPayload(row: VariantSql, key: () => Promise<string>) {
     return JSON.parse(await decryptText(envelope, await key())) as { raw: string; extensions: unknown }
   }
   return { raw: row.raw, extensions: parseJson(row.extensions) }
+}
+
+export async function readGroupMembership(db: AppDatabase, groupIds: string[]) {
+  // Selection needs neither rendering data nor node order. Read the matching
+  // fields and relations together so they come from one catalog state.
+  const [nodes, sources, groups] = await db.batch([
+    db.prepare(`SELECT id, protocol, display_name, source_ids, retained,
+      source_metadata -> '$.tags' AS tags, source_metadata -> '$.region' AS region
+      FROM nodes WHERE enabled=1`),
+    db.prepare('SELECT id FROM sources WHERE enabled=1'),
+    db.prepare(`SELECT g.id, g.match_rules,
+      (SELECT json_group_array(source_id) FROM group_sources WHERE group_id=g.id) AS source_ids,
+      (SELECT json_group_array(node_id) FROM group_nodes WHERE group_id=g.id AND relation='included') AS included_ids,
+      (SELECT json_group_array(node_id) FROM group_nodes WHERE group_id=g.id AND relation='excluded') AS excluded_ids
+      FROM groups g WHERE g.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(groupIds)),
+  ])
+  return {
+    nodes: (nodes.results as GroupCandidateSql[]).map(row => groupCandidateSchema.parse({
+      id: row.id, protocol: row.protocol, displayName: row.display_name, sourceIds: parseJson(row.source_ids),
+      retained: row.retained === 1, tags: optionalJson(row.tags), region: optionalJson(row.region),
+    })),
+    sources: (sources.results as { id: string }[]).map(({ id }) => ({ id, enabled: true })),
+    groups: (groups.results as GroupMembershipSql[]).map(row => ({
+      id: row.id,
+      rules: row.match_rules === null ? undefined : groupRulesSchema.parse(parseJson(row.match_rules)),
+      sourceIds: asStringArray(parseJson(row.source_ids)),
+      includedNodeIds: asStringArray(parseJson(row.included_ids)),
+      excludedNodeIds: asStringArray(parseJson(row.excluded_ids)),
+    })),
+  }
 }
 
 export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapshot> {
