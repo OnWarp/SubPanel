@@ -40,10 +40,10 @@
   height: 54px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--color-text-muted);
-  font-size: var(--font-body);
+  font-size: var(--font-xs);
   font-weight: var(--weight-regular);
   line-height: 1.15;
   text-align: center;
@@ -51,8 +51,8 @@
 
 .nav-dock .dock-item svg {
   flex: 0 0 auto;
-  width: 23px;
-  height: 23px;
+  width: 22px;
+  height: 22px;
 }
 
 .nav-dock .dock-item.active {
