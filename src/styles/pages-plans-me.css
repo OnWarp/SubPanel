@@ -32,12 +32,41 @@
   gap: 2px;
 }
 
+.upd-mine-display-name,
 .upd-mine-username {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.upd-mine-display-name > strong { min-width: 0; }
+.upd-mine-edit-name.icon-button {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+
+.upd-mine-display-dialog .sp-dialog-panel { border-radius: var(--radius-panel); }
+.upd-mine-display-dialog .sp-dialog-close { border-radius: var(--radius-sm); }
+.upd-mine-display-dialog .sp-dialog-body { padding-block-start: var(--space-1); }
+.upd-mine-display-dialog .sp-form-field { grid-template-columns: minmax(0, 1fr); }
+.sp-dialog.upd-mine-display-dialog .sp-dialog-body .sp-input { border-radius: var(--radius-control); }
+
+@media (max-width: 768px) {
+  .upd-mine-edit-name.icon-button {
+    width: var(--size-touch-target);
+    height: var(--size-touch-target);
+  }
+  .sp-dialog.upd-mine-display-dialog[data-size] {
+    inset-block-start: calc(var(--dialog-viewport-top, 0px) + var(--dialog-safe-top) + var(--space-4));
+    translate: -50% 0;
+  }
+  .upd-mine-display-dialog .sp-dialog-panel {
+    max-height: calc(var(--dialog-available-height) - 2 * var(--space-4));
+  }
+  .upd-mine-display-dialog .sp-dialog-close { border-radius: var(--radius-ctl); }
 }
 
 .upd-mine-profile .button {

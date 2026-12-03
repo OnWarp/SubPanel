@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, ChevronRight, Monitor, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bell, ChevronRight, Monitor, Pencil, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ApiClientError } from '../../app/api'
@@ -7,6 +7,7 @@ import { Dialog } from '../../ui/Dialog'
 import { MobileBarOptions } from '../../app/MobileBarOptions'
 import { useSession } from '../../app/session'
 import { ErrorState } from '../../ui/ErrorState'
+import { FormField } from '../../ui/FormField'
 import { Skeleton } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
@@ -91,15 +92,15 @@ export function MineSettingsPage() {
 }
 
 function ProfileHeader({ overview }: { overview?: PlanOverview }) {
-  const { profile, update } = useAccountProfile()
-  const { refresh } = useSession()
+  const { user, refresh } = useSession()
+  const { profile, update } = useAccountProfile(user)
   const [editing, setEditing] = useState<'display_name' | 'username' | null>(null)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const profileUsername = profile?.user?.username
   const username = (typeof profileUsername === 'string' && profileUsername.trim()) || overview?.user?.username || '用户名未设置'
-  const displayName = profile?.user?.display_name ?? overview?.user?.display_name
+  const displayName = profile ? profile.user.display_name : overview?.user?.display_name
   const profileEmail = profile?.user?.email
   const email = (typeof profileEmail === 'string' && profileEmail) || overview?.user?.email || null
   const avatar = overview?.user?.avatarUrl ?? profile?.avatar?.url
@@ -123,28 +124,43 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
     }
   }
   const label = editing === 'username' ? '用户名' : '显示名称'
+  const renameUsername = profile?.canChangeUsername && <Button variant="ghost" onClick={() => begin('username')}>改名</Button>
   return <section className="upd-mine-profile" aria-label="账户信息">
     {avatar
       ? <img className="profile-avatar" src={avatar} alt="" width={48} height={48} />
       : <span className="upd-mine-avatar-fallback" aria-hidden="true" />}
     <div className="upd-mine-profile-text">
-      {displayName && <strong title={displayName}>{displayName}</strong>}
-      <div className="upd-mine-username">
-        {displayName ? <span title={username}>{username}</span> : <strong title={username}>{username}</strong>}
-        {profile?.canChangeUsername && <Button variant="ghost" onClick={() => begin('username')}>改名</Button>}
+      <div className="upd-mine-display-name">
+        <strong title={displayName || username}>{displayName || username}</strong>
+        {profile && (
+          <button className="icon-button upd-mine-edit-name" type="button" aria-label="编辑显示名称"
+            onClick={() => begin('display_name')}>
+            <Pencil size={16} aria-hidden="true" />
+          </button>
+        )}
+        {!displayName && renameUsername}
       </div>
+      {displayName && <div className="upd-mine-username"><span title={username}>{username}</span>{renameUsername}</div>}
       <span title={email ?? undefined}>{email ?? '未绑定邮箱'}</span>
       {profile?.user?.last_login_at && <span>上次登录 {formatProfileDate(profile.user.last_login_at)}</span>}
     </div>
-    {profile && <Button variant="ghost" onClick={() => begin('display_name')}>编辑显示名称</Button>}
     <Dialog open={editing !== null} title={`编辑${label}`} onClose={() => setEditing(null)} busy={busy} size="s"
+      className={editing === 'display_name' ? 'upd-mine-display-dialog' : undefined}
       footer={<Button type="submit" form="mine-profile-form" variant="primary" loading={busy}>保存</Button>}>
       <form id="mine-profile-form" className="page-stack" onSubmit={event => { event.preventDefault(); void save() }}>
-        <label>{label}
-          <input value={value} maxLength={editing === 'username' ? 32 : 80}
-            required={editing === 'username'} onChange={event => setValue(event.target.value)} />
-        </label>
-        {error && <p role="alert">{error}</p>}
+        {editing === 'display_name' ? (
+          <FormField label={label} error={error}>
+            {control => <input {...control} className="sp-input" value={value} maxLength={80}
+              onChange={event => setValue(event.target.value)} />}
+          </FormField>
+        ) : (
+          <>
+            <label>{label}
+              <input value={value} maxLength={32} required onChange={event => setValue(event.target.value)} />
+            </label>
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
       </form>
     </Dialog>
   </section>
