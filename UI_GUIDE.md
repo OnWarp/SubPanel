@@ -2,6 +2,10 @@
 
 新页面先在这里选模板，不要从空白页开始拼。模板只定结构与状态，业务逻辑（取数、权限、草稿、保存、版本冲突）始终在业务侧。
 
+## 视觉规范以 DESIGN.md 为准
+
+颜色、字号、间距、圆角、交互状态与触控尺寸以 [DESIGN.md](DESIGN.md) 为准。公共组件查 §7，过程时间线查 §8。CTA 使用 `Button`，同一视图区域最多保留一个实心橙色主操作。状态文字与边框使用语义 token。
+
 ## 按任务找模板
 
 | 你要做的页面 | 用这个模板 | 最小示例 | 真实调用 |
@@ -154,6 +158,26 @@ import { DetailAttributes, DetailPage } from '../../ui/patterns/DetailPage'
 | `StatusBadge` | 关键状态 | `tone` 按语义选 |
 | `RowActions` | 手机行操作 | 折叠进“更多操作”菜单，触屏与键盘可达 |
 
+## 过程时间线
+
+`Timeline` 接收有序的 `steps` 与列表的 `aria-label`。每一步提供唯一 `key`、可见的 `label`、圆点 `kind` 和读屏状态 `state`。用 `meta` 传入实际的计数或时间。
+
+```tsx
+import { Timeline } from '../../ui/Timeline'
+
+{current?.status === 'running' && (
+  <Timeline aria-label="当前拉取进度" steps={[{
+    key: current.id,
+    label: '运行中',
+    kind: 'read',
+    state: 'active',
+    meta: `${current.completed}/${current.total}`,
+  }]} />
+)}
+```
+
+按 §8.2 用 `thinking` 表示排队、`read` 表示拉取、`grep` 表示解析、`edit` 表示写入、`done` 表示结束。失败步骤用 `danger`，跳过步骤用空心 `skipped`。仅根据已返回的数据排列步骤。五色只用于过程圆点，常规状态继续用 `StatusBadge`。首个接入点是 `/dashboard`。
+
 ## 本线引入的行为变化（迁移时已知）
 
 - `/users`：更新中新增 `refreshing` 阶段，旧列表保留、`aria-busy` 标记；全空与筛选无结果的空态文案现在区分（以前筛选无结果且总数为 0 时显示“暂无用户，请先创建邀请”，现在显示“暂无匹配用户”）；其余行为不变。
@@ -164,6 +188,6 @@ import { DetailAttributes, DetailPage } from '../../ui/patterns/DetailPage'
 
 ## 测试
 
-- 单元：`development/tests/ui/page-patterns.test.tsx`（5 项：加载/空态/失败、刷新保留旧行与长名称、未修改与只读保存禁用、过期详情与空属性、焦点恢复与回退），跑 `npx vitest run --config development/vitest.controls.config.ts`。
+- 单元：`development/tests/ui/page-patterns.test.tsx`（5 项：加载/空态/失败、刷新保留旧行与长名称、未修改与只读保存禁用、过期详情与空属性、焦点恢复与回退），跑 `npm test -- --project ui development/tests/ui/page-patterns.test.tsx`。
 - 浏览器：`development/tests/browser/design-system-pr3.spec.ts`（8 项：列表四态与分页刷新、设置失败保留草稿与键盘重试、只读与冲突、详情过期与确认及焦点恢复、320/767/768/1440 四档响应式），跑 `development/playwright.config.ts`；试点回归跑 PR 2 的 `development/tests/browser/settings-controls.spec.ts`。
 - 视觉基准：`development/design-system-pr1/baseline.spec.ts`，12 张图；`/users` 与 `/me/plans/:id` 的 8 张因模板迁移有意变更，`/system/user-navigation` 的 4 张为 PR 2 已更新的版本，本线不动。

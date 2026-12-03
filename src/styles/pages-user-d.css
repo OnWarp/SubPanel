@@ -571,14 +571,12 @@
   .upd-subs .ui3-platform-row .button,
   .upd-nodes .upd-filters .sp-search,
   .upd-nodes .upd-filters .sp-select-trigger { min-height: var(--size-touch-target); }
-  .upd-subs .sp-segmented button { min-height: 0; height: auto; }
   .upd-home .user-stat-grid { grid-template-columns: 1fr; }
   .upd-home .user-stat-grid .object-card + .object-card { border-left: 0; border-top: var(--size-divider) solid var(--color-border); }
   .upd-home .object-card + .object-card .sp-stat-body,
   .upd-home .sp-stat-body { padding-left: 0; }
   .upd-subs .ui3-platform-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .upd-subs .ui3-platform-row .button,
-  .upd-subs .del-link-line .button { width: auto; }
+  .upd-subs .ui3-platform-row .button { width: auto; }
   .upd-subs .del-qr { width: min(160px, 100%); }
   .upd-nodes .upd-twoline span { display: none; }
   .upd-auth .auth-panel { padding: 28px 20px 24px; }

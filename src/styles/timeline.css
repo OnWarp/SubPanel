@@ -1,0 +1,50 @@
+.sp-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.sp-timeline li::before {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin: 5px 3px 0;
+  border: 1px solid var(--tl-color);
+  border-radius: 50%;
+  background: var(--tl-color);
+  content: '';
+}
+
+.sp-timeline li:not(:last-child)::after {
+  position: absolute;
+  inset-block: 23px -13px;
+  inset-inline-start: 7.5px;
+  width: 1px;
+  background: var(--color-border);
+  content: '';
+}
+
+.sp-timeline li[data-kind='thinking'] { --tl-color: var(--tl-thinking); }
+.sp-timeline li[data-kind='read'] { --tl-color: var(--tl-read); }
+.sp-timeline li[data-kind='grep'] { --tl-color: var(--tl-grep); }
+.sp-timeline li[data-kind='edit'] { --tl-color: var(--tl-edit); }
+.sp-timeline li[data-kind='done'] { --tl-color: var(--tl-done); }
+.sp-timeline li[data-kind='danger'] { --tl-color: var(--color-danger); }
+.sp-timeline li[data-kind='skipped'] { --tl-color: var(--color-text-faint); }
+.sp-timeline li[data-kind='skipped']::before { background: transparent; }
+.sp-timeline li[data-state='active']::before {
+  outline: 2px solid color-mix(in srgb, var(--tl-color) 35%, transparent);
+  outline-offset: 2px;
+}
+.sp-timeline-label { color: var(--color-text); font-size: var(--font-md); overflow-wrap: anywhere; }
+.sp-timeline-meta { color: var(--color-text-muted); font: 400 var(--font-code)/var(--leading-body) var(--font-mono); }
+.sp-timeline li[data-kind='danger'] .sp-timeline-label { color: var(--color-danger-text); }

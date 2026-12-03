@@ -23,6 +23,7 @@
 }
 
 .activity-row-link::after {
+  cursor: pointer;
   content: '';
   position: absolute;
   inset: 0;

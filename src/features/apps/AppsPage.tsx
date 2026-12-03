@@ -1,6 +1,7 @@
 import { AppWindow, Download } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, ApiClientError } from '../../app/api'
+import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -104,9 +105,9 @@ export function AppsPage() {
                   </div>
                   {app.description ? <p className="appu-copy">{app.description}</p> : null}
                   <div className="appu-actions">
-                    <a className="button primary" href={entry.downloadUrl} target="_blank" rel="noopener noreferrer">
+                    <Button as="link" to={entry.downloadUrl} target="_blank" rel="noopener noreferrer">
                       <Download aria-hidden="true" size={16} />下载
-                    </a>
+                    </Button>
                     {entry.documentationUrl ? (
                       <a className="appu-doc-link" href={entry.documentationUrl} target="_blank" rel="noopener noreferrer">
                         使用说明

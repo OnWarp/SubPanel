@@ -128,7 +128,7 @@ export function MyPlansPage() {
             <Button variant="secondary" onClick={() => changeStatus('all')}>返回全部</Button>
           </EmptyState>
           : <EmptyState title="暂无套餐" description="兑换套餐后可在这里查看有效期和节点组">
-            <Button variant="primary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button>
+            <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button>
           </EmptyState>)
           : <>
             <div className="upd-plan-list">

@@ -79,6 +79,7 @@
   display: inline-flex;
   min-height: var(--size-touch-target);
   align-items: center;
+  border-bottom: 2px solid transparent;
   color: var(--color-text-muted);
   font-size: var(--font-body);
   white-space: nowrap;
@@ -90,9 +91,10 @@
   }
 }
 
-.section-tabs a.active {
+.section-tabs a[aria-current="page"] {
+  border-bottom-color: var(--color-primary);
   color: var(--color-text);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
 }
 
 .section-tabs a:focus-visible {

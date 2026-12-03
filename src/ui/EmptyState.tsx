@@ -11,7 +11,7 @@ type EmptyStateProps = {
 export function EmptyState({ icon: Icon, title, description, children }: EmptyStateProps) {
   return (
     <div className="empty-state">
-      {Icon ? <span className="sp-empty-icon" aria-hidden="true"><Icon size={22} /></span> : null}
+      {Icon ? <span className="sp-empty-icon" aria-hidden="true"><Icon size={24} /></span> : null}
       <p className="sp-empty-title">{title}</p>
       {description ? <p className="sp-empty-description">{description}</p> : null}
       {children ? <div className="sp-empty-actions">{children}</div> : null}

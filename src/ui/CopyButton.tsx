@@ -37,11 +37,12 @@ export function CopyButton({ value, label = '复制', copiedLabel = '已复制',
   }
 
   const Icon = copied ? Check : Copy
+  const stateClass = copied ? ' sp-copy-copied' : ''
   if (iconOnly) {
     return (
       <button
         type="button"
-        className={`icon-button${className ? ` ${className}` : ''}`}
+        className={`icon-button${stateClass}${className ? ` ${className}` : ''}`}
         aria-label={copied ? copiedLabel : label}
         title={copied ? copiedLabel : label}
         onClick={copy}
@@ -51,7 +52,7 @@ export function CopyButton({ value, label = '复制', copiedLabel = '已复制',
     )
   }
   return (
-    <button type="button" className={`button ${variant === 'full-width' ? 'secondary sp-copy-full-width' : variant}${className ? ` ${className}` : ''}`} onClick={copy}>
+    <button type="button" className={`button ${variant === 'full-width' ? 'ghost sp-copy-full-width' : variant}${stateClass}${className ? ` ${className}` : ''}`} onClick={copy}>
       <Icon aria-hidden="true" size={16} />
       {copied ? copiedLabel : label}
     </button>

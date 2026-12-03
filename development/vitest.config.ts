@@ -17,9 +17,17 @@ export default defineConfig({
         },
       }),
       defineProject({
+        server: { ws: false, watch: null },
         test: {
           name: 'ui',
-          include: ['development/tests/ui/hint-tip-position.test.ts'],
+          include: [
+            'development/tests/controls/controls.test.tsx',
+            'development/tests/controls/design-v2-p2.test.tsx',
+            'development/tests/ui/hint-tip-position.test.ts',
+            'development/tests/ui/page-patterns.test.tsx',
+            'development/tests/ui/review-pr4.test.tsx',
+            'development/tests/ui/users-page.test.tsx',
+          ],
         },
       }),
     ],

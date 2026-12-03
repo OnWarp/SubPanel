@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
+import { Button } from '../../ui/Button'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
 import { DetailList } from '../../ui/DetailList'
@@ -232,7 +233,7 @@ function PlanDetail({ id }: { id: string }) {
         status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
         actions={plan ? <>
           <button className="button secondary" type="button" onClick={() => setEditing(true)}>编辑</button>
-          <button className="button primary" type="button" disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</button>
+          <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
         </> : undefined}
       />
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
