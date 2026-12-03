@@ -1,6 +1,22 @@
 import { expect, test } from '@playwright/test'
 
+const adminPassword = 'correct horse battery staple'
+
 test.describe.serial('SubPanel account shell', () => {
+  test.beforeAll(async ({ request, baseURL }) => {
+    const bootstrap = await request.get('/api/bootstrap')
+    expect(bootstrap.ok()).toBe(true)
+    if ((await bootstrap.json()).initialized) return
+    const setup = await request.post('/api/setup', {
+      headers: { origin: new URL(baseURL!).origin },
+      data: {
+        username: 'admin', password: adminPassword,
+        setupSecret: process.env.BOOTSTRAP_SECRET,
+      },
+    })
+    expect(setup.status()).toBe(201)
+  })
+
   test('applies system theme before the app renders and persists a manual choice', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     // Phase 6: the default theme is light, so following the OS needs an
@@ -34,7 +50,7 @@ test.describe.serial('SubPanel account shell', () => {
   test('signs in and completes the account security flow', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
-    await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
+    await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
@@ -45,7 +61,7 @@ test.describe.serial('SubPanel account shell', () => {
     await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
 
     await page.getByRole('button', { name: '修改密码' }).click()
-    await page.getByLabel('当前密码').fill('correct horse battery staple')
+    await page.getByLabel('当前密码').fill(adminPassword)
     await page.getByLabel('新密码', { exact: true }).fill('new correct horse password')
     await page.getByLabel('确认新密码').fill('new correct horse password')
     await page.getByRole('button', { name: '更新密码' }).click()
@@ -60,7 +76,7 @@ test.describe.serial('SubPanel account shell', () => {
     await expect(page).toHaveURL(/\/dashboard$/)
     const restored = await page.request.post('/api/account/password', {
       headers: { origin: new URL(page.url()).origin },
-      data: { currentPassword: 'new correct horse password', newPassword: 'correct horse battery staple' },
+      data: { currentPassword: 'new correct horse password', newPassword: adminPassword },
     })
     expect(restored.ok()).toBe(true)
     await page.getByRole('link', { name: '用户管理' }).click()
@@ -70,7 +86,7 @@ test.describe.serial('SubPanel account shell', () => {
   test('creates an invited user, hides administrator navigation from that user, and disables the account', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
-    await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
+    await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await page.getByRole('link', { name: '用户管理' }).click()
@@ -93,7 +109,7 @@ test.describe.serial('SubPanel account shell', () => {
     await expect(page).toHaveURL(/\/home$/)
     await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
 
-    expect((await api('/api/login', { username: 'admin', password: 'correct horse battery staple' })).ok()).toBe(true)
+    expect((await api('/api/login', { username: 'admin', password: adminPassword })).ok()).toBe(true)
     await page.goto('/users')
     const row = page.getByRole('row', { name: /invited-browser-user/u })
     await row.getByLabel('invited-browser-user 的操作').click()
@@ -106,7 +122,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
-    await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
+    await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page.getByRole('button', { name: '打开管理菜单' })).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('dialog', { name: 'SubPanel' })).toBeHidden()
@@ -163,13 +179,14 @@ test.describe.serial('SubPanel account shell', () => {
 
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
-    await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
+    await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await page.getByRole('link', { name: '用户管理' }).click()
     await expect(page).toHaveURL(/\/users$/)
     await expect(page).toHaveTitle('SubPanel')
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户管理' })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
     expect(errors).toEqual([])
   })
 

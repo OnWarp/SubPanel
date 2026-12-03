@@ -27,9 +27,18 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     return (result.body ? JSON.parse(result.body) : {}) as Record<string, any>
   }
 
-  test('copies and imports the unified subscription, then rotates its public link', async ({ page, context }) => {
+  test('copies and imports the unified subscription, then rotates its public link', async ({ page, context, baseURL }) => {
     test.setTimeout(60_000)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    const bootstrap = await page.request.get('/api/bootstrap')
+    expect(bootstrap.ok()).toBe(true)
+    if (!(await bootstrap.json()).initialized) {
+      const setup = await page.request.post('/api/setup', {
+        headers: { origin: new URL(baseURL!).origin },
+        data: { username: 'admin', password: adminPassword, setupSecret: process.env.BOOTSTRAP_SECRET },
+      })
+      expect(setup.status()).toBe(201)
+    }
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
 
@@ -82,6 +91,9 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await mkdir(screenshots, { recursive: true })
     const desktop = page.viewportSize()!
     const identity = page.getByRole('region', { name: '服务摘要' })
+    await page.addInitScript(() => {
+      localStorage.setItem('subpanel.theme', 'system')
+    })
     for (const { device, viewport } of [
       { device: 'desktop', viewport: desktop },
       { device: 'mobile', viewport: { width: 390, height: 844 } },

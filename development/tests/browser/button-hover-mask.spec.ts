@@ -153,14 +153,21 @@ test.describe('mobile tap residue', () => {
 
   test('tap on dock link leaves no sticky hover', async ({ page }) => {
     mkdirSync(outDir, { recursive: true })
-    await loginAdmin(page)
-    await page.goto('/dashboard')
-    await page.waitForTimeout(600)
-    const dock = page.getByRole('navigation', { name: '主导航', exact: true })
-    const dockLink = dock.getByRole('link', { name: '节点管理', exact: true })
+    await page.route('**/api/**', route => {
+      if (new URL(route.request().url()).pathname === '/api/bootstrap') {
+        return route.fulfill({
+          json: { initialized: true, user: { id: 'fixture', username: 'fixture', role: 'user', enabled: true } },
+        })
+      }
+      return route.fulfill({ status: 404, json: {} })
+    })
+    await page.goto('/home')
+    const dock = page.getByRole('navigation', { name: '快捷导航', exact: true })
+    const dockLink = dock.getByRole('link', { name: '节点', exact: true })
     await expect(dockLink).toBeVisible()
     await dockLink.tap()
-    await expect(page).toHaveURL(/\/catalog\/nodes$/)
+    await expect(page).toHaveURL(/\/nodes$/)
+    await expect(dockLink).toHaveAttribute('aria-current', 'page')
     await page.waitForTimeout(400)
     const afterTap = await dockLink.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),

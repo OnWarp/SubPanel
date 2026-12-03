@@ -82,7 +82,7 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByText('暂无公告')).toBeVisible()
     })
 
-    test('group opens an L node picker within the M draft', async ({ page }) => {
+    test('group opens an L node picker within the L draft', async ({ page }) => {
       let created = false
       await mock(page, {
         '/api/admin/catalog': { nodes: [], groups: [], sources: [] },
@@ -98,7 +98,7 @@ for (const width of [1440, 1024, 390]) {
       const trigger = page.getByRole('button', { name: '添加分组', exact: true })
       await trigger.click()
       const editor = page.getByRole('dialog', { name: '添加分组' })
-      await verify(editor, 'm', width)
+      await verify(editor, 'l', width)
       await editor.getByLabel('分组名称').fill('测试分组')
       await editor.getByRole('button', { name: '选择关联节点' }).click()
       const picker = page.getByRole('dialog', { name: '选择关联节点' })
@@ -153,16 +153,16 @@ for (const width of [1440, 1024, 390]) {
         },
       })
       await page.goto('/catalog/apps')
-      await page.getByRole('button', { name: '添加 APP' }).click()
-      const add = page.getByRole('dialog', { name: '添加 APP' })
+      await page.getByRole('button', { name: '添加客户端' }).click()
+      const add = page.getByRole('dialog', { name: '添加客户端' })
       await verify(add, 'l', width, 'app')
       await add.getByLabel('名称', { exact: true }).fill('测试客户端')
       await add.getByLabel('下载链接', { exact: true }).fill('https://example.test/download')
-      await add.getByRole('button', { name: '保存 APP' }).click()
+      await add.getByRole('button', { name: '保存客户端' }).click()
       await expect(add).toBeHidden()
-      await page.getByRole('button', { name: '管理 APP 测试客户端' }).click()
+      await page.getByRole('button', { name: '管理客户端 测试客户端' }).click()
       await page.getByRole('button', { name: '编辑 测试客户端' }).click()
-      const edit = page.getByRole('dialog', { name: '编辑 APP' })
+      const edit = page.getByRole('dialog', { name: '编辑客户端' })
       await expect(edit.getByLabel('下载链接', { exact: true })).toHaveValue('https://example.test/download')
       await edit.getByLabel('名称', { exact: true }).fill('测试客户端二')
       await edit.getByRole('button', { name: '保存修改' }).click()
@@ -198,7 +198,9 @@ for (const width of [1440, 1024, 390]) {
 
     for (const theme of ['light', 'dark'] as const) {
       test(`unified subscription manages imports and shares in ${theme}`, async ({ page, context }) => {
+        test.setTimeout(60_000)
         await page.emulateMedia({ colorScheme: theme })
+        await page.addInitScript(() => localStorage.setItem('subpanel.theme', 'system'))
         await context.grantPermissions(['clipboard-read', 'clipboard-write'])
         const shareToken = randomUUID()
         let revoked = false
@@ -214,6 +216,9 @@ for (const width of [1440, 1024, 390]) {
           await page.screenshot({ path: `${screenshots}/${name}-${width}-${theme}.png` })
         }
         await mock(page, {
+          '/api/user/subscription/presentation': (route: Route) => route.fulfill({ json: {
+            ownsInstances: false, importPlatforms: platforms.slice(0, platformCount), shareEnabled,
+          } }),
           '/api/user/subscription': (route: Route) => route.fulfill({ json: {
             status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
             subscriptionUrl: 'https://example.test/s/subscription-token',
@@ -237,11 +242,10 @@ for (const width of [1440, 1024, 390]) {
           },
         }, 'user')
         await page.goto('/subscriptions')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         const manage = page.getByRole('button', { name: '分享管理' })
         const importButton = page.getByRole('button', { name: '导入客户端' })
-        const downloads = page.getByRole('link', { name: '下载客户端' })
         await expect(manage).toBeVisible()
-        await expect(downloads).toHaveCount(0)
         await screenshot('subscription-share-on')
         await importButton.click()
         const imports = page.getByRole('dialog', { name: '导入客户端' })
@@ -288,11 +292,14 @@ for (const width of [1440, 1024, 390]) {
         await expect(page.getByRole('button', { name: '撤销全部分享' })).toHaveCount(0)
         await screenshot('subscription-share-off')
 
-        await page.goto('/home')
+        await page.goto('/me')
+        const directory = page.getByRole('navigation', { name: '常用功能' })
+        const downloads = directory.getByRole('link', { name: '下载', exact: true })
         await expect(downloads).toHaveAttribute('href', '/apps')
-        await screenshot('home-download')
+        await screenshot('mine-download')
         downloadsEnabled = false
         await page.reload()
+        await expect(directory).toBeVisible()
         await expect(downloads).toHaveCount(0)
       })
     }
@@ -427,51 +434,49 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByRole('button', { name: '重开工单' })).toBeVisible()
     })
 
-    test('entitlement template editor submits resources and duration from L', async ({ page }) => {
-      const name = '测试权益模板'
-      const group = { id: 'group', name: '测试分组' }
-      const config = {
-        groupIds: [group.id], nodeIds: [], duration: { value: 30, unit: 'day' },
-        quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
-      }
+    test('plan editor submits node groups and duration from L', async ({ page }) => {
+      const name = '测试套餐'
+      const group = { id: 'group', name: '测试分组', nodeCount: 1, enabled: true, empty: false }
       let created = false
       await mock(page, {
         '/api/admin/catalog': { sources: [], nodes: [], groups: [group] },
-        '/api/admin/subscription-templates': async (route: Route) => {
-          const template = {
-            id: 'template', name, description: '', allowRedemption: false, status: 'enabled',
-            revision: 1, ownerUserId: null, boundUserCount: 0, subscriptionCount: 0,
-            currentVersion: { id: 'version', number: 1, config },
-          }
+        '/api/admin/plans/preview': async (route: Route) => {
+          expect(route.request().postDataJSON()).toEqual({ nodeGroupIds: [group.id] })
+          await route.fulfill({ json: { nodeCount: 1, nodeGroups: [group], emptyGroupIds: [] } })
+        },
+        '/api/admin/plans': async (route: Route) => {
           if (route.request().method() === 'POST') {
-            expect(route.request().postDataJSON()).toEqual({ name, description: '', allowRedemption: false, config })
+            expect(route.request().postDataJSON()).toEqual({
+              name, description: '', nodeGroupIds: [group.id], durationSeconds: 7 * 86_400, remark: null, enabled: true,
+            })
             created = true
-            return route.fulfill({ status: 201, json: { template } })
+            return route.fulfill({ status: 201, json: {} })
           }
-          await route.fulfill({ json: { templates: created ? [template] : [] } })
+          await route.fulfill({ json: { plans: created ? [{
+            id: 'plan', name, nodeGroups: [group], duration_seconds: 7 * 86_400, userCount: 0, status: 'enabled',
+          }] : [] } })
         },
       })
-      await page.goto('/plans')
-      await expect(page).toHaveURL(/\/delivery\/templates$/u)
-      await page.getByRole('button', { name: '新建模板' }).click()
-      const dialog = page.getByRole('dialog', { name: '新建权益模板' })
+      await page.goto('/delivery/templates')
+      await expect(page).toHaveURL(/\/plans$/u)
+      await page.getByRole('button', { name: '新建套餐' }).click()
+      const dialog = page.getByRole('dialog', { name: '新建套餐' })
       await verify(dialog, 'l', width)
-      await dialog.getByLabel('模板名称').fill(name)
-      await dialog.getByLabel('期限', { exact: true }).fill('30')
-      await dialog.getByLabel('单位', { exact: true }).click()
-      await dialog.getByRole('option', { name: '天', exact: true }).click()
-      const save = dialog.getByRole('button', { name: '保存模板' })
+      await dialog.getByLabel('套餐名称').fill(name)
+      await dialog.getByLabel('默认时长').click()
+      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
+      const save = dialog.getByRole('button', { name: '保存套餐' })
       await save.click()
-      await expect(dialog.getByText('请选择节点或动态分组')).toBeVisible()
+      await expect(dialog.getByText('请至少选择一个节点组')).toBeVisible()
       expect(created).toBe(false)
-      await dialog.getByRole('checkbox', { name: '使用分组 测试分组' }).check()
+      await dialog.getByRole('checkbox', { name: '节点组 测试分组' }).check()
+      await expect(dialog.getByRole('status')).toHaveText('已选 1 个节点组 · 去重后 1 个节点')
       await save.click()
       await expect(dialog).toBeHidden()
       const row = page.getByRole('row').filter({ hasText: name })
-      await expect(row.locator('td[data-label="资源数"]')).toHaveText('1')
-      await expect(row.locator('td[data-label="绑定用户数"]')).toHaveText('0')
-      await expect(row.locator('td[data-label="默认时长"]')).toHaveText('30 天')
-      await expect(row.getByText('已启用')).toBeVisible()
+      await expect(row.locator('td[data-label="节点组"]')).toHaveText(group.name)
+      await expect(row.locator('td[data-label="用户数"]')).toHaveText('0')
+      await expect(row.locator('td[data-label="默认时长"]')).toHaveText('7 天')
     })
   })
 }

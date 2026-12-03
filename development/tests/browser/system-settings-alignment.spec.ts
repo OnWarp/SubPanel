@@ -34,16 +34,28 @@ const settingsFields = [
 ].join(', ')
 
 async function expectLeftEdge(content: Locator) {
-  const measurements = await content.evaluate((root, selector) => {
-    const left = root.getBoundingClientRect().left
-    return Array.from(root.querySelectorAll<HTMLElement>(selector))
+  const { sectionOffsets, measurements } = await content.evaluate((root, selector) => {
+    const innerLeft = (element: Element) => {
+      const style = getComputedStyle(element)
+      return element.getBoundingClientRect().left +
+        parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+    }
+    const pageLeft = innerLeft(root)
+    const sectionOffsets = Array.from(root.querySelectorAll('.content-section:not(.content-section .content-section)'))
+      .filter(section => section.getClientRects().length)
+      .map(section => section.getBoundingClientRect().left - pageLeft)
+    const measurements = Array.from(root.querySelectorAll<HTMLElement>(selector))
       .filter(element => element.getClientRects().length && !element.closest('dialog, [popover]'))
       .map(element => ({
         name: element.id || element.textContent?.trim() || element.getAttribute('aria-label') || element.className,
-        offset: element.getBoundingClientRect().left - left,
+        offset: element.getBoundingClientRect().left - innerLeft(element.closest('.content-section') ?? root),
         indent: Number.parseFloat(getComputedStyle(element).textIndent),
       }))
+    return { sectionOffsets, measurements }
   }, settingsFields)
+  for (const offset of sectionOffsets) {
+    expect.soft(Math.abs(offset), '设置卡片的左边缘偏移').toBeLessThanOrEqual(1)
+  }
   expect(measurements.length).toBeGreaterThan(0)
   for (const { name, offset, indent } of measurements) {
     expect.soft(Math.abs(offset), `${name} 的左边缘偏移`).toBeLessThanOrEqual(1)
