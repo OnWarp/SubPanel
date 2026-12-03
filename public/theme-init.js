@@ -6,9 +6,9 @@
   const read = (storageKey = key) => {
     try {
       const value = localStorage.getItem(storageKey)
-      return valid(value) ? value : 'system'
+      return valid(value) ? value : 'light'
     } catch {
-      return 'system'
+      return 'light'
     }
   }
   const resolve = (preference) =>
