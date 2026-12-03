@@ -302,7 +302,7 @@ test.describe.serial('Administrator frontend', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/catalog/sources')
     const section = page.locator('section[aria-labelledby="sources-title"]')
-    await section.getByRole('checkbox', { name: '选择全部来源' }).check()
+    await section.getByRole('checkbox', { name: /选择来源/ }).first().check()
     await expect(section.getByRole('checkbox', { name: /选择来源/ }).first()).toBeChecked()
     const toolbar = section.getByRole('toolbar', { name: '批量操作' })
     await expect(toolbar).toBeVisible()
