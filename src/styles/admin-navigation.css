@@ -29,13 +29,7 @@
 }
 
 .admin-sidebar-nav a {
-  flex: 0 0 40px;
-  height: 40px;
-  font-size: 14px;
-}
-
-.admin-sidebar-nav a svg {
-  flex: 0 0 auto;
+  flex: 0 0 32px;
 }
 
 .admin-layout .admin-account {
@@ -213,8 +207,6 @@
     align-self: stretch;
     height: auto;
     margin: 0;
-    border: 0;
-    border-radius: var(--radius-page-panel) 0 0 var(--radius-page-panel);
   }
 
   .admin-layout .workspace-content {
@@ -314,7 +306,7 @@
   }
 
   @media (hover: hover) {
-    .admin-topbar-layout .admin-top-navigation a:hover {
+    .admin-topbar-layout .admin-top-navigation a:not(.active):hover {
       background: var(--color-surface-subtle);
     }
   }
@@ -331,7 +323,7 @@
     width: var(--space-4);
     height: 2px;
     border-radius: var(--radius-sm);
-    background: currentColor;
+    background: var(--color-primary);
   }
 
   .admin-topbar-layout .admin-desktop-topbar .admin-account {
@@ -350,10 +342,6 @@
   .admin-topbar-layout .admin-desktop-topbar nav[aria-label='管理员账号菜单'] {
     inset: calc(100% + var(--space-1)) 0 auto auto;
     width: 220px;
-  }
-
-  .admin-topbar-layout .workspace {
-    border-radius: var(--radius-page-panel) var(--radius-page-panel) 0 0;
   }
 
   .admin-topbar-layout[data-mobile-bar="inset"] > .workspace {
