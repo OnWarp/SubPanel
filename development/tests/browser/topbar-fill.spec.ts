@@ -2,6 +2,15 @@ import { expect, test } from '@playwright/test'
 
 test('fills the desktop workspace away from the selected navigation edge', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const bootstrap = await (await page.request.get('/api/bootstrap')).json()
+  if (!bootstrap.initialized) {
+    const setup = await page.request.post('/api/setup', {
+      headers: { origin: new URL(page.url()).origin },
+      data: { username: 'admin', password: 'correct horse battery staple', setupSecret: process.env.BOOTSTRAP_SECRET },
+    })
+    expect(setup.ok()).toBe(true)
+  }
   await page.goto('/login')
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
@@ -28,7 +37,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
       const surface = main.locator(card)
       await expect(surface).toBeVisible()
       await expect(ready).toBeVisible()
-      await expect(page.locator('.workspace-topbar')).toHaveCSS('border-bottom-width', '0px')
+      await expect(page.locator('.workspace-topbar')).toHaveCSS('border-bottom-width', '1px')
 
       const workspaceBox = (await workspace.boundingBox())!
       const contentBox = (await main.boundingBox())!

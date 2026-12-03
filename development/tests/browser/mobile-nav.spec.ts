@@ -228,23 +228,22 @@ test.describe('Administrator mobile navigation', () => {
   }
 })
 
-async function expectPill(element: Locator, label: string) {
+async function expectRounded(element: Locator, label: string, radiusPx: number) {
   await expect(element).toBeVisible()
-  const rounded = await element.evaluate((node) => {
-    const { height, width } = node.getBoundingClientRect()
+  const radii = await element.evaluate((node) => {
     const style = getComputedStyle(node)
-    const minimumRadius = Math.min(height, width) / 2
-    const pixels = (value: string, size: number) =>
-      value.endsWith('%') ? Number.parseFloat(value) * size / 100 : Number.parseFloat(value)
     return [
       style.borderTopLeftRadius, style.borderTopRightRadius,
       style.borderBottomLeftRadius, style.borderBottomRightRadius,
-    ].every((corner) => {
-      const [horizontal, vertical = horizontal] = corner.split(/\s+/)
-      return pixels(horizontal, width) >= minimumRadius && pixels(vertical, height) >= minimumRadius
-    })
+    ]
   })
-  expect.soft(rounded, `${label} has four fully rounded corners`).toBe(true)
+  for (const corner of radii) {
+    const parts = corner.split(' ')
+    const horizontal = parts[0]
+    const vertical = parts.length > 1 ? parts[1] : parts[0]
+    expect.soft(Number.parseFloat(horizontal), label + ' corner radius').toBe(radiusPx)
+    expect.soft(Number.parseFloat(vertical), label + ' corner radius').toBe(radiusPx)
+  }
 }
 
 async function expectFloatingDock(dock: Locator) {
@@ -262,10 +261,10 @@ async function expectFloatingDock(dock: Locator) {
   expect.soft(layout.bottom, 'bottom viewport gap').toBeGreaterThan(0)
   expect.soft(layout.verticalOverlap, 'navigation links share one row').toBeGreaterThan(0)
   await expect(dock).toHaveCSS('position', 'fixed')
-  await expectPill(dock, 'dock')
+  await expectRounded(dock, 'dock', 10)
 }
 
-async function expectActivePill(dock: Locator, label: string) {
+async function expectActiveItem(dock: Locator, label: string) {
   const active = linkByName(dock, label)
   await expect(active).toHaveAttribute('aria-current', 'page')
   await expect(dock.getByRole('link').and(dock.locator('[aria-current]'))).toHaveCount(1)
@@ -281,10 +280,10 @@ async function expectActivePill(dock: Locator, label: string) {
     links.filter((link) => !link.hasAttribute('aria-current'))
       .map((link) => getComputedStyle(link).backgroundColor))
   expect.soft(inactive, 'unselected links have a different background').not.toContain(fill.color)
-  await expectPill(active, 'selected item')
+  await expectRounded(active, 'selected item', 8)
 }
 
-test('ordinary user has four floating links and a solid selected pill', async ({ page, browser, baseURL }) => {
+test('ordinary user has four floating links and a subtle selected item', async ({ page, browser, baseURL }) => {
   await loginAdmin(page)
   const headers = { Origin: new URL(baseURL!).origin }
   // Current registration flow: an invite code is only a qualification.
@@ -326,7 +325,7 @@ test('ordinary user has four floating links and a solid selected pill', async ({
     await expectFloatingDock(dock)
     await linkByName(dock, '订阅').click()
     await expect(userPage).toHaveURL(/\/subscriptions$/)
-    await expectActivePill(dock, '订阅')
+    await expectActiveItem(dock, '订阅')
   } finally {
     await userPage.close()
   }
