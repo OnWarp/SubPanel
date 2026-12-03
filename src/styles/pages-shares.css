@@ -54,6 +54,8 @@
 
 .sh-form input,
 .sh-manual input {
+  line-height: var(--leading-body);
+  font-size: var(--font-code);
   width: 100%;
   min-width: 0;
   min-height: 36px;

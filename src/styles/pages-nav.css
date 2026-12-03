@@ -344,7 +344,7 @@
   overflow-wrap: anywhere;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: var(--font-sm);
+  font-size: var(--font-code);
   line-height: var(--leading-body);
   user-select: text;
 }
@@ -352,7 +352,7 @@
 .nav-meta-big {
   font-size: var(--font-display);
   font-weight: var(--weight-heading);
-  line-height: 1.1;
+  line-height: var(--leading-display);
 }
 
 /* Mine: danger menu rows and the bottom sign-out text action (plan 8). */

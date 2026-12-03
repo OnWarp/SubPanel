@@ -140,7 +140,6 @@
   padding: 1px 5px;
   border-radius: var(--radius-ctl);
   background: var(--color-surface-subtle);
-  font-size: .92em;
 }
 .kb-markdown pre {
   margin: var(--space-4) 0;
@@ -153,7 +152,6 @@
 .kb-markdown pre code {
   padding: 0;
   background: none;
-  font-size: var(--font-sm);
 }
 
 /* Admin editor ------------------------------------------------------------ */

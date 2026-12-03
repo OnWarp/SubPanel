@@ -60,13 +60,20 @@
 
   --font-sans: "Geist Variable", "Geist", "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
-  --font-xs: 11px;
+  --font-xs: 12px;
   --font-sm: 12px;
-  --font-body: 13px;
+  --font-body: 14px;
   --font-md: 14px;
-  --font-lg: 15px;
-  --font-title: 20px;
-  --font-display: 28px;
+  --font-lg: 16px;
+  --font-title: 24px;
+  --font-display: 32px;
+  --font-heading: var(--font-lg);
+  --font-table-secondary: 13px;
+  --font-code: 13px;
+  --leading-display: 1.15;
+  --leading-heading: 1.35;
+  --leading-text: 1.6;
+  --leading-xs: 1.4;
   --leading-body: 1.5;
   --leading-tight: 1.25;
 
@@ -186,7 +193,11 @@
 }
 
 @media (width < 768px) {
-  :root { --space-page-inline: var(--space-4); }
+  :root {
+    --space-page-inline: var(--space-4);
+    --font-title: 22px;
+    --font-display: 28px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

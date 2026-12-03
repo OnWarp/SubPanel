@@ -544,6 +544,8 @@
 }
 
 .sys-invite-code {
+  line-height: var(--leading-body);
+  font-size: var(--font-code);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }

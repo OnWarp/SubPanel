@@ -14,7 +14,7 @@
   border-radius: var(--radius-sm);
   font-size: var(--font-xs);
   font-weight: var(--weight-semibold);
-  line-height: 1;
+  line-height: var(--leading-xs);
   white-space: nowrap;
 }
 .sp-badge-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -46,7 +46,7 @@
 /* FormField -------------------------------------------------------------- */
 .sp-form-field { display: grid; gap: var(--space-2); }
 .sp-form-field-wide { max-width: none; }
-.sp-form-hint { margin: 0; color: var(--color-text-muted); font-size: var(--font-xs); line-height: var(--leading-body); }
+.sp-form-hint { margin: 0; color: var(--color-text-muted); font-size: var(--font-sm); line-height: var(--leading-body); }
 .sp-form-group { display: grid; gap: 12px; min-width: 0; }
 .sp-form-group + .sp-form-group { padding-top: 16px; border-top: 1px solid var(--color-border); }
 .sp-form-group-title { margin: 0; font-size: var(--font-md); font-weight: var(--weight-heading); line-height: 1.3; }
@@ -220,7 +220,7 @@
   background: var(--color-surface-subtle);
   color: var(--color-text-muted);
 }
-.sp-empty-title { margin: 0; color: var(--color-text); font-size: var(--font-lg); font-weight: var(--weight-heading); }
+.sp-empty-title { line-height: var(--leading-heading); margin: 0; color: var(--color-text); font-size: var(--font-heading); font-weight: var(--weight-heading); }
 .sp-empty-description { max-width: 420px; margin: 0; font-size: var(--font-sm); line-height: var(--leading-body); }
 .sp-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 
@@ -466,7 +466,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   justify-content: space-between;
   gap: var(--space-4);
 }
-.sp-dialog-heading h2 { min-width: 0; margin: 0; font-size: 18px; font-weight: var(--weight-heading); line-height: 1.3; overflow-wrap: anywhere; }
+.sp-dialog-heading h2 { min-width: 0; margin: 0; font-size: var(--font-heading); font-weight: var(--weight-heading); line-height: var(--leading-heading); overflow-wrap: anywhere; }
 .sp-dialog-close {
   display: inline-grid;
   width: 24px;
@@ -538,7 +538,6 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     align-items: center;
     padding-block: clamp(0px, calc(var(--dialog-available-height) * .12 - 16px), var(--dialog-padding));
   }
-  .sp-dialog-heading h2 { font-size: 17px; }
   .sp-dialog-body { overflow-wrap: anywhere; }
   .sp-dialog-body :is(.app-form-grid, .app-platform-fields, .kb-form-grid, .ashr-settings-grid, .ashr-toggles) {
     grid-template-columns: minmax(0, 1fr);
@@ -787,7 +786,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .sp-stat-action:hover, .sp-quick-entry:hover { background: var(--color-surface-subtle); }
 }
 .sp-stat-label, .sp-stat-sub { color: var(--color-text-muted); }
-.sp-stat-value { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-display); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
+.sp-stat-value { line-height: var(--leading-display); display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-display); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .sp-stat-warning .sp-stat-value { color: var(--color-warning); }
 .sp-stat-danger .sp-stat-value { color: var(--color-danger); }
 .sp-stat-progress-ring { display: block; width: 56px; height: 56px; }
@@ -797,7 +796,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-stat-progress-bar { display: block; width: 100%; height: 6px; overflow: hidden; border-radius: var(--radius-pill); background: var(--color-surface-subtle); }
 .sp-stat-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .object-card-highlighted { border-color: var(--color-primary); }
-.sp-card-heading h2 { margin: 0; font-size: var(--font-md); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
+.sp-card-heading h2 { line-height: var(--leading-heading); margin: 0; font-size: var(--font-heading); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .sp-plan-badge { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-primary); font-size: var(--font-sm); }
 .sp-plan-specs { display: grid; gap: var(--space-3); margin: var(--space-5) 0 0; }
 .sp-plan-specs > div { display: flex; justify-content: space-between; gap: var(--space-4); }

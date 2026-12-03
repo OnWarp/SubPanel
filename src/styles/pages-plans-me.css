@@ -116,9 +116,9 @@
 }
 
 .upd-mine-date strong {
-  font-size: 30px;
+  font-size: var(--font-display);
   font-weight: var(--weight-semibold);
-  line-height: 1.15;
+  line-height: var(--leading-display);
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
@@ -573,14 +573,12 @@
 
   .upd-mine-overview-top { padding: 16px; }
   .upd-mine-overview-link { padding: var(--space-3) 16px; }
-  .upd-mine-date strong { font-size: 28px; }
   .upd-plan-card { padding: 14px 16px; }
   .upd-plan-detail { padding: 16px; }
   .upd-plan-filters { gap: var(--space-3); }
 }
 
 @media (width < 400px) {
-  .upd-mine-date strong { font-size: 26px; }
   .upd-plans-stats dd { font-size: var(--font-lg); }
 }
 

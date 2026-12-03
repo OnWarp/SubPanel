@@ -165,7 +165,7 @@
   overflow-wrap: anywhere;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: var(--font-sm);
+  font-size: var(--font-code);
   line-height: var(--leading-body);
   user-select: text;
 }

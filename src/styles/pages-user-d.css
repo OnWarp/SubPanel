@@ -43,14 +43,13 @@
 
 .upd-home .object-card + .object-card .sp-stat-body { padding-left: var(--space-4); }
 
-.upd-home .sp-stat-value { font-size: var(--font-title); }
-
 .upd-home-validity {
+  line-height: var(--leading-display);
   margin: 0;
   padding: var(--space-3) 0;
   border-bottom: var(--size-divider) solid var(--color-border);
   color: var(--color-text);
-  font-size: var(--font-page-body);
+  font-size: var(--font-display);
 }
 
 .upd-home .sp-quick-entry {
@@ -135,8 +134,9 @@
 }
 
 .upd-home-notices h2 {
+  line-height: var(--leading-heading);
   margin: 0;
-  font-size: var(--font-md);
+  font-size: var(--font-heading);
   font-weight: var(--weight-heading);
 }
 
@@ -174,8 +174,9 @@
 }
 
 .upd-home-shortcuts h2 {
+  line-height: var(--leading-heading);
   margin: 0 0 var(--space-3);
-  font-size: var(--font-md);
+  font-size: var(--font-heading);
   font-weight: var(--weight-heading);
 }
 
