@@ -20,7 +20,7 @@
   margin: 0 0 var(--space-3);
   overflow-wrap: anywhere;
   font-size: var(--font-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   letter-spacing: .02em;
   color: var(--color-text-muted);
 }
@@ -70,7 +70,7 @@
 
 .kb-article-link-title {
   overflow-wrap: anywhere;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   transition: color var(--duration-ui) ease;
 }
 
@@ -117,7 +117,7 @@
 .kb-markdown h5,
 .kb-markdown h6 {
   margin: var(--space-5) 0 var(--space-2);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
   line-height: 1.25;
 }
 .kb-markdown h1 { font-size: var(--font-title); }
@@ -200,7 +200,7 @@
 
 .kb-category-name {
   overflow-wrap: anywhere;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .kb-category-meta {
@@ -250,7 +250,7 @@
 .kb-subtitle {
   margin: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-regular);
 }
 
 .kb-form-grid {

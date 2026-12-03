@@ -15,7 +15,7 @@
 .user-center summary { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 40px; }
 .user-center summary img { border-radius: var(--radius-pill); }
 .user-center summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.user-center nav { position: absolute; bottom: 100%; left: 8px; right: 8px; padding: 8px; display: grid; gap: 4px; border: 1px solid var(--color-border); border-radius: var(--radius-page-panel); background: var(--color-surface-raised); box-shadow: var(--shadow-float); z-index: 20; }
+.user-center nav { position: absolute; bottom: 100%; left: 8px; right: 8px; padding: 8px; display: grid; gap: 4px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-page-panel); background: var(--color-surface); z-index: 20; }
 .user-center nav > a,
 .user-center nav > button,
 .user-center nav .theme-control > button {

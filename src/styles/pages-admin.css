@@ -24,7 +24,6 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-4);
-  box-shadow: var(--shadow-panel);
 }
 
 .adm-stat-grid .sp-stat-label {
@@ -68,9 +67,9 @@
 }
 
 .adm-stat-grid a:focus-visible {
-  border-color: var(--color-accent);
-  outline: 0;
-  box-shadow: var(--shadow-focus);
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2pxpx;
 }
 
 .adm-stat-grid[aria-busy="true"] :is(.sp-stat-label, .sp-stat-value) {

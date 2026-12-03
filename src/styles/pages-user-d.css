@@ -18,7 +18,6 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  box-shadow: none;
 }
 
 .upd-auth .auth-panel {
@@ -70,7 +69,7 @@
 .upd-home-identity h2 {
   margin: 0 0 var(--space-2);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .identity-redeem {
@@ -100,7 +99,7 @@
 .upd-home-reminder h2 {
   margin: 0 0 var(--space-2);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-home-reminder-list {
@@ -138,7 +137,7 @@
 .upd-home-notices h2 {
   margin: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-home-notices .section-link {
@@ -177,7 +176,7 @@
 .upd-home-shortcuts h2 {
   margin: 0 0 var(--space-3);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .user-quick-grid {
@@ -194,7 +193,7 @@
 
 .upd-home .sp-stat-label {
   font-size: var(--font-sm);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-heading);
 }
 
 .upd-home .sp-stat-sub { font-size: var(--font-sm); }
@@ -266,7 +265,7 @@
 .upd-mine .user-account-card > h2 {
   margin: 0 0 var(--space-3);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-mine .section-heading {
@@ -277,7 +276,7 @@
 
 .upd-mine .section-heading h2 {
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   white-space: normal;
 }
 
@@ -298,7 +297,7 @@
 
 .upd-subs .upd-copy-primary {
   border-color: transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-primary);
   color: var(--color-primary-contrast);
 }
@@ -324,7 +323,7 @@
 .upd-subs .del-reset h2,
 .upd-subs .ui3-platform-list h2 {
   font-size: var(--font-md);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
 }
 
 .upd-subs .sp-badge {
@@ -333,7 +332,7 @@
   border: 0;
   background: transparent;
   font-size: var(--font-sm);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
 }
 
 /* Platform switch reads as text tabs, not a pill segment. */
@@ -376,7 +375,7 @@
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-subs .ui3-platform-row code {
@@ -387,7 +386,7 @@
 .upd-subs .del-diagnostics > summary {
   padding: var(--space-5) var(--space-6);
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-subs .del-diagnostics .diagnostic-list { padding: 0 var(--space-4) var(--space-4); }
@@ -452,7 +451,7 @@
 .upd-subs .ui3-platform-row h3 {
   margin: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
 }
 
 .upd-subs .del-status-head h2 { font-size: var(--font-lg); }
@@ -486,7 +485,7 @@
 .upd-twoline h3 {
   margin: 0;
   color: var(--color-text);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -536,7 +535,7 @@
   min-height: 32px;
   padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
@@ -558,7 +557,7 @@
 
 .upd-auth .auth-heading h1 {
   font-size: var(--font-display);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   letter-spacing: -0.02em;
 }
 
@@ -590,7 +589,6 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    box-shadow: none;
   }
 
   .upd-nodes .upd-filters {

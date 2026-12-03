@@ -61,7 +61,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-title);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
   line-height: 1.2;
 }
 
@@ -202,7 +202,7 @@
 .nav-notice-title {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .nav-notice-item time {
@@ -234,7 +234,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-lg);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
 }
 
 .ntc-card-head time {
@@ -263,7 +263,7 @@
 
 .ntc-admin-title {
   overflow-wrap: anywhere;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .ntc-admin-actions {

@@ -50,7 +50,7 @@
 
 .admin-avatar {
   padding: 5px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-subtle);
 }
 
@@ -142,13 +142,11 @@
   text-align: center;
   white-space: nowrap;
   transition: background-color var(--duration-ui) var(--ease-out),
-    color var(--duration-ui) var(--ease-out),
-    box-shadow var(--duration-ui) var(--ease-out);
+    color var(--duration-ui) var(--ease-out);
 }
 
 :is(.admin-account nav, .mobile-bar-options) .account-menu-choices button[aria-pressed='true'] {
   background: var(--color-surface-raised);
-  box-shadow: var(--shadow-shell);
   color: var(--color-text);
   font-weight: var(--weight-medium);
 }
@@ -217,7 +215,6 @@
     margin: 0;
     border: 0;
     border-radius: var(--radius-page-panel) 0 0 var(--radius-page-panel);
-    box-shadow: none;
   }
 
   .admin-layout .workspace-content {
@@ -253,7 +250,6 @@
     align-content: start;
     border: 0;
     border-radius: 0;
-    box-shadow: none;
   }
 
   .admin-layout .workspace-content > .page-stack:not(:has(> :is(.ops-card, .ops-system, .data-section, .usr-card))) {
@@ -334,7 +330,7 @@
     bottom: 0;
     width: var(--space-4);
     height: 2px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background: currentColor;
   }
 

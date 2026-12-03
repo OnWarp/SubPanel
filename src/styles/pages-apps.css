@@ -68,7 +68,7 @@
   background: var(--color-primary-soft);
   color: var(--color-text);
   font-size: var(--font-sm);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-regular);
 }
 
 .app-mark img {
@@ -242,7 +242,6 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    box-shadow: none;
   }
 
   .app-data .section-heading {
@@ -323,7 +322,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-md);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
 }
 
 .appu-grid {
@@ -385,7 +384,7 @@
   background: var(--color-primary-soft);
   color: var(--color-text);
   font-size: var(--font-lg);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-regular);
 }
 
 .appu-mark img {
@@ -404,7 +403,7 @@
 
 .appu-name {
   font-size: var(--font-lg);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
   line-height: 1.3;
 }
 
@@ -453,7 +452,7 @@
 .appu-kicker {
   color: var(--color-text-muted);
   font-size: var(--font-xs);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-regular);
 }
 
 .appu-badges,
@@ -575,7 +574,7 @@
 .appu-doc-link {
   color: var(--color-accent);
   font-size: var(--font-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-regular);
   text-decoration: none;
 }
 

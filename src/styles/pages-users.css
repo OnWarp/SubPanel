@@ -18,6 +18,7 @@
 .usr-tab {
   padding: var(--space-2) 0 var(--space-3);
   border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--font-md);
@@ -34,7 +35,7 @@
 .usr-tab[aria-current='page'] {
   color: var(--color-text);
   font-weight: var(--weight-strong);
-  box-shadow: inset 0 -2px 0 var(--color-text);
+  border-bottom: 2px solid var(--color-primary);
 }
 
 .usr-filter {
@@ -50,7 +51,7 @@
 .usr-select-all-narrow { display: none; }
 
 .usr-person { display: grid; gap: 2px; min-width: 0; }
-.usr-name { font-weight: var(--weight-semibold); }
+.usr-name { font-weight: var(--weight-heading); }
 .usr-meta { color: var(--color-text-muted); font-size: var(--font-xs); overflow-wrap: anywhere; }
 
 .usr-status {
@@ -88,10 +89,9 @@
   min-width: 168px;
   max-width: min(240px, calc(100vw - 48px));
   padding: 5px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-panel);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-float);
+  background: var(--color-surface);
 }
 
 .usr-table tr:has(.usr-menu[open]) { position: relative; z-index: var(--z-menu); }

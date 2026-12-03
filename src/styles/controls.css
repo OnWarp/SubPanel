@@ -13,9 +13,9 @@
 }
 .sp-textarea { resize: vertical; }
 .sp-input:focus-visible, .sp-textarea:focus-visible {
-  border-color: var(--color-accent);
-  outline: 0;
-  box-shadow: var(--shadow-focus);
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
 }
 .sp-input:disabled, .sp-textarea:disabled { opacity: 0.55; cursor: default; }
 .sp-input[aria-invalid='true'], .sp-textarea[aria-invalid='true'], .sp-select-trigger[aria-invalid='true'],
@@ -52,7 +52,7 @@ input.sp-checkbox:checked::after {
 
 .sp-form-select .sp-select-trigger { width: 100%; }
 .sp-switch input.sp-checkbox { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
-.sp-search input.sp-input { min-height: 0; box-shadow: none; }
+.sp-search input.sp-input { min-height: 0; }
 /* The wrapper draws the focus ring (see components.css); the inner input
    must never draw its own outline or focus shows two frames. This beats the
    content-ui global :focus-visible rule, which loads after this file. */
