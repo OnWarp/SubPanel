@@ -268,7 +268,7 @@ export function ActivityPage() {
     <EventDetails id={id} />
   </PageContainer>
 
-  return <ListPage title="操作记录" header={{ actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}>
+  return <ListPage title="操作记录" header={{ placement: 'inline', actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}>
     <SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,
     }))} activeTo={`${pagePath}?${tabQuery(category)}`} />

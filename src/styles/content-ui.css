@@ -144,6 +144,7 @@
 .content-page .sp-table-summary { color: var(--content-text-secondary); }
 .content-page .usr-directory,
 .content-page .content-stack { display: grid; gap: 12px; align-content: start; }
+.content-page.kb-admin-page > .content-stack { gap: inherit; }
 .content-page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .content-page .content-danger-zone {
   display: grid;
@@ -197,6 +198,11 @@
 
 @container (width < 640px) {
   .content-page .page-header-actions { flex-basis: 100%; }
+  .admin-layout .content-page[data-width='list'] .page-header:has(> .page-header-actions) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .admin-layout .content-page[data-width='list'] .page-header > .page-header-actions { flex: none; }
   .content-toolbar-actions { margin-inline-start: 0; }
 }
 
