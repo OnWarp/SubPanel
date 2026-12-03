@@ -1,15 +1,11 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { UserSummary } from '../../../src/app/api'
 import { UserManagementPage } from '../../../src/features/accounts/UserManagementPage'
 import { UsersDirectory } from '../../../src/features/accounts/UsersPage'
 import { ToastProvider } from '../../../src/ui/Toast'
-
-vi.mock('../../../src/ui/PageHeader', () => ({
-  PageHeader: ({ title }: { title: string }) => createElement('h1', null, title),
-}))
 
 const sample: UserSummary[] = [
   { id: 'usr_1', username: 'alone', role: 'admin', enabled: true, email: null, subscriptionCount: 0 },
@@ -137,11 +133,11 @@ describe('users directory', () => {
 })
 
 describe('user management shell', () => {
-  it('puts the title and invite action around the users list in one section', () => {
+  it('puts the invite action in the title row above the users list', () => {
     const html = shell('/users')
     expect(html).toContain('content-page')
     expect(html).toContain('用户管理')
-    expect(html).toContain('邀请用户')
+    expect(html).toMatch(/<header class="page-header">.*class="page-header-actions".*邀请用户.*<\/header>/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')
     expect(html).toContain('编辑用户')

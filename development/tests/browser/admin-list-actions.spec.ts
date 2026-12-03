@@ -1,0 +1,128 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test, type Page, type Locator } from '@playwright/test'
+
+const externalURL = process.env.ADMIN_LIST_ACTIONS_BASE_URL
+if (externalURL) test.use({ baseURL: externalURL })
+
+const filters = '.sp-filter-bar'
+const userActions = ['批量任务', '邀请用户']
+const pages: Array<{
+  path: string
+  destination?: string
+  title: string
+  tabs: string
+  actions?: string[]
+  filter?: string
+}> = [
+  { path: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/invites', title: '用户管理', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
+  { path: '/users/recycle-bin', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
+  { path: '/delivery/shares', title: '分享管理', tabs: '套餐管理导航', actions: ['分享策略'], filter: filters },
+  { path: '/delivery/redemptions', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
+  { path: '/catalog/nodes', title: '节点', tabs: '节点管理导航', actions: ['添加节点'], filter: filters },
+  { path: '/catalog/sources', title: '来源', tabs: '节点管理导航', actions: ['添加来源'], filter: filters },
+  { path: '/catalog/groups', title: '节点组', tabs: '节点管理导航', actions: ['添加分组'], filter: filters },
+  { path: '/delivery/subscriptions', destination: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/delivery/templates', destination: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
+  { path: '/delivery/conversions', destination: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
+  { path: '/delivery/migration', destination: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/delivery/tickets', title: '工单', tabs: '运营管理导航', filter: filters },
+  { path: '/operations/notices', title: '公告', tabs: '运营管理导航', actions: ['刷新', '新建公告'] },
+  { path: '/kb/manage', title: '知识库管理', tabs: '运营管理导航', actions: ['新建文章'], filter: filters },
+  { path: '/catalog/apps', title: '客户端下载', tabs: '运营管理导航', actions: ['查看用户端', '添加客户端'], filter: filters },
+  { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
+  { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
+  ...['registration', 'mail', 'notifications', 'distribution', 'user-navigation', 'status', 'home-shortcuts']
+    .map(section => ({ path: '/system/' + section, title: '系统设置', tabs: '系统设置导航' })),
+]
+
+async function position(locator: Locator) {
+  await expect(locator).toBeVisible()
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Visible element has no bounding box')
+  return box
+}
+
+async function loginAdmin(page: Page) {
+  await page.goto('/login')
+  const setup = page.getByRole('heading', { name: '初始化管理员' })
+  const signIn = page.getByRole('button', { name: '登录', exact: true })
+  await expect(setup.or(signIn)).toBeVisible()
+  if (await setup.isVisible()) {
+    await page.getByLabel('管理员用户名').fill('Admin')
+    await page.getByLabel('管理员密码').fill('correct horse battery staple')
+    await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
+    await page.getByRole('button', { name: '创建管理员' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+  }
+  await page.getByLabel('用户名', { exact: true }).fill('admin')
+  await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`orders admin list headers, actions and filters at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize(viewport)
+    await loginAdmin(page)
+    const phase = process.env.ADMIN_LIST_ACTIONS_SCREENSHOTS
+    const directory = join(process.cwd(), 'development', 'screenshots', 'admin-list-actions')
+    if (phase === 'before' || phase === 'after') await mkdir(directory, { recursive: true })
+
+    for (const entry of pages) {
+      await test.step(entry.path, async () => {
+        await page.goto(entry.path)
+        await expect(page).toHaveURL(new URL(entry.destination ?? entry.path, baseURL).href)
+        const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
+        const tabs = await position(page.getByRole('navigation', { name: entry.tabs, exact: true }))
+        const filter = entry.filter ? await position(page.locator(entry.filter)) : null
+        const actions = []
+        for (const name of entry.actions ?? []) {
+          const control = page.getByRole('button', { name, exact: true })
+            .or(page.getByRole('link', { name, exact: true }))
+          actions.push({
+            name,
+            box: await position(control),
+            inHeader: await control.evaluate(element => Boolean(element.closest('.page-header-actions'))),
+          })
+        }
+
+        const name = entry.path.slice(1).replaceAll('/', '-')
+        await testInfo.attach(name, {
+          contentType: 'application/json',
+          body: JSON.stringify({ title, tabs, filter, actions }, null, 2),
+        })
+        if (phase === 'before' || phase === 'after') {
+          await page.screenshot({ path: join(directory, `${name}-${viewport.width}-${phase}.png`), fullPage: true })
+        }
+
+        expect.soft(title.y + title.height, `${entry.path} title above tabs`).toBeLessThanOrEqual(tabs.y + 1)
+        if (filter) expect.soft(tabs.y + tabs.height, `${entry.path} tabs above filters`).toBeLessThanOrEqual(filter.y + 1)
+        // The three invite actions exceed the 390px title row at their existing sizes.
+        const preserveInviteLayout = entry.path === '/invites' && phase !== 'before'
+        for (const { name: label, box, inHeader } of actions) {
+          const action = `${entry.path} ${label}`
+          expect.soft(box.x, `${action} inside the viewport on the left`).toBeGreaterThanOrEqual(-1)
+          expect.soft(box.x + box.width, `${action} inside the viewport on the right`).toBeLessThanOrEqual(viewport.width + 1)
+          if (preserveInviteLayout) {
+            expect.soft(inHeader, `${action} in its original content area`).toBe(false)
+            expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
+          } else {
+            expect.soft(inHeader, `${action} in PageHeader actions`).toBe(true)
+            expect.soft(box.y + box.height, `${action} above tabs`).toBeLessThanOrEqual(tabs.y + 1)
+            expect.soft(box.x, `${action} to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
+            expect.soft(box.y, `${action} starts before the title row ends`).toBeLessThan(title.y + title.height)
+            expect.soft(box.y + box.height, `${action} ends after the title row starts`).toBeGreaterThan(title.y)
+          }
+        }
+        if (preserveInviteLayout) {
+          await expect(page.getByRole('region', { name: '注册邀请码' })
+            .getByRole('button', { name: '创建邀请码', exact: true })).toBeVisible()
+        }
+      })
+    }
+  })
+}

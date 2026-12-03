@@ -1,9 +1,11 @@
+import { Button } from '../../ui/Button'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { Dialog } from '../../ui/Dialog'
 import { DataTable } from '../../ui/DataTable'
 import { RowActions } from '../../ui/RowActions'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Input, Textarea, DateTimeInput } from '../../ui/Controls'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
@@ -40,7 +42,7 @@ function toDateTimeInput(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function NoticesSection() {
+export function NoticesSection({ navigation }: { navigation: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [formError, setFormError] = useState('')
   const [baseline, setBaseline] = useState(EMPTY_FORM)
@@ -162,12 +164,13 @@ export function NoticesSection() {
     }
   }
 
-  return (
-    <section className="content-section" aria-label="公告">
-      <div className="content-page-actions">
-        <button className="button ghost" type="button" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</button>
-        <button className="button primary" type="button" disabled={loading || !!loadError || busy} onClick={() => { resetForm(); setOpen(true) }}>新建公告</button>
-      </div>
+  const actions = <>
+    <Button variant="ghost" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</Button>
+    <Button variant="primary" disabled={loading || !!loadError || busy} onClick={() => { resetForm(); setOpen(true) }}>新建公告</Button>
+  </>
+
+  const content = (
+    <div className="content-section">
       {loading ? <LoadingState label="正在加载公告" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError ? (
@@ -268,6 +271,10 @@ export function NoticesSection() {
         onClose={() => setPendingDelete(null)}
         onConfirm={() => { remove().catch(() => undefined) }}
       />
-    </section>
+    </div>
   )
+
+  return <ListPage title="公告" navigation={navigation} header={{ placement: 'inline', actions }}>
+    {content}
+  </ListPage>
 }

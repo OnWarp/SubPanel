@@ -19,15 +19,17 @@ export function UserManagementPage() {
   const title = pathname === '/users' && (expiry === 'plans-7d' || expiry === 'plans-24h')
     ? '有套餐即将到期的用户' : '用户管理'
   const section = adminDomains.find((domain) => domain.to === '/users')?.section
+  const actions = <>
+    <Button onClick={() => setJobs(true)}>批量任务</Button>
+    <Button variant="primary" size="page" onClick={() => navigate(`/invites${search}`)}>
+      <UserPlus aria-hidden="true" size={18} />
+      邀请用户
+    </Button>
+  </>
   return (
     <ListPage title={title} navigation={section && <ModuleTabs {...section} />}
-      actions={<>
-        <Button onClick={() => setJobs(true)}>批量任务</Button>
-        <Button variant="primary" size="page" onClick={() => navigate(`/invites${search}`)}>
-          <UserPlus aria-hidden="true" size={18} />
-          邀请用户
-        </Button>
-      </>}>
+      header={invite ? undefined : { placement: 'inline', actions }}
+      actions={invite ? actions : undefined}>
       {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}
         historyOpen onCloseHistory={() => setJobs(false)} onClear={() => undefined}

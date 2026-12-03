@@ -9,8 +9,8 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { Button } from '../../ui/Button'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
 import { Section } from '../../ui/Section'
 import { ModuleTabs } from '../../ui/SectionTabs'
@@ -317,14 +317,13 @@ export function AdminKbPage() {
       : '暂无匹配文章'
 
   return (
-    <PageContainer width="list">
-      <PageHeader title="知识库管理" />
-      {opsNav ? <ModuleTabs {...opsNav} /> : null}
-
+    <ListPage title="知识库管理" className="kb-admin-page"
+      navigation={opsNav && <ModuleTabs {...opsNav} />}
+      header={{
+        placement: 'inline',
+        actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建文章</Button>,
+      }}>
       <section className="content-section" aria-label="文章">
-        <div className="content-page-actions">
-          <button className="button primary" type="button" onClick={openCreate} disabled={categories.length === 0}>新建文章</button>
-        </div>
         <FilterBar>
           <label className="filter-field">
             <span>分类</span>
@@ -520,6 +519,6 @@ export function AdminKbPage() {
         onClose={() => setPendingDelete(null)}
         onConfirm={() => { removePending().catch(() => undefined) }}
       />
-    </PageContainer>
+    </ListPage>
   )
 }
