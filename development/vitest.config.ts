@@ -27,6 +27,7 @@ export default defineConfig({
             'development/tests/ui/page-patterns.test.tsx',
             'development/tests/ui/review-pr4.test.tsx',
             'development/tests/ui/users-page.test.tsx',
+            'development/tests/ui/design-tokens.test.ts',
           ],
         },
       }),

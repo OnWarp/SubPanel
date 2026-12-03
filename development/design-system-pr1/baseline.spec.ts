@@ -102,6 +102,14 @@ for (const sample of samples) {
         await page.clock.setFixedTime(new Date(now))
         await page.setViewportSize(viewport)
         await page.emulateMedia({ colorScheme: theme })
+        // Phase 6 default preference is light and no longer follows the OS.
+        // Dark baselines have to opt in, or data-theme stays light.
+        if (theme === 'dark') {
+          await page.addInitScript(() => {
+            localStorage.setItem('subpanel.theme', 'dark')
+            localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+          })
+        }
         await page.goto(sample.path)
         await expect(page).toHaveURL(origin + sample.path)
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
