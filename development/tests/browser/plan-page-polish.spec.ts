@@ -65,6 +65,7 @@ async function measure(page: Page) {
       status: pick('.plans-filter .filter-field'),
       searchBorder: cs?.border,
       searchBoxShadow: cs?.boxShadow,
+      searchWrapperOutlineWidth: cs?.outlineWidth,
       searchOutlineWidth: input ? getComputedStyle(input).outlineWidth : null,
       inputBoxShadow: input ? getComputedStyle(input).boxShadow : null,
       inputBorder: input ? getComputedStyle(input).border : null,
@@ -110,9 +111,10 @@ test.describe('plan page polish', () => {
       expect(focused.search.right).toBeLessThanOrEqual(focused.contentPage.right + 1)
     }
     // Single focus frame, kept inside the box: no inner input outline, and
-    // the wrapper ring is inset rather than painting past the edge.
+    // the wrapper draws the focus outline.
     expect(focused.searchOutlineWidth).toBe('0px')
-    expect(focused.searchBoxShadow).toContain('inset')
+    expect(focused.searchBoxShadow).toBe('none')
+    expect(focused.searchWrapperOutlineWidth).toBe('2px')
     await page.screenshot({ path: 'screenshots/plans-search-desktop-1280.png' })
     // Sidebar toggle: visible, real hit area, state readable.
     const toggle = page.locator('.sidebar-toggle')
@@ -177,7 +179,8 @@ test.describe('plan page polish', () => {
     await page.waitForTimeout(200)
     const f = await measure(page)
     expect(f.docScrollWidth).toBeLessThanOrEqual(f.viewport)
-    expect(f.searchBoxShadow).toContain('inset')
+    expect(f.searchBoxShadow).toBe('none')
+    expect(f.searchWrapperOutlineWidth).toBe('2px')
     expect(f.searchOutlineWidth).toBe('0px')
     await page.screenshot({ path: 'screenshots/plans-search-mobile-390.png' })
   })
