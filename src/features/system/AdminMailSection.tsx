@@ -7,6 +7,7 @@ import { AdvancedFields, FormActions, FormField, FormGroup } from '../../ui/Form
 import { Section } from '../../ui/Section'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { ErrorState } from '../../ui/ErrorState'
+import { Button } from '../../ui/Button'
 type Template={key:string;subject:string;body:string}
 type Broadcast={id:string;subject:string;status:string;total:number;sent:number;failed:number;created_at:string}
 export function AdminMailSection() {
@@ -100,7 +101,7 @@ export function AdminMailSection() {
  </> : null}
  </Section>
  {ready ? <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/system/reminders',{method:'PUT',body:jsonBody({reminder_days:days})}))}}>
- <Section title="到期提醒" actions={<button className="button primary" type="submit" disabled={busy}>保存天数</button>}>
+ <Section title="到期提醒" actions={<Button type="submit" disabled={busy}>保存天数</Button>}>
  <FormField label="提前天数" hintTip="同一到期日只提醒一次；失败可重试。自动定时触发待 cron 修复"><Input type="number" min={1} max={365} required value={days} onChange={e=>setDays(Number(e.target.value))}/></FormField>
  <FormActions><button className="button" type="button" disabled={busy} onClick={()=>void run(()=>api('/api/admin/jobs/expiry-reminders',{method:'POST'}))}>手动发送到期提醒</button></FormActions>
  </Section>

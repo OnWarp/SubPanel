@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Button } from '../../ui/Button'
 import { api, jsonBody } from '../../app/api'
 import { errorText, formatPlanTime, type ActivationState } from './my-plan-model'
 
@@ -28,7 +29,7 @@ export function PlanActivation({ instanceId, activation, onActivated }: {
   }
   return <div>
     <p>待激活 · 截止 {formatPlanTime(activation.activationDeadline ?? null)}</p>
-    <button className="button primary" type="button" disabled={busy} onClick={() => void activate()}>{busy ? '激活中' : '激活套餐'}</button>
+    <Button disabled={busy} onClick={() => void activate()}>{busy ? '激活中' : '激活套餐'}</Button>
     {error && <p role="alert">{error}</p>}
   </div>
 }

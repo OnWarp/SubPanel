@@ -174,7 +174,7 @@ export function UsersDirectory({
         />
       ),
       label: '选择',
-      width: 52,
+      width: 40,
       render: (user: UserSummary) => (
         <Checkbox
           type="checkbox"

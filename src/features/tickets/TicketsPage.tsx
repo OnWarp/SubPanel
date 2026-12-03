@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
 import { StatusPill } from '../../ui/StatusPill'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
+import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -122,7 +123,7 @@ export function TicketsPage() {
       {!loading && loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !loadError && tickets.length === 0 ? (
         <EmptyState icon={TicketIcon} title="暂无工单">
-          <button className="button primary" type="button" onClick={openCreate}>新建工单</button>
+          <Button onClick={openCreate}>新建工单</Button>
         </EmptyState>
       ) : null}
       {!loading && !loadError && tickets.length > 0 ? (

@@ -8,6 +8,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { Skeleton } from '../../ui/LoadingState'
+import { Timeline, type TimelineStep } from '../../ui/Timeline'
 import { formatDate } from '../catalog/catalog-utils'
 import './overview.css'
 
@@ -186,12 +187,33 @@ function RefreshDetails({ job }: { job: Job }) {
   </div>
 }
 
+const refreshOutcomes = [
+  { key: 'succeeded', label: '成功', kind: 'done', tone: 'success' },
+  { key: 'failed', label: '失败', kind: 'danger', tone: 'danger' },
+  { key: 'skipped', label: '跳过（含范围外）', kind: 'skipped', tone: 'muted' },
+] as const
+
+function RefreshResultTimeline({ job }: { job: Job }) {
+  const steps: TimelineStep[] = []
+  if (job.startedAt) {
+    steps.push({ key: 'read', label: '拉取', kind: 'read', state: 'done' })
+  }
+  steps.push({
+    key: 'result',
+    label: jobLabels[job.status],
+    kind: job.status === 'failed' || job.status === 'interrupted' ? 'danger' : job.status === 'empty' ? 'skipped' : 'done',
+    state: 'done',
+    meta: `${job.completed}/${job.total}`,
+  })
+  for (const { key, label, kind } of refreshOutcomes) {
+    const count = job[key]
+    if (count > 0) steps.push({ key, label, kind, state: 'done', meta: String(count) })
+  }
+  return <Timeline aria-label="上次拉取任务状态" steps={steps} />
+}
+
 function RefreshCounts({ job }: { job: Job }) {
-  const counts = [
-    { label: '成功', count: job.succeeded, tone: 'success' },
-    { label: '失败', count: job.failed, tone: 'danger' },
-    { label: '跳过（含范围外）', count: job.skipped, tone: 'muted' },
-  ]
+  const counts = refreshOutcomes.map(({ key, label, tone }) => ({ label, tone, count: job[key] }))
   const max = Math.max(1, ...counts.map(({ count }) => count))
   return <dl className="admin-overview-refresh-counts" aria-label="来源结果计数">
     {counts.map(({ label, count, tone }) => <div key={tone} className={`is-${tone}`}>
@@ -381,9 +403,15 @@ export function DashboardPage() {
       {current && isActive(current) && <section aria-labelledby="overview-progress-title">
         <h2 id="overview-progress-title">当前拉取进度</h2>
         <div role="status" className="admin-overview-progress">
-          <strong>{jobLabels[current.status]}</strong> · {current.trigger === 'manual' ? '手动触发' : '定时触发'}
+          {current.trigger === 'manual' ? '手动触发' : '定时触发'}
           {current.startedAt && ` · 开始于 ${date(current.startedAt)}`} · {current.completed}/{current.total} 个来源
           {current.total > 0 && <progress aria-label="来源拉取进度" value={current.completed} max={current.total} />}
+          <Timeline aria-label="拉取任务状态" steps={[{
+            key: current.status,
+            label: jobLabels[current.status],
+            kind: current.status === 'queued' ? 'thinking' : 'read',
+            state: current.status === 'queued' ? 'pending' : 'active',
+          }]} />
         </div>
       </section>}
       {actionError && <p role="alert">{actionError}{activeId && <Button variant="ghost" type="button"
@@ -392,7 +420,7 @@ export function DashboardPage() {
       {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId} refreshSummary={
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
           <h2 id="overview-refresh-title">上次全局节点拉取</h2>
-          <p><strong>{refresh ? last ? jobLabels[last.status] : '尚未执行' : '状态服务暂不可用'}</strong></p>
+          {!last && <p><strong>{refresh ? '尚未执行' : '状态服务暂不可用'}</strong></p>}
           {last && <div className="admin-overview-item-meta">
             {last.finishedAt && <span>{date(last.finishedAt)}</span>}
             {last.startedAt && <span>{last.trigger === 'manual' ? '手动触发' : '定时触发'}</span>}
@@ -402,6 +430,7 @@ export function DashboardPage() {
               <span>{last.total} 个应拉取来源</span>
               {last.startedAt && last.finishedAt && <span>耗时 {Math.round((Date.parse(last.finishedAt) - Date.parse(last.startedAt)) / 1000)} 秒</span>}
             </div>
+            <RefreshResultTimeline job={last} />
             <RefreshCounts job={last} />
             {last.errorCode && <p>{reasonLabels[last.errorCode] ?? last.errorCode}</p>}
             <Button variant="ghost" type="button" aria-expanded={detailsId === last.id}

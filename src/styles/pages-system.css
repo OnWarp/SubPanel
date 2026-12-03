@@ -358,7 +358,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-text);
 }
 
 .sys-domain-primary-choice input:focus-visible {

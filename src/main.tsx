@@ -33,3 +33,4 @@ import './styles/pages-plans-me.css'
 
 import './styles/controls.css'
 import './styles/content-ui.css'
+import './styles/timeline.css'

@@ -3,16 +3,17 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
-  font: inherit;
+  font-size: var(--font-body);
+  font-weight: var(--weight-regular);
 }
 .sp-textarea { resize: vertical; }
-.sp-input:focus-visible, .sp-textarea:focus-visible {
+.sp-input:focus, .sp-textarea:focus, .sp-select-trigger:focus-visible {
   border-color: var(--color-focus);
   outline: 2px solid var(--color-focus);
   outline-offset: 0;
@@ -32,14 +33,14 @@ input.sp-checkbox {
   border-radius: var(--radius-ctl);
   cursor: pointer;
 }
-input.sp-checkbox:checked { background: var(--color-accent); border-color: var(--color-accent); }
+input.sp-checkbox:checked { background: var(--color-text); border-color: var(--color-text); }
 input.sp-checkbox:checked::after {
   content: '';
   display: block;
   width: 5px;
   height: 9px;
   margin: 1px 0 0 5px;
-  border: solid var(--color-primary-contrast);
+  border: solid var(--color-surface);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -56,8 +57,34 @@ input.sp-checkbox:checked::after {
 /* The wrapper draws the focus ring (see components.css); the inner input
    must never draw its own outline or focus shows two frames. This beats the
    content-ui global :focus-visible rule, which loads after this file. */
-.sp-search input.sp-input:focus-visible { outline: 0; }
+.sp-search input.sp-input:focus { border: 0; outline: 0; }
 
 @media (width < 768px) {
   .sp-input, .sp-textarea { min-height: var(--size-touch-target); }
 }
+
+:is(.sp-input, .sp-textarea)::placeholder,
+:where(.field input, .field textarea, .invite-form input)::placeholder { color: var(--color-text-faint); }
+
+@media (hover: hover) {
+  :is(.sp-input:not(.sp-checkbox, .sp-select-validation), .sp-textarea, .sp-select-trigger):hover:not(:focus, :disabled, [aria-invalid='true']),
+  :where(.field input, .field select, .field textarea, .compact-field select, .invite-form input):hover:not(:focus, :disabled, [aria-invalid='true']),
+  .sp-search:hover:not(:focus-within) { border-color: var(--color-text-muted); }
+}
+
+:where(.field input, .field select, .field textarea)[aria-invalid='true'] { border-color: var(--color-danger); }
+:where(input[type='checkbox'], input[type='radio']) { accent-color: var(--color-text); }
+
+@media (width < 768px) {
+  :where(.field input, .field select, .field textarea, .compact-field select, .invite-form input, .link-strip input, .token-strip input, .user-link-row input):not([type='checkbox'], [type='radio']) {
+    min-height: var(--size-touch-target);
+  }
+}
+
+/* Read-only code fields keep the code surface inside action rows. */
+:is(.link-strip, .token-strip, .user-link-row, .sh-manual) input[readonly] {
+  border-color: var(--color-border);
+  background: var(--color-code-bg);
+  font: 400 var(--font-code)/1.5 var(--font-mono);
+}
+:is(.link-strip, .token-strip, .user-link-row, .sh-manual) input[readonly]:focus { border-color: var(--color-focus); }

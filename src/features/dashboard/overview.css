@@ -40,6 +40,7 @@
 .admin-overview-progress progress {
   display: block;
   width: min(100%, 22rem);
+  accent-color: var(--color-primary);
   margin-block: .45rem;
 }
 
@@ -92,6 +93,8 @@
 }
 
 .admin-overview-details li { padding-block: .4rem; }
+
+.admin-overview .sp-timeline { max-inline-size: 24rem; }
 
 .admin-overview-refresh-counts {
   display: grid;

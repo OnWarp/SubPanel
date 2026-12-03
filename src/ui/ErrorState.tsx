@@ -1,4 +1,5 @@
 import { CircleAlert } from 'lucide-react'
+import { Button } from './Button'
 
 type ErrorStateProps = {
   message: string
@@ -10,7 +11,7 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
     <div className="sp-error" role="alert">
       <CircleAlert aria-hidden="true" size={17} />
       <p>{message}</p>
-      {onRetry ? <button type="button" className="sp-error-action" onClick={onRetry}>重试</button> : null}
+      {onRetry ? <Button className="sp-error-action" onClick={onRetry}>重试</Button> : null}
     </div>
   )
 }
