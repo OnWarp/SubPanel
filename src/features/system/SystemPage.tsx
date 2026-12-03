@@ -2,8 +2,9 @@ import { UserNavigationSection } from './UserNavigationSection'
 import { HomeShortcutsSection } from './HomeShortcutsSection'
 import { NotificationSection } from './NotificationSection'
 import { Input, FormSelect } from '../../ui/Controls'
+import { Button } from '../../ui/Button'
 import { AdminMailSection } from './AdminMailSection'
-import { Database, Info } from 'lucide-react'
+import { Info, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
@@ -88,18 +89,17 @@ function RegistrationSection() {
   }
 
   return (
-    <Section title="账户与注册" actions={
-      !loading && !loadError && mode ? (
-        <FormSelect aria-label="注册模式" value={mode} disabled={saving} onChange={(event) => { void changeMode(event.currentTarget.value as RegistrationMode) }}>
-          {REGISTRATION_MODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </FormSelect>
-      ) : undefined
-    }>
+    <Section title="账户与注册">
       {loading ? <LoadingState label="正在加载注册设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && mode ? (
         <div className="sys-body">
           {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
+          <FormField label="注册模式" htmlFor="sys-registration-mode">
+            <FormSelect id="sys-registration-mode" aria-label="注册模式" value={mode} disabled={saving} onChange={(event) => { void changeMode(event.currentTarget.value as RegistrationMode) }}>
+              {REGISTRATION_MODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FormSelect>
+          </FormField>
           <EmailDomains />
         </div>
       ) : null}
@@ -187,17 +187,22 @@ function EmailDomains() {
           {domains.length === 0 ? <p className="sys-hint">暂无白名单域名</p> : null}
           <form className="sys-domain-form" onSubmit={add}>
             <FormField label="添加域名" htmlFor="sys-domain-input">
-              <Input
-                id="sys-domain-input"
-                type="text"
-                inputMode="url"
-                placeholder="example.com"
-                value={draft}
-                disabled={busy}
-                onChange={(event) => setDraft(event.currentTarget.value)}
-              />
+              <div className="sys-domain-add">
+                <Input
+                  id="sys-domain-input"
+                  type="text"
+                  inputMode="url"
+                  placeholder="example.com"
+                  value={draft}
+                  disabled={busy}
+                  onChange={(event) => setDraft(event.currentTarget.value)}
+                />
+                <Button variant="ghost" type="submit" aria-label="添加" title="添加域名" disabled={busy || draft.trim() === ''}>
+                  <Plus aria-hidden="true" size={16} />
+                  <span>添加</span>
+                </Button>
+              </div>
             </FormField>
-            <button className="button" type="submit" disabled={busy || draft.trim() === ''}>添加</button>
           </form>
           {domains.length > 0 ? (
             <div className="content-danger-zone">
@@ -433,7 +438,6 @@ function StatusSection() {
       {status ? (
         <div className="sys-body">
           <div className="sys-status-db">
-            <Database aria-hidden="true" />
             <span className="sp-hint-row">D1 数据库<HintTip text="存储后端由迁移流程统一切换，此页仅供查看" /></span>
             <strong>{status.databaseName}</strong>
           </div>
@@ -486,7 +490,7 @@ export function SystemPage() {
   }
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <PageContainer width="list">
+    <PageContainer width="list" className="system-settings-page">
       <PageHeader title="系统设置" />
       {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
       <div className="content-stack">
