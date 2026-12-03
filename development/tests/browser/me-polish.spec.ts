@@ -32,7 +32,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         json: { user, emailBound: true, avatar: { url: avatarUrl }, session: null },
       }))
       await page.route('**/api/me/overview', async route => route.fulfill({
-        json: { user: { ...user, avatarUrl }, plans: await overviewResponse },
+        json: { user: { ...user, avatarUrl }, plans: await overviewResponse, nodeCount: 1, serverTime: '2026-12-01T00:00:00.000Z' },
       }))
       await page.route('**/api/me/plans?*', async route => {
         const isExpired = await listResponse

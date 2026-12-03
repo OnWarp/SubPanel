@@ -34,8 +34,12 @@ const article = { id: 1, categoryId: 1, categoryName: '使用指南', title: '�
 const packageLink = { subscriptionUrl: 'https://subscription.example/s/••••••••', issued: true, copyable: true, nodeCount: 3 }
 const activePackage = { ...packageLink, instanceId: 'instance-a', planId: 'plan-a', name: '标准套餐',
   status: 'active', activationStatus: 'activated', startsAt: Date.parse(stamp), expiresAt: null, nodeGroupCount: 1 }
+const member = { id: 'skin-user', username: 'user', role: 'user', enabled: true, email: null, avatarUrl: null }
+const plans = { total: 2, active: 1, expired: 0, pending: 1, disabled: 0, accessStatus: 'active',
+  validUntil: null, hasPermanentActivePlan: true }
 const fixtures: Record<string, unknown> = {
-  '/api/me/overview': { plans: { active: 1 }, nodeCount: 3 },
+  '/api/me/overview': { user: member, plans, nodeCount: 3, serverTime: stamp },
+  '/api/me/plans': { items: [{ ...activePackage, bucket: 'active', createdAt: stamp }], summary: plans, nextCursor: null },
   '/api/me/subscriptions': { plans: { total: 2, active: 1 },
     aggregate: { ...packageLink, activationRequired: false, domainConfigured: true, activeCount: 1 },
     packages: [activePackage, { ...activePackage, instanceId: 'instance-b', name: '备用套餐', status: 'pending',
