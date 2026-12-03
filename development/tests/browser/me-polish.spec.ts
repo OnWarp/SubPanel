@@ -22,6 +22,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`personal center SWR and skeleton at ${width}px in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ colorScheme: theme })
+      // Phase 6: the default theme is light; seed an explicit dark
+      // preference so this test keeps asserting the dark rendering.
+      if (theme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       const coldOverview = Promise.withResolvers<PlanSummary>()
       const warmOverview = Promise.withResolvers<PlanSummary>()
       const warmList = Promise.withResolvers<boolean>()

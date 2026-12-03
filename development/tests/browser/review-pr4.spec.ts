@@ -106,6 +106,27 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
             await tab.setViewportSize(size)
             await tab.emulateMedia({ colorScheme })
           }
+          // Phase 6: the default theme is light. The light iteration already
+          // seeded the admin layout JSON with 'light', so for dark the stored
+          // preferences themselves must be rewritten before navigating —
+          // seeding subpanel.theme alone would no longer take effect.
+          if (colorScheme === 'dark') {
+            for (const tab of [adminPage, page]) {
+              await tab.evaluate(() => {
+                localStorage.setItem('subpanel.theme', 'dark')
+                localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+                const adminKeys: string[] = []
+                for (let i = 0; i < localStorage.length; i++) {
+                  const key = localStorage.key(i)
+                  if (key?.startsWith('subpanel:layout:admin:')) adminKeys.push(key)
+                }
+                for (const key of adminKeys) {
+                  const value = JSON.parse(localStorage.getItem(key)!)
+                  localStorage.setItem(key, JSON.stringify({ ...value, theme: 'dark' }))
+                }
+              })
+            }
+          }
           const screenshot = async (tab: Page, name: string) => {
             if (process.env.SUBPANEL_PR4_SCREENSHOTS === '1') {
               await tab.screenshot({ path: testInfo.outputPath(`${name}-${size.width}-${colorScheme}.png`), fullPage: true })

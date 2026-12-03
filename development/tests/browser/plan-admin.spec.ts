@@ -61,6 +61,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       test.use({ viewport, colorScheme })
 
       test('only deletes an archived plan with no instances', async ({ page }, testInfo) => {
+        // Phase 6: the default theme is light; seed an explicit dark
+        // preference so this test keeps asserting the dark rendering (the
+        // admin layout JSON is seeded from subpanel.theme on first login).
+        if (colorScheme === 'dark') {
+          await page.addInitScript(() => {
+            localStorage.setItem('subpanel.theme', 'dark')
+            localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+          })
+        }
         await loginAdmin(page)
         const origin = new URL(page.url()).origin
         const post = async (path: string, data: unknown) => {

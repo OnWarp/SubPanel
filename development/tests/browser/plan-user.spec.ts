@@ -105,6 +105,14 @@ test.describe.serial('Phase 6 user plans', () => {
     test(`renders the empty personal center at 390px and desktop in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.emulateMedia({ colorScheme: theme })
+      // Phase 6: the default theme is light; seed an explicit dark
+      // preference so this test keeps asserting the dark rendering.
+      if (theme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await login(page, username, userPassword)
       await expect(page).toHaveURL(/\/home$/)
       await page.goto('/me')
@@ -207,6 +215,12 @@ test.describe.serial('Phase 6 user plans', () => {
   test('keeps the subscription page readable on a phone in dark mode', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'dark' })
+    // Phase 6: the default theme is light; seed an explicit dark preference
+    // so this test keeps asserting the dark rendering.
+    await page.addInitScript(() => {
+      localStorage.setItem('subpanel.theme', 'dark')
+      localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+    })
     await login(page, username, userPassword)
     await expect(page).toHaveURL(/\/home$/)
     await page.goto('/subscriptions')

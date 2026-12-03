@@ -92,6 +92,14 @@ for (const width of [390, 1440]) {
     test(`captures user pages at ${width}px in ${theme} mode (${suffix})`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
       await page.emulateMedia({ colorScheme: theme })
+      // Phase 6: the default theme is light; seed an explicit dark
+      // preference so this test keeps asserting the dark rendering.
+      if (theme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await context.grantPermissions(['clipboard-read', 'clipboard-write'])
       await mockUserPages(page)
       const snapshot = async (slug: string) => {
@@ -121,6 +129,15 @@ for (const width of [390, 1440]) {
     test(`captures admin pages at ${width}px in ${theme} mode (${suffix})`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
       await page.emulateMedia({ colorScheme: theme })
+      // Phase 6: the default theme is light; seed an explicit dark preference
+      // so this test keeps asserting the dark rendering (the admin layout
+      // JSON is seeded from subpanel.theme on first login).
+      if (theme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await loginAsAdmin(page, baseURL)
       const snapshot = async (slug: string) => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -455,6 +472,14 @@ test('moves group nodes by keyboard and drag, discards drafts, and persists the 
 for (const theme of ['light', 'dark'] as const) {
   test(`shows the shared loading indicator in ${theme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' })
+    // Phase 6: the default theme is light; seed an explicit dark preference
+    // so this test keeps asserting the dark rendering.
+    if (theme === 'dark') {
+      await page.addInitScript(() => {
+        localStorage.setItem('subpanel.theme', 'dark')
+        localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+      })
+    }
     await mockUserPages(page)
 
     const holdResponse = () => {

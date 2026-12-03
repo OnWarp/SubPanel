@@ -14,7 +14,7 @@ type AdminPreferences = {
 const defaults: AdminPreferences = {
   pc: { navigation: 'sidebar', sidebarCollapsed: false },
   mobile: { bar: 'floating' },
-  theme: 'system',
+  theme: 'light',
 }
 
 const migrationKey = 'subpanel:layout:legacy-owner'
@@ -32,7 +32,7 @@ function readPreferences(key: string): AdminPreferences | null {
         sidebarCollapsed: value?.pc?.sidebarCollapsed === true,
       },
       mobile: { bar: value?.mobile?.bar === 'inset' ? 'inset' : defaults.mobile.bar },
-      theme: value?.theme === 'light' || value?.theme === 'dark' ? value.theme : defaults.theme,
+      theme: value?.theme === 'light' || value?.theme === 'dark' || value?.theme === 'system' ? value.theme : defaults.theme,
     }
   } catch {
     return defaults
