@@ -58,7 +58,7 @@
 
 @media (hover: hover) {
   .kb-article-link:hover .kb-article-link-title {
-    color: var(--color-primary);
+    color: var(--color-accent-text);
   }
 }
 
@@ -105,7 +105,8 @@
 .kb-markdown {
   max-width: 760px;
   overflow-wrap: anywhere;
-  line-height: var(--leading-body);
+  font-size: var(--font-lg);
+  line-height: 1.7;
   color: var(--color-text);
 }
 
@@ -131,13 +132,14 @@
   padding-left: 1.4em;
   gap: 4px;
 }
-.kb-markdown a { color: var(--color-primary); }
+.kb-markdown a { color: var(--color-accent-text); }
 @media (hover: hover) {
   .kb-markdown a:hover { text-decoration: underline; }
 }
 .kb-markdown strong { font-weight: var(--weight-strong); }
 .kb-markdown code {
   padding: 1px 5px;
+  font: 400 var(--font-code)/1.5 var(--font-mono);
   border-radius: var(--radius-ctl);
   background: var(--color-surface-subtle);
 }
@@ -147,7 +149,7 @@
   overflow-x: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-surface-subtle);
+  background: var(--color-code-bg);
 }
 .kb-markdown pre code {
   padding: 0;
@@ -229,7 +231,7 @@
 
 @media (hover: hover) {
   .kb-title-button:hover {
-    color: var(--color-primary);
+    color: var(--color-accent-text);
   }
 }
 

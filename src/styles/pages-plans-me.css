@@ -123,7 +123,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.upd-mine-date.is-success strong { color: var(--color-success); }
+.upd-mine-date.is-success strong { color: var(--color-success-text); }
 
 .upd-mine-status {
   display: inline-flex;
@@ -141,7 +141,7 @@
   background: currentColor;
 }
 
-.upd-mine-status.is-success { color: var(--color-success); }
+.upd-mine-status.is-success { color: var(--color-success-text); }
 .upd-mine-status.is-muted { color: var(--color-text-muted); }
 .upd-mine-status.is-neutral { color: var(--color-text-muted); }
 
@@ -259,7 +259,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.upd-plans-stats dd.is-success { color: var(--color-success); }
+.upd-plans-stats dd.is-success { color: var(--color-success-text); }
 .upd-plans-stats dd.is-muted { color: var(--color-text-muted); }
 
 .upd-plan-filters {
@@ -352,10 +352,10 @@
   background: currentColor;
 }
 
-.upd-plan-status.is-success { color: var(--color-success); }
-.upd-plan-status.is-warning { color: var(--color-warning); }
-.upd-plan-status.is-danger { color: var(--color-danger); }
-.upd-plan-status.is-info { color: var(--color-info); }
+.upd-plan-status.is-success { color: var(--color-success-text); }
+.upd-plan-status.is-warning { color: var(--color-warning-text); }
+.upd-plan-status.is-danger { color: var(--color-danger-text); }
+.upd-plan-status.is-info { color: var(--color-info-text); }
 .upd-plan-status.is-muted { color: var(--color-text-muted); }
 
 .upd-plan-expiry {
@@ -365,7 +365,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.upd-plan-expiry.is-warning { color: var(--color-warning); }
+.upd-plan-expiry.is-warning { color: var(--color-warning-text); }
 
 .upd-plan-card-foot {
   display: flex;
@@ -464,7 +464,7 @@
   overflow-wrap: anywhere;
 }
 
-.upd-plan-group-off { color: var(--color-warning); font-size: var(--font-sm); }
+.upd-plan-group-off { color: var(--color-warning-text); font-size: var(--font-sm); }
 .upd-plan-empty { margin: 0; color: var(--color-text-muted); }
 .upd-plan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
@@ -505,21 +505,20 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: var(--size-divider) solid var(--color-border);
+  gap: var(--space-3);
 }
 
 .upd-sub-package {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3) 0;
-  border-bottom: var(--size-divider) solid var(--color-border);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 .upd-sub-package.is-focused {
-  margin-inline: calc(var(--space-2) * -1);
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-inset);
-  background: var(--color-surface-subtle);
+  border-color: var(--color-text);
 }
 
 .upd-sub-package > div {
@@ -612,4 +611,12 @@
 .user-plan-table :is(td, th) { overflow-wrap: anywhere; }
 .user-plan-row-actions { justify-content: end; }
 .user-plan-row-actions > .button { flex: none; }
-.stage2-subscriptions .form-message:empty { position: absolute; }
+.stage2-subscriptions .form-message:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

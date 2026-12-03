@@ -293,7 +293,7 @@
 .template-preview-result pre, .template-edit-fields textarea {
   max-width: 100%;
   overflow: auto;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 .template-preview-result pre {
   padding: var(--space-3);

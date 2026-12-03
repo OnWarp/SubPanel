@@ -283,7 +283,7 @@ export function HomeShortcutsSection() {
         </div>
       </div>}
     </div>}
-    {base && canRestore && (!readOnly || !latest) && <SettingsActionBar>
+    {base && canRestore && (!readOnly || !latest) && <SettingsActionBar sticky>
       <Button variant="primary" type="button" loading={pending} disabled={!dirty || !!latest || !!validationError} onClick={() => void save()}>保存</Button>
       <Button type="button" disabled={pending} onClick={() => edit(base.defaultItems ?? [...defaultHomeShortcuts])}>恢复默认</Button>
     </SettingsActionBar>}

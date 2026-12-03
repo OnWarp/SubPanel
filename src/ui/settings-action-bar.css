@@ -5,6 +5,15 @@
   gap: var(--space-2);
 }
 
+.settings-action-bar-sticky {
+  position: sticky;
+  z-index: 1;
+  bottom: env(safe-area-inset-bottom, 0px);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
 @media (width < 768px), (pointer: coarse) {
   .icon-button.settings-icon-button {
     width: var(--size-touch-target);

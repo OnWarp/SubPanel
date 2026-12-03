@@ -10,8 +10,7 @@ import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Section } from '../../ui/Section'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { EmailBindChangeForm } from './EmailBindChangeForm'
@@ -150,5 +149,5 @@ export function AccountPage({
   )
 
   if (embedded) return <div className="page-stack">{body}</div>
-  return <PageContainer width="form"><PageHeader title="个人中心" />{body}</PageContainer>
+  return <SettingsPage title="个人中心">{body}</SettingsPage>
 }

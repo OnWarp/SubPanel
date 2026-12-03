@@ -101,11 +101,11 @@ test('home notices retain cached titles during a failed request and clear after 
   await page.route('**/api/notices', route => mode === 'offline' ? route.abort('internetdisconnected')
     : route.fulfill({ json: { notices: mode === 'populated' ? [{ id: 1, title: '维护公告' }] : [] } }))
   await page.goto('/home')
-  await expect(page.getByRole('link', { name: '查看公告列表' })).toHaveAttribute('href', '/notices')
+  await expect(page.getByRole('link', { name: '全部公告' })).toHaveAttribute('href', '/notices')
   mode = 'populated'
   const online = () => page.evaluate(() => window.dispatchEvent(new Event('online')))
   await online()
-  const notice = page.getByRole('button', { name: '维护公告' })
+  const notice = page.getByRole('link', { name: '维护公告' })
   await expect(notice).toBeVisible()
   mode = 'offline'
   const failedRequest = page.waitForEvent('requestfailed', request => request.url().endsWith('/api/notices'))

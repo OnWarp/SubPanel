@@ -8,8 +8,7 @@ import { peekApi, watchApi, ApiClientError } from '../../app/api'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { formatTicketTime, levelLabel, ticketState, ticketTime, type Ticket } from './types'
@@ -111,9 +110,7 @@ export function AdminTicketsPage() {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   return (
-    <PageContainer width="list">
-      <PageHeader title="工单" />
-      {opsNav ? <ModuleTabs {...opsNav} /> : null}
+    <ListPage title="工单" navigation={opsNav && <ModuleTabs {...opsNav} />}>
       <FilterBar>
         <label className="filter-field">
           <span>工单状态</span>
@@ -141,6 +138,6 @@ export function AdminTicketsPage() {
           pagination={{ compact: true, page, pageCount, onPageChange: (nextPage) => writeQuery(statusFilter, nextPage) }}
         />
       ) : null}
-    </PageContainer>
+    </ListPage>
   )
 }

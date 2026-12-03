@@ -39,7 +39,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
   test.describe(`${viewport.width}px`, () => {
     test.use({ viewport })
 
-    test('places notices above two equal-width stats and preserves their destinations', async ({ page }) => {
+    test('places two equal-width stats above notices and preserves their destinations', async ({ page }) => {
       await mockHome(page)
       await page.goto('/home')
       await expect(announcements(page).getByRole('list').getByRole('link')).toHaveText(notices.map(notice => notice.title))
@@ -54,7 +54,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
       const right = await stats.locator('.object-card').filter({ has: page.getByRole('button', { name: /可用节点/ }) }).boundingBox()
       if (!noticeBox || !summaryBox || !grid || !left || !right) throw new Error('Expected visible homepage sections and stats')
 
-      expect(noticeBox.y + noticeBox.height).toBeLessThan(summaryBox.y)
+      expect(summaryBox.y + summaryBox.height).toBeLessThan(noticeBox.y)
       expect(Math.max(left.y, right.y)).toBeLessThan(Math.min(left.y + left.height, right.y + right.height))
       const midpoint = grid.x + grid.width / 2
       const gap = right.x - (left.x + left.width)

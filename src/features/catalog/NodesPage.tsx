@@ -12,7 +12,7 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { Switch } from '../../ui/Switch'
 import { ErrorState } from '../../ui/ErrorState'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -355,8 +355,8 @@ export function NodesPage() {
       render: (node) => <Checkbox type="checkbox" aria-label={`选择节点 ${node.displayName}`} checked={selected.has(node.id)} disabled={busy} onChange={() => setSelected((current) => { const next = new Set(current); if (next.has(node.id)) next.delete(node.id); else next.add(node.id); return next })} />,
     },
     { key: 'sequence', hideBelow: 'tablet', header: '序号', width: 60, render: (node) => node.sequence },
-    { key: 'name', header: '名称', render: (node) => <span className="resource-card-name"><strong>{node.displayName}</strong><span className="cell-note">{node.server} · {node.port}{node.duplicateAcrossSources ? ' · 跨来源疑似重复' : ''}</span></span> },
-    { key: 'protocol', width: '15%', header: '协议', render: (node) => <StatusBadge tone="info" size="xs">{node.protocol}</StatusBadge> },
+    { key: 'name', header: '名称', render: (node) => <span className="resource-card-name"><strong>{node.displayName}</strong><span className="cell-note catalog-node-address">{node.server} · {node.port}{node.duplicateAcrossSources ? ' · 跨来源疑似重复' : ''}</span></span> },
+    { key: 'protocol', width: '15%', header: '协议', render: (node) => <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> },
     { key: 'sources', hideBelow: 'tablet', header: '来源', render: (node) => node.sourceIds.map((id) => sourceNames.get(id) ?? id).join('、') || '手工保留' },
     { key: 'status', width: '17%', header: '状态', render: (node) => <StatusBadge tone={node.enabled ? 'success' : 'muted'} size="sm">{nodeStatus(node)}</StatusBadge> },
     { key: 'groups', hideBelow: 'tablet', header: '分组', render: (node) => groupNames(node) },
@@ -374,11 +374,9 @@ export function NodesPage() {
   ]
 
   return (
-    <PageContainer width="list">
+    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title', placement: 'inline', actions: <Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button> }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
-        <PageHeader placement="inline" id="nodes-title" title="节点" actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} />
-        <AdminModuleTabs />
         <FilterBar className="catalog-filters" searchRef={searchRef}
           onReset={query || protocol !== 'all' || sourceId !== 'all' || groupId !== 'all' || status !== 'all'
             ? () => updateFilters({ q: '', protocol: '', source: '', group: '', status: '' })
@@ -503,6 +501,6 @@ export function NodesPage() {
         confirmLabel={pending ? batchActions[pending].label : '确认'} danger={pending === 'disable'} busy={busy}
         onClose={() => setPending(null)} onConfirm={() => { if (pending) return executeBatch(pending) }} />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 }

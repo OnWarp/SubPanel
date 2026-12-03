@@ -553,7 +553,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(topbar.getByRole('button', { name: '创建邀请' })).toHaveCount(0)
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
     expect(await topbar.evaluate((element) => getComputedStyle(element).height)).toBe('48px')
-    expect(await topbar.getByRole('heading', { name: '用户管理' }).evaluate((element) => getComputedStyle(element).fontSize)).toBe('20px')
+    expect(await topbar.getByRole('heading', { name: '用户管理' }).evaluate((element) => getComputedStyle(element).fontSize)).toBe('16px')
 
     const adminRow = page.getByRole('row', { name: /admin/ })
     await adminRow.getByLabel('admin 的操作').click()

@@ -4,9 +4,12 @@
   overflow-wrap: anywhere;
 }
 
-.admin-overview > section {
-  border-bottom: 1px solid var(--color-border);
-  padding-block: .75rem;
+.admin-overview > section,
+.admin-overview-metrics > div {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  padding: var(--space-4);
   min-width: 0;
 }
 
@@ -19,9 +22,10 @@
   margin: .5rem 0;
 }
 
-.admin-overview-refresh p strong,
 .admin-overview-metrics dd {
-  font-size: 1.35rem;
+  font-size: 32px;
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-overview-metrics {
@@ -29,8 +33,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   gap: .75rem;
-  border-bottom: 1px solid var(--color-border);
-  padding-block: .5rem 1rem;
 }
 
 .admin-overview-metrics dd {
@@ -46,6 +48,7 @@
 
 .admin-overview-status {
   width: 100%;
+  min-width: 0;
   border-collapse: collapse;
   text-align: start;
 }
@@ -53,6 +56,7 @@
 .admin-overview-status :is(th, td) {
   text-align: start;
   padding: .55rem .4rem;
+  white-space: normal;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -74,6 +78,7 @@
   }
 
   .admin-overview-status tbody { display: block; }
+  .admin-overview-status th[scope="row"] { position: static; background: transparent; }
   .admin-overview-status tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

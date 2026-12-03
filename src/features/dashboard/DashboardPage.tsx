@@ -1,3 +1,4 @@
+import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -5,8 +6,7 @@ import { api, jsonBody, ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { Skeleton } from '../../ui/LoadingState'
 import { Timeline, type TimelineStep } from '../../ui/Timeline'
 import { formatDate } from '../catalog/catalog-utils'
@@ -293,8 +293,11 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
       <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
         <tbody role="rowgroup">{overview.systemStatuses.map(item => <tr key={item.id} role="row">
           <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}</th>
-          <td>{item.notificationState ? notificationLabels[item.notificationState]
-            : item.readAvailability === 'unavailable' ? '读取失败' : stateLabels[item.state]}</td>
+          <td><StatusBadge tone={item.readAvailability === 'unavailable' || item.state === 'error' ? 'danger'
+            : item.state === 'normal' ? 'success' : item.state === 'stale' ? 'warning' : 'muted'}>
+            {item.notificationState ? notificationLabels[item.notificationState]
+              : item.readAvailability === 'unavailable' ? '读取失败' : stateLabels[item.state]}
+          </StatusBadge></td>
           <td className="admin-overview-recent" role="cell"><span className="admin-overview-recent-label">最近结果：</span>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
         </tr>)}</tbody>
       </table>
@@ -393,11 +396,10 @@ export function DashboardPage() {
   const retryOverview = () => {
     if (!refreshing) setRevision(n => n + 1)
   }
-  return <PageContainer width="list">
-    <PageHeader title="管理员总览" actions={
+  return <ListPage title="管理员总览" header={{ actions:
       <Button variant="primary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}
         onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</Button>
-    } />
+    }}>
     <div className="admin-overview">
       {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
       {current && isActive(current) && <section aria-labelledby="overview-progress-title">
@@ -444,5 +446,5 @@ export function DashboardPage() {
           {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
         </section>} />}
     </div>
-  </PageContainer>
+  </ListPage>
 }

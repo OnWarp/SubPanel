@@ -1,3 +1,4 @@
+import { Button } from '../../ui/Button'
 import { formatQuotaBytes } from './traffic-model'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -13,8 +14,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
 import { FormField } from '../../ui/FormField'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -226,9 +226,7 @@ export function RedeemCodesPage() {
   ]
 
   return (
-    <PageContainer width="list">
-      <PageHeader placement="inline" id="redeem-title" title="兑换码" actions={<button className="button primary" type="button" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</button>} />
-      <AdminModuleTabs />
+    <ListPage title="兑换码" navigation={<AdminModuleTabs />} header={{ placement: 'inline', actions: <Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button> }}>
       <FilterBar onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索套餐、末四位或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
@@ -290,7 +288,7 @@ export function RedeemCodesPage() {
               <button className="button secondary" type="button" onClick={() => { void copyToClipboard(issued.map((code) => code.code).join('\n')).then(() => toast.notify('已复制')).catch(() => toast.notifyError('复制失败')) }}>复制全部</button>
               <button className="button secondary" type="button" onClick={exportCodes}>导出</button>
             </div>
-            <ul aria-label="明文兑换码">{issued.map((code) => <li key={code.id}>{code.code} <CopyButton value={code.code} label="复制" /></li>)}</ul>
+            <ul aria-label="明文兑换码">{issued.map((code) => <li className="del-link-line" key={code.id}><code className="del-link-text">{code.code}</code><CopyButton value={code.code} label="复制" /></li>)}</ul>
           </div>
         ) : (
           <div className="form-stack">
@@ -381,6 +379,6 @@ export function RedeemCodesPage() {
         onClose={() => { if (!busy) setRemoving(null) }}
         onConfirm={() => void remove()}
       />
-    </PageContainer>
+    </ListPage>
   )
 }
