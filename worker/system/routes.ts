@@ -19,6 +19,7 @@ import { readSystemStatus } from './status.js'
 
 import { getAdminUserNavigation, putAdminUserNavigation } from './user-navigation.js'
 import { getAdminHomeShortcuts, putAdminHomeShortcuts } from './home-shortcuts.js'
+import { getAdminUserSettings, putAdminUserSettings } from './user-settings.js'
 
 export const adminSystemRoutes = new Hono<AppEnv>()
 
@@ -27,6 +28,9 @@ adminSystemRoutes.put('/system/user-navigation', putAdminUserNavigation)
 
 adminSystemRoutes.get('/system/home-shortcuts', getAdminHomeShortcuts)
 adminSystemRoutes.put('/system/home-shortcuts', putAdminHomeShortcuts)
+
+adminSystemRoutes.get('/system/user-settings', getAdminUserSettings)
+adminSystemRoutes.put('/system/user-settings', putAdminUserSettings)
 
 const registrationBodySchema = z.object({ mode: registrationModeSchema }).strict()
 

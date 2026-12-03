@@ -4,6 +4,7 @@ import { join } from 'node:path'
 process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'true'
 process.env.XDG_CONFIG_HOME = join(process.cwd(), '.wrangler', 'xdg')
 const externalServer = process.env.SUBPANEL_EXTERNAL_SERVER === '1'
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './tests/browser',
@@ -12,7 +13,7 @@ export default defineConfig({
   retries: 0,
   reporter: 'line',
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
