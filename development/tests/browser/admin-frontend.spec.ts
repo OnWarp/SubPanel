@@ -477,7 +477,7 @@ test.describe.serial('Administrator frontend', () => {
 
     await page.getByRole('button', { name: '添加分组' }).click()
     const createDrawer = page.getByRole('dialog', { name: '添加分组' })
-    await expect(createDrawer).toHaveAttribute('data-size', 'm')
+    await expect(createDrawer).toHaveAttribute('data-size', 'l')
     await createDrawer.getByLabel('分组名称').fill('Primary group')
     await createDrawer.getByRole('button', { name: '选择关联节点' }).click()
     const choices = page.getByRole('dialog', { name: '选择关联节点' })
