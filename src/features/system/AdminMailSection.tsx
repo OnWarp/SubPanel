@@ -45,7 +45,7 @@ export function AdminMailSection() {
  {!ready && !error ? <p role="status">正在加载邮件模板</p> : null}
  {ready ? <>
  {result?<p role="status">{result}</p>:null}
- <ul className="form-stack">
+ <ul className="form-stack sys-mail-templates">
    {templates.map(template => <li key={template.key}>
      <button className="button secondary" type="button" disabled={busy} onClick={(event) => { editTrigger.current = event.currentTarget; setError(''); setDraft(template) }}>
        编辑 {template.key}

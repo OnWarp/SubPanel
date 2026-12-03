@@ -1,0 +1,181 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { join } from 'node:path'
+
+const tabs = [
+  { name: '注册设置', file: 'registration', ready: '#sys-domain-input' },
+  { name: '邮件设置', file: 'mail', ready: '#sys-mail-from' },
+  { name: '通知', file: 'notifications', ready: '.notification-settings' },
+  { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
+  { name: '用户导航', file: 'user-navigation', ready: '.user-navigation-editor' },
+  { name: '运行状态', file: 'status', ready: '#sys-migrations-title' },
+  { name: '审计日志', file: 'audit-logs', ready: '.audit-filters' },
+]
+
+const screenshotDir = join(import.meta.dirname, '../../screenshots/system-settings-alignment')
+const settingsFields = [
+  '.content-section h2',
+  '.content-section h3',
+  '.sp-form-field-label',
+  '.sp-form-field :is(input, textarea):not([type="hidden"], [type="checkbox"], .sp-select-validation)',
+  '.sp-form-field .sp-select-trigger',
+  '.sp-form-field .sp-switch',
+  '.notification-settings fieldset > label:not(:has(> input[type="checkbox"]))',
+  '.notification-settings fieldset > label :is(.sp-input, .sp-select-trigger):not(.sp-select-validation)',
+  '.audit-filters .filter-field > span',
+  '.audit-filters .filter-field .sp-input',
+  '.sys-domain-item > span',
+  '.dom-platform-name',
+  '.sys-domain-identity',
+  '.user-navigation-name',
+  '.sys-status-db > .sp-hint-row',
+  '.sys-status-label',
+  '.key-value-rows dt',
+  '.sys-migration-item > span:first-child',
+].join(', ')
+
+async function expectLeftEdge(content: Locator) {
+  const measurements = await content.evaluate((root, selector) => {
+    const left = root.getBoundingClientRect().left
+    return Array.from(root.querySelectorAll<HTMLElement>(selector))
+      .filter(element => element.getClientRects().length && !element.closest('dialog, [popover]'))
+      .map(element => ({
+        name: element.id || element.textContent?.trim() || element.getAttribute('aria-label') || element.className,
+        offset: element.getBoundingClientRect().left - left,
+        indent: Number.parseFloat(getComputedStyle(element).textIndent),
+      }))
+  }, settingsFields)
+  expect(measurements.length).toBeGreaterThan(0)
+  for (const { name, offset, indent } of measurements) {
+    expect.soft(Math.abs(offset), `${name} 的左边缘偏移`).toBeLessThanOrEqual(1)
+    expect.soft(indent, `${name} 的文字缩进`).toBe(0)
+  }
+}
+
+async function expectTypography(content: Locator) {
+  for (const [selector, size] of [
+    ['.content-section h2', '16px'],
+    ['.content-section h3', '14px'],
+    ['.sp-form-field-label, .audit-filters .filter-field > span', '12px'],
+  ]) {
+    for (const heading of await content.locator(selector).all()) {
+      if (!await heading.isVisible()) continue
+      expect.soft(await heading.evaluate(node => getComputedStyle(node).fontSize)).toBe(size)
+      expect.soft(await heading.evaluate(node => getComputedStyle(node).fontWeight)).toBe('400')
+    }
+  }
+}
+
+function centerY(rect: { y: number; height: number }) {
+  return rect.y + rect.height / 2
+}
+
+for (const width of [390, 1440]) {
+  test.describe(`系统设置 ${width}px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 1000 }, colorScheme: 'light' })
+
+    test('全部页签共用内容左边缘与标题层级', async ({ page, baseURL }, testInfo) => {
+      test.setTimeout(90_000)
+      const password = 'correct horse battery staple'
+      const headers = { origin: new URL(baseURL!).origin }
+      if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
+        expect((await page.request.post('/api/setup', {
+          headers, data: { username: 'admin', password, setupSecret: process.env.BOOTSTRAP_SECRET },
+        })).status()).toBe(201)
+      }
+
+      await page.goto('/login')
+      await page.getByLabel('用户名', { exact: true }).fill('admin')
+      await page.getByLabel('密码', { exact: true }).fill(password)
+      await page.getByRole('button', { name: '登录', exact: true }).click()
+      await expect(page).toHaveURL(/\/dashboard$/)
+      await page.goto('/system/registration')
+      const content = page.locator('.workspace-content .content-page')
+      const nav = page.getByRole('navigation', { name: '系统设置导航' })
+
+      for (const tab of tabs) {
+        await test.step(tab.name, async () => {
+          const errorsBefore = testInfo.errors.length
+          const link = nav.getByRole('link', { name: tab.name, exact: true })
+          await link.click()
+          await expect(link).toHaveAttribute('aria-current', 'page')
+          await expect(content.locator(tab.ready).first()).toBeVisible()
+
+          if (tab.file === 'notifications') {
+            await content.getByRole('button', { name: '渠道连接', exact: true }).click()
+            await expect(content.getByRole('textbox', { name: '连接名称', exact: true }).first()).toBeVisible()
+          }
+          if (tab.file === 'audit-logs') {
+            await content.getByText('更多筛选', { exact: true }).click()
+            await expect(content.getByLabel('开始时间')).toBeVisible()
+          }
+          if (tab.file === 'mail') {
+            await expect(content.locator('#sys-mail-broadcast-title')).toBeVisible()
+            const mail = content.getByRole('region', { name: '邮件', exact: true })
+            const title = await mail.getByRole('heading', { name: '邮件', exact: true }).boundingBox()
+            const save = await mail.getByRole('button', { name: '保存设置', exact: true }).boundingBox()
+            expect(title && save).toBeTruthy()
+            expect.soft(Math.abs(centerY(title!) - centerY(save!))).toBeLessThanOrEqual(1)
+          }
+          if (tab.file === 'registration') {
+            const form = content.locator('.sys-domain-form')
+            const input = await form.getByLabel('添加域名').boundingBox()
+            const add = await form.getByRole('button', { name: '添加', exact: true }).boundingBox()
+            const formBox = await form.boundingBox()
+            expect(input && add && formBox).toBeTruthy()
+            expect.soft(Math.abs(centerY(input!) - centerY(add!))).toBeLessThanOrEqual(1)
+            if (width === 390) expect.soft(input!.width).toBeGreaterThanOrEqual(formBox!.width - 53)
+          }
+          if (tab.file === 'distribution') {
+            const rows = content.locator('.dom-platform-row')
+            await expect(rows.nth(2)).toBeVisible()
+            await expect(content.locator('#sys-share-public-base')).toBeVisible()
+            const rowMeasurements = await rows.evaluateAll(items => items.map(item => {
+              const center = (element: Element) => {
+                const { top, height } = element.getBoundingClientRect()
+                return top + height / 2
+              }
+              const name = item.querySelector('.dom-platform-name')!
+              return {
+                nameY: center(name),
+                identityColumns: Array.from(name.children, part => part.getBoundingClientRect().left),
+                actions: Array.from(item.querySelectorAll('.dom-platform-actions > :is(button, label)'), action => ({
+                  left: action.getBoundingClientRect().left,
+                  centerY: center(action),
+                })),
+              }
+            }))
+            for (const row of rowMeasurements) {
+              expect(row.actions).toHaveLength(4)
+              for (const [index, left] of row.identityColumns.entries()) {
+                expect.soft(Math.abs(left - rowMeasurements[0].identityColumns[index])).toBeLessThanOrEqual(1)
+                if (width === 390) expect.soft(Math.abs(left - row.identityColumns[0])).toBeLessThanOrEqual(1)
+              }
+              for (const [index, action] of row.actions.entries()) {
+                expect.soft(Math.abs(action.left - rowMeasurements[0].actions[index].left)).toBeLessThanOrEqual(1)
+                expect.soft(Math.abs(action.centerY - row.nameY)).toBeLessThanOrEqual(1)
+              }
+            }
+          }
+
+          await expectLeftEdge(content)
+          await expectTypography(content)
+          expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+          if (testInfo.errors.length === errorsBefore) {
+            await page.locator('.workspace-content').evaluate(element => { element.scrollTop = 0 })
+            await page.screenshot({
+              path: join(screenshotDir, `${width}-${tab.file}.png`),
+              fullPage: true,
+              animations: 'disabled',
+              // The admin shell scrolls the workspace independently of the document.
+              style: `
+                .app-layout.admin-layout,
+                .app-layout.admin-layout > .workspace { height: auto; overflow: visible; }
+                .app-layout.admin-layout .workspace-content { overflow: visible; }
+              `,
+            })
+          }
+        })
+      }
+    })
+  })
+}
