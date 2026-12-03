@@ -420,7 +420,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(confirm).toBeVisible()
     await confirm.dispatchEvent('pointerdown')
     await expect(confirm).toBeVisible()
-    await confirm.getByRole('button', { name: '确认停用' }).click()
+    await confirm.getByRole('button', { name: '停用', exact: true }).click()
     await expect(row.getByText('已停用')).toBeVisible()
   })
 
