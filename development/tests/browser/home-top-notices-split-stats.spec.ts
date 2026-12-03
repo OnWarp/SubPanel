@@ -75,6 +75,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`captures home in ${colorScheme} mode`, async ({ page }) => {
         await page.emulateMedia({ colorScheme })
+        // Phase 6: the default theme is light; seed an explicit dark
+        // preference so this test keeps asserting the dark rendering.
+        if (colorScheme === 'dark') {
+          await page.addInitScript(() => {
+            localStorage.setItem('subpanel.theme', 'dark')
+            localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+          })
+        }
         await mockHome(page)
         await page.goto('/home')
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)

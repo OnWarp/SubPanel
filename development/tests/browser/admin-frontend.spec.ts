@@ -38,6 +38,15 @@ test.describe.serial('Administrator frontend', () => {
     test(`fills the administrator workspace in ${colorScheme} theme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width: 1440, height: 900 })
+      // Phase 6: the default theme is light; seed an explicit dark preference
+      // so this test keeps asserting the dark rendering (the admin layout
+      // JSON is seeded from subpanel.theme on first login).
+      if (colorScheme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await loginAdmin(page)
       await expect(page).toHaveURL(/\/dashboard$/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)

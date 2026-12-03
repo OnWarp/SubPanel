@@ -3,6 +3,14 @@ import { expect, test } from '@playwright/test'
 test.describe.serial('SubPanel account shell', () => {
   test('applies system theme before the app renders and persists a manual choice', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
+    // Phase 6: the default theme is light, so following the OS needs an
+    // explicit saved 'system' preference. Seed it only when absent:
+    // addInitScript runs on every navigation, and this test later picks a
+    // manual theme and reloads — an unconditional seed would clobber it.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('subpanel.theme')) localStorage.setItem('subpanel.theme', 'system')
+      if (!localStorage.getItem('subpanel:layout:guest:theme')) localStorage.setItem('subpanel:layout:guest:theme', 'system')
+    })
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.getByRole('button', { name: '主题' })).toBeVisible()

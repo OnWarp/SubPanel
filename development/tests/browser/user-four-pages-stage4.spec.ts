@@ -90,6 +90,14 @@ for (const width of [390, 1440]) {
     test(`captures the four user pages at ${width}px in ${theme} mode`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
       await page.emulateMedia({ colorScheme: theme })
+      // Phase 6: the default theme is light; seed an explicit dark
+      // preference so this test keeps asserting the dark rendering.
+      if (theme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await context.grantPermissions(['clipboard-read', 'clipboard-write'])
       await mockUserPages(page)
       const snapshot = async (slug: string) => {

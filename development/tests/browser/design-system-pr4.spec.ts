@@ -115,6 +115,14 @@ for (const section of ['security', 'notifications'] as const) {
       test(`screenshot ${section}-${viewport.width}-${theme}`, async ({ page }) => {
         await page.setViewportSize(viewport)
         await page.emulateMedia({ colorScheme: theme })
+        // Phase 6: the default theme is light; seed an explicit dark
+        // preference so this test keeps asserting the dark rendering.
+        if (theme === 'dark') {
+          await page.addInitScript(() => {
+            localStorage.setItem('subpanel.theme', 'dark')
+            localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+          })
+        }
         await openSection(page, section)
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         await expectNoOverflow(page)

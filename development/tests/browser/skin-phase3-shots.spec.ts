@@ -56,6 +56,15 @@ for (const [role, layout, width, colorScheme] of shots) {
     page.on('pageerror', error => errors.push(error.message))
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    // Phase 6: the default theme is light; seed an explicit dark preference
+    // so this test keeps asserting the dark rendering (the admin layout JSON
+    // is seeded from subpanel.theme on first login).
+    if (colorScheme === 'dark') {
+      await page.addInitScript(() => {
+        localStorage.setItem('subpanel.theme', 'dark')
+        localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+      })
+    }
     if (layout === 'inset' || layout === 'floating') {
       await page.addInitScript(style => localStorage.setItem('subpanel:mobile-bar', style), layout)
     }

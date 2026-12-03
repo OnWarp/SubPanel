@@ -87,6 +87,15 @@ for (const width of [390, 1440]) {
       test.setTimeout(60_000)
       await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme })
+      // Phase 6: the default theme is light; seed an explicit dark preference
+      // so this test keeps asserting the dark rendering (admin layout JSON is
+      // seeded from subpanel.theme on first login).
+      if (colorScheme === 'dark') {
+        await page.addInitScript(() => {
+          localStorage.setItem('subpanel.theme', 'dark')
+          localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+        })
+      }
       await setupAdmin(page)
       const checkLayout = async (tab: Page, path: string) => {
         await tab.goto(path)
@@ -127,6 +136,12 @@ for (const width of [390, 1440]) {
       const context = await browser.newContext({ baseURL, colorScheme, viewport: { width, height: 900 } })
       try {
         const member = await context.newPage()
+        if (colorScheme === 'dark') {
+          await member.addInitScript(() => {
+            localStorage.setItem('subpanel.theme', 'dark')
+            localStorage.setItem('subpanel:layout:guest:theme', 'dark')
+          })
+        }
         await member.goto('/login')
         expect((await api(member, '/api/register', 'POST', {
           username, password, email: `${username}@example.com`, inviteCode: code,
