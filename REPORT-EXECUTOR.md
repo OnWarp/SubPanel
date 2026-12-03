@@ -6,7 +6,8 @@
 - 基底：`main` `f7cc496b090ea11d63c7bd0c411ca70020b8d403`（`origin/main` 已核实）
 - 身份：`chuyiyue` / `92413270+chuyiyue@users.noreply.github.com`
 - 远程：`origin/task/skin-phase7`
-- 主提交哈希：见本文件末尾「提交哈希」一节（与守护用例、截图、字体内联修复在同一提交；若其后有只补哈希的提交，以 `git log -1` 为准）
+- 主提交：`5b8d782a3d3142177217eb07449c866f86b5cf4f`（守护用例、截图、字体内联修复、本报告正文）
+- 哈希补记：本文件末尾「提交哈希」一节的后续提交只写入该哈希，不再改产品代码
 
 本线未改路由、权限、文案语义、导航目的地、悬浮/内嵌双模式，未改 `README.md`，未改 import 顺序。未删库、未换账号、未动生产数据。`.dev.vars` 未提交。`node_modules` 仍是指向 `/data/workspace/subpanel-user-perm-phase2/node_modules` 的符号链接，该 checkout 未改。
 
@@ -160,4 +161,7 @@ stage4 在更早阶段已经带上一部分暖色，所以差异更小，主要�
 
 ## 提交哈希
 
-主提交与本报告正文、守护用例、截图、`vite.config.ts` 为同一提交。哈希在提交生成后补记于下一次提交的本段；推送目标为 `origin/task/skin-phase7`。
+- 主提交：`5b8d782a3d3142177217eb07449c866f86b5cf4f`
+- 说明：`test(phase7): 守护设计令牌并重刷换肤基准截图`
+- 该提交包含守护用例、vitest allowlist、暗色基准主题种子、`vite.config.ts` 字体内联修复、12 张 baseline、16 张 stage4、本报告正文
+- 本段哈希是在主提交生成之后补写的。推送目标：`origin/task/skin-phase7`
