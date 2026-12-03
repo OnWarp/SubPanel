@@ -31,6 +31,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.route('**/api/account/profile', route => route.fulfill({
         json: { user, emailBound: true, avatar: { url: avatarUrl }, session: null },
       }))
+      await page.route('**/api/user/navigation', route => route.fulfill({ json: { items: ['home', 'subscriptions', 'nodes', 'me'] } }))
+      await page.route('**/api/kb', route => route.fulfill({ json: { categories: [] } }))
+      await page.route('**/api/apps', route => route.fulfill({ json: { downloadsEnabled: false, apps: [] } }))
+      await page.route('**/api/me/shared-plans', route => route.fulfill({ json: { items: [] } }))
       await page.route('**/api/me/overview', async route => route.fulfill({
         json: { user: { ...user, avatarUrl }, plans: await overviewResponse, nodeCount: 1, serverTime: '2026-12-01T00:00:00.000Z' },
       }))
