@@ -302,7 +302,7 @@ test.describe.serial('Administrator frontend', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/catalog/sources')
     const section = page.locator('section[aria-labelledby="sources-title"]')
-    await section.getByRole('checkbox', { name: '选择全部来源' }).check()
+    await section.getByRole('checkbox', { name: /选择来源/ }).first().check()
     await expect(section.getByRole('checkbox', { name: /选择来源/ }).first()).toBeChecked()
     const toolbar = section.getByRole('toolbar', { name: '批量操作' })
     await expect(toolbar).toBeVisible()
@@ -420,7 +420,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(confirm).toBeVisible()
     await confirm.dispatchEvent('pointerdown')
     await expect(confirm).toBeVisible()
-    await confirm.getByRole('button', { name: '确认停用' }).click()
+    await confirm.getByRole('button', { name: '停用', exact: true }).click()
     await expect(row.getByText('已停用')).toBeVisible()
   })
 
@@ -477,7 +477,7 @@ test.describe.serial('Administrator frontend', () => {
 
     await page.getByRole('button', { name: '添加分组' }).click()
     const createDrawer = page.getByRole('dialog', { name: '添加分组' })
-    await expect(createDrawer).toHaveAttribute('data-size', 'm')
+    await expect(createDrawer).toHaveAttribute('data-size', 'l')
     await createDrawer.getByLabel('分组名称').fill('Primary group')
     await createDrawer.getByRole('button', { name: '选择关联节点' }).click()
     const choices = page.getByRole('dialog', { name: '选择关联节点' })
@@ -553,7 +553,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(topbar.getByRole('button', { name: '创建邀请' })).toHaveCount(0)
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
     expect(await topbar.evaluate((element) => getComputedStyle(element).height)).toBe('48px')
-    expect(await topbar.getByRole('heading', { name: '用户管理' }).evaluate((element) => getComputedStyle(element).fontSize)).toBe('20px')
+    expect(await topbar.getByRole('heading', { name: '用户管理' }).evaluate((element) => getComputedStyle(element).fontSize)).toBe('16px')
 
     const adminRow = page.getByRole('row', { name: /admin/ })
     await adminRow.getByLabel('admin 的操作').click()

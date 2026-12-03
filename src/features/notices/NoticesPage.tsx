@@ -1,4 +1,6 @@
+import { ListPage } from '../../ui/patterns/ListPage'
 import { useSearchParams } from 'react-router-dom'
+import { useSession } from '../../app/session'
 import { Pagination } from '../../ui/Pagination'
 import { SearchInput } from '../../ui/SearchInput'
 import { Megaphone } from 'lucide-react'
@@ -7,8 +9,6 @@ import { peekApi, watchApi, ApiClientError } from '../../app/api'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
 import { formatNoticeTime, type Notice } from './types'
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -18,6 +18,23 @@ function errorMessage(cause: unknown, fallback: string): string {
 export function NoticesPage() {
   const [params] = useSearchParams()
   const selectedNotice = params.get('notice')
+  const { user } = useSession()
+  const readKey = `subpanel:notice-read:${user?.id ?? ''}`
+  const [read, setRead] = useState<number[]>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(readKey) ?? '[]')
+      return Array.isArray(stored) ? stored.filter((id): id is number => typeof id === 'number') : []
+    } catch {
+      return []
+    }
+  })
+
+  function markRead(id: number) {
+    if (read.includes(id)) return
+    const next = [...read, id]
+    setRead(next)
+    try { localStorage.setItem(readKey, JSON.stringify(next)) } catch { /* Keep the in-memory state. */ }
+  }
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const path = `/api/notices?${new URLSearchParams({ q: query.trim(), page: String(page), pageSize: '10' })}`
@@ -58,8 +75,7 @@ export function NoticesPage() {
   useEffect(() => { if (page > pageCount) setPage(pageCount) }, [page, pageCount])
 
   return (
-    <PageContainer width="list">
-      <PageHeader title="公告" />
+    <ListPage title="公告">
       <SearchInput className="ntc-search" label="搜索公告" placeholder="搜索公告标题或内容" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
       {loading ? <LoadingState label="正在加载公告" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
@@ -71,16 +87,19 @@ export function NoticesPage() {
           {notices.map((notice) => (
             <article id={`notice-${notice.id}`} key={notice.id} className="data-section ntc-card" aria-labelledby={`ntc-title-${notice.id}`}>
               <header className="ntc-card-head">
-                <h2 id={`ntc-title-${notice.id}`}>{notice.title}</h2>
+                <h2 id={`ntc-title-${notice.id}`}>
+                  {!read.includes(notice.id) && <><span className="ntc-unread" aria-hidden="true" /><span className="sr-only">未读 · </span></>}
+                  {notice.title}
+                </h2>
                 <time dateTime={notice.publishedAt}>{formatNoticeTime(notice.publishedAt)}</time>
               </header>
               <p className="ntc-body ntc-summary">{notice.body}</p>
-              <details className="ntc-full" open={String(notice.id) === selectedNotice ? true : undefined}><summary>阅读全文</summary><p className="ntc-body">{notice.body}</p></details>
+              <details className="ntc-full" onToggle={event => { if (event.currentTarget.open) markRead(notice.id) }} open={String(notice.id) === selectedNotice ? true : undefined}><summary>阅读全文</summary><p className="ntc-body">{notice.body}</p></details>
             </article>
           ))}
           <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
         </div>
       ) : null}
-    </PageContainer>
+    </ListPage>
   )
 }

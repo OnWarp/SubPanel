@@ -1,3 +1,5 @@
+import { ListPage } from '../../ui/patterns/ListPage'
+import { StatusBadge } from '../../ui/StatusBadge'
 import { subscriptionError, unifiedSubscriptionPath } from '../delivery/unified-subscription'
 import { GateEmptyState } from '../../ui/GateEmptyState'
 import { Network } from 'lucide-react'
@@ -9,8 +11,6 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
 import { SearchInput } from '../../ui/SearchInput'
 
 type NodeRef = {
@@ -41,12 +41,11 @@ const EMPTY_REFS: NodeRef[] = []
 
 function NodesPageFrame({ children, total }: { children: ReactNode; total?: number }) {
   return (
-    <PageContainer width="list">
+    <ListPage title="我的节点" header={{ status: total === undefined ? undefined : <span>{total} 个节点</span> }}>
       <div className="page-stack node-page upd-page upd-nodes">
-        <PageHeader title="我的节点" status={total === undefined ? undefined : <span>{total} 个节点</span>} />
         {children}
       </div>
-    </PageContainer>
+    </ListPage>
   )
 }
 
@@ -99,7 +98,7 @@ const columns: Array<DataTableColumn<UserNode>> = [
     key: 'protocol',
     header: '协议',
     width: '14%',
-    render: (node) => node.protocol ? node.protocol : <span className="node-missing">—</span>,
+    render: (node) => node.protocol ? <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> : <span className="node-missing">—</span>,
   },
   {
     key: 'status',
@@ -107,7 +106,7 @@ const columns: Array<DataTableColumn<UserNode>> = [
     width: '14%',
     render: () => <span className="upd-status upd-status-ok"><i aria-hidden="true" />可用</span>,
   },
-  { key: 'groups', header: '所属分组', width: '22%', render: (node) => joinedNames(node.groups) },
+  { key: 'groups', header: '所属分组', width: '22%', render: (node) => node.groups.length ? node.groups.map(group => <StatusBadge key={group.id} tone="muted" size="xs">{group.name}</StatusBadge>) : '—' },
   { key: 'subscriptions', header: '所属订阅', width: '22%', render: (node) => joinedNames(node.subscriptions) },
 ]
 
@@ -274,8 +273,8 @@ function useNodeBrowser(path: string) {
 }
 
 const browserColumns: Array<DataTableColumn<BrowserNode>> = [
-  { key: 'name', header: '节点名', render: node => <strong>{node.name}</strong> },
-  { key: 'protocol', header: '协议' },
+  { key: 'name', header: '节点名', render: node => <span className="upd-twoline"><strong>{node.name}</strong><code>{node.id}</code></span> },
+  { key: 'protocol', header: '协议', render: node => node.protocol && <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> },
   { key: 'subscriptions', header: '所属订阅', render: ({ subscriptions: [first, ...others] }) =>
     first && <div className="node-subscription-names">{first.name}{others.length > 0 && <details>
       <summary>另 {others.length} 份</summary>

@@ -1,3 +1,4 @@
+import { Timeline } from '../../ui/Timeline'
 import { UserNavigationSection } from './UserNavigationSection'
 import { HomeShortcutsSection } from './HomeShortcutsSection'
 import { NotificationSection } from './NotificationSection'
@@ -13,8 +14,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Section } from '../../ui/Section'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -400,7 +400,15 @@ function HealthSection() {
       <div className="sys-body">{error ? <ErrorState message={error} onRetry={() => { void load() }} /> : !health ? <LoadingState label="正在加载服务健康" /> : <>
         <p>服务健康：{health.ok ? '正常' : '异常'}</p>
         <FormGroup id="sys-health-cron-title" title="来源刷新定时任务" hintTip="每 15 分钟检查需要刷新的来源">
-          {health.cron ? <dl className="key-value-rows"><div><dt>最近结果</dt><dd>{{ idle: '无待刷新来源', success: '成功', failed: '失败' }[health.cron.status]}</dd></div><div><dt>开始</dt><dd>{formatDate(health.cron.ranAt)}</dd></div><div><dt>完成</dt><dd>{formatDate(health.cron.finishedAt)}{health.cron.errorCode ? ` · ${health.cron.errorCode}` : ''}</dd></div></dl> : <p className="sys-hint">暂无任务运行记录</p>}
+          {health.cron ? <>
+            <Timeline aria-label="来源刷新定时任务" steps={[
+              ...(health.cron.ranAt ? [{ key: 'start', label: '开始', meta: formatDate(health.cron.ranAt), kind: 'read', state: 'done' } as const] : []),
+              { key: 'result', label: { idle: '无待刷新来源', success: '成功', failed: '失败' }[health.cron.status],
+                meta: health.cron.finishedAt ? formatDate(health.cron.finishedAt) : undefined,
+                kind: health.cron.status === 'failed' ? 'danger' : health.cron.status === 'idle' ? 'skipped' : 'done', state: 'done' },
+            ]} />
+            {health.cron.errorCode && <code>{health.cron.errorCode}</code>}
+          </> : <p className="sys-hint">暂无任务运行记录</p>}
         </FormGroup>
       </>}</div>
     </Section>
@@ -490,8 +498,7 @@ export function SystemPage() {
   }
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <PageContainer width="list" className="system-settings-page">
-      <PageHeader title="系统设置" />
+    <SettingsPage title="系统设置" width="list" className="system-settings-page">
       {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
@@ -502,6 +509,6 @@ export function SystemPage() {
         {active === 'home-shortcuts' ? <HomeShortcutsSection /> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
-    </PageContainer>
+    </SettingsPage>
   )
 }

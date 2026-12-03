@@ -1,4 +1,4 @@
-import { PageContainer } from '../../ui/PageContainer'
+import { Button } from '../../ui/Button'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, FormSelect, Input } from '../../ui/Controls'
@@ -10,7 +10,7 @@ import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -378,11 +378,9 @@ export function GroupsPage() {
   ]
 
   return (
-    <PageContainer width="list">
+    <ListPage title="节点组" navigation={<AdminModuleTabs />} header={{ id: 'groups-title', placement: 'inline', actions: <Button variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加分组</Button> }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="groups-title">
-        <PageHeader placement="inline" id="groups-title" title="节点组" actions={<button className="button primary" type="button" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加分组</button>} />
-        <AdminModuleTabs />
         <FilterBar className="catalog-filters" searchRef={searchRef} onReset={query ? () => setQuery('') : undefined}>
           <SearchInput inputRef={searchRef} label="搜索名称" placeholder="搜索分组名称" value={query} onChange={setQuery} />
         </FilterBar>
@@ -457,6 +455,6 @@ export function GroupsPage() {
 
       <ConfirmDialog appearance="content" open={confirmDelete} title="删除分组" description={`将删除选中的 ${selected.size} 个分组${affectedSubscriptions ? ` · 有 ${affectedSubscriptions} 个订阅引用这些分组` : ''}`} confirmLabel="确认删除" danger busy={busy} onClose={() => setConfirmDelete(false)} onConfirm={deleteSelected} />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 }

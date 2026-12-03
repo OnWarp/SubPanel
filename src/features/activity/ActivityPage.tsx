@@ -1,3 +1,4 @@
+import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../app/api'
@@ -9,6 +10,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
+import { StatusBadge } from '../../ui/StatusBadge'
 import { Button } from '../../ui/Button'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { SectionTabs } from '../../ui/SectionTabs'
@@ -80,32 +82,32 @@ function EventDetails({ id }: { id: string }) {
   const event = data.event
   const d = event.details
   const subscription = event.type === 'subscription.fetch'
-  const fields: ReadonlyArray<readonly [string, string | number | null | undefined]> = [
+  const fields: ReadonlyArray<readonly [string, string | number | null | undefined, boolean?]> = [
     ['时间', displayTime(event.occurred_at)],
     ['所属账号', event.subject_username ?? event.subject_user_id],
     ['结果', describeResult(event)],
-    ['IP', event.ip],
+    ['IP', event.ip, true],
     ...(subscription ? ([
       ['国家', event.country_code], ['省份', d.region], ['城市', d.city],
       ['网络组织', d.network], ['ASN', d.asn], ['访问域名', event.request_host],
       ['请求格式', d.requestedFormat], ['输出格式', event.output_format],
       ['客户端', describeClient(event)], ['系统', d.system === 'unknown' ? unknown : d.system],
       ['来源可信度', d.sourceTrust === 'cloudflare' ? 'Cloudflare 边缘数据' : unknown],
-      ['订阅类型', mapped(subscriptions, d.subscriptionType)], ['成员 ID', d.memberId],
+      ['订阅类型', mapped(subscriptions, d.subscriptionType)], ['成员 ID', d.memberId, true],
       ['产物来源', mapped({ builtin: '内置转换', custom_template: '自定义模板', unknown }, d.artifactSource)],
       ['输出节点数', d.nodeCount], ['参与套餐数', d.planCount],
       ['正文传输', d.bodyTransferred === undefined ? undefined : d.bodyTransferred ? '已传输' : '未传输'],
       ['HTTP 状态', event.http_status],
     ] as const) : ([
-      ['操作', mapped(types, event.type)], ['操作者 ID', event.actor_id], ['资源 ID', event.resource_id],
+      ['操作', mapped(types, event.type)], ['操作者 ID', event.actor_id, true], ['资源 ID', event.resource_id, true],
       ['注册方式', mapped({ invite: '邀请码', email: '邮箱验证' }, d.registrationMethod)],
     ] as const)),
     ['套餐名称', describePlan(event)],
     [d.subscriptionType === 'aggregate' ? '最晚到期' : '到期时间',
       d.expiresAt === null ? '长期有效' : d.expiresAt === undefined ? undefined : displayTime(d.expiresAt)],
-    ['追踪 ID', event.trace_id],
+    ['追踪 ID', event.trace_id, true],
   ] as const
-  return <DetailList items={fields.map(([label, value]) => ({ id: label, label, value: value ?? '—' }))} />
+  return <DetailList items={fields.map(([label, value, mono]) => ({ id: label, label, value: mono && value != null ? <code>{value}</code> : value ?? '—' }))} />
 }
 
 function useActivityData<T>(path: string) {
@@ -235,7 +237,7 @@ export function ActivityPage() {
   }
   const listColumns: DataTableColumn<EventRow>[] = [
     { key: 'time', header: '时间', sortDirection: 'descending', render: row => <Link className="activity-row-link"
-      to={{ pathname: `${pagePath}/${row.id}`, search }}>{displayTime(row.occurred_at)}</Link> },
+      to={{ pathname: `${pagePath}/${row.id}`, search }}><span className="sp-timeline-marker" data-kind={subscription ? 'read' : category === 'account' ? 'thinking' : 'edit'} aria-hidden="true" />{displayTime(row.occurred_at)}</Link> },
     { key: 'subject', header: '所属账号', render: row => row.subject_username ?? row.subject_user_id },
     ...(subscription ? [
       { key: 'subscription', header: '订阅对象', render: (row: EventRow) =>
@@ -248,7 +250,10 @@ export function ActivityPage() {
       { key: 'type', header: '操作', render: (row: EventRow) => mapped(types, row.type) },
       { key: 'resource', header: '套餐名称', render: (row: EventRow) => describePlan(row) },
     ]),
-    { key: 'outcome', header: '结果', render: describeResult },
+    { key: 'outcome', header: '结果', render: row => <StatusBadge
+      tone={row.outcome === 'failed' || row.outcome === 'denied' ? 'danger' : row.outcome === 'success' || row.outcome === 'returned' ? 'success' : 'muted'}>
+      {describeResult(row)}
+    </StatusBadge> },
   ]
 
   function move(cursor?: string) {
@@ -263,8 +268,7 @@ export function ActivityPage() {
     <EventDetails id={id} />
   </PageContainer>
 
-  return <PageContainer>
-    <PageHeader title="操作记录" actions={<button className="button secondary" type="button" onClick={() => setSettings(true)}>记录设置</button>} />
+  return <ListPage title="操作记录" header={{ actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}>
     <SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,
     }))} activeTo={`${pagePath}?${tabQuery(category)}`} />
@@ -286,5 +290,5 @@ export function ActivityPage() {
     </nav>}
     {id && <Dialog open placement="end" title="操作记录详情" onClose={close}><EventDetails id={id} /></Dialog>}
     {settings && <ActivitySettings onClose={() => setSettings(false)} />}
-  </PageContainer>
+  </ListPage>
 }

@@ -339,14 +339,14 @@ test('real local API covers authorization, redemption, delivery and shell checks
       })
     })
 
-    await step('redemption', '生成套餐兑换码并按兑换时刻计算时长', ['revoke-expire'], async () => {
+    await step('redemption', '按发码时固定的默认时长生成套餐兑换码', ['revoke-expire'], async () => {
       await page.goto('/delivery/redemptions')
       await page.getByRole('button', { name: '生成兑换码', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '生成兑换码' })
       await dialog.getByLabel('兑换套餐').click()
       await dialog.getByRole('option', { name: planName, exact: true }).click()
       await dialog.getByLabel('兑换时长').click()
-      await dialog.getByRole('option', { name: '兑换时读取默认时长' }).click()
+      await dialog.getByRole('option', { name: '按当前默认时长' }).click()
       await dialog.getByRole('button', { name: '生成兑换码', exact: true }).click()
       const issued = page.getByRole('dialog', { name: '兑换码已生成' })
       await expect(issued.getByText('明文只显示这一次，关闭后无法再查看')).toBeVisible()
@@ -361,8 +361,9 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByRole('button', { name: '兑换套餐', exact: true }).first().click()
       const redeem = page.getByRole('dialog', { name: '兑换套餐' })
       await redeem.getByLabel('兑换码').fill(state.redemptionCode)
+      await redeem.getByRole('button', { name: '预览兑换', exact: true }).click()
       const before = Date.now()
-      await redeem.getByRole('button', { name: '兑换', exact: true }).click()
+      await redeem.getByRole('button', { name: '确认兑换', exact: true }).click()
       await expect(redeem.getByText('兑换成功')).toBeVisible()
       await expect(redeem.getByText(planName, { exact: true })).toBeVisible()
       await redeem.getByRole('button', { name: '完成', exact: true }).click()

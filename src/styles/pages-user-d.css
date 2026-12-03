@@ -3,8 +3,6 @@
  * Shared stylesheets stay untouched; these rules only restyle the user pages.
  */
 
-.upd-home .sp-quick-entry,
-.upd-home .object-card,
 .upd-subs .data-section,
 .upd-subs .object-card,
 .upd-subs .user-subscription-overview,
@@ -13,18 +11,12 @@
 .upd-subs .ui3-platform-list,
 .upd-mine .user-account-card,
 .upd-mine .data-section,
-.upd-nodes .node-list,
-.upd-auth .auth-panel {
+.upd-nodes .node-list {
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.upd-auth .auth-panel {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-page-panel);
-  background: var(--color-surface);
-}
 
 /* Home */
 .upd-home .user-stat-grid {
@@ -53,9 +45,11 @@
 }
 
 .upd-home .sp-quick-entry {
-  padding-inline: 0;
-  border-top: var(--size-divider) solid var(--color-border);
+  min-height: var(--size-touch-target);
+  padding: var(--space-3);
 }
+
+.upd-home .sp-quick-entry-icon { color: var(--color-text-muted); }
 
 /* New homepage sections */
 .upd-home-identity {
@@ -90,9 +84,10 @@
 
 .upd-home-reminder {
   padding: var(--space-4);
-  border: var(--size-divider) solid var(--color-warning);
+  border: var(--size-divider) solid color-mix(in srgb, var(--color-warning) 22%, transparent);
   border-radius: var(--radius-page-panel);
-  background: var(--color-warning-subtle);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
 }
 
 .upd-home-reminder h2 {
@@ -142,7 +137,7 @@
 
 .upd-home-notices .section-link {
   font-size: var(--font-sm);
-  color: var(--color-primary);
+  color: var(--color-accent-text);
   text-decoration: none;
 }
 
@@ -152,11 +147,13 @@
 
 .home-notice-list {
   display: grid;
-  gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
 }
+
+.home-notice-list li { padding-block: var(--space-2); }
+.home-notice-list li + li { border-top: 1px solid var(--color-border); }
 
 .home-notice-list a {
   display: -webkit-box;
@@ -197,6 +194,14 @@
   font-weight: var(--weight-heading);
 }
 
+.upd-home .identity-stats .object-card { padding: 0; }
+
+.upd-home .identity-stats .sp-stat-body {
+  min-height: var(--size-touch-target);
+  padding: var(--space-4);
+}
+
+.upd-home .sp-stat-value { font-size: 32px; }
 .upd-home .sp-stat-sub { font-size: var(--font-sm); }
 
 /* Personal center */
@@ -462,8 +467,8 @@
 }
 
 .upd-nodes .sp-table th {
-  height: 40px;
-  background: transparent;
+  height: var(--size-table-row);
+  background: var(--color-canvas);
   letter-spacing: 0;
   text-transform: none;
   font-size: var(--font-xs);
@@ -493,7 +498,7 @@
 .upd-twoline span,
 .upd-twoline code {
   color: var(--color-text-muted);
-  font-size: var(--font-xs);
+  font: 400 var(--font-code)/1.5 var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -506,14 +511,15 @@
 }
 
 .upd-status i {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   flex: 0 0 auto;
   border-radius: 50%;
   background: currentColor;
 }
 
-.upd-status-ok { color: var(--color-success); }
+.upd-status-ok { color: var(--color-success-text); }
+.upd-status-ok i { background: var(--color-success); }
 
 .upd-foot {
   display: flex;
@@ -543,24 +549,7 @@
   font: inherit;
 }
 
-.upd-pager button:disabled { cursor: default; opacity: 0.4; }
-
-/* Login / register only. Other auth screens do not get this class. */
-.upd-auth .auth-panel {
-  width: min(420px, calc(100% - 32px));
-  padding: 32px 28px 28px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  align-content: start;
-}
-
-.upd-auth .auth-heading { margin-bottom: var(--space-6); }
-
-.upd-auth .auth-heading h1 {
-  font-size: var(--font-display);
-  font-weight: var(--weight-heading);
-  letter-spacing: -0.02em;
-}
+.upd-pager button:disabled { cursor: not-allowed; color: var(--color-text-faint); }
 
 @media (width < 768px) {
   .upd-page .sp-page-hero-actions { width: 100%; }
@@ -578,8 +567,6 @@
   .upd-subs .ui3-platform-row { grid-template-columns: minmax(0, 1fr) auto; }
   .upd-subs .ui3-platform-row .button { width: auto; }
   .upd-subs .del-qr { width: min(160px, 100%); }
-  .upd-nodes .upd-twoline span { display: none; }
-  .upd-auth .auth-panel { padding: 28px 20px 24px; }
 }
 
 @media (max-width: 760px) {

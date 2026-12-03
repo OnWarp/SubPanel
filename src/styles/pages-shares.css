@@ -174,10 +174,6 @@
   background: transparent;
 }
 
-.auth-page:has(.sh-public) .auth-panel {
-  width: min(560px, calc(100% - 32px));
-}
-
 .auth-page:has(.sh-public) .auth-heading h1,
 .sh-meta dd,
 .sh-nodes li,

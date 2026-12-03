@@ -20,8 +20,8 @@ export function SettingsSection({ title, error, status, onRetry, children }: {
   </Section>
 }
 
-export function SettingsActionBar({ children }: { children: ReactNode }) {
-  return <div className="settings-action-bar">{children}</div>
+export function SettingsActionBar({ children, sticky = false }: { children: ReactNode; sticky?: boolean }) {
+  return <div className={sticky ? 'settings-action-bar settings-action-bar-sticky' : 'settings-action-bar'}>{children}</div>
 }
 
 type SettingsIconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'className' | 'type'> & {

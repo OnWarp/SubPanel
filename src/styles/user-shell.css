@@ -6,7 +6,7 @@
 .user-subscription-main { min-width: 0; flex: 1; display: grid; gap: 16px; }
 .user-link-code { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-inset); background: var(--color-code-bg); font: 400 var(--font-code)/1.5 var(--font-mono); overflow-wrap: anywhere; }
 .user-link-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.user-qr { flex: 0 0 180px; }
+.user-qr { flex: 0 0 180px; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
 .user-qr img { display: block; max-width: 100%; height: auto; }
 .user-account-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .user-account-card .security-form { padding: 0; }

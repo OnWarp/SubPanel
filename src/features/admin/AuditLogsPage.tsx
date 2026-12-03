@@ -1,3 +1,4 @@
+import { ListPage } from '../../ui/patterns/ListPage'
 import { useCallback, useEffect, useState } from 'react'
 import { peekApi, watchApi } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
@@ -5,8 +6,6 @@ import { DateTimeInput, Input } from '../../ui/Controls'
 import { DataTable } from '../../ui/DataTable'
 import { FilterBar } from '../../ui/FilterBar'
 import { ErrorState } from '../../ui/ErrorState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
 import { ModuleTabs } from '../../ui/SectionTabs'
 
 type Log = {
@@ -53,9 +52,7 @@ export function AuditLogsPage() {
 
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <PageContainer width="list" className="system-settings-page">
-      <PageHeader title="审计日志" />
-      {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
+    <ListPage title="审计日志" className="system-settings-page" navigation={settingsNav && <ModuleTabs {...settingsNav} />}>
       <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>
@@ -67,11 +64,11 @@ export function AuditLogsPage() {
       </FilterBar>
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       <DataTable rows={logs} rowKey={(log) => log.id} empty="暂无日志" summary={`共 ${pagination.total} 条`} pagination={{ compact: true, page, pageCount: pagination.pageCount, onPageChange: setPage }} columns={[
-        { key: 'action', header: '操作', render: (log) => <strong className="ops-main">{log.action}<span className="ops-meta">{log.created_at}</span></strong> },
-        { key: 'actor_user_id', header: '管理员' },
-        { key: 'target_type', header: '目标', render: (log) => <>{log.target_type} / {log.target_id}</> },
+        { key: 'action', header: '操作', render: (log) => <strong className="ops-main"><span><span className="sp-timeline-marker" data-kind="edit" aria-hidden="true" />{log.action}</span><span className="ops-meta">{log.created_at}</span></strong> },
+        { key: 'actor_user_id', header: '管理员', render: log => <code>{log.actor_user_id}</code> },
+        { key: 'target_type', header: '目标', render: (log) => <>{log.target_type} / <code>{log.target_id}</code></> },
         { key: 'detail', header: '详情' },
       ]} />
-    </PageContainer>
+    </ListPage>
   )
 }

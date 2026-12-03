@@ -1,5 +1,5 @@
+import { Button } from '../../ui/Button'
 import { useSearchParams } from 'react-router-dom'
-import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, Input, FormSelect, Textarea, FileInput } from '../../ui/Controls'
@@ -11,7 +11,7 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { Switch } from '../../ui/Switch'
 import { ErrorState } from '../../ui/ErrorState'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge, type StatusBadgeTone } from '../../ui/StatusBadge'
@@ -453,11 +453,9 @@ export function SourcesPage() {
   ]
 
   return (
-    <PageContainer width="list">
+    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title', placement: 'inline', actions: <Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button> }}>
       <div className="page-stack resource-pages phase3-catalog sources-page">
       <section className="catalog-data-section" aria-labelledby="sources-title">
-        <PageHeader placement="inline" id="sources-title" title="来源" actions={<button ref={createButton} className="button primary" type="button" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</button>} />
-        <AdminModuleTabs />
         <FilterBar className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索名称或主机" value={query} onChange={q => updateFilters({ q })} />
@@ -507,7 +505,8 @@ export function SourcesPage() {
             <p className="dialog-note">格式 {formatLabel(editor.detectedFormat)} · 最近同步 {formatDate(editor.lastSuccessAt)}</p>
             <ImportWarnings warnings={editor.warnings} />
             {editor.sync?.firstFailureAt && <p>首次失败 {formatDate(editor.sync.firstFailureAt)} · 连续失败 {editor.sync.consecutiveFailures} 次</p>}
-            <ul>{syncRuns?.map((run) => <li key={run.id}>{formatDate(run.started_at)} · {run.status === 'success' ? '成功' : run.status === 'failed' ? '失败' : '已取消'}
+            <ul>{syncRuns?.map((run) => <li key={run.id}><span className="sp-timeline-marker"
+              data-kind={run.status === 'success' ? 'done' : run.status === 'failed' ? 'danger' : 'skipped'} aria-hidden="true" />{formatDate(run.started_at)} · {run.status === 'success' ? '成功' : run.status === 'failed' ? '失败' : '已取消'}
               {run.details.httpStatus && ` · HTTP ${run.details.httpStatus}`}{run.details.durationMs !== undefined && ` · ${run.details.durationMs} ms`}
               {run.details.errorCode && ` · ${run.details.errorCode}`}
               {run.details.added !== undefined && ` · 新增 ${run.details.added} / 更新 ${run.details.updated} / 失效 ${run.details.missing}`}
@@ -558,7 +557,7 @@ export function SourcesPage() {
         busy={busy} onClose={() => setPendingBatch(null)}
         onConfirm={() => { if (pendingBatch) return executeBatch(pendingBatch) }} />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 
   async function executeSingleRefresh(source: CatalogSource) {

@@ -6,9 +6,8 @@ import { AssignPlanDialog } from '../plans/AssignPlanDialog'
 import { DataTable } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
+import { DetailPage } from '../../ui/patterns/DetailPage'
 import { DetailTabs } from '../../ui/SectionTabs'
-import { PageHeader } from '../../ui/PageHeader'
 import { StatusPill } from '../../ui/StatusPill'
 import { useBindingDetails } from '../delivery/UserSubscriptionPlan'
 import { UserProfileSettings } from './UserProfileSettings'
@@ -37,14 +36,13 @@ function UserDetail({ id }: { id: string }) {
       .catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [id, revision])
-  return <PageContainer width="detail">
-    <PageHeader placement="inline" title={user?.email || user?.username || '用户详情'}
-      leading={<Link to="/users">← 返回用户管理</Link>}
+  return <DetailPage title={user?.email || user?.username || '用户详情'}
+      back={<Link to="/users">← 返回用户管理</Link>}
       actions={user && <>
         <Link to={`/activity-events?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>
         <Button variant="primary" onClick={() => setAssigning(true)}>分配套餐</Button>
       </>}
-      status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>} />
+      status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>}>
     {error ? <ErrorState message="加载用户失败" onRetry={() => { setError(false); setRevision(value => value + 1) }} />
       : !user ? <LoadingState label="正在加载用户" /> : <>
         <DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />
@@ -59,7 +57,7 @@ function UserDetail({ id }: { id: string }) {
         {assigning && <AssignPlanDialog targets={[{ id: user.id, label: user.username }]}
           onClose={() => setAssigning(false)} onAssigned={() => setPlansRevision(value => value + 1)} />}
       </>}
-  </PageContainer>
+  </DetailPage>
 }
 
 export function UserDetailPage() {

@@ -1,3 +1,4 @@
+import { Timeline, type TimelineStep } from '../../ui/Timeline'
 import { useEffect, useRef, useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
@@ -25,6 +26,7 @@ type Job = {
 }
 type Item = { id: string; outcome: 'applied' | 'failed' | null; errorCode: string | null; copyId: string | null }
 const label = { assign: '绑定模板', renew: '续期授权', pause: '暂停授权', revoke: '撤销授权', copy: '已停用的批量操作', enable: '启用订阅', disable: '停用订阅', plan: '更换计划', binding: '更换配置' }
+const jobKind = { queued: 'thinking', running: 'edit', failed: 'danger', cancelled: 'skipped', completed: 'done' } as const satisfies Record<string, TimelineStep['kind']>
 const status = { queued: '待执行', running: '执行中', failed: '有失败', cancelled: '已取消', completed: '已完成' }
 
 type Props = {
@@ -145,7 +147,13 @@ export function SubscriptionBatchJobs({ request, choosingPlan, plans, onPreviewP
         <div className="form-stack">
           {error && <StatusMessage tone="error">{error}</StatusMessage>}
           {job ? <>
-            <p role="status">{job.action && label[job.action]} · {status[job.status]} · 已处理 {job.processed}/{job.total} · 失败 {job.failures}</p>
+            <div role="status">
+              <Timeline aria-label="批量任务进度" steps={[{ key: job.id, kind: jobKind[job.status],
+                state: job.status === 'queued' ? 'pending' : job.status === 'running' ? 'active' : 'done',
+                label: job.action ? `${label[job.action]} · ${status[job.status]}` : status[job.status],
+              }]} />
+              <p>已处理 {job.processed}/{job.total} · 失败 {job.failures}</p>
+            </div>
             {job.errorCode && <StatusMessage tone="error">{job.action === 'copy' ? job.errorCode : `${job.errorCode} · 可重新预览未完成项`}</StatusMessage>}
             <div className="data-header-actions">
               {(job.status === 'queued' || job.status === 'running') ? <>
@@ -206,6 +214,7 @@ export function SubscriptionBatchJobs({ request, choosingPlan, plans, onPreviewP
           return `${before ? date(before.expires_at) : '无授权'} → ${date(after.expires_at)}`
         }).join('、')}</li>)}</ul>}
       {review && <div>
+        <Timeline aria-label="批量任务核对" steps={[{ key: review.preview.previewId, kind: 'grep', state: 'done', label: '批量影响预览' }]} />
         <p>{review.preview.platforms.length
           ? `可能失效的平台产物：${review.preview.platforms.map(id => platforms[id]).join('、')}`
           : '预计无平台产物失效'}</p>

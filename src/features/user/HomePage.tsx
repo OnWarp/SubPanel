@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem } from '../../../shared/home-shortcuts'
@@ -8,8 +8,6 @@ import { userDestinationMap } from '../../app/user-destinations'
 import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
 import { QuickEntryCard } from '../../ui/QuickEntryCard'
 import { StatCard } from '../../ui/StatCard'
 import { StatusPill } from '../../ui/StatusPill'
@@ -129,8 +127,8 @@ function ServiceSummary({ overview, failed, onRedeem }: {
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
     <h2 id="home-identity">服务摘要</h2>
     {overview ? <div className="identity-stats">
-      <StatCard label={<>有效订阅<ChevronRight size={16} aria-hidden="true" /></>} value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
-      <StatCard label={<>可用节点<ChevronRight size={16} aria-hidden="true" /></>} value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
+      <StatCard label="有效订阅" value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
+      <StatCard label="可用节点" value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
     {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
@@ -169,21 +167,20 @@ function AccountHome({ user }: { user: UserSummary }) {
   const overview = useHomeResource<PlanOverview>('/api/me/overview', overviewRevision)
   const shortcuts = useHomeResource<{ items: HomeShortcutItem[] }>('/api/me/home-shortcuts')
   return <>
-    <HomeNotices user={user} />
     <ServiceSummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
     <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
       onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
+    <HomeNotices user={user} />
     {shortcuts.failed ? <InlineMessage tone="error">加载快捷入口失败</InlineMessage> : <HomeShortcuts items={shortcuts.data?.items ?? []} />}
   </>
 }
 
 export function HomePage() {
   const { user } = useSession()
-  return <PageContainer width="list">
+  return <ListPage title="首页" header={{ actions: <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
     <div className="page-stack nav-home upd-page upd-home">
-      <PageHeader title="首页" actions={<Link className="button primary" to="/subscriptions">打开订阅</Link>} />
       {user ? <AccountHome key={`${user.role}:${user.id}`} user={user} /> : <LoadingState label="正在加载摘要" />}
     </div>
-  </PageContainer>
+  </ListPage>
 }

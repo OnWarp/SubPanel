@@ -11,8 +11,7 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -113,11 +112,8 @@ export function TicketsPage() {
   }
 
   return (
-    <PageContainer width="list">
-      <PageHeader
-        title="工单"
-        actions={<button className="button primary" type="button" onClick={openCreate}><Plus aria-hidden="true" size={17} />新建工单</button>}
-      />
+    <ListPage title="工单"
+        actions={<Button variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />新建工单</Button>}>
 
       {loading && tickets.length === 0 ? <LoadingState label="正在加载工单" /> : null}
       {!loading && loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : null}
@@ -183,6 +179,6 @@ export function TicketsPage() {
           </FormField>
         </form>
       </Dialog>
-    </PageContainer>
+    </ListPage>
   )
 }

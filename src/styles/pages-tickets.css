@@ -22,7 +22,7 @@
 
 @media (hover: hover) {
   .tk-title-link:hover {
-    color: var(--color-primary);
+    color: var(--color-accent-text);
   }
 }
 
@@ -60,7 +60,7 @@
 .tk-thread-title h2 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--font-title);
+  font-size: var(--font-lg);
   font-weight: var(--weight-heading);
   line-height: 1.2;
 }
@@ -70,9 +70,14 @@
   font-size: var(--font-xs);
 }
 
+.tk-thread > .sp-timeline {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
 .tk-replies {
   display: grid;
-  gap: 0;
+  gap: var(--space-3);
   margin: 0;
   padding: var(--space-2) 20px var(--space-4);
   list-style: none;
@@ -83,19 +88,13 @@
   max-width: 100%;
   gap: 6px;
   margin: 0;
-  padding: var(--space-3) 0;
-  border: 0;
-  border-top: 1px solid var(--color-border);
-  border-radius: 0;
-  background: transparent;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
-.tk-message-user,
-.tk-message-admin {
-  margin: 0;
-  border-color: var(--color-border);
-  background: transparent;
-}
+.tk-message-admin { background: var(--color-canvas); }
 
 .tk-message-head {
   display: flex;
@@ -109,20 +108,26 @@
 
 .tk-message-head strong {
   color: var(--color-text);
+  font-size: var(--font-md);
+  font-weight: var(--weight-medium);
 }
 
 .tk-message-body {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  line-height: var(--leading-body);
+  font-size: var(--font-md);
+  line-height: 1.6;
 }
 
 .tk-composer {
   position: sticky;
   z-index: 2;
-  bottom: var(--space-3);
-  padding: 20px;
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 .tk-closed-hint {
@@ -217,6 +222,16 @@
   gap: var(--space-4);
 }
 
+.ntc-unread {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-primary);
+  vertical-align: middle;
+}
+
 .ntc-card {
   padding: var(--space-5);
 }
@@ -297,7 +312,7 @@
   }
 
   .admin-layout .tk-detail :is(.tk-thread-head, .tk-replies, .tk-composer) {
-    padding-inline: 0;
+    padding-inline: var(--space-3);
   }
 
   .tk-message {

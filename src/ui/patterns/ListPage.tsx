@@ -5,14 +5,16 @@ import { PageContainer } from '../PageContainer'
 import { PageHeader } from '../PageHeader'
 import { Pagination } from '../Pagination'
 
-export function ListPage({ title, navigation, actions, children }: {
+export function ListPage({ title, navigation, actions, header, className, children }: {
   title: string
   navigation?: ReactNode
   actions?: ReactNode
+  header?: Pick<ComponentProps<typeof PageHeader>, 'actions' | 'id' | 'placement' | 'status'>
+  className?: string
   children: ReactNode
 }) {
-  return <PageContainer width="list">
-    <PageHeader title={title} />
+  return <PageContainer width="list" className={className}>
+    <PageHeader title={title} {...header} />
     {navigation}
     <section className="content-stack" aria-label={title}>
       {actions && <div className="content-page-actions">{actions}</div>}

@@ -124,7 +124,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(page.getByRole('link', { name: '订阅', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: '我的', exact: true })).toBeVisible()
-    const link = page.locator('.del-link-text')
+    const link = page.getByRole('region', { name: '聚合订阅' }).locator('.del-link-text')
     await expect(link).toHaveText(/\/s\/••••••••$/u)
     await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
@@ -156,6 +156,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
 
     const packages = page.locator('.upd-sub-package')
     await expect(packages).toHaveCount(1)
+    await expect(packages.locator('.del-link-text')).toHaveText(/\/s\/••••••••$/u)
     await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0)
 
     await page.route('**/api/me/subscriptions?view=account', async route => {

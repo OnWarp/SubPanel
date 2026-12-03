@@ -1,3 +1,5 @@
+.catalog-node-address { font: 400 var(--font-code)/1.5 var(--font-mono); }
+
 .catalog-data-section {
   display: grid;
   min-width: 0;
@@ -8,6 +10,13 @@
 
 .catalog-data-section .sp-table-flat .sp-table :is(th, td):first-child { padding-inline-start: 0; }
 .catalog-data-section .sp-table-flat .sp-table :is(th, td):last-child { padding-inline-end: 0; }
+
+.catalog-data-section .batch-toolbar {
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
 
 .catalog-filters .sp-search {
   flex: 1 1 180px;
