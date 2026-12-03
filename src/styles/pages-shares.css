@@ -49,11 +49,13 @@
 }
 
 .sh-list-title {
-  font-weight: 600;
+  font-weight: var(--weight-heading);
 }
 
 .sh-form input,
 .sh-manual input {
+  line-height: var(--leading-body);
+  font-size: var(--font-code);
   width: 100%;
   min-width: 0;
   min-height: 36px;
@@ -152,7 +154,7 @@
   content: attr(data-label);
   color: var(--color-text-muted);
   font-size: var(--font-xs);
-  font-weight: 600;
+  font-weight: var(--weight-regular);
   letter-spacing: .04em;
 }
 
@@ -204,7 +206,7 @@
 .sh-meta dt {
   color: var(--color-text-muted);
   font-size: var(--font-xs);
-  font-weight: 600;
+  font-weight: var(--weight-regular);
   letter-spacing: .08em;
 }
 
@@ -258,7 +260,7 @@
 }
 
 .sh-client span {
-  font-weight: 600;
+  font-weight: var(--weight-regular);
 }
 
 .auth-panel .sh-client-actions .button {

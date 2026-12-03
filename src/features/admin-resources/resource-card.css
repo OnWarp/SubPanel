@@ -32,7 +32,7 @@
 
 .resource-card-name strong {
   color: var(--color-text);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .resource-card-select-all {

@@ -53,7 +53,7 @@
 
 .ops-page .ops-main {
   display: block;
-  font-weight: 600;
+  font-weight: var(--weight-heading);
 }
 
 .ops-page .ops-meta {
@@ -61,7 +61,7 @@
   margin-top: .2rem;
   color: var(--color-text-muted);
   font-size: .8125rem;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .ops-footer {
@@ -88,11 +88,10 @@
   margin: .25rem 0;
   padding: .25rem;
   min-width: 7rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-inset);
   background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: var(--shadow-float);
 }
 
 .ops-action-popover:popover-open {
@@ -110,7 +109,6 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  box-shadow: none;
   color: var(--color-text);
   font-weight: var(--weight-medium);
   text-align: start;
@@ -274,7 +272,7 @@
 .template-table tr > :first-child { padding-inline-start: 0; }
 .template-table tr > :last-child { padding-inline-end: 0; }
 .template-table .template-actions { flex-wrap: nowrap; }
-.template-table th[scope="row"] { font-weight: 600; }
+.template-table th[scope="row"] { font-weight: var(--weight-medium); }
 
 .template-editor-grid {
   display: grid;

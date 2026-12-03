@@ -21,7 +21,7 @@
   flex: 0 0 auto;
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-subtle);
 }
 
@@ -34,6 +34,7 @@
 
 .upd-mine-display-name,
 .upd-mine-username {
+  font-weight: var(--weight-heading);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -75,7 +76,7 @@
 
 .upd-mine-profile-text strong {
   font-size: 19px;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -115,9 +116,9 @@
 }
 
 .upd-mine-date strong {
-  font-size: 30px;
+  font-size: var(--font-display);
   font-weight: var(--weight-semibold);
-  line-height: 1.15;
+  line-height: var(--leading-display);
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
@@ -167,7 +168,7 @@
 .upd-mine-count {
   margin: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-mine-count strong {
@@ -254,7 +255,7 @@
 .upd-plans-stats dd {
   margin: 0;
   font-size: var(--font-title);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   font-variant-numeric: tabular-nums;
 }
 
@@ -330,7 +331,7 @@
 .upd-plan-card-head strong {
   min-width: 0;
   font-size: var(--font-lg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -382,7 +383,7 @@
   align-items: center;
   gap: 2px;
   color: var(--color-accent-text);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
 }
 
 .upd-plan-skeleton .upd-plan-card { display: grid; place-items: center; min-height: 96px; }
@@ -402,7 +403,7 @@
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -442,7 +443,7 @@
 .upd-plan-groups h2 {
   margin: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
 }
 
 .upd-plan-group-list {
@@ -496,7 +497,7 @@
 .upd-sub-packages h2 {
   margin: 0 0 var(--space-2);
   font-size: var(--font-md);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
 }
 
 .upd-sub-package-list {
@@ -532,7 +533,7 @@
 .upd-sub-package strong {
   min-width: 0;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -564,7 +565,7 @@
 }
 
 .upd-redeem-detail dt { color: var(--color-text-muted); }
-.upd-redeem-detail dd { margin: 0; font-weight: var(--weight-medium); }
+.upd-redeem-detail dd { margin: 0; font-weight: var(--weight-regular); }
 
 @media (width < 768px) {
   .page-stack.upd-mine,
@@ -572,14 +573,12 @@
 
   .upd-mine-overview-top { padding: 16px; }
   .upd-mine-overview-link { padding: var(--space-3) 16px; }
-  .upd-mine-date strong { font-size: 28px; }
   .upd-plan-card { padding: 14px 16px; }
   .upd-plan-detail { padding: 16px; }
   .upd-plan-filters { gap: var(--space-3); }
 }
 
 @media (width < 400px) {
-  .upd-mine-date strong { font-size: 26px; }
   .upd-plans-stats dd { font-size: var(--font-lg); }
 }
 

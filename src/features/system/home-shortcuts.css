@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-weight: 500;
+  font-weight: var(--weight-heading);
 }
 
 .home-shortcut-internal-meta,
@@ -54,7 +54,7 @@
 
 .home-shortcut-field label {
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .home-shortcut-field input,
@@ -93,7 +93,7 @@
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: var(--weight-regular);
 }
 
 .external-indicator {

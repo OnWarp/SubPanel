@@ -122,7 +122,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-heading);
   line-height: 1.2;
 }
 .del-status-head .sp-badge { flex: 0 0 auto; }
@@ -165,7 +165,7 @@
   overflow-wrap: anywhere;
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: var(--font-sm);
+  font-size: var(--font-code);
   line-height: var(--leading-body);
   user-select: text;
 }
@@ -277,7 +277,7 @@
     content: attr(data-label);
     color: var(--color-text-muted);
     font-size: var(--font-xs);
-    font-weight: 600;
+    font-weight: var(--weight-regular);
     letter-spacing: .04em;
   }
   .del-admin .del-table .row-actions { justify-content: flex-start; }
