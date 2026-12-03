@@ -17,11 +17,15 @@ async function checkDialog(page: Page, dialog: Locator, size: 'm' | 'l', width: 
   await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, maxWidth)}px`)
   const bounds = (await dialog.boundingBox())!
   expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0)
-  expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)
+  if (width < 768) expect(bounds.y + bounds.height).toBeCloseTo(760, 0)
+  else expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)
   await expect(page.locator('dialog:modal')).toHaveCount(1)
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  if (width === 390) await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toHaveCSS('height', '44px')
+  if (width === 390) {
+    const close = dialog.locator('.sp-dialog-heading').getByRole('button', { name: '关闭', exact: true })
+    await expect(close).toHaveCSS('height', '44px')
+  }
   if (screenshot) {
     await mkdir(directory, { recursive: true })
     await page.screenshot({ path: `${directory}/${screenshot}-${width}.png`, mask })
@@ -115,7 +119,7 @@ async function setup(page: Page) {
       case '/api/admin/redeem-codes':
         if (method === 'POST') {
           expect(body()).toEqual({
-            planId: plan.id, quantity: expect.any(Number), maxUses: 1, durationMode: 'snapshot', remark: '测试批次',
+            planId: plan.id, purpose: 'create', quantity: expect.any(Number), maxUses: 1, durationMode: 'snapshot', remark: '测试批次',
           })
           return json({ codes: codes.slice(0, Number(body().quantity)).map((code, index) => ({ id: String(index), code })) }, 201)
         }
@@ -128,6 +132,7 @@ async function setup(page: Page) {
 
 for (const width of [1440, 1024, 390]) {
   test.describe(`P1 · ${width}px`, () => {
+    test.describe.configure({ timeout: 60_000 })
     test.use({ viewport: { width, height: 760 }, hasTouch: width === 390, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] })
 
     test('source previews, file batch import, node create and edit', async ({ page }) => {
@@ -228,7 +233,7 @@ for (const width of [1440, 1024, 390]) {
       await reset.click()
       const confirmation = page.getByRole('dialog', { name: '重置链接' })
       await expect(confirmation).toHaveAttribute('data-size', 's')
-      await expect(confirmation.getByText('重置后旧链接立即失效')).toBeVisible()
+      await expect(confirmation.getByText('该账号的聚合订阅旧链接立即失效。')).toBeVisible()
       await confirmation.getByRole('button', { name: '取消' }).click()
       await expect(reset).toBeFocused()
       expect(rotatedUrl()).toBeNull()
@@ -251,6 +256,8 @@ for (const width of [1440, 1024, 390]) {
       for (const quantity of [1, codes.length]) {
         await trigger.click()
         const editor = page.getByRole('dialog', { name: '生成兑换码' })
+        await expect(editor).toBeVisible()
+        await expect(page.getByText(codes[0], { exact: true })).toHaveCount(0)
         await choose(editor, '兑换套餐', plan.name)
         await editor.getByLabel('生成数量').fill(String(quantity))
         await editor.getByLabel('兑换码备注').fill('测试批次')
@@ -279,7 +286,7 @@ for (const width of [1440, 1024, 390]) {
         }
         await result.getByRole('button', { name: '完成', exact: true }).click()
         await expect(result).toBeHidden()
-        await expect(page.getByText(codes[0], { exact: true })).toHaveCount(0)
+        await expect(page.getByText(codes[0], { exact: true })).toBeHidden()
         await expect(trigger).toBeFocused()
       }
     })

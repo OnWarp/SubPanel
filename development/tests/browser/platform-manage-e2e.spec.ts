@@ -94,7 +94,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
     await expect(page).toHaveURL(/\/home$/)
     await page.getByRole('link', { name: '订阅', exact: true }).click()
     await expect(page).toHaveURL(/\/subscriptions$/)
-    await page.getByRole('button', { name: '复制', exact: true }).click()
+    await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
     await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
     const link = await clipboard()

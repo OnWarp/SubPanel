@@ -30,7 +30,7 @@ for (const width of [1440, 390]) {
       await expect(dialog).toHaveAttribute('aria-modal', 'true')
       await expect(dialog.getByLabel('标题')).toBeFocused()
       await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, 520)}px`)
-      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', '10px')
+      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', width === 390 ? '10px 10px 0px 0px' : '10px')
       await expect(page.locator('.workspace-content')).toHaveCSS('overflow-y', 'hidden')
       await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       expect(await trigger.evaluate(element => {
@@ -103,10 +103,14 @@ for (const width of [1440, 390]) {
       await expect(drawer).toBeVisible()
 
       await page.setViewportSize({ width, height: 310 })
+      if (width === 390) await expect(drawer).toHaveCSS('--dialog-viewport-height', '310px')
       const body = drawer.locator('.sp-dialog-body')
-      await body.hover()
-      await page.mouse.wheel(0, 250)
-      await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      await expect.poll(() => body.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+      await expect(async () => {
+        await body.hover()
+        await page.mouse.wheel(0, 250)
+        await expect(body).not.toHaveJSProperty('scrollTop', 0, { timeout: 500 })
+      }).toPass({ timeout: 5_000 })
       await page.keyboard.press('Escape')
       await drawer.getByRole('button', { name: '放弃更改' }).click()
       await expect(drawer).toBeHidden()
