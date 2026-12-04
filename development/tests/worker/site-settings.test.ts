@@ -1,3 +1,9 @@
+import { AssetService } from '../../../worker/site/asset-service'
+import { DEFAULT_SITE_BRAND } from '../../../shared/site-brand'
+import { sanitizeBrandImage } from '../../../worker/site/image-codec'
+import { PublicSiteConfigService } from '../../../worker/site/public-config-service'
+import { BLUE_JPEG, BLUE_PNG, BLUE_WEBP, GREEN_PNG, INTERLACED_PNG } from '../fixtures/site-images'
+import siteAssetsSql from '../../../migrations/0054_site_assets.sql?raw'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import migrationSql from '../../../migrations/0051_site_settings.sql?raw'
@@ -21,6 +27,7 @@ const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch
 
 async function applySiteMigration() {
   await db.batch(splitSqlStatements(migrationSql).map((sql) => db.prepare(sql)))
+  await db.batch(splitSqlStatements(siteAssetsSql).map((sql) => db.prepare(sql)))
 }
 
 beforeEach(async () => {
@@ -147,4 +154,92 @@ it('rejects an unknown host and accepts a forwarded host only from a configured 
     headers: { cookie: admin, 'x-forwarded-host': 'sub.warp.dpdns.org', 'cf-connecting-ip': '192.0.2.11' },
   })
   expect(wrongPeer.status).toBe(404)
+})
+
+function imageBytes(base64: string) {
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+}
+
+it.each([['PNG', BLUE_PNG], ['JPEG', BLUE_JPEG], ['WebP', BLUE_WEBP]])('decodes and re-encodes %s assets as metadata-free PNG', async (_, source) => {
+  const clean = await sanitizeBrandImage('logo', imageBytes(source))
+  expect(clean.mime).toBe('image/png')
+  expect(clean.bytes.slice(0, 8)).toEqual(imageBytes('iVBORw0KGgo='))
+  expect(new TextDecoder().decode(clean.bytes)).not.toContain('pHYs')
+  expect((await sanitizeBrandImage('logo', clean.bytes)).bytes).toEqual(clean.bytes)
+})
+
+it('preserves pixels from interlaced PNG and PNG-backed ICO files', async () => {
+  const clean = await sanitizeBrandImage('logo', imageBytes(BLUE_PNG))
+  const interlaced = await sanitizeBrandImage('logo', imageBytes(INTERLACED_PNG))
+  expect(interlaced.bytes).toEqual(clean.bytes)
+
+  const png = imageBytes(BLUE_PNG)
+  const ico = new Uint8Array(22 + png.length)
+  ico.set([0, 0, 1, 0, 1, 0, 8, 8])
+  const header = new DataView(ico.buffer)
+  header.setUint32(14, png.length, true)
+  header.setUint32(18, 22, true)
+  ico.set(png, 22)
+  expect((await sanitizeBrandImage('favicon', ico)).bytes).toEqual(clean.bytes)
+})
+
+it('rejects malformed, oversized and disguised images', async () => {
+  await expect(sanitizeBrandImage('logo', new TextEncoder().encode('<svg/>'))).rejects.toMatchObject({ status: 400 })
+  await expect(sanitizeBrandImage('favicon', new Uint8Array(512 * 1024 + 1))).rejects.toMatchObject({ status: 400 })
+  await expect(sanitizeBrandImage('logo', imageBytes(BLUE_WEBP).subarray(0, 38))).rejects.toMatchObject({ status: 400 })
+  const large = imageBytes(BLUE_WEBP)
+  large[26] = 0xff
+  large[27] = 0x3f
+  await expect(sanitizeBrandImage('logo', large)).rejects.toThrow('图片像素过多')
+})
+
+it('publishes a display-only projection and revalidates it when image references change', async () => {
+  const admin = await login()
+  const upload = (body: Uint8Array<ArrayBuffer>) => fetchApi('/api/admin/site/assets?kind=logo', {
+    method: 'POST', headers: { cookie: admin, origin: TEST_ORIGIN, 'content-type': 'image/png' }, body,
+  })
+
+  const before = await fetchApi('/api/public/site')
+  const tag = before.headers.get('etag')!
+  expect(await before.json()).toEqual(DEFAULT_SITE_BRAND)
+  expect(before.headers.get('cache-control')).toContain('s-maxage=15')
+  expect((await fetchApi('/api/public/site', { headers: { 'if-none-match': `W/${tag}` } })).status).toBe(304)
+  expect((await fetchApi('/api/admin/site/assets?kind=logo', {
+    method: 'POST', headers: { origin: TEST_ORIGIN }, body: imageBytes(BLUE_PNG),
+  })).status).toBe(401)
+  const uploaded = await upload(imageBytes(BLUE_PNG))
+  expect(uploaded.status).toBe(201)
+  expect(uploaded.headers.get('cache-control')).toBe('no-store')
+  const { asset } = await uploaded.json<{ asset: { id: string; url: string } }>()
+  const repeated = await (await upload(imageBytes(BLUE_PNG))).json<{ asset: typeof asset }>()
+  expect(repeated.asset).toEqual(asset)
+  expect((await fetchApi('/api/public/site', { headers: { 'if-none-match': tag } })).status).toBe(304)
+
+  const save = (data: Record<string, unknown>, version: number) => fetchApi('/api/admin/site/settings', jsonRequest(data, {
+    method: 'PATCH', headers: { cookie: admin, 'if-match': `"${version}"` },
+  }))
+  const invalidColor = await save({ accentColor: '#eee' }, 1)
+  expect(await invalidColor.json()).toMatchObject({ error: { details: { field: 'accentColor' } } })
+  expect((await save({ siteName: 'Brand test', logoAssetId: asset.id, accentColor: '#369' }, 1)).status).toBe(200)
+  const after = await fetchApi('/api/public/site', { headers: { 'if-none-match': tag } })
+  expect(after.status).toBe(200)
+  expect(await after.json()).toEqual({ ...DEFAULT_SITE_BRAND, siteName: 'Brand test', logoUrl: asset.url, accentColor: '#336699' })
+  const image = await fetchApi(asset.url)
+  expect(image.headers.get('content-type')).toBe('image/png')
+  expect(image.headers.get('cache-control')).toContain('immutable')
+  expect(new Uint8Array(await image.arrayBuffer())).toEqual((await sanitizeBrandImage('logo', imageBytes(BLUE_PNG))).bytes)
+  const { asset: replacement } = await (await upload(imageBytes(GREEN_PNG))).json<{ asset: typeof asset }>()
+  expect(replacement.url).not.toBe(asset.url)
+  expect((await save({ logoAssetId: replacement.id }, 1)).status).toBe(412)
+  expect((await save({ logoAssetId: replacement.id }, 2)).status).toBe(200)
+  const readFromAnotherService = new PublicSiteConfigService(db)
+  expect((await readFromAnotherService.get()).logoUrl).toBe(replacement.url)
+  expect(await readFromAnotherService.mailBrand()).toEqual({
+    siteName: 'Brand test', logoUrl: `https://sub.warp.dpdns.org${replacement.url}`,
+  })
+  expect((await fetchApi(asset.url)).status).toBe(200)
+  await db.prepare("UPDATE site_assets SET retain_until = '2000-01-01T00:00:00.000Z'").run()
+  await new AssetService(db, env.DATA).cleanup()
+  expect((await fetchApi(asset.url)).status).toBe(404)
+  expect((await fetchApi(replacement.url)).status).toBe(200)
 })

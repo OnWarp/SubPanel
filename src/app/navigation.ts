@@ -47,6 +47,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/system/registration', label: '注册设置' },
       { to: '/system/mail', label: '邮件设置' },
       { to: '/system/notifications', label: '通知' },
+      { to: '/system/site', label: '站点设置' },
       { to: '/system/distribution', label: '订阅分发' },
       { to: '/system/user-settings', label: '用户端设置' },
       { to: '/system/user-navigation', label: '用户导航' },
@@ -61,7 +62,7 @@ const contentModulePaths = new Set([
   '/users', '/invites', '/users/recycle-bin',
   '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/catalog/apps',
   '/plans', '/delivery/shares', '/delivery/redemptions',
-  '/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/user-settings', '/system/user-navigation', '/system/agent', '/system/status', '/audit-logs',
+  '/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/site', '/system/user-settings', '/system/user-navigation', '/system/agent', '/system/status', '/audit-logs',
   '/delivery/tickets', '/operations/notices', '/kb/manage',
 ])
 

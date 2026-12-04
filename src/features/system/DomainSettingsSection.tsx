@@ -143,12 +143,12 @@ function formatTime(value: string | null): string {
   return date.toLocaleString('zh-CN', { hour12: false })
 }
 
-function domainTabTo(kind: DomainKind, search: string): string {
+function domainTabTo(kind: DomainKind, search: string, pathname: string): string {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
   if (kind === 'subscription') params.set('domainKind', 'subscription')
   else params.delete('domainKind')
   const next = params.toString()
-  return `/system/distribution${next ? `?${next}` : ''}`
+  return `${pathname}${next ? `?${next}` : ''}`
 }
 
 function verificationOf(value: string | undefined): VerificationStatus {
@@ -404,15 +404,15 @@ async function readDomainProof(hostname: string, nonce: string, signal: AbortSig
   }
 }
 
-export function DomainSettingsSection() {
-  const { search } = useLocation()
+export function DomainSettingsSection({ showPlatforms = true }: { showPlatforms?: boolean }) {
+  const { search, pathname } = useLocation()
   const kind: DomainKind = new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel'
   const [domains, setDomains] = useState<DomainsResponse | null>(() => {
     const cached = peekApi<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains')
     return cached ? normalizeResponse(cached) : null
   })
   const [platforms, setPlatforms] = useState<PlatformItem[] | null>(() => peekApi<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms')?.platforms ?? null)
-  const [loading, setLoading] = useState(() => peekApi('/api/admin/system/domains') === undefined || peekApi('/api/admin/system/subscription-platforms') === undefined)
+  const [loading, setLoading] = useState(() => peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
   const [loadError, setLoadError] = useState('')
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
@@ -431,12 +431,12 @@ export function DomainSettingsSection() {
   const verifyAbortRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async () => {
-    setLoading(peekApi('/api/admin/system/domains') === undefined || peekApi('/api/admin/system/subscription-platforms') === undefined)
+    setLoading(peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
     setLoadError('')
     try {
       await readData((read) => Promise.all([
         read<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains'),
-        read<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms'),
+        showPlatforms ? read<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms') : Promise.resolve({ platforms: [] }),
       ]), ([domainData, platformData]) => {
         setDomains(normalizeResponse(domainData))
         setPlatforms(platformData.platforms)
@@ -447,7 +447,7 @@ export function DomainSettingsSection() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [showPlatforms])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -702,7 +702,7 @@ export function DomainSettingsSection() {
           {restrictionFeedback && <InlineMessage tone={restrictionFeedback.tone}>{restrictionFeedback.text}</InlineMessage>}
         </FormGroup>
       ) : null}
-      {domains ? (
+      {showPlatforms && domains ? (
         <FormGroup id="sys-platform-title" title="订阅平台展示" hintTip="关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式">
           {platforms ? (
             <>
@@ -738,9 +738,9 @@ export function DomainSettingsSection() {
         </FormGroup>
       ) : null}
 
-      <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search)} tabs={[
-        { to: domainTabTo('panel', search), label: '面板域名' },
-        { to: domainTabTo('subscription', search), label: '订阅域名' },
+      <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
+        { to: domainTabTo('panel', search, pathname), label: '面板域名' },
+        { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
       ]} />
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
         <div className="sys-domain-panel-head">

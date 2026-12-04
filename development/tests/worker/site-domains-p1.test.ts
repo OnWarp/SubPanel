@@ -1,3 +1,4 @@
+import siteAssetsSql from '../../../migrations/0054_site_assets.sql?raw'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import migrationSql from '../../../migrations/0051_site_settings.sql?raw'
@@ -20,6 +21,7 @@ let admin = ''
 
 async function applySiteMigration() {
   await db.batch(splitSqlStatements(migrationSql).map((sql) => db.prepare(sql)))
+  await db.batch(splitSqlStatements(siteAssetsSql).map((sql) => db.prepare(sql)))
 }
 
 async function snapshot() {

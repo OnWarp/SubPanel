@@ -1,3 +1,4 @@
+import { SiteSettingsSection } from './SiteSettingsSection'
 import { AgentAccessSection } from './AgentAccessSection'
 import { Timeline } from '../../ui/Timeline'
 import { UserNavigationSection } from './UserNavigationSection'
@@ -483,7 +484,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'user-navigation', 'home-shortcuts', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'user-navigation', 'home-shortcuts', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -504,6 +505,7 @@ export function SystemPage() {
       {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
+        {active === 'site' ? <SiteSettingsSection /> : null}
         {active === 'mail' ? <><MailSection /><AdminMailSection /></> : null}
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
         {active === 'notifications' ? <NotificationSection /> : null}

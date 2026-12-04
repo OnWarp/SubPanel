@@ -797,6 +797,11 @@
       "action": "shares_revoke"
     },
     {
+      "endpoint": "POST /api/admin/site/assets",
+      "module": "系统管理",
+      "action": "site_assets_upload"
+    },
+    {
       "endpoint": "POST /api/admin/system/agent/approvals/:id",
       "module": "MCP 管理",
       "action": "agent_approval_decide"
@@ -1136,6 +1141,7 @@
     "shares_disable",
     "shares_list",
     "shares_revoke",
+    "site_assets_upload",
     "site_settings_list",
     "site_settings_update",
     "stats_list",

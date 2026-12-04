@@ -15,7 +15,7 @@ export function inFamily(path: string, family: string) {
 
 // Several display routes also perform maintenance writes. Their GETs must reach the server.
 const excludedPaths = [
-  '/api/bootstrap', '/api/account', '/api/account/profile', '/api/login', '/api/setup',
+  '/api/admin/site/settings', '/api/bootstrap', '/api/account', '/api/account/profile', '/api/login', '/api/setup',
   '/api/admin/system/notifications', '/api/admin/system/user-navigation', '/api/admin/system/user-settings', '/api/user/navigation',
   '/api/admin/overview', '/api/admin/catalog/refresh-jobs',
   '/api/admin/invites', '/api/admin/invitations',
