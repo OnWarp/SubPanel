@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // DESIGN.md §4 / 附录 C dark-theme contrast check.
 // WCAG 2.2 relative luminance. No dependencies.
-// Required pairs must meet their minimum. --color-text-faint is reported
-// only: §4 gives it no target, so a miss does not fail the process.
+// Required pairs must meet their minimum.
 //
 //   node development/scripts/skin-phase6-contrast.mjs
+
+import { pathToFileURL } from 'node:url'
 
 function srgbChannel(byte) {
   const value = byte / 255
@@ -19,7 +20,7 @@ function luminance(hex) {
   return 0.2126 * srgbChannel(red) + 0.7152 * srgbChannel(green) + 0.0722 * srgbChannel(blue)
 }
 
-function contrast(foreground, background) {
+export function contrast(foreground, background) {
   const left = luminance(foreground)
   const right = luminance(background)
   const lighter = Math.max(left, right)
@@ -107,12 +108,12 @@ const pairs = [
   {
     name: 'text-faint / canvas',
     token: '--color-text-faint / --color-canvas',
-    fg: '#7D7C77',
+    fg: '#83827D',
     bg: '#1A1915',
     min: 4.5,
     claimed: null,
-    gate: false,
-    note: 'large or auxiliary text only; §4 sets no target; value not adjusted',
+    gate: true,
+    note: 'WCAG AA normal-text target set at 4.5:1; required gate',
   },
   {
     name: 'white / primary',
@@ -125,28 +126,30 @@ const pairs = [
   },
 ]
 
-let requiredFailures = 0
-process.stdout.write('skin-phase6 contrast (WCAG 2.2 relative luminance)\n\n')
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let requiredFailures = 0
+  process.stdout.write('skin-phase6 contrast (WCAG 2.2 relative luminance)\n\n')
 
-for (const pair of pairs) {
-  const ratio = contrast(pair.fg, pair.bg)
-  const shown = formatRatio(ratio)
-  const meets = ratio + 1e-9 >= pair.min
-  if (pair.gate && !meets) requiredFailures += 1
-  const status = pair.gate
-    ? (meets ? 'PASS' : 'FAIL')
-    : `REPORT ${meets ? 'meets' : 'below'} ${pair.min}:1`
-  const claimed = pair.claimed == null ? '' : `  §4 ${pair.claimed.toFixed(1)}`
-  const note = pair.note ? `  (${pair.note})` : ''
+  for (const pair of pairs) {
+    const ratio = contrast(pair.fg, pair.bg)
+    const shown = formatRatio(ratio)
+    const meets = ratio + 1e-9 >= pair.min
+    if (pair.gate && !meets) requiredFailures += 1
+    const status = pair.gate
+      ? (meets ? 'PASS' : 'FAIL')
+      : `REPORT ${meets ? 'meets' : 'below'} ${pair.min}:1`
+    const claimed = pair.claimed == null ? '' : `  §4 ${pair.claimed.toFixed(1)}`
+    const note = pair.note ? `  (${pair.note})` : ''
+    process.stdout.write(
+      `${pair.name.padEnd(26)} ${pair.fg} / ${pair.bg}  ${shown}:1  need ≥${pair.min}:1  ${status}${claimed}${note}\n`
+      + `  ${pair.token}\n`,
+    )
+  }
+
   process.stdout.write(
-    `${pair.name.padEnd(26)} ${pair.fg} / ${pair.bg}  ${shown}:1  need ≥${pair.min}:1  ${status}${claimed}${note}\n`
-    + `  ${pair.token}\n`,
+    requiredFailures === 0
+      ? '\nrequired pairs: all pass\n'
+      : `\nrequired pairs: ${requiredFailures} failed\n`,
   )
+  process.exitCode = requiredFailures === 0 ? 0 : 1
 }
-
-process.stdout.write(
-  requiredFailures === 0
-    ? '\nrequired pairs: all pass (text-faint is report-only)\n'
-    : `\nrequired pairs: ${requiredFailures} failed\n`,
-)
-process.exit(requiredFailures === 0 ? 0 : 1)

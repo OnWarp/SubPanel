@@ -216,7 +216,7 @@
   --color-code-bg: var(--color-canvas);
   --color-text: #EDECE6;               /* 14.6:1 on canvas */
   --color-text-muted: #A7A6A0;         /* 6.6:1 on surface */
-  --color-text-faint: #7D7C77;
+  --color-text-faint: #83827D;        /* 4.6:1 on canvas */
   --color-border: rgb(237 236 230 / 0.10);
   --color-border-strong: rgb(237 236 230 / 0.20);
   --color-border-control: #7D7C77;     /* 3.9:1 on surface */
