@@ -17,6 +17,7 @@ export const auditAdminMutation: MiddlewareHandler<AppEnv> = async (c,next) => {
  if (c.req.method === 'POST' && /^\/api\/admin\/users\/[^/]+\/plans\/?$/.test(c.req.path)) return next()
  if (/^\/api\/admin\/redemption-(batches|codes|records)(\/|$)/.test(c.req.path)) return next()
  await next()
+ if (c.get('adminActionAudited')) return
  if (!['POST','PUT','PATCH','DELETE'].includes(c.req.method) || c.res.status >= 400) return
  const body = c.get('validatedBody')
  const changes: Record<string, unknown> = {}

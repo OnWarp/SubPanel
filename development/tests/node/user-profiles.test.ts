@@ -190,10 +190,17 @@ it('validates effects, updates a whole group once, and rolls back on audit failu
   expect(raced.map(response => response.status).sort()).toEqual([200, 409])
   const winner = raced[0].ok ? 'allow' : 'deny'
   expect(sqlite.prepare('SELECT effect FROM user_permission_overrides').all()).toEqual([{ effect: winner }, { effect: winner }])
-  expect(sqlite.prepare("SELECT actor_user_id,target_id,detail FROM audit_logs WHERE action='patch.users.permissions'").all())
-    .toEqual([{ actor_user_id: 'usr_1', target_id: 'usr_2', detail: JSON.stringify({
-      version: 2, changes: { ...change(winner), 'knowledge.read': winner },
-    }) }])
+  const audits = sqlite.prepare("SELECT actor_user_id,target_id,detail FROM audit_logs WHERE action='patch.users.permissions'").all() as Array<{
+    actor_user_id: string, target_id: string, detail: string
+  }>
+  expect(audits).toHaveLength(1)
+  expect(audits[0]).toMatchObject({ actor_user_id: 'usr_1', target_id: 'usr_2' })
+  expect(JSON.parse(audits[0].detail)).toEqual({
+    version: 2,
+    changes: { ...change(winner), 'knowledge.read': winner },
+    source: 'web',
+    requestId: expect.any(String),
+  })
   sqlite.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture audit failure'); END;")
   expect((await group(2, 'inherit')).status).toBe(500)
   expect(sqlite.prepare('SELECT version FROM user_permission_versions').get()).toEqual({ version: 2 })

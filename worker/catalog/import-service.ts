@@ -616,6 +616,19 @@ export async function cancelSourceSync(env: DataEnv, id: string, previewId?: str
 
 const previewKey = (id: string) => `catalog:sync-preview:${id}`
 
+export async function syncPreviewIdentity(env: DataEnv, previewId: string) {
+  const raw = await env.DATA.get(previewKey(previewId))
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as { revision?: unknown; sourceId?: unknown }
+    if (typeof parsed.revision !== 'number' || typeof parsed.sourceId !== 'string') return null
+    return { revision: parsed.revision, sourceId: parsed.sourceId }
+  } catch {
+    return null
+  }
+}
+
+
 export async function previewImportDiff(
   parsed: ImportResult,
   snapshot: CatalogSnapshot,

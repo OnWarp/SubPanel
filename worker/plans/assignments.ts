@@ -33,9 +33,11 @@ function targets(input: Input) {
 const privateOwner = `(SELECT owner_user_id FROM plan_definitions
   WHERE source_type='template' AND source_id=json_extract(s.config_json,'$.templateId'))`
 
-export async function listAssignmentVersions(db: D1Database, planId: string) {
+export async function listAssignmentVersions(db: D1Database, planId: string, limit = -1, offset = 0) {
   const { results } = await db.prepare(`SELECT id,definition_version,template_version_id,created_at
-    FROM p5_plan_snapshots WHERE plan_id=? ORDER BY created_at DESC,id`).bind(planId).all()
+    FROM p5_plan_snapshots WHERE plan_id=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(planId, limit, offset).all<{
+      id: string; definition_version: number; template_version_id: string | null; created_at: number
+    }>()
   return { versions: results }
 }
 
@@ -58,7 +60,7 @@ export async function previewAssignment(db: D1Database, input: Input) {
   if (unknown.length) throw apiError(400, 'INVALID_INPUT', '部分用户不存在', { userIds: unknown })
   const candidates = results.map(user => ({
     userId: user.id, username: user.username,
-    exclusionReason: user.enabled && user.deleted_at === null ? null : 'USER_UNAVAILABLE',
+    exclusionReason: user.enabled && user.deleted_at === null ? null : 'USER_UNAVAILABLE' as const,
   }))
   const eligible = candidates.filter(candidate => !candidate.exclusionReason).length
   const config = snapshotConfig(snapshot.config_json)!
@@ -69,7 +71,8 @@ export async function previewAssignment(db: D1Database, input: Input) {
 const jobConflict = () => apiError(409, 'ASSIGNMENT_CONFLICT', '批量分配请求冲突')
 const jobView = (job: Pick<Job, 'id' | 'state'>) => ({ jobId: job.id, state: job.state })
 
-export async function submitAssignment(db: D1Database, actor: string, input: z.infer<typeof assignmentSubmit>, requestId: string) {
+export async function submitAssignment(db: D1Database, actor: string, input: z.infer<typeof assignmentSubmit>, requestId: string,
+  options?: { auditDetail?: Record<string, unknown>; statements?: (jobId: string) => D1PreparedStatement[] }) {
   const ids = targets(input)
   const remark = input.remark ?? null
   const fingerprint = await sha256Base64Url(JSON.stringify([input.planId,input.templateVersionId,ids,remark]))
@@ -98,7 +101,8 @@ export async function submitAssignment(db: D1Database, actor: string, input: z.i
       db.prepare(`INSERT INTO p5_assignment_items(job_id,user_id,state,target_session_version)
         SELECT ?,u.id,'queued',CASE WHEN u.enabled=1 AND u.deleted_at IS NULL THEN u.session_version END
         FROM json_each(?) j LEFT JOIN users u ON u.id=j.value`).bind(id,JSON.stringify(ids)),
-      auditStatement(db,actor,'plan.assignment.create','assignment_job',id,{ requestId, after: 'queued', planId: input.planId, snapshotId: input.templateVersionId, total: ids.length }),
+      ...(options?.statements?.(id) ?? []),
+      auditStatement(db,actor,'plan.assignment.create','assignment_job',id,{ requestId, after: 'queued', planId: input.planId, snapshotId: input.templateVersionId, total: ids.length, ...options?.auditDetail }),
     ])
   } catch (error) {
     if (!planBatchAborted(error)) throw error
@@ -133,15 +137,18 @@ export async function readAssignment(db: D1Database, actor: string, id: string, 
     items: rows.slice(0,limit), nextCursor: rows.length > limit ? rows[limit-1].user_id : null }
 }
 
-export async function cancelAssignment(db: D1Database, actor: string, id: string, requestId: string) {
+export async function cancelAssignment(db: D1Database, actor: string, id: string, requestId: string, source?: 'web' | 'mcp') {
   await ownedJob(db,actor,id)
   const cancellable = `id=? AND state IN ('queued','running')
     AND EXISTS (SELECT 1 FROM p5_assignment_items WHERE job_id=p5_assignment_jobs.id AND state='queued')`
+  const detail = source
+    ? `json_object('requestId',?,'before',state,'after','cancelled','source',?)`
+    : `json_object('requestId',?,'before',state,'after','cancelled')`
   await db.batch([
     db.prepare(`INSERT INTO audit_logs(id,actor_user_id,action,target_type,target_id,detail,created_at)
       SELECT ?,actor_id,'plan.assignment.cancel','assignment_job',id,
-        json_object('requestId',?,'before',state,'after','cancelled'),?
-      FROM p5_assignment_jobs WHERE ${cancellable}`).bind(crypto.randomUUID(),requestId,new Date().toISOString(),id),
+        ${detail},?
+      FROM p5_assignment_jobs WHERE ${cancellable}`).bind(crypto.randomUUID(), requestId, ...(source ? [source] : []), new Date().toISOString(), id),
     db.prepare(`UPDATE p5_assignment_jobs SET state='cancelled' WHERE ${cancellable}`).bind(id),
     db.prepare(`UPDATE p5_assignment_items SET state='cancelled',finished_at=?
       WHERE job_id=? AND state='queued' AND EXISTS (SELECT 1 FROM p5_assignment_jobs WHERE id=? AND state='cancelled')`)
@@ -159,7 +166,8 @@ const eligiblePlan = `EXISTS (SELECT 1 FROM p5_plan_snapshots s JOIN plan_defini
 
 type Target = { user_id: string; target_session_version: number | null }
 
-async function executeItem(env: DataEnv, job: Job, item: Target, planId: string, config: NonNullable<ReturnType<typeof snapshotConfig>>) {
+async function executeItem(env: DataEnv, job: Job, item: Target, planId: string, config: NonNullable<ReturnType<typeof snapshotConfig>>,
+  scope?: 'all' | readonly string[]) {
   const db = env.DB
   const userId = item.user_id
   const now = Date.now()
@@ -171,7 +179,7 @@ async function executeItem(env: DataEnv, job: Job, item: Target, planId: string,
     .bind(...userCheck,...planCheck).first<{ user_ok: number; plan_ok: number }>()
   const failure = (status: Awaited<ReturnType<typeof availability>>) =>
     !status?.user_ok ? 'USER_UNAVAILABLE' : !status.plan_ok ? 'PLAN_NOT_ASSIGNABLE' : null
-  let errorCode = failure(await availability())
+  let errorCode = scope && scope !== 'all' && !scope.includes(userId) ? 'USER_UNAVAILABLE' : failure(await availability())
   if (!errorCode) {
     try {
       const grant = await prepareInstanceGrant(env,{
@@ -212,6 +220,27 @@ async function executeItem(env: DataEnv, job: Job, item: Target, planId: string,
   ])
 }
 
+async function assignmentGrantScope(db: D1Database, jobId: string): Promise<'all' | readonly string[] | null | undefined> {
+  if (!await db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='mcp_assignment_grants'").first()) return undefined
+  const link = await db.prepare('SELECT grant_id, grant_revision FROM mcp_assignment_grants WHERE job_id=?')
+    .bind(jobId).first<{ grant_id: string; grant_revision: number }>()
+  if (!link) return undefined
+  const grant = await db.prepare(`SELECT revision, permissions, resource_scope, revoked_at, paused_at, expires_at
+    FROM mcp_grants WHERE id=?`).bind(link.grant_id).first<{
+      revision: number; permissions: string; resource_scope: string; revoked_at: number | null; paused_at: number | null; expires_at: number
+    }>()
+  let permissions: string[] = []
+  let scope: 'all' | string[] = []
+  try {
+    permissions = JSON.parse(grant?.permissions ?? '[]') as string[]
+    const parsed = JSON.parse(grant?.resource_scope ?? '{}') as { users?: 'all' | string[] }
+    scope = parsed.users === 'all' || Array.isArray(parsed.users) ? parsed.users : []
+  } catch { /* A damaged grant cannot keep allocating. */ }
+  const usable = grant && grant.revision === link.grant_revision && grant.revoked_at === null && grant.paused_at === null
+    && grant.expires_at > Date.now() && permissions.includes('plan_assignments.create')
+  return usable ? scope : null
+}
+
 export async function runAssignments(env: DataEnv) {
   const db = env.DB
   if (!await db.prepare("SELECT 1 FROM sqlite_schema WHERE name='p5_assignment_jobs'").first()) return
@@ -228,10 +257,21 @@ export async function runAssignments(env: DataEnv) {
     ON s.id=j.snapshot_id WHERE j.state='running'`).first<Job & { plan_id: string; config_json: string }>()
   if (!job) return
   const config = snapshotConfig(job.config_json)!
+  const scope = await assignmentGrantScope(db, job.id)
+  if (scope === null) {
+    const now = Date.now()
+    await db.batch([
+      db.prepare(`UPDATE p5_assignment_items SET state='cancelled',finished_at=? WHERE job_id=? AND state='queued'`).bind(now, job.id),
+      db.prepare(`UPDATE p5_assignment_jobs SET state='cancelled' WHERE id=? AND state='running'`).bind(job.id),
+      auditStatement(db, job.actor_id, 'plan.assignment.cancel', 'assignment_job', job.id,
+        { requestId: job.id, before: 'running', after: 'cancelled', reason: 'grant' }),
+    ])
+    return
+  }
   const { results } = await db.prepare(`SELECT user_id,target_session_version FROM p5_assignment_items
     WHERE job_id=? AND state='queued' ORDER BY user_id LIMIT 10`)
     .bind(job.id).all<Target>()
-  for (const item of results) await executeItem(env,job,item,job.plan_id,config)
+  for (const item of results) await executeItem(env, job, item, job.plan_id, config, scope)
   await db.batch([
     db.prepare(`UPDATE p5_assignment_jobs SET state='completed' WHERE id=? AND state='running'
       AND NOT EXISTS (SELECT 1 FROM p5_assignment_items WHERE job_id=? AND state='queued')`).bind(job.id,job.id),

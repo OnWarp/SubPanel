@@ -1,12 +1,26 @@
+import {
+  archivePlanDefinition, cancelPlanAssignment, cancelUserPlansBatchRevoke, copyAggregateSubscriptionLink,
+  copyUserPlanSubscriptionLink, createPlanAssignment, createPlanDefinition, createRedeemCodes, deletePlanDefinitionPermanent,
+  deleteRedeemCode, disableRedeemCodeBatch, duplicatePlanDefinition, listPlanDefinitionUsers, listPlanDefinitions,
+  listRedeemCodeRedemptions, listRedeemCodesAction, listUserPlanMembers, listUserPlans, pauseUserPlan, previewPlanAssignment,
+  previewPlanDefinitionGroups, previewUserPlan, readPlanAssignment, readPlanAssignmentVersions, readPlanDefinition,
+  readUserPlansBatchRevoke, removeUserPlanMember, renewUserPlan, resetAggregateSubscriptionToken, resetUserPlanToken,
+  resumeUserPlan, revokeTrafficGrantAction, revokeUserPlan, revokeUserPlansBatch, updatePlanDefinition, updateRedeemCodeAction,
+  updateUserPlan,
+} from './admin-actions.js'
+import { consumeSensitiveDelivery } from './admin-runtime.js'
+import { runPlanRevokes } from './batch-revoke.js'
+import { previewInput, previewSavedDefinition } from './definition-preview.js'
+import { executeWebAction } from '../admin/actions/web.js'
 import { assignmentInput } from './assignment-input.js'
 import { activityRecorder, recordActivity } from '../activity/events.js'
 import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
-import { assignmentPage, assignmentPreview, assignmentSubmit, cancelAssignment, listAssignmentVersions,
-  previewAssignment, readAssignment, runAssignments, submitAssignment } from './assignments.js'
+import { assignmentPage, assignmentPreview, assignmentSubmit, runAssignments } from './assignments.js'
+import { createInput, definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, pagination, versionInput } from './admin-input.js'
 import { limitPlanRequest } from './redeem-limits.js'
 import { activateInstance } from './activation.js'
 import { activationView, hasOnlyActivationGatedPlans } from './activation-state.js'
-import { readTrafficLedgers, revokeTrafficGrant } from './traffic-grants.js'
+import { readTrafficLedgers } from './traffic-grants.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -15,38 +29,14 @@ import { subscriptionNotFound } from '../delivery/user-access.js'
 import { DomainService } from '../domains/domain-service.js'
 import { readJson } from '../platform/http.js'
 import { apiError } from '../platform/api-error.js'
-import { EntitlementNotFound, EntitlementResolver, instanceDisplayStatus, instanceStatuses, listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
-import { archiveRedeemCode, disableRedeemBatch, generateRedeemCodes, generateRedeemInput, instanceView, listCodeRedemptions, listRedeemCodes,
-  previewPlanRedeem, redeemForUser, redeemPurposes, updateRedeemCode, updateRedeemInput, type RedeemedGrant } from './redeem.js'
+import { instanceDisplayStatus, listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
+import { generateRedeemInput, instanceView, previewPlanRedeem, redeemForUser, redeemPurposes, updateRedeemInput, type RedeemedGrant } from './redeem.js'
 import { listMyPlans, planFilters, planListItem, planNodeGroupCounts, readMyPlanDetail, readOverview, readPlanPage, readPlanSummary, type PlanFilter } from './me.js'
-import { assignPlan, changeToken, createDefinition, definitionDetail, duplicateDefinition, hardDeleteDefinition, listActiveTokens,
-  mutateInstance, nodeCountsForPlans, previewDefinitionGroups, readOwnedInstance, updateDefinition, listDefinitions } from './service.js'
+import { assignPlan, changeToken, listActiveTokens } from './service.js'
+import { resolveForApi } from './resolve-api.js'
+export { resolveForApi } from './resolve-api.js'
 
 const id = z.string().min(1).max(512)
-const version = z.number().int().positive()
-const timestamp = z.number().int()
-const seconds = z.number().int().positive()
-const remark = z.string().max(2000).nullable()
-const fields = z.strictObject({
-  name: z.string().trim().min(1).max(200), description: z.string().max(2000),
-  durationSeconds: seconds.nullable(), enabled: z.boolean(), remark, nodeGroupIds: z.array(id).max(1000),
-})
-const createInput = fields.extend({
-  description: fields.shape.description.default(''), enabled: z.boolean().default(true), remark: remark.default(null),
-})
-const editInput = fields.partial().extend({ version })
-const versionInput = z.strictObject({ version })
-const instanceEditInput = z.strictObject({
-  version, startsAt: timestamp.optional(), expiresAt: timestamp.nullable().optional(), remark: remark.optional(),
-})
-const pagination = z.object({
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-  search: z.string().trim().max(200).optional(),
-})
-const instanceFilters = pagination.extend({ status: z.enum(instanceStatuses).optional() })
-const definitionFilters = pagination.extend({ status: z.enum(['enabled', 'disabled', 'archived']).optional() })
-
 function parsePage<T extends z.ZodType>(schema: T, query: Record<string, string>): z.output<T> {
   const result = schema.safeParse(query)
   if (!result.success) throw apiError(400, 'INVALID_INPUT', '分页参数无效')
@@ -58,7 +48,6 @@ const redeemCodeFilters = redeemPurposeFilters.extend({
   planId: id.optional(),
   status: z.enum(['active', 'disabled', 'expired', 'exhausted']).optional(),
 })
-const previewInput = z.strictObject({ nodeGroupIds: z.array(id).max(1000) })
 
 export function isDefinitionCollectionQuery(query: Record<string, string | undefined>) {
   return query.resource === 'definition' || query.limit !== undefined || query.offset !== undefined
@@ -67,19 +56,19 @@ export function isDefinitionCollectionQuery(query: Record<string, string | undef
 
 export async function listDefinitionsResponse(c: Context<AppEnv>) {
   const page = parsePage(definitionFilters, c.req.query())
-  return c.json({ plans: await listDefinitions(c.env.DB, page) })
+  return c.json(await executeWebAction(c, listPlanDefinitions, page))
 }
 
 export async function createDefinitionResponse(c: Context<AppEnv>, body: unknown) {
   const parsed = createInput.safeParse(body)
   if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '套餐参数无效')
-  return c.json({ plan: await createDefinition(c.env.DB, parsed.data, c.get('principal').id, activityRecorder(c)) }, 201)
+  return c.json(await executeWebAction(c, createPlanDefinition, { ...parsed.data, key: crypto.randomUUID() }), 201)
 }
 
 export async function archiveDefinitionResponse(c: Context<AppEnv>, planId: string, body: unknown) {
   const parsed = versionInput.safeParse(body)
   if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '缺少套餐版本')
-  await updateDefinition(c.env.DB, planId, parsed.data.version, {}, c.get('principal').id, true)
+  await executeWebAction(c, archivePlanDefinition, { planId, ...parsed.data })
   return c.body(null, 204)
 }
 
@@ -89,25 +78,35 @@ function wakeAssignments(c: Context<AppEnv>) {
   c.executionCtx.waitUntil(runAssignments(c.env).catch(() => console.warn('plan_assignment_runner_failed')))
 }
 
+function wakeRevokes(c: Context<AppEnv>) {
+  c.executionCtx.waitUntil(runPlanRevokes(c.env).catch(() => console.warn('plan_revoke_runner_failed')))
+}
+
+async function capturedJson(c: Context<AppEnv>, action: Parameters<typeof executeWebAction>[1], input: unknown, status: 200 | 201 = 200) {
+  let body: unknown
+  await executeWebAction(c, action, input, async () => {}, value => { body = value })
+  return c.json(body, status)
+}
+
 adminPhase3Routes.get('/plan-definitions/:id/assignment-versions', async c =>
-  c.json(await listAssignmentVersions(c.env.DB, c.req.param('id'))))
+  c.json(await executeWebAction(c, readPlanAssignmentVersions, { planId: c.req.param('id') })))
 adminPhase3Routes.post('/plan-assignments/preview', async c =>
-  c.json(await previewAssignment(c.env.DB, await readJson(c, assignmentPreview, 400))))
+  c.json(await executeWebAction(c, previewPlanAssignment, await readJson(c, assignmentPreview, 400))))
 adminPhase3Routes.post('/plan-assignments', async c => {
-  const result = await submitAssignment(c.env.DB, c.get('principal').id, await readJson(c, assignmentSubmit, 400), crypto.randomUUID())
+  const result = await executeWebAction(c, createPlanAssignment, await readJson(c, assignmentSubmit, 400))
   wakeAssignments(c)
-  return c.json(result.job, result.replayed ? 200 : 202)
+  return c.json({ jobId: result.jobId, state: result.state }, result.replayed === true ? 200 : 202)
 })
 adminPhase3Routes.get('/plan-assignments/:id', async c => {
   const actor = c.get('principal').id
   const { limit, cursor } = parsePage(assignmentPage, c.req.query())
   await limitPlanRequest(c.env.DB, 'plan_assignment_query', actor, 60)
-  const result = await readAssignment(c.env.DB, actor, c.req.param('id'), limit, cursor)
+  const result = await executeWebAction(c, readPlanAssignment, { jobId: c.req.param('id'), limit, cursor })
   if (result.state === 'queued' || result.state === 'running') wakeAssignments(c)
   return c.json(result)
 })
 adminPhase3Routes.post('/plan-assignments/:id/cancel', async c => {
-  const result = await cancelAssignment(c.env.DB, c.get('principal').id, c.req.param('id'), crypto.randomUUID())
+  const result = await executeWebAction(c, cancelPlanAssignment, { jobId: c.req.param('id') })
   wakeAssignments(c)
   return c.json(result)
 })
@@ -115,45 +114,28 @@ adminPhase3Routes.post('/plan-assignments/:id/cancel', async c => {
 
 function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
   adminPhase3Routes.post(`${prefix}/preview`, async c =>
-    c.json(await previewDefinitionGroups(c.env.DB, (await readJson(c, previewInput)).nodeGroupIds)))
+    c.json(await executeWebAction(c, previewPlanDefinitionGroups, await readJson(c, previewInput))))
   adminPhase3Routes.get(`${prefix}/:id`, async c =>
-    c.json({ plan: await definitionDetail(c.env.DB, c.req.param('id')) }))
-  adminPhase3Routes.patch(`${prefix}/:id`, async c => {
-    const { version: expected, ...input } = await readJson(c, editInput)
-    return c.json({ plan: await updateDefinition(c.env.DB, c.req.param('id'), expected, input, c.get('principal').id) })
-  })
+    c.json(await executeWebAction(c, readPlanDefinition, { planId: c.req.param('id') })))
+  adminPhase3Routes.patch(`${prefix}/:id`, async c =>
+    c.json(await executeWebAction(c, updatePlanDefinition, { planId: c.req.param('id'), ...await readJson(c, editInput) })))
   adminPhase3Routes.post(`${prefix}/:id/duplicate`, async c =>
-    c.json({ plan: await duplicateDefinition(c.env.DB, c.req.param('id'), c.get('principal').id, activityRecorder(c)) }, 201))
+    c.json(await executeWebAction(c, duplicatePlanDefinition, { planId: c.req.param('id'), key: crypto.randomUUID() }), 201))
   adminPhase3Routes.get(`${prefix}/:id/users`, async c => {
     const page = parsePage(instanceFilters, c.req.query())
-    const plan = await definitionDetail(c.env.DB, c.req.param('id'))
-    const now = Date.now()
-    const instances = await listInstances(c.env.DB, { planId: plan.id }, page, now)
-    const userIds = [...new Set(instances.map(row => row.user_id))]
-    const names = userIds.length
-      ? await c.env.DB.prepare('SELECT id, username FROM users WHERE id IN (SELECT value FROM json_each(?))')
-        .bind(JSON.stringify(userIds)).all<{ id: string; username: string }>()
-      : { results: [] as { id: string; username: string }[] }
-    const usernames = new Map(names.results.map(user => [user.id, user.username]))
-    return c.json({ instances: instances.map(row => ({ ...row, ...activationView(row, now),
-      nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : plan.nodeCount,
-      username: usernames.get(row.user_id) ?? row.user_id })), plan: {
-      id: plan.id, name: plan.name, nodeCount: plan.nodeCount, instanceCount: plan.instanceCount, userCount: plan.userCount, stats: plan.stats,
-    } })
+    return c.json(await executeWebAction(c, listPlanDefinitionUsers, { planId: c.req.param('id'), ...page }))
   })
-  adminPhase3Routes.get(`${prefix}/:id/preview`, async c => {
-    const plan = await definitionDetail(c.env.DB, c.req.param('id'))
-    return c.json({ nodeCount: plan.nodeCount, nodeGroups: plan.nodeGroups, emptyGroupIds: plan.nodeGroups.filter(group => group.empty).map(group => group.id) })
-  })
+  adminPhase3Routes.get(`${prefix}/:id/preview`, async c =>
+    c.json(await previewSavedDefinition(c.env.DB, c.req.param('id'))))
 }
 
 adminPhase3Routes.get('/plan-definitions', listDefinitionsResponse)
 adminPhase3Routes.post('/plan-definitions', async c =>
-  c.json({ plan: await createDefinition(c.env.DB, await readJson(c, createInput), c.get('principal').id, activityRecorder(c)) }, 201))
+  c.json(await executeWebAction(c, createPlanDefinition, { ...await readJson(c, createInput), key: crypto.randomUUID() }), 201))
 adminPhase3Routes.delete('/plan-definitions/:id', async c => archiveDefinitionResponse(c, c.req.param('id'), await readJson(c, versionInput)))
 adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
-  const { version: expected } = await readJson(c, versionInput)
-  await hardDeleteDefinition(c.env.DB, c.req.param('id'), expected, c.get('principal').id)
+  const { version } = await readJson(c, versionInput)
+  await executeWebAction(c, deletePlanDefinitionPermanent, { planId: c.req.param('id'), version })
   return c.body(null, 204)
 })
 mountPlanCollection('/plan-definitions')
@@ -177,113 +159,82 @@ mountPlanCollection('/plans')
 
 adminPhase3Routes.get('/users/:id/plans', async c => {
   const page = parsePage(instanceFilters, c.req.query())
-  const user = await readPlanUser(c.env.DB, c.req.param('id'))
-  if (!user || user.deleted_at !== null) throw subscriptionNotFound()
-  const now = Date.now()
-  const instances = await listInstances(c.env.DB, { userId: user.id }, page, now)
-  const nodeCounts = await nodeCountsForPlans(c.env.DB, instances.map(row => row.plan_id))
-  const tokens = await listActiveTokens(c.env.DB, user.id)
-  const links = new Map(tokens.map(token => [token.user_plan_id, token.token_ciphertext !== null]))
-  const origin = await new DomainService(c.env.DB).getOrigin('subscription')
-  const masked = origin ? `${origin}/s/••••••••` : null
-  const aggregateGated = await hasOnlyActivationGatedPlans(c.env.DB, user.id)
-  const aggregateMasked = aggregateGated ? null : masked
-  let aggregateNodes = 0
-  if (planUserEnabled(user)) {
-    aggregateNodes = (await resolveForApi(c.env.DB, user, null, now)).nodes.length
-  }
-  return c.json({
-    aggregate: { subscriptionUrl: aggregateMasked, issued: !aggregateGated && links.has(null), copyable: !aggregateGated && (links.get(null) ?? true), nodeCount: aggregateNodes },
-    instances: instances.map(row => ({ ...row, ...activationView(row, now),
-      nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : nodeCounts.get(row.plan_id) ?? 0,
-      copyable: (row.deadline_at == null || row.activated_at != null) && (links.get(row.id) ?? true) })),
-  })
+  return c.json(await executeWebAction(c, listUserPlans, { userId: c.req.param('id'), ...page }))
 })
 adminPhase3Routes.post('/users/:id/plans', async c => {
   const { planId, ...input } = await readJson(c, assignmentInput)
   const result = await assignPlan(c.env, c.req.param('id'), planId, input, c.get('principal').id, undefined, activityRecorder(c))
   return c.json(result, result.replayed ? 200 : 201)
 })
+const batchPage = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+const batchRevokeInput = z.strictObject({ instanceIds: z.array(id).min(1).max(100) })
+adminPhase3Routes.post('/user-plans/batch-revoke', async c => {
+  const body = await readJson(c, batchRevokeInput, 400)
+  const result = await executeWebAction(c, revokeUserPlansBatch, body)
+  wakeRevokes(c)
+  return c.json({ taskId: result.taskId, state: 'queued', count: result.count }, 202)
+})
+adminPhase3Routes.get('/user-plans/batch-revoke/:taskId', async c => {
+  const page = parsePage(batchPage, c.req.query())
+  const result = await executeWebAction(c, readUserPlansBatchRevoke, { taskId: c.req.param('taskId'), ...page })
+  if (result.state === 'queued' || result.state === 'running') wakeRevokes(c)
+  return c.json(result)
+})
+adminPhase3Routes.post('/user-plans/batch-revoke/:taskId/cancel', async c => {
+  const result = await executeWebAction(c, cancelUserPlansBatchRevoke, { taskId: c.req.param('taskId') })
+  wakeRevokes(c)
+  return c.json(result)
+})
 const instance = '/user-plans/:id'
-adminPhase3Routes.patch(instance, async c => {
-  const { version: expected, ...input } = await readJson(c, instanceEditInput)
-  return c.json({ instance: await mutateInstance(c.env.DB, c.req.param('id'), { action: 'patch', ...input },
-    c.get('principal').id, expected) })
-})
-adminPhase3Routes.post(`${instance}/renew`, async c => {
-  const input = await readJson(c, z.strictObject({ durationSeconds: seconds, version: version.optional() }))
-  return c.json({ instance: await mutateInstance(c.env.DB, c.req.param('id'),
-    { action: 'renew', durationSeconds: input.durationSeconds }, c.get('principal').id, input.version) })
-})
-for (const action of ['pause', 'resume'] as const) {
-  adminPhase3Routes.post(`${instance}/${action}`, async c =>
-    c.json({ instance: await mutateInstance(c.env.DB, c.req.param('id'), { action }, c.get('principal').id) }))
-}
+adminPhase3Routes.patch(instance, async c =>
+  c.json(await executeWebAction(c, updateUserPlan, { id: c.req.param('id'), ...await readJson(c, instanceEditInput) })))
+adminPhase3Routes.post(`${instance}/renew`, async c =>
+  c.json(await executeWebAction(c, renewUserPlan, { id: c.req.param('id'), ...await readJson(c, instanceRenewInput) })))
+adminPhase3Routes.post(`${instance}/pause`, async c =>
+  c.json(await executeWebAction(c, pauseUserPlan, { id: c.req.param('id') })))
+adminPhase3Routes.post(`${instance}/resume`, async c =>
+  c.json(await executeWebAction(c, resumeUserPlan, { id: c.req.param('id') })))
 adminPhase3Routes.delete(instance, async c => {
-  await mutateInstance(c.env.DB, c.req.param('id'), { action: 'revoke' }, c.get('principal').id, undefined, undefined, activityRecorder(c))
+  await executeWebAction(c, revokeUserPlan, { id: c.req.param('id') })
   return c.body(null, 204)
 })
-async function subscriptionLink(c: Context<AppEnv>, userId: string, instanceId: string | null, mode: 'copy' | 'reset') {
-  const { raw } = await changeToken(c.env, userId, instanceId, c.get('principal').id, mode)
-  const subscriptionUrl = await new DomainService(c.env.DB).buildUnifiedSubscriptionUrl(raw)
-  return c.json({ token: raw, subscriptionUrl })
-}
-adminPhase3Routes.post(`${instance}/reset-token`, async c => {
-  const row = await readOwnedInstance(c.env.DB, c.req.param('id'))
-  if (!row) throw subscriptionNotFound()
-  return subscriptionLink(c, row.user_id, row.id, 'reset')
-})
-adminPhase3Routes.post(`${instance}/subscription-link`, async c => {
-  const row = await readOwnedInstance(c.env.DB, c.req.param('id'))
-  if (!row) throw subscriptionNotFound()
-  return subscriptionLink(c, row.user_id, row.id, 'copy')
-})
-adminPhase3Routes.post('/users/:id/reset-aggregate-token', async c => subscriptionLink(c, c.req.param('id'), null, 'reset'))
-adminPhase3Routes.post('/users/:id/aggregate-subscription-link', async c => subscriptionLink(c, c.req.param('id'), null, 'copy'))
+adminPhase3Routes.post(`${instance}/reset-token`, async c => capturedJson(c, resetUserPlanToken, { instanceId: c.req.param('id') }))
+adminPhase3Routes.post(`${instance}/subscription-link`, async c => capturedJson(c, copyUserPlanSubscriptionLink, { instanceId: c.req.param('id') }))
+adminPhase3Routes.post('/users/:id/reset-aggregate-token', async c => capturedJson(c, resetAggregateSubscriptionToken, { userId: c.req.param('id') }))
+adminPhase3Routes.post('/users/:id/aggregate-subscription-link', async c => capturedJson(c, copyAggregateSubscriptionLink, { userId: c.req.param('id') }))
 adminPhase3Routes.get('/redeem-codes', async c => {
   const page = parsePage(redeemCodeFilters, c.req.query())
-  return c.json({ codes: await listRedeemCodes(c.env.DB, page) })
+  return c.json(await executeWebAction(c, listRedeemCodesAction, page))
 })
 adminPhase3Routes.post('/redeem-codes', async c =>
-  c.json(await generateRedeemCodes(c.env, c.get('principal').id, await readJson(c, generateRedeemInput), Date.now(), crypto.randomUUID()), 201))
+  capturedJson(c, createRedeemCodes, { ...await readJson(c, generateRedeemInput), key: crypto.randomUUID() }, 201))
 adminPhase3Routes.post('/redeem-code-batches/:id/disable', async c => {
   if (c.req.raw.body !== null) await readJson(c, z.strictObject({}))
-  await disableRedeemBatch(c.env.DB, c.req.param('id'), c.get('principal').id, crypto.randomUUID())
+  await executeWebAction(c, disableRedeemCodeBatch, { batchId: c.req.param('id') })
   return c.body(null, 204)
 })
 adminPhase3Routes.patch('/redeem-codes/:id', async c =>
-  c.json({ code: await updateRedeemCode(c.env.DB, c.req.param('id'), await readJson(c, updateRedeemInput), c.get('principal').id) }))
+  c.json(await executeWebAction(c, updateRedeemCodeAction, { codeId: c.req.param('id'), ...await readJson(c, updateRedeemInput) })))
 adminPhase3Routes.delete('/redeem-codes/:id', async c => {
-  const result = await archiveRedeemCode(c.env.DB, c.req.param('id'), c.get('principal').id)
-  return result.archived ? c.json(result) : c.body(null, 204)
+  const result = await executeWebAction(c, deleteRedeemCode, { codeId: c.req.param('id') })
+  return result.archived === true ? c.json(result) : c.body(null, 204)
 })
 adminPhase3Routes.post('/traffic-grants/:id/revoke', async c => {
   const body = await readJson(c, z.strictObject({ reason: z.string().trim().min(1).max(2000), idempotencyKey: z.uuid() }))
-  return c.json(await revokeTrafficGrant(c.env.DB, c.req.param('id'), c.get('principal').id, body.idempotencyKey, body.reason))
+  return c.json(await executeWebAction(c, revokeTrafficGrantAction, { grantId: c.req.param('id'), reason: body.reason, key: body.idempotencyKey }))
 })
 adminPhase3Routes.get('/redeem-codes/:id/redemptions', async c => {
   const page = parsePage(redeemPurposeFilters, c.req.query())
-  return c.json({ redemptions: await listCodeRedemptions(c.env.DB, c.req.param('id'), page) })
+  return c.json(await executeWebAction(c, listRedeemCodeRedemptions, { codeId: c.req.param('id'), ...page }))
 })
+adminPhase3Routes.get('/plan-deliveries/:id', async c =>
+  c.json(await consumeSensitiveDelivery(c.env.DB, c.req.param('id'), c.get('principal').id)))
 
-adminPhase3Routes.get(`${instance}/preview`, async c => {
-  const row = await readOwnedInstance(c.env.DB, c.req.param('id'))
-  if (!row) throw subscriptionNotFound()
-  const user = await readPlanUser(c.env.DB, row.user_id)
-  if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const { nodes } = await resolveForApi(c.env.DB, user, row.id, Date.now())
-  return c.json({ nodeCount: nodes.length, nodes: nodes.map(({ id, displayName, protocol }) => ({ id, displayName, protocol })) })
-})
-
-export async function resolveForApi(db: D1Database, user: NonNullable<Awaited<ReturnType<typeof readPlanUser>>>,
-  instanceId: string | null, now: number, includePlanSnapshots = false) {
-  try {
-    return await new EntitlementResolver(db).resolve(user, instanceId, now, undefined, includePlanSnapshots)
-  } catch (error) {
-    if (error instanceof EntitlementNotFound) throw subscriptionNotFound()
-    throw error
-  }
-}
+adminPhase3Routes.get(`${instance}/preview`, async c =>
+  c.json(await executeWebAction(c, previewUserPlan, { instanceId: c.req.param('id') })))
 
 export const userPhase3Routes = new Hono<AppEnv>()
 userPhase3Routes.use('*', requireAuth, async (c, next) => {
@@ -319,11 +270,13 @@ async function membershipChange(c: Context<AppEnv>, key?: string) {
 }
 
 adminPhase3Routes.get('/user-plans/:instanceId/members', async c =>
-  c.json(await listMembers(c.env.DB, c.req.param('instanceId'), null)))
+  c.json(await executeWebAction(c, listUserPlanMembers, { instanceId: c.req.param('instanceId') })))
 adminPhase3Routes.delete('/user-plans/:instanceId/members/:membershipId', async c => {
   const body = await readJson(c, adminRemoveInput, 400)
-  return c.json(await changeMembership(c.env, c.req.param('membershipId'), 'admin_remove',
-    await membershipChange(c, body.idempotencyKey), c.req.param('instanceId'), body.reason))
+  return c.json(await executeWebAction(c, removeUserPlanMember, {
+    instanceId: c.req.param('instanceId'), membershipId: c.req.param('membershipId'),
+    reason: body.reason, key: body.idempotencyKey ?? crypto.randomUUID(),
+  }))
 })
 userPhase3Routes.get('/plans/:instanceId/members', async c =>
   c.json(await listMembers(c.env.DB, c.req.param('instanceId'), c.get('principal').id)))

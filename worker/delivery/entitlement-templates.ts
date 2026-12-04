@@ -154,7 +154,8 @@ function templateMetadata(input: TemplateInput, actor: string, previous?: PlanDe
 }
 
 export async function createEntitlementTemplate(db: D1Database, input: TemplateInput, actor: string,
-  status: 'enabled' | 'disabled' = 'enabled', ownerUserId?: string) {
+  status: 'enabled' | 'disabled' = 'enabled', ownerUserId?: string,
+  transaction?: { auditDetail?: Record<string, unknown>; statements?: (id: string) => D1PreparedStatement[] }) {
   if (ownerUserId && input.allowRedemption) {
     throw apiError(422, 'REDEMPTION_PRIVATE_TEMPLATE', '专属模板不可兑换')
   }
@@ -169,12 +170,14 @@ export async function createEntitlementTemplate(db: D1Database, input: TemplateI
       source_type: 'template', source_id: id, version: 1, created_at: now, updated_at: now,
     }),
     writeGroups(db, id, input.config.groupIds),
-    auditStatement(db, actor, 'plan.definition.create', 'plan_definition', id),
+    ...(transaction?.statements?.(id) ?? []),
+    auditStatement(db, actor, 'plan.definition.create', 'plan_definition', id, transaction?.auditDetail ?? {}),
   ])
   return getEntitlementTemplate(db, id)
 }
 
-export async function updateEntitlementTemplate(db: D1Database, id: string, input: TemplatePatch, actor: string) {
+export async function updateEntitlementTemplate(db: D1Database, id: string, input: TemplatePatch, actor: string,
+  auditDetail?: Record<string, unknown>) {
   const row = await findTemplate(db, id)
   if (!row) throw missing()
   if (row.version !== input.expectedRevision) throw conflict()
@@ -202,7 +205,7 @@ export async function updateEntitlementTemplate(db: D1Database, id: string, inpu
       db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(row.id),
       writeGroups(db, row.id, config.groupIds),
     ] : []),
-    auditStatement(db, actor, 'plan.definition.update', 'plan_definition', row.id),
+    auditStatement(db, actor, 'plan.definition.update', 'plan_definition', row.id, auditDetail ?? {}),
   ], conflict)
   return getEntitlementTemplate(db, row.id)
 }

@@ -51,9 +51,17 @@ export async function reviewBatch(env: DataEnv, input: Input, actor: string, pre
   return reviewUnifiedBatch(env, action, ids, actor, previewId)
 }
 
-export async function enqueueBatch(db: D1Database, actor: string, id: string, reviewed: Awaited<ReturnType<typeof reviewBatch>>) {
+export async function enqueueBatch(
+  db: D1Database,
+  actor: string,
+  id: string,
+  reviewed: Awaited<ReturnType<typeof reviewBatch>>,
+  auditDetail: Record<string, unknown> = {},
+  extra: D1PreparedStatement[] = [],
+) {
   const now = new Date().toISOString()
   await batch(db, [
+    ...extra,
     db.prepare(`INSERT INTO compile_jobs (id,actor_user_id,platform,total,created_at,updated_at,operation_json)
       VALUES (?,?,'generic',?,?,?,?)`).bind(id, actor, reviewed.items.length, now, now, JSON.stringify(reviewed.operation)),
     db.prepare(`INSERT INTO compile_job_items (job_id,subscription_id,reviewed_state)
@@ -61,7 +69,7 @@ export async function enqueueBatch(db: D1Database, actor: string, id: string, re
       .bind(id, JSON.stringify(reviewed.items)),
     auditStatement(db, actor, 'subscription_batch.created', 'compile_job', id, {
       action: reviewed.operation.input.action, affected: reviewed.preview.affected, selected: reviewed.preview.selected,
-      missing: reviewed.preview.missing, platforms: reviewed.preview.platforms,
+      missing: reviewed.preview.missing, platforms: reviewed.preview.platforms, ...auditDetail,
     }, now),
   ])
 }

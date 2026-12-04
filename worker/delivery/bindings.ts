@@ -121,6 +121,22 @@ export function bindingConfig(template: Template) {
 type Operation = z.infer<typeof bindingInput> | z.infer<typeof replaceInput>
   | { mode: 'redeem'; requestId: string; expectedRevision: number; expiry: { type: 'duration'; duration: z.infer<typeof durationSchema> } }
 export type BindingChange = { before: Binding | null; after: Binding }
+
+const iso = (date: number | null) => date === null ? null : new Date(date).toISOString()
+
+export function bindingView(row: Binding) {
+  return {
+    templateId: row.template_id, status: row.status, revision: row.revision,
+    startsAt: iso(row.starts_at), expiresAt: iso(row.expires_at),
+  }
+}
+
+export function changesView(changes: BindingChange[]) {
+  return changes.map(({ before, after }) => ({
+    before: before ? bindingView(before) : null,
+    after: bindingView(after),
+  }))
+}
 export async function readBindingRevision(db: D1Database, userId: string) {
   return (await db.prepare('SELECT max(revision) AS revision FROM user_binding_requests WHERE user_id=?')
     .bind(userId).first<number>('revision')) ?? 0

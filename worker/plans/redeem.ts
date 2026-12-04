@@ -157,7 +157,8 @@ function snapshotDuration(planSeconds: number | null, input: z.infer<typeof gene
     : { mode: 'fixed' as const, seconds: planSeconds }
 }
 
-export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: z.infer<typeof generateRedeemInput>, now = Date.now(), requestId?: string) {
+export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: z.infer<typeof generateRedeemInput>, now = Date.now(), requestId?: string,
+  extra?: { auditDetail?: Record<string, unknown>; statements?: (issued: { batchId: string; codes: { id: string; code: string; tail: string }[] }) => D1PreparedStatement[] }) {
   const { DB: db } = env
   if (env.P5_ISSUANCE_ENABLED === 'false') throw unavailable()
   await fingerprintKey(env)
@@ -211,8 +212,9 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
       JSON.stringify(issued.map(code => [code.id, code.digest, code.tail]))),
     db.prepare(`INSERT INTO system_settings(key, value, updated_at)
       SELECT 'plan_write_conflict', NULL, '' WHERE changes() <> ?`).bind(input.quantity),
+    ...(extra?.statements?.({ batchId, codes: issued.map(code => ({ id: code.id, code: formatCode(code.canonical), tail: code.tail })) }) ?? []),
     auditStatement(db, actor, 'plan.redeem_code.create', 'redeem_code', batchId,
-      { requestId: requestId ?? batchId, purpose: input.purpose, originalRedemptionId: input.originalRedemptionId, renewMonths: input.renewMonths, trafficBytes: input.trafficBytes, activationWindowSeconds: input.activationWindowSeconds, planId: input.planId, quantity: input.quantity, maxUses: input.maxUses, perUserLimit: input.perUserLimit, durationMode: duration.mode }, stamp),
+      { requestId: requestId ?? batchId, purpose: input.purpose, originalRedemptionId: input.originalRedemptionId, renewMonths: input.renewMonths, trafficBytes: input.trafficBytes, activationWindowSeconds: input.activationWindowSeconds, planId: input.planId, quantity: input.quantity, maxUses: input.maxUses, perUserLimit: input.perUserLimit, durationMode: duration.mode, ...extra?.auditDetail }, stamp),
   ]
   try {
     await db.batch(statements)
@@ -248,7 +250,8 @@ export async function listRedeemCodes(db: D1Database, page: { limit: number; off
   return rows.results.map(row => ({ ...maskRedeemCode(row), planName: row.plan_name }))
 }
 
-export async function updateRedeemCode(db: D1Database, id: string, input: z.infer<typeof updateRedeemInput>, actor: string) {
+export async function updateRedeemCode(db: D1Database, id: string, input: z.infer<typeof updateRedeemInput>, actor: string,
+  auditDetail?: Record<string, unknown>) {
   const row = await redeemCodes.get(db, id)
   if (!row) throw subscriptionNotFound()
   const enabled = input.enabled === undefined ? row.enabled : Number(input.enabled) as 0 | 1
@@ -256,12 +259,12 @@ export async function updateRedeemCode(db: D1Database, id: string, input: z.infe
   await commit(db, [
     requireInBatch(db, 'EXISTS (SELECT 1 FROM redeem_codes WHERE id=?)', id),
     db.prepare('UPDATE redeem_codes SET enabled=?, remark=? WHERE id=?').bind(enabled, note, id),
-    auditStatement(db, actor, 'plan.redeem_code.update', 'redeem_code', id, { enabled: enabled === 1 }),
+    auditStatement(db, actor, 'plan.redeem_code.update', 'redeem_code', id, { enabled: enabled === 1, ...auditDetail }),
   ])
   return maskRedeemCode({ ...row, enabled, remark: note })
 }
 
-export async function archiveRedeemCode(db: D1Database, id: string, actor: string) {
+export async function archiveRedeemCode(db: D1Database, id: string, actor: string, auditDetail?: Record<string, unknown>) {
   const row = await redeemCodes.get(db, id)
   if (!row) throw subscriptionNotFound()
   const history = await db.prepare('SELECT 1 AS present FROM redemptions WHERE code_id=? LIMIT 1').bind(id).first()
@@ -272,7 +275,7 @@ export async function archiveRedeemCode(db: D1Database, id: string, actor: strin
         requireInBatch(db, `EXISTS (SELECT 1 FROM redeem_codes WHERE id=? AND used_count=0)
           AND NOT EXISTS (SELECT 1 FROM redemptions WHERE code_id=?)`, id, id),
         db.prepare('DELETE FROM redeem_codes WHERE id=? AND used_count=0').bind(id),
-        auditStatement(db, actor, 'plan.redeem_code.delete', 'redeem_code', id),
+        auditStatement(db, actor, 'plan.redeem_code.delete', 'redeem_code', id, auditDetail ?? {}),
       ])
       return { archived: false as const }
     } catch (error) {
@@ -282,16 +285,17 @@ export async function archiveRedeemCode(db: D1Database, id: string, actor: strin
   await commit(db, [
     requireInBatch(db, 'EXISTS (SELECT 1 FROM redeem_codes WHERE id=?)', id),
     db.prepare('UPDATE redeem_codes SET enabled=0 WHERE id=?').bind(id),
-    auditStatement(db, actor, 'plan.redeem_code.archive', 'redeem_code', id),
+    auditStatement(db, actor, 'plan.redeem_code.archive', 'redeem_code', id, auditDetail ?? {}),
   ], () => subscriptionNotFound())
   return { archived: true as const, code: maskRedeemCode({ ...row, enabled: 0 }) }
 }
 
-export async function disableRedeemBatch(db: D1Database, id: string, actor: string, requestId: string, now = Date.now()) {
+export async function disableRedeemBatch(db: D1Database, id: string, actor: string, requestId: string, now = Date.now(),
+  auditDetail?: Record<string, unknown>) {
   await limitPlanCodeGeneration(db, actor)
   if (!await db.prepare('SELECT 1 AS found FROM p5_redeem_batches WHERE id=?').bind(id).first()) throw subscriptionNotFound()
   const audit = auditStatement(db, actor, 'plan.redeem_batch.disable', 'redeem_batch', id,
-    { requestId, batchId: id, beforeDisabledAt: null, afterDisabledAt: now }, new Date(now).toISOString())
+    { requestId, batchId: id, beforeDisabledAt: null, afterDisabledAt: now, ...auditDetail }, new Date(now).toISOString())
   try {
     await db.batch([
       db.prepare('UPDATE p5_redeem_batches SET disabled_at=? WHERE id=? AND disabled_at IS NULL').bind(now, id),

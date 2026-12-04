@@ -3,6 +3,7 @@ import { handleRefreshQueue } from './catalog/refresh-queue.js'
 import { deliverNotifications } from './notifications/delivery.js'
 import { expireInvitations } from './plans/memberships.js'
 import { runAssignments } from './plans/assignments.js'
+import { runPlanRevokes } from './plans/batch-revoke.js'
 import { app } from './app.js'
 import { runCron } from './operations/cron.js'
 
@@ -13,6 +14,7 @@ const worker = {
     ctx.waitUntil(deliverNotifications(env).catch(() => console.warn('notification_dispatch_failed')))
     ctx.waitUntil(expireInvitations(env.DB).catch(() => console.warn('plan_membership_expiry_failed')))
     ctx.waitUntil(runAssignments(env).catch(() => console.warn('plan_assignment_runner_failed')))
+    ctx.waitUntil(runPlanRevokes(env).catch(() => console.warn('plan_revoke_runner_failed')))
     ctx.waitUntil(runMcpCleanup(env).catch(() => console.warn('mcp_cleanup_runner_failed')))
     ctx.waitUntil(runCron(env, { now: new Date(controller.scheduledTime).toISOString() }).then(result => {
       if (result.status === 'failed') console.warn(JSON.stringify({ event: 'cron_failed', code: result.errorCode }))

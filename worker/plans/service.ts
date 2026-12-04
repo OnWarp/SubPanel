@@ -2,7 +2,7 @@ import type { PlanInstance } from './entitlements.js'
 import type { ActivityRecorder } from '../activity/events.js'
 import { revokeMemberStatements } from './memberships.js'
 import { activationAllowed, hasOnlyActivationGatedPlans } from './activation-state.js'
-import { auditStatement } from '../admin/audit.js'
+import { auditStatement, logAudit } from '../admin/audit.js'
 import { readCatalogFromD1 } from '../catalog/d1-repository.js'
 import { resolveGroupNodes } from '../catalog/groups.js'
 import type { DataEnv } from '../db/module-switch.js'
@@ -308,7 +308,8 @@ async function validateGroups(db: D1Database, ids: string[]) {
   if (count !== distinct.length) throw apiError(400, 'GROUP_NOT_FOUND', '节点组不存在')
 }
 
-export async function createDefinition(db: D1Database, input: DefinitionInput, actor: string, record?: ActivityRecorder) {
+export async function createDefinition(db: D1Database, input: DefinitionInput, actor: string, record?: ActivityRecorder,
+  transaction?: { auditDetail?: Record<string, unknown>; statements?: (planId: string) => D1PreparedStatement[] }) {
   await validateGroups(db, input.nodeGroupIds)
   const now = new Date().toISOString()
   const row: PlanDefinitionRow = {
@@ -317,14 +318,15 @@ export async function createDefinition(db: D1Database, input: DefinitionInput, a
     owner_user_id: null, source_type: null, source_id: null, version: 1, created_at: now, updated_at: now,
   }
   await commit(db, [planDefinitions.prepareCreate(db, row), insertGroups(db, row.id, input.nodeGroupIds),
-    auditStatement(db, actor, 'plan.definition.create', 'plan_definition', row.id)])
+    ...(transaction?.statements?.(row.id) ?? []),
+    auditStatement(db, actor, 'plan.definition.create', 'plan_definition', row.id, transaction?.auditDetail ?? {})])
   record?.({ type: 'plan.created', actorId: actor, actorType: 'admin', resourceType: 'plan',
     resourceId: row.id, details: { planName: row.name } })
   return definitionDetail(db, row.id)
 }
 
 export async function updateDefinition(db: D1Database, id: string, version: number, input: Partial<DefinitionInput>,
-  actor: string, archive = false) {
+  actor: string, archive = false, transaction?: { auditDetail: Record<string, unknown>; guard?: D1PreparedStatement }) {
   const row = await planDefinitions.get(db, id)
   if (!row) throw subscriptionNotFound()
   if (row.version !== version) throw conflict()
@@ -333,6 +335,7 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
   const now = new Date().toISOString()
   await commit(db, [
     requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', id, version),
+    ...(transaction?.guard ? [transaction.guard] : []),
     db.prepare(`UPDATE plan_definitions SET name=?, description=?, remark=?, duration_seconds=?, enabled=?,
       archived_at=?, version=version+1, updated_at=? WHERE id=?`).bind(
       input.name ?? row.name, input.description ?? row.description,
@@ -341,12 +344,13 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
       input.enabled === undefined ? row.enabled : Number(input.enabled), row.archived_at ?? (archive ? now : null), now, id,
     ),
     ...(groups ? [db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(id), insertGroups(db, id, groups)] : []),
-    auditStatement(db, actor, archive ? 'plan.definition.archive' : 'plan.definition.update', 'plan_definition', id),
+    auditStatement(db, actor, archive ? 'plan.definition.archive' : 'plan.definition.update', 'plan_definition', id, transaction?.auditDetail ?? { source: 'web' }),
   ])
   return definitionDetail(db, id)
 }
 
-export async function hardDeleteDefinition(db: D1Database, id: string, version: number, actor: string) {
+export async function hardDeleteDefinition(db: D1Database, id: string, version: number, actor: string,
+  transaction?: { auditDetail?: Record<string, unknown>; statements?: D1PreparedStatement[] }) {
   const instances = 'EXISTS (SELECT 1 FROM user_plans WHERE plan_id=p.id)'
   const codes = 'EXISTS (SELECT 1 FROM redeem_codes WHERE plan_id=p.id)'
   const snapshots = 'EXISTS (SELECT 1 FROM p5_plan_snapshots WHERE plan_id=p.id)'
@@ -354,8 +358,9 @@ export async function hardDeleteDefinition(db: D1Database, id: string, version: 
     await db.batch([
       requireInBatch(db, `EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=? AND p.version=?
         AND NOT ${instances} AND NOT ${codes} AND NOT ${snapshots})`, id, version),
+      ...(transaction?.statements ?? []),
       db.prepare('DELETE FROM plan_definitions WHERE id=?').bind(id),
-      auditStatement(db, actor, 'plan.definition.delete', 'plan_definition', id),
+      auditStatement(db, actor, 'plan.definition.delete', 'plan_definition', id, transaction?.auditDetail ?? {}),
     ])
   } catch (error) {
     if (!planBatchAborted(error)) throw error
@@ -369,7 +374,8 @@ export async function hardDeleteDefinition(db: D1Database, id: string, version: 
   }
 }
 
-export async function duplicateDefinition(db: D1Database, id: string, actor: string, record?: ActivityRecorder) {
+export async function duplicateDefinition(db: D1Database, id: string, actor: string, record?: ActivityRecorder,
+  transaction?: { auditDetail?: Record<string, unknown>; statements?: (planId: string) => D1PreparedStatement[] }) {
   const source = await planDefinitions.get(db, id)
   if (!source) throw subscriptionNotFound()
   const now = new Date().toISOString()
@@ -379,7 +385,8 @@ export async function duplicateDefinition(db: D1Database, id: string, actor: str
     requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', id, source.version),
     planDefinitions.prepareCreate(db, row),
     db.prepare('INSERT INTO plan_node_groups SELECT ?, group_id FROM plan_node_groups WHERE plan_id=?').bind(row.id, id),
-    auditStatement(db, actor, 'plan.definition.duplicate', 'plan_definition', row.id, { sourceId: id }),
+    ...(transaction?.statements?.(row.id) ?? []),
+    auditStatement(db, actor, 'plan.definition.duplicate', 'plan_definition', row.id, { sourceId: id, ...transaction?.auditDetail }),
   ])
   record?.({ type: 'plan.created', actorId: actor, actorType: 'admin', resourceType: 'plan',
     resourceId: row.id, details: { planName: row.name } })
@@ -439,9 +446,12 @@ type Mutation = { action: 'patch'; startsAt?: number; expiresAt?: number | null;
   { action: 'pause' | 'resume' | 'revoke' } | { action: 'renew'; durationSeconds: number }
 
 export async function mutateInstance(db: D1Database, id: string, mutation: Mutation, actor: string,
-  version?: number, now = Date.now(), record?: ActivityRecorder) {
+  version?: number, now = Date.now(), record?: ActivityRecorder,
+  transaction?: { userScope: 'all' | readonly string[]; auditDetail: Record<string, unknown>; guard?: D1PreparedStatement }) {
   const row = await readOwnedInstance(db, id)
-  if (!row) throw subscriptionNotFound()
+  if (!row || (transaction && transaction.userScope !== 'all' && !transaction.userScope.includes(row.user_id))) {
+    throw subscriptionNotFound()
+  }
   if (version !== undefined && row.version !== version) throw conflict()
   if (row.status === 'revoked') {
     if (mutation.action === 'revoke') return row
@@ -470,7 +480,8 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
   checkWindow(changed.starts_at, changed.expires_at)
   const plan = record && mutation.action === 'revoke' ? await planDefinitions.get(db, row.plan_id) : null
   await commit(db, [
-    requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND version=? AND ${ownedPlan})`, id, row.version),
+    requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND user_id=? AND version=? AND ${ownedPlan})`, id, row.user_id, row.version),
+    ...(transaction?.guard ? [transaction.guard] : []),
     db.prepare(`UPDATE user_plans SET starts_at=?,expires_at=?,status=?,remark=?,version=?,updated_at=? WHERE id=?`)
       .bind(changed.starts_at, changed.expires_at, changed.status, changed.remark, changed.version, changed.updated_at, id),
     ...(row.expires_at !== null && row.expires_at <= now || mutation.action === 'revoke' ? [
@@ -482,7 +493,7 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
       ...revokeTargetCredentials(db, 'package', id, changed.updated_at),
       ...await revokeMemberStatements(db, id, actor, now),
     ] : []),
-    auditStatement(db, actor, `plan.instance.${mutation.action}`, 'user_plan', id),
+    auditStatement(db, actor, `plan.instance.${mutation.action}`, 'user_plan', id, transaction?.auditDetail ?? { source: 'web' }),
   ])
   if (mutation.action === 'revoke') record?.({ type: 'user_plan.revoked', actorId: actor, actorType: 'admin',
     subjectUserId: row.user_id, resourceType: 'user_plan', resourceId: id,
@@ -501,7 +512,7 @@ export async function listActiveTokens(db: D1Database, userId: string) {
 }
 
 export async function changeToken(env: DataEnv, userId: string, instanceId: string | null, actor: string,
-  mode: 'copy' | 'reset', expectedRevision?: number) {
+  mode: 'copy' | 'reset', expectedRevision?: number, auditDetail?: Record<string, unknown>) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
   if (instanceId === null && await hasOnlyActivationGatedPlans(db, userId)) {
@@ -522,7 +533,10 @@ export async function changeToken(env: DataEnv, userId: string, instanceId: stri
   if (mode === 'copy') {
     if (previous) {
       const raw = await revealPlanToken(env, previous)
-      if (raw) return { raw }
+      if (raw) {
+        if (auditDetail) await logAudit(db, actor, 'plan.token.copy', scope === 'aggregate' ? 'user' : 'user_plan', target, auditDetail)
+        return { raw }
+      }
     }
     if (previous || (scope === 'aggregate' && await hasPlanAggregate(db, userId))) {
       throw apiError(409, 'TOKEN_RESET_REQUIRED', '请重置订阅链接')
@@ -540,7 +554,7 @@ export async function changeToken(env: DataEnv, userId: string, instanceId: stri
     ...(mode === 'reset' ? revokeTargetCredentials(db, scope, target, stamp) : []),
     subscriptionTokens.prepareCreate(db, row),
     auditStatement(db, actor, `plan.token.${mode === 'copy' ? 'create' : 'reset'}`,
-      scope === 'aggregate' ? 'user' : 'user_plan', target),
+      scope === 'aggregate' ? 'user' : 'user_plan', target, auditDetail ?? {}),
   ])
   return { raw }
 }
