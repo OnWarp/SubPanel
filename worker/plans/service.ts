@@ -422,7 +422,7 @@ export async function assignPlan(env: DataEnv, userId: string, planId: string,
   const stamp = new Date(now).toISOString()
   const grant = await prepareInstanceGrant(env, {
     userId, planId, startsAt: start, expiresAt: expires, source: 'admin', sourceId: input.idempotencyKey ?? null,
-    remark: input.remark ?? null, actor, action: 'plan.instance.assign', detail: { userId, planId, ...transaction?.auditDetail }, stamp,
+    remark: input.remark ?? null, actor, action: 'plan.instance.assign', detail: { userId, planId, source: 'web', ...transaction?.auditDetail }, stamp,
   })
   await commit(db, [
     requireInBatch(db, `${usableUser} AND EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?

@@ -1,6 +1,7 @@
 import { auditStatement } from '../admin/audit.js'
 import { planBatchAborted, requireInBatch } from '../plans/service.js'
 import { tokenDigest } from '../mcp/oauth.js'
+import { decodeCursor, encodeCursor } from '../platform/cursor.js'
 import { apiError } from '../platform/api-error.js'
 import { preparePurgeUserFromD1 } from './d1-repository.js'
 import { accountsUseD1, findAccountUserById } from './repository.js'
@@ -21,6 +22,7 @@ export const searchUsers = defineAdminAction({
     status: z.enum(['enabled', 'disabled']).optional(),
     deleted: z.enum(['active', 'only', 'all']).optional(),
     expiry: z.enum(['soon', 'plans-24h', 'plans-7d']).optional(),
+    cursor: z.string().optional(),
     page: z.number().int().min(1).max(100_000).default(1),
     pageSize: z.number().int().min(1).max(100).default(20),
   }),
@@ -29,15 +31,21 @@ export const searchUsers = defineAdminAction({
     total: z.number().int(),
     page: z.number().int(),
     pageSize: z.number().int(),
+    nextCursor: z.string().optional(),
   }),
-  async handler({ env, userScope }, { page, pageSize, ...filters }) {
+  async handler({ env, userScope }, { page, pageSize, cursor, ...filters }) {
+    const afterId = cursor === undefined ? undefined : decodeCursor(cursor, /^users:usr_[1-9]\d{0,18}$/).slice('users:'.length)
+    if (afterId !== undefined && page !== 1) throw apiError(400, 'VALIDATION_FAILED', '分页参数无效')
     const result = await searchAdminUsers(env, { ...filters, page: String(page), pageSize: String(pageSize) }, {
       ids: userScope === 'all' ? undefined : userScope,
       searchEmail: false,
+      pagination: { afterId },
     })
+    const users = result.users.slice(0, pageSize).map(({ id, username, role, enabled }) => ({ id, username, role, enabled }))
     return {
       ...result,
-      users: result.users.map(({ id, username, role, enabled }) => ({ id, username, role, enabled })),
+      users,
+      ...(result.users.length > pageSize ? { nextCursor: encodeCursor('users:' + users[users.length - 1].id) } : {}),
     }
   },
 })

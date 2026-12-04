@@ -12,6 +12,8 @@ export const auditAdminMutation: MiddlewareHandler<AppEnv> = async (c,next) => {
  if (c.req.method === 'PUT' && /^\/api\/admin\/system\/user-navigation\/?$/.test(c.req.path)) return next()
  if (c.req.method === 'PUT' && /^\/api\/admin\/system\/user-settings\/?$/.test(c.req.path)) return next()
  if (c.req.method === 'PATCH' && /^\/api\/admin\/users\/[^/]+\/permissions\/?$/.test(c.req.path)) return next()
+ // Plan assignment writes its audit atomically with the entitlement change.
+ if (c.req.method === 'POST' && /^\/api\/admin\/users\/[^/]+\/plans\/?$/.test(c.req.path)) return next()
  if (/^\/api\/admin\/redemption-(batches|codes|records)(\/|$)/.test(c.req.path)) return next()
  await next()
  if (!['POST','PUT','PATCH','DELETE'].includes(c.req.method) || c.res.status >= 400) return

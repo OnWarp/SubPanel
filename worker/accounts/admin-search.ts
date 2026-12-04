@@ -23,14 +23,17 @@ const parsePagination = (query: Record<string, string | undefined>): { page: num
   }
 }
 
-export async function searchAdminUsers(env: Env, query: Record<string, string | undefined>, scope?: { ids?: readonly string[]; searchEmail: boolean }) {
+export async function searchAdminUsers(env: Env, query: Record<string, string | undefined>, scope?: { ids?: readonly string[]; searchEmail: boolean; pagination?: { afterId?: string } }) {
   const filters = parseAdminUserFilters(query)
   filters.allowedIds = scope?.ids
   filters.searchEmail = scope?.searchEmail
   const { page, pageSize } = parsePagination(query)
+  const pagination = scope?.pagination
+  const offset = pagination?.afterId === undefined ? (page - 1) * pageSize : 0
+  const limit = pagination ? pageSize + 1 : pageSize
   if (await accountsUseD1(env)) {
     const [listed, total] = await Promise.all([
-      listAdminUsers(env.DB, filters, pageSize, (page - 1) * pageSize),
+      listAdminUsers(env.DB, filters, limit, offset, pagination?.afterId),
       countAdminUsers(env.DB, filters),
     ])
     return {
@@ -50,9 +53,17 @@ export async function searchAdminUsers(env: Env, query: Record<string, string | 
     if (filters.query !== null && !user.username.toLowerCase().includes(filters.query)) return false
     return true
   })
+  const compareIds = (left: string, right: string) => {
+    const leftNumber = BigInt(left.slice(4))
+    const rightNumber = BigInt(right.slice(4))
+    return leftNumber < rightNumber ? -1 : Number(leftNumber > rightNumber)
+  }
+  if (pagination) filtered.sort((left, right) => compareIds(left.id, right.id))
+  const afterId = pagination?.afterId
+  const remaining = afterId === undefined ? filtered : filtered.filter(user => compareIds(user.id, afterId) > 0)
   return {
-    users: filtered
-      .slice((page - 1) * pageSize, page * pageSize)
+    users: remaining
+      .slice(offset, offset + limit)
       .map((user) => ({ ...toPublicUser(user), subscriptionCount: 0 })),
     total: filtered.length,
     page,
