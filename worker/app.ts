@@ -1,3 +1,4 @@
+import { createMcpRoutes, mcpManagementRoutes } from './mcp/routes.js'
 import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
 import { activityRoutes } from './activity/routes.js'
@@ -42,6 +43,7 @@ async function subscriptionPrivacy(c: Context<AppEnv>, next: () => Promise<void>
   await next()
 }
 app.use('*', hostGate)
+app.route('/', createMcpRoutes())
 
 app.get('/api/health', c => c.json({ ok: true }))
 
@@ -78,6 +80,7 @@ app.use('/api/admin/*', (c, next) => {
   return (domainManagement ? requireDomainAdmin : requireAdmin)(c, next)
 })
 app.use('/api/admin/*', auditAdminMutation)
+app.route('/api/admin', mcpManagementRoutes)
 app.get('/api/admin/operations/status', async c => {
   return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
 })

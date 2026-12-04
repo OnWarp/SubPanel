@@ -1,3 +1,4 @@
+import { AgentAccessSection } from './AgentAccessSection'
 import { Timeline } from '../../ui/Timeline'
 import { UserNavigationSection } from './UserNavigationSection'
 import { HomeShortcutsSection } from './HomeShortcutsSection'
@@ -482,7 +483,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'user-navigation', 'home-shortcuts']
+const SECTIONS = ['registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'user-navigation', 'home-shortcuts', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -509,6 +510,7 @@ export function SystemPage() {
         {active === 'user-settings' ? <UserSettingsSection /> : null}
         {active === 'user-navigation' ? <UserNavigationSection /> : null}
         {active === 'home-shortcuts' ? <HomeShortcutsSection /> : null}
+        {active === 'agent' ? <AgentAccessSection /> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </SettingsPage>

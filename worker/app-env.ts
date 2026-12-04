@@ -4,6 +4,7 @@ declare global {
   interface Env {
     CATALOG_REFRESH_QUEUE?: Queue<RefreshMessage>
     BOOTSTRAP_SECRET?: string
+    MCP_PUBLIC_ORIGIN?: string
     CATALOG_ENCRYPT_AT_REST?: string
     PUBLIC_FETCH_GLOBAL_LIMIT?: string
     REQUIRE_WORKER_SECRETS?: string

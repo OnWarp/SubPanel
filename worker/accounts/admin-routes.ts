@@ -1,3 +1,4 @@
+import { searchAdminUsers } from './admin-search.js'
 import { redactActivityUser } from '../activity/events.js'
 import { getAdminSubscriptionPlanSummary } from '../plans/admin-summary.js'
 import { Hono } from 'hono'
@@ -11,11 +12,8 @@ import { sendTestEmail } from './email.js'
 import { hashPassword } from './password.js'
 import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
 import {
-  countAdminUsers,
   listAdminUserRedemptions,
-  listAdminUsers,
   purgeUserFromD1,
-  type AdminUserFilters,
 } from './d1-repository.js'
 import {
   emailInputSchema,
@@ -25,16 +23,7 @@ import {
   toPublicAccountUser,
   toPublicUser,
 } from './schema.js'
-import { deleteCompiledArtifacts, readDeliveryKv, writeDeliveryKv } from '../delivery/repository.js'
-import {
-  deleteShareCompiled,
-  deleteShareKv,
-  listAllSharesKv,
-  removeIndexHashKv,
-  subscriptionIndexKey,
-  userIndexKey,
-} from '../shares/repository.js'
-
+import { scrubKvDelivery, scrubKvShares } from './purge-cleanup.js'
 import { permissionUpdateSchema, readUserPermissions, writeUserPermissions } from './permissions.js'
 import { adminNoteSchema, displayNameSchema, readProfileFields, updateD1Profile } from './profiles.js'
 
@@ -48,27 +37,6 @@ const updateUserSchema = z.object({
 })
 const resetPasswordSchema = z.object({ newPassword: passwordInputSchema })
 
-const parseAdminUserFilters = (query: Record<string, string | undefined>): AdminUserFilters => {
-  const needle = query.q?.trim().toLowerCase()
-  return {
-    query: needle ? needle : null,
-    role: query.role === 'admin' || query.role === 'user' ? query.role : null,
-    enabled: query.status === 'enabled' ? true : query.status === 'disabled' ? false : null,
-    deleted: query.deleted === 'only' || query.deleted === 'all' ? query.deleted : 'active',
-    expirySoon: query.expiry === 'soon',
-    planExpiryDays: query.expiry === 'plans-24h' ? 1 : query.expiry === 'plans-7d' ? 7 : undefined,
-  }
-}
-
-const parsePagination = (query: Record<string, string | undefined>): { page: number, pageSize: number } => {
-  const page = Number.parseInt(query.page ?? '', 10)
-  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
-  return {
-    page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
-  }
-}
-
 // Administrators may coexist; the guard rails only protect the LAST active
 // one from losing that status (demote / disable / soft delete / purge).
 const hasOtherAdmin = (
@@ -78,86 +46,9 @@ const hasOtherAdmin = (
   (candidate) => candidate.id !== targetId && candidate.role === 'admin' && !candidate.deletedAt,
 )
 
-// Delivery may still live in KV while accounts already run on D1; a purge
-// has to sweep the KV snapshot too, or the user's subscriptions would stay
-// listed there (public delivery still stops, because the owner lookup
-// fails, but the records must actually go). The KV-explicit repository
-// variants are used on purpose: the dispatching read/write pair follows
-// the delivery module flag and would miss the frozen KV snapshot once the
-// module runs on D1.
-async function scrubKvDelivery(
-  kv: KVNamespace,
-  userId: string,
-  now: string,
-): Promise<Array<{ id: string, tokenHash: string }>> {
-  const delivery = await readDeliveryKv(kv).catch(() => null)
-  if (!delivery) return []
-  const removed = delivery.subscriptions.filter((subscription) => subscription.userId === userId)
-  if (removed.length === 0) return []
-  await writeDeliveryKv(kv, {
-    ...delivery,
-    subscriptions: delivery.subscriptions.filter((subscription) => subscription.userId !== userId),
-  }, now)
-  for (const subscription of removed) await deleteCompiledArtifacts(kv, subscription.tokenHash)
-  return removed
-}
-
-// Shares live in KV unless the shares module itself runs on D1; a purge has
-// to sweep both stores so no share record keeps pointing at a deleted user
-// or at one of their subscriptions.
-async function scrubKvShares(
-  kv: KVNamespace,
-  userId: string,
-  subscriptionIds: ReadonlySet<string>,
-): Promise<void> {
-  const shares = await listAllSharesKv(kv).catch(() => [])
-  for (const share of shares) {
-    if (share.ownerUserId === userId || (share.subscriptionId !== null && subscriptionIds.has(share.subscriptionId))) {
-      // Same cleanup removeShare performs (record, both indexes, compiled
-      // artifacts), spelled out with the KV-explicit variants so it also
-      // reaches KV-era records after the shares module moved to D1.
-      await deleteShareKv(kv, share.tokenHash).catch(() => undefined)
-      await removeIndexHashKv(kv, userIndexKey(share.ownerUserId), share.tokenHash).catch(() => undefined)
-      if (share.subscriptionId) await removeIndexHashKv(kv, subscriptionIndexKey(share.subscriptionId), share.tokenHash).catch(() => undefined)
-      await deleteShareCompiled(kv, share.tokenHash).catch(() => undefined)
-    }
-  }
-}
 export const adminAccountRoutes = new Hono<AppEnv>()
 
-adminAccountRoutes.get('/users', async (c) => {
-  const filters = parseAdminUserFilters(c.req.query())
-  const { page, pageSize } = parsePagination(c.req.query())
-  if (await accountsUseD1(c.env)) {
-    const [listed, total] = await Promise.all([
-      listAdminUsers(c.env.DB, filters, pageSize, (page - 1) * pageSize),
-      countAdminUsers(c.env.DB, filters),
-    ])
-    return c.json({
-      users: listed.map((user) => ({ ...toPublicAccountUser(user), subscriptionCount: user.subscriptionCount, expiringPlans: user.expiringPlans })),
-      total,
-      page,
-      pageSize,
-    })
-  }
-  const accounts = await readAccounts(c.env)
-  const filtered = (filters.expirySoon || filters.planExpiryDays) ? [] : accounts.users.filter((user) => {
-    if (filters.deleted === 'active' && user.deletedAt) return false
-    if (filters.deleted === 'only' && !user.deletedAt) return false
-    if (filters.role !== null && user.role !== filters.role) return false
-    if (filters.enabled !== null && user.enabled !== filters.enabled) return false
-    if (filters.query !== null && !user.username.toLowerCase().includes(filters.query)) return false
-    return true
-  })
-  return c.json({
-    users: filtered
-      .slice((page - 1) * pageSize, page * pageSize)
-      .map((user) => ({ ...toPublicUser(user), subscriptionCount: 0 })),
-    total: filtered.length,
-    page,
-    pageSize,
-  })
-})
+adminAccountRoutes.get('/users', async c => c.json(await searchAdminUsers(c.env, c.req.query())))
 
 adminAccountRoutes.get('/users/:id', async (c) => {
   const userId = c.req.param('id')
