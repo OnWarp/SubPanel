@@ -1,3 +1,4 @@
+import { safeRedirectTarget } from '../site/redirect.js'
 import { clientMatchesIssuer } from './clients.js'
 import { Hono, type Context } from 'hono'
 import { html } from 'hono/html'
@@ -29,6 +30,18 @@ export type Grant = {
   paused_at: number | null
   revoked_at: number | null
   revision: number
+}
+
+function redirectToClient(c: Context<AppEnv>, client: McpClient, redirect: URL) {
+  const allowedHosts = client.redirectUris.flatMap((uri) => {
+    try {
+      return [new URL(uri).hostname]
+    } catch {
+      return []
+    }
+  })
+  if (!safeRedirectTarget(redirect.toString(), allowedHosts)) return c.json({ error: 'invalid_request' }, 400)
+  return c.redirect(redirect.toString(), 303)
 }
 
 const bytesToHex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
@@ -167,7 +180,7 @@ export function createOAuthRoutes(clients: readonly McpClient[]) {
       : raw?.consent === 'allow' && scopes.data.includes('users.read') ? ['users.read'] : []
     if (!grantedScopes.length) {
       redirect.searchParams.set('error', 'access_denied')
-      return c.redirect(redirect.toString(), 303)
+      return redirectToClient(c, client, redirect)
     }
 
     const code = secret()
@@ -183,7 +196,7 @@ export function createOAuthRoutes(clients: readonly McpClient[]) {
         VALUES (?,?,?,?,?)`).bind(await tokenDigest(code), grantId, input.redirect_uri, input.code_challenge, now + 120_000),
     ])
     redirect.searchParams.set('code', code)
-    return c.redirect(redirect.toString(), 303)
+    return redirectToClient(c, client, redirect)
   })
 
   routes.post('/oauth/token', async c => {

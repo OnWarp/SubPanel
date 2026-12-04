@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { apiError, ApiError } from '../platform/api-error.js'
+import { safeRedirectTarget } from '../site/redirect.js'
 import { hashToken, readCryptoMaterial, signHmac, verifyHmac } from '../platform/crypto.js'
 import { userAnchorStatement } from '../db/ensure-users.js'
 import { ACCOUNTS_D1_READY_KEY } from '../db/module-switch.js'
@@ -229,7 +230,11 @@ publicAccountRoutes.post('/password/reset', async (c) => {
 })
 
 // Legacy redemption no longer creates accounts. All links use /api/register.
-publicAccountRoutes.get('/invites/:token', (c) => c.redirect(`/register?inviteCode=${encodeURIComponent(c.req.param('token'))}`, 302))
+publicAccountRoutes.get('/invites/:token', (c) => {
+  const target = safeRedirectTarget(`/register?inviteCode=${encodeURIComponent(c.req.param('token'))}`)
+  if (!target) throw apiError(400, 'REDIRECT_REJECTED', '跳转目标无效')
+  return c.redirect(target, 302)
+})
 publicAccountRoutes.post('/invites/:token', () => {
   throw apiError(410, 'USE_REGISTRATION', '请通过邀请链接进入注册页面，填写用户名、密码与邮箱')
 })
