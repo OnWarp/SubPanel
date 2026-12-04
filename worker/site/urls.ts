@@ -7,7 +7,8 @@ type DomainPurpose = 'panel' | 'subscription'
 // verified_at. Link generation follows that same rule as the previous origin.
 const VERIFIED_HOST = `SELECT d.hostname AS hostname FROM domain_bindings b
   JOIN domains d ON d.id = b.domain_id
-  WHERE b.purpose = ? AND b.enabled = 1 AND d.verified_at IS NOT NULL`
+  WHERE b.purpose = ? AND b.enabled = 1 AND d.verified_at IS NOT NULL AND d.retired_at IS NULL
+    AND (d.access_scope = 'both' OR d.access_scope = ?)`
 
 function hasAsciiControlOrSpace(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -29,12 +30,12 @@ export function normalizeAppPath(path: string): string | null {
 async function hostnameFor(db: AppDatabase, purpose: DomainPurpose, id: string | null): Promise<string | null> {
   if (id) {
     const selected = await queryFirst<{ hostname: string }>(
-      db.prepare(`${VERIFIED_HOST} AND b.id = ?`).bind(purpose, id),
+      db.prepare(`${VERIFIED_HOST} AND b.id = ?`).bind(purpose, purpose, id),
     )
     if (selected) return selected.hostname
   }
   const primary = await queryFirst<{ hostname: string }>(
-    db.prepare(`${VERIFIED_HOST} AND b.is_primary = 1`).bind(purpose),
+    db.prepare(`${VERIFIED_HOST} AND b.is_primary = 1`).bind(purpose, purpose),
   )
   return primary?.hostname ?? null
 }

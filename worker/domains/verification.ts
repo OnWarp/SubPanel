@@ -4,6 +4,9 @@ import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { randomToken, readCryptoMaterial, signHmac, verifyHmac } from '../platform/crypto.js'
 import { bumpGateRevision, DomainService, invalidateGateCache, normalizeHostname, type DomainKind } from './domain-service.js'
+import { nonceFromTxt, resolveTxt, txtRecordName, txtRecordValue } from './dns-txt.js'
+
+export type ChallengeMethod = 'http' | 'dns_txt' | 'platform'
 
 const INSTANCE_ID_KEY = 'instance_id'
 const VERIFY_BUCKET = 'domain_verify'
@@ -28,7 +31,12 @@ async function hashToken(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function issueDomainChallenge(db: AppDatabase, purpose: DomainKind, id: string) {
+export async function issueDomainChallenge(
+  db: AppDatabase,
+  purpose: DomainKind,
+  id: string,
+  method: ChallengeMethod = 'http',
+) {
   const { domainId, hostname } = await new DomainService(db).requireRow(purpose, id)
   if (normalizeHostname(hostname) !== hostname) throw apiError(400, 'INVALID_HOSTNAME', '域名格式无效')
   const nonce = randomToken()
@@ -40,12 +48,19 @@ export async function issueDomainChallenge(db: AppDatabase, purpose: DomainKind,
   const [, issued] = await db.batch([
     db.prepare(`UPDATE domain_verification_challenges SET consumed_at = ? WHERE domain_id = ? AND consumed_at IS NULL
       AND EXISTS (SELECT 1 FROM domain_bindings WHERE id = ?)`).bind(now, domainId, id),
-    db.prepare(`INSERT INTO domain_verification_challenges (id, domain_id, challenge_hash, expires_at, created_at)
-      SELECT ?, domain_id, ?, ?, ? FROM domain_bindings WHERE id = ?`)
-      .bind(challengeId, hash, expiresAt, now, id),
+    db.prepare(`INSERT INTO domain_verification_challenges
+      (id, domain_id, challenge_hash, expires_at, created_at, method)
+      SELECT ?, domain_id, ?, ?, ?, ? FROM domain_bindings WHERE id = ?`)
+      .bind(challengeId, hash, expiresAt, now, method, id),
   ])
   if (!issued.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '域名配置已更改，请刷新后重试')
-  return { nonce, expiresAt, challengeId }
+  return {
+    nonce,
+    expiresAt,
+    challengeId,
+    method,
+    ...(method === 'dns_txt' ? { recordName: txtRecordName(hostname), recordValue: txtRecordValue(nonce) } : {}),
+  }
 }
 
 export type DomainProof = {
@@ -68,6 +83,12 @@ export function encodeProof({ hostname, challengeId, expiresAt, instanceId }: Om
 }
 
 type Challenge = { id: string; expires_at: string; created_at: string; consumed_at: string | null }
+type StoredChallenge = Challenge & { method: string; challenge_hash: string }
+
+export type VerifyDomainOptions = {
+  resolveTxt?: (name: string) => Promise<string[]>
+  confirmPlatform?: (hostname: string) => Promise<boolean>
+}
 
 function isHttpChallenge(challenge: Challenge): boolean {
   return Date.parse(challenge.expires_at) - Date.parse(challenge.created_at) === CHALLENGE_MS
@@ -130,22 +151,59 @@ async function validateProof(env: Env, input: VerificationInput, hostname: strin
   }
 }
 
-export async function verifyDomain(env: Env, purpose: DomainKind, id: string, input: VerificationInput) {
+async function confirmOwnership(
+  hostname: string,
+  challenge: StoredChallenge,
+  options: VerifyDomainOptions,
+): Promise<VerifyFailure | null> {
+  if (challenge.method === 'http' || challenge.method === '') return null
+  if (challenge.method === 'dns_txt') {
+    try {
+      const records = await (options.resolveTxt ?? resolveTxt)(txtRecordName(hostname))
+      for (const record of records) {
+        const nonce = nonceFromTxt(record)
+        if (nonce && await hashToken(nonce) === challenge.challenge_hash) return null
+      }
+      return 'DNS_MISMATCH'
+    } catch {
+      return 'TIMEOUT'
+    }
+  }
+  if (challenge.method === 'platform') {
+    try {
+      const confirmed = options.confirmPlatform ? await options.confirmPlatform(hostname) : false
+      return confirmed ? null : 'PLATFORM_DENIED'
+    } catch {
+      return 'PLATFORM_DENIED'
+    }
+  }
+  return 'CHALLENGE_INVALID'
+}
+
+export async function verifyDomain(
+  env: Env,
+  purpose: DomainKind,
+  id: string,
+  input: VerificationInput,
+  options: VerifyDomainOptions = {},
+) {
   const { DB: db } = env
   const service = new DomainService(db)
   const { domainId, hostname } = await service.requireRow(purpose, id)
   await reserveAttempt(db, id, Date.now())
   const challengeId = input.proof?.challengeId ?? input.challengeId
-  const challenge = challengeId ? await queryFirst<Challenge>(db.prepare(`SELECT id, expires_at, created_at, consumed_at
+  const challenge = challengeId ? await queryFirst<StoredChallenge>(db.prepare(`SELECT id, expires_at, created_at, consumed_at, method, challenge_hash
     FROM domain_verification_challenges WHERE domain_id = ? AND id = ?`).bind(domainId, challengeId)) : null
   const rejected = async (failure: VerifyFailure) => ({ domain: await service.get(purpose, id), failure })
   if (!challengeId) return rejected('PROOF_INVALID')
   if (!challenge || challenge.consumed_at || !isHttpChallenge(challenge)) return rejected('CHALLENGE_INVALID')
 
   let failure: VerifyFailure | null = challenge.expires_at <= new Date().toISOString()
-    ? 'CHALLENGE_EXPIRED' : await validateProof(env, input, hostname, challenge)
+    ? 'CHALLENGE_EXPIRED' : await confirmOwnership(hostname, challenge, options)
+  if (!failure) failure = await validateProof(env, input, hostname, challenge)
   const now = new Date().toISOString()
   if (challenge.expires_at <= now) failure = 'CHALLENGE_EXPIRED'
+  const succeeded = failure === null
 
   // Both writes have the same eligibility predicate and commit in one D1 batch.
   // A competing issuance or finalization makes both writes no-ops.
@@ -154,9 +212,21 @@ export async function verifyDomain(env: Env, purpose: DomainKind, id: string, in
   const eligibilityArgs = [challenge.id, id, domainId]
   const [, consumed] = await db.batch([
     db.prepare(`UPDATE domains SET verification_status = ?, verified_at = COALESCE(?, verified_at),
-      last_checked_at = ?, last_error_code = ?, updated_at = ?
+      last_checked_at = ?, last_error_code = ?, last_check_result = ?,
+      verification_method = CASE WHEN ? = 1 THEN ? ELSE verification_method END, updated_at = ?
       WHERE id = ? AND EXISTS (SELECT 1 FROM domain_verification_challenges WHERE ${eligible})`)
-      .bind(failure ? 'failed' : 'verified', failure ? null : now, now, failure, now, domainId, ...eligibilityArgs),
+      .bind(
+        succeeded ? 'verified' : 'failed',
+        succeeded ? now : null,
+        now,
+        failure,
+        succeeded ? 'REACHABLE' : failure,
+        succeeded ? 1 : 0,
+        challenge.method,
+        now,
+        domainId,
+        ...eligibilityArgs,
+      ),
     db.prepare(`UPDATE domain_verification_challenges SET consumed_at = ? WHERE ${eligible}`).bind(now, ...eligibilityArgs),
     bumpGateRevision(db),
   ])
