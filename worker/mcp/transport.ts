@@ -1,12 +1,15 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, ErrorCode, McpError, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { ApiError } from '../platform/api-error.js'
 import type { ActionExecutionPolicy, AdminAction, buildAdminActionRegistry } from '../admin/actions/registry.js'
 
+import { decodeCursor, encodeCursor } from '../platform/cursor.js'
+
+const toolPageSize = 50
 const publicCodes = new Set([
   'VALIDATION_FAILED', 'OBJECT_NOT_FOUND', 'VERSION_CONFLICT', 'APPROVAL_EXPIRED',
-  'IDEMPOTENCY_CONFLICT', 'RATE_LIMITED', 'FORBIDDEN',
+  'IDEMPOTENCY_CONFLICT', 'RATE_LIMITED', 'FORBIDDEN', 'INVALID_CURSOR',
 ])
 
 function toolError(code: string, requestId: string) {
@@ -26,13 +29,25 @@ export async function serveMcp(request: Request, registry: Registry, authorizati
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
 
   const server = new Server({ name: 'subpanel', version: '0.1.0' }, { capabilities: { tools: {} } })
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...registry.values()].filter(authorization.canList).map(action => ({
+  server.setRequestHandler(ListToolsRequestSchema, async ({ params }) => {
+    let after = ''
+    if (params?.cursor !== undefined) {
+      try {
+        after = decodeCursor(params.cursor, /^tools:[a-z][a-z0-9_]*$/).slice('tools:'.length)
+      } catch {
+        throw new McpError(ErrorCode.InvalidParams, 'INVALID_CURSOR', { code: 'INVALID_CURSOR' })
+      }
+    }
+    const page = [...registry.values()].filter(action => action.id > after && authorization.canList(action))
+      .sort((left, right) => left.id < right.id ? -1 : Number(left.id > right.id))
+      .slice(0, toolPageSize + 1)
+    const tools = page.slice(0, toolPageSize).map(action => ({
       name: action.id, title: action.title, description: action.description,
       inputSchema: action.inputSchema as Tool['inputSchema'],
       outputSchema: action.outputSchema as Tool['outputSchema'],
-    })),
-  }))
+    }))
+    return { tools, ...(page.length > toolPageSize ? { nextCursor: encodeCursor('tools:' + tools[tools.length - 1].name) } : {}) }
+  })
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const action = registry.get(params.name)
     if (!action || !authorization.canList(action)) return toolError('FORBIDDEN', requestId)

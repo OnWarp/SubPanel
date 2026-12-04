@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { expect, test as base } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { refreshAuthorization, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
@@ -33,8 +33,18 @@ const test = base.extend<{ oauthCallback: void }>({
 })
 
 test('authorizes an SDK connection, verifies all three tools and refuses a revoked connection', async ({ page, baseURL }) => {
+  await runSdkScenario(page, baseURL!, false)
+})
+
+test('stage2 authorizes, refreshes and reconnects a read-only SDK client', async ({ page, baseURL }) => {
+  await runSdkScenario(page, baseURL!, true)
+})
+
+async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   await mkdir(screenshots, { recursive: true })
-  const origin = new URL(baseURL!).origin
+  const prefix = readOnly ? 'stage2-' : ''
+  const state = readOnly ? 'stage2-browser-test' : 'stage1-browser-test'
+  const origin = new URL(baseURL).origin
   const headers = { origin }
   const api = (path: string, method: string, data?: unknown) => page.request.fetch(path, { method, headers, data })
   if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
@@ -79,15 +89,15 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
     clientInformation: () => clientInformation,
     tokens: () => tokens,
     saveTokens: value => { tokens = value },
-    state: () => 'stage1-browser-test',
+    state: () => state,
     redirectToAuthorization: async url => {
       await page.goto(url.href)
       await expect(page.getByRole('heading', { name: 'Agent 授权' })).toBeVisible()
-      await page.screenshot({ path: `${screenshots}/authorization.png` })
-      await page.getByRole('button', { name: '同意所列权限' }).click()
+      await page.screenshot({ path: `${screenshots}/${prefix}authorization.png` })
+      await page.getByRole('button', { name: readOnly ? '同意只读授权' : '同意所列权限' }).click()
       await expect(page).toHaveURL(url => url.origin === callback.origin && url.pathname === callback.pathname)
       const redirected = new URL(page.url())
-      expect(redirected.searchParams.get('state')).toBe('stage1-browser-test')
+      expect(redirected.searchParams.get('state')).toBe(state)
       authorizationCode = redirected.searchParams.get('code') ?? ''
       expect(authorizationCode).toBeTruthy()
     },
@@ -95,7 +105,7 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
     codeVerifier: () => verifier,
   }
   const open = () => new StreamableHTTPClientTransport(endpoint, { authProvider: provider })
-  const client = new Client({ name: 'stage1-playwright-sdk', version: '1' })
+  const client = new Client({ name: sdkLoopbackClient.id, version: '1' })
   const transport = open()
   await client.connect(transport).then(
     () => { throw new Error('SDK initialized before OAuth consent') },
@@ -103,7 +113,8 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
   )
   await transport.finishAuth(authorizationCode)
   await client.connect(open())
-  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('user_purge')
+  expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(readOnly
+    ? ['user_search'] : ['user_plan_assign', 'user_purge', 'user_search'])
 
   const search = await client.callTool({ name: 'user_search', arguments: { q: username, pageSize: 1 } })
   expect(search.structuredContent).toEqual({
@@ -111,6 +122,28 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
   })
   const assignment = {
     userId: user.id, key: crypto.randomUUID(), assignment: { planId: plan.id, durationMode: 'inherit' },
+  }
+  if (readOnly) {
+    expect(tokens?.scope).toBe('users.read')
+    expect(await client.callTool({ name: 'user_plan_assign', arguments: assignment }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining('FORBIDDEN') }] })
+    const metadata = await (await page.request.get('/.well-known/oauth-authorization-server')).json()
+    const initialRefresh = tokens?.refresh_token
+    expect(initialRefresh).toBeTruthy()
+    tokens = await refreshAuthorization(origin, { metadata, clientInformation, refreshToken: initialRefresh!, resource: endpoint })
+    expect(tokens.refresh_token).not.toBe(initialRefresh)
+    expect(tokens.scope).toBe('users.read')
+    await client.close()
+    const reconnected = new Client({ name: sdkLoopbackClient.id, version: '1' })
+    await reconnected.connect(open())
+    expect((await reconnected.listTools()).tools.map(tool => tool.name)).toEqual(['user_search'])
+    expect((await reconnected.callTool({ name: 'user_search', arguments: { q: username } })).structuredContent)
+      .toEqual({ ...search.structuredContent, pageSize: 20 })
+    await page.goto('/system/agent')
+    await expect(page.getByText('MCP SDK 本地测试', { exact: true }).first()).toBeVisible()
+    await page.screenshot({ path: `${screenshots}/stage2-connections.png` })
+    await reconnected.close()
+    return
   }
   const assign = (args: typeof assignment) => client.callTool({ name: 'user_plan_assign', arguments: args })
   const [first, retry] = await Promise.all([assign(assignment), assign(assignment)])
@@ -157,7 +190,7 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
   tokens = await refreshAuthorization(origin, { metadata, clientInformation, refreshToken: initialRefresh!, resource: endpoint })
   expect(tokens.refresh_token).not.toBe(initialRefresh)
   await client.close()
-  const reconnected = new Client({ name: 'stage1-playwright-sdk', version: '1' })
+  const reconnected = new Client({ name: sdkLoopbackClient.id, version: '1' })
   await reconnected.connect(open())
   expect((await reconnected.listTools()).tools.length).toBe(3)
   const agentSettings = await page.request.get('/api/admin/system/agent')
@@ -182,4 +215,4 @@ test('authorizes an SDK connection, verifies all three tools and refuses a revok
   expect((await page.request.get('/mcp', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status()).toBe(401)
   await page.screenshot({ path: `${screenshots}/revoked.png` })
   await reconnected.close()
-})
+}

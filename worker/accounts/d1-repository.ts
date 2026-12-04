@@ -281,8 +281,13 @@ export async function listAdminUsers(
   filters: AdminUserFilters,
   limit: number,
   offset: number,
+  afterId?: string,
 ): Promise<AdminUser[]> {
   const { clause, binds } = adminUserWhere(filters)
+  const orderKey = 'CAST(substr(u.id, 5) AS INTEGER)'
+  const where = afterId === undefined ? clause
+    : `${clause ? clause + ' AND' : 'WHERE'} (${orderKey}, u.id) > (CAST(substr(?, 5) AS INTEGER), ?)`
+  if (afterId !== undefined) binds.push(afterId, afterId)
   const expiryCte = filters.planExpiryDays ? expiringPlansCte : ''
   const expiryProjection = filters.planExpiryDays ? `(SELECT json_group_array(json_object(
     'id', id, 'name', name, 'expiresAt', expires_at))
@@ -294,9 +299,9 @@ export async function listAdminUsers(
        LEFT JOIN user_plans b ON b.user_id = u.id AND b.status = 'active'
          AND EXISTS (SELECT 1 FROM plan_definitions p WHERE p.id=b.plan_id
            AND (p.owner_user_id IS NULL OR p.owner_user_id=u.id))
-       ${clause}
+       ${where}
        GROUP BY u.id
-       ORDER BY CAST(substr(u.id, 5) AS INTEGER) ASC
+       ORDER BY ${orderKey} ASC, u.id ASC
        LIMIT ? OFFSET ?`,
     )
     .bind(...binds, limit, offset)
