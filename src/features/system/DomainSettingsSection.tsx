@@ -96,6 +96,8 @@ const REASON_TEXT: Record<string, string> = {
   PROOF_INVALID: '实例证明无效',
   INSTANCE_MISMATCH: '该域名指向的不是当前实例',
   TIMEOUT: '验证超时，请重试',
+  DNS_MISMATCH: 'DNS TXT 记录与验证挑战不一致',
+  PLATFORM_DENIED: '部署平台未确认该域名',
 }
 
 const KIND_LABEL: Record<DomainKind, string> = { panel: '面板域名', subscription: '订阅域名' }
@@ -519,7 +521,7 @@ export function DomainSettingsSection() {
     setFeedback(null)
     setDomains((current) => current ? withKind(current, kind, current[kind].map((entry) => entry.id === item.id ? { ...entry, enabled } : entry), primaryIdOf(current, kind)) : current)
     try {
-      const result = await api<{ domain?: DomainPayload }>(`/api/admin/system/domains/${kind}/${item.id}`, { method: 'PATCH', body: jsonBody({ enabled }) })
+      const result = await api<{ domain?: DomainPayload; warning?: string }>(`/api/admin/system/domains/${kind}/${item.id}`, { method: 'PATCH', body: jsonBody({ enabled }) })
       setDomains((current) => {
         if (!current) return current
         const primaryId = primaryIdOf(current, kind)
@@ -527,7 +529,8 @@ export function DomainSettingsSection() {
         const next = domain ?? { ...item, enabled }
         return withKind(current, kind, replaceItem(current[kind], { ...next, isPrimary: next.id === primaryId }), primaryId)
       })
-      setFeedback({ tone: 'success', text: enabled ? '域名已启用' : '域名已停用' })
+      const clientsMustUpdate = !enabled && (kind === 'subscription' || result.warning === 'SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE')
+      setFeedback({ tone: 'success', text: enabled ? '域名已启用' : clientsMustUpdate ? '域名已停用，客户端可能需要更新订阅地址' : '域名已停用' })
     } catch (cause) {
       setDomains((current) => current ? withKind(current, kind, previousItems, previousPrimary) : current)
       const text = errorText(cause)
@@ -742,7 +745,7 @@ export function DomainSettingsSection() {
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
         <div className="sys-domain-panel-head">
           <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
-            {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里'}
+            {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
           </DomainHint>
           <button className="button primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</button>
         </div>

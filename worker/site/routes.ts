@@ -12,6 +12,7 @@ const patchSchema = z.object({
   primaryDomainId: z.string().optional(),
   subscriptionDomainId: z.string().optional(),
   basePath: z.string().optional(),
+  trustedProxies: z.array(z.string()).max(32).optional(),
   version: z.number().int().nonnegative().optional(),
 }).strict()
 
@@ -24,6 +25,7 @@ function auditView(settings: SiteSettings) {
     subscriptionDomainId: settings.subscriptionDomainId,
     basePath: settings.basePath,
     protocol: settings.protocol,
+    trustedProxies: settings.trustedProxies,
     version: settings.version,
   }
 }

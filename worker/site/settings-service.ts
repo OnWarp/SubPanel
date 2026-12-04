@@ -1,6 +1,7 @@
 import { apiError } from '../platform/api-error.js'
 import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { queryFirst, type AppDatabase } from '../db/db.js'
+import { isIpAddress } from '../domains/probe-guard.js'
 
 export type SiteProtocol = 'http' | 'https'
 export type SiteSettingsSource = 'site_settings' | 'legacy'
@@ -13,6 +14,7 @@ export type SiteSettings = {
   subscriptionDomainId: string | null
   basePath: string
   protocol: SiteProtocol
+  trustedProxies: string[]
   version: number
   updatedBy: string | null
   updatedAt: string | null
@@ -26,6 +28,7 @@ export type SiteSettingsPatch = {
   primaryDomainId?: string
   subscriptionDomainId?: string
   basePath?: string
+  trustedProxies?: string[]
   version?: number
 }
 
@@ -82,6 +85,24 @@ function rejectMarkup(value: string, field: string): void {
   if (value.includes('<') || value.includes('>') || hasControlCharacter(value) || /javascript:/iu.test(value)) {
     throw invalid(field, '该字段不支持 HTML 或控制字符')
   }
+}
+
+const MAX_PROXIES = 32
+
+export function parseTrustedProxyList(values: readonly string[]): string[] {
+  if (values.length > MAX_PROXIES) throw invalid('trustedProxies', '可信代理不能超过 32 个')
+  const unique: string[] = []
+  for (const raw of values) {
+    if (typeof raw !== 'string') throw invalid('trustedProxies', '可信代理必须是单个 IP 地址')
+    const value = raw.trim().toLowerCase()
+    if (!value || value.includes('/') || value.includes('%') || !isIpAddress(value)) {
+      throw invalid('trustedProxies', '可信代理必须是单个 IP 地址')
+    }
+    if (!unique.includes(value)) unique.push(value)
+  }
+  const stored = unique.join(',')
+  if (stored.length > 1024) throw invalid('trustedProxies', '可信代理列表过长')
+  return unique
 }
 
 export function normalizeBasePath(value: string): string {
@@ -162,6 +183,7 @@ function toView(row: StoredRow): SiteSettings {
     subscriptionDomainId: row.subscriptionDomainId,
     basePath: row.basePath,
     protocol: row.protocol === 'http' ? 'http' : 'https',
+    trustedProxies: (row.trustedProxies ?? '').split(',').map((item) => item.trim()).filter(Boolean),
     version: row.version,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
@@ -202,6 +224,7 @@ async function legacyView(db: AppDatabase): Promise<SiteSettings> {
     subscriptionDomainId,
     basePath: '',
     protocol: 'https',
+    trustedProxies: [],
     version: 0,
     updatedBy: null,
     updatedAt: null,
@@ -216,7 +239,9 @@ async function requireAssignable(db: AppDatabase, purpose: 'panel' | 'subscripti
   const row = await db.prepare(`SELECT b.id FROM domain_bindings b
     JOIN domains d ON d.id = b.domain_id
     WHERE b.id = ? AND b.purpose = ? AND b.enabled = 1
-      AND d.verification_status = 'verified' AND d.verified_at IS NOT NULL`).bind(id, purpose).first<{ id: string }>()
+      AND d.verification_status = 'verified' AND d.verified_at IS NOT NULL
+      AND d.retired_at IS NULL
+      AND (d.access_scope = 'both' OR d.access_scope = ?)`).bind(id, purpose, purpose).first<{ id: string }>()
   if (!row) throw invalid(purpose === 'panel' ? 'primaryDomainId' : 'subscriptionDomainId', '域名须已验证并启用')
 }
 
@@ -234,17 +259,21 @@ function promoteStatements(
         SELECT 1 FROM domain_bindings b JOIN domains d ON d.id = b.domain_id
         WHERE b.id = ? AND b.purpose = ? AND b.enabled = 1
           AND d.verification_status = 'verified' AND d.verified_at IS NOT NULL
+          AND d.retired_at IS NULL
+          AND (d.access_scope = 'both' OR d.access_scope = ?)
       ) AND (SELECT version FROM site_settings WHERE id = 'default') = ?`)
-      .bind(now, currentId, id, purpose, version),
+      .bind(now, currentId, id, purpose, purpose, version),
     db.prepare(`UPDATE domain_bindings SET is_primary = 1, updated_at = ?
       WHERE id = ? AND purpose = ? AND enabled = 1 AND (? IS NULL OR changes() = 1)
         AND NOT EXISTS (SELECT 1 FROM domain_bindings WHERE purpose = ? AND is_primary = 1)
         AND EXISTS (
           SELECT 1 FROM domains WHERE domains.id = domain_bindings.domain_id
             AND verification_status = 'verified' AND verified_at IS NOT NULL
+            AND retired_at IS NULL
+            AND (access_scope = 'both' OR access_scope = ?)
         )
         AND (SELECT version FROM site_settings WHERE id = 'default') = ?`)
-      .bind(now, id, purpose, currentId, purpose, version),
+      .bind(now, id, purpose, currentId, purpose, purpose, version),
   ]
 }
 
@@ -280,10 +309,11 @@ export class SiteSettingsService {
     const usedIfMatch = ifMatch !== undefined
     if (current.version !== expected) throw versionConflict(usedIfMatch)
 
-    const fields = ['siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath'] as const
+    const fields = ['siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath', 'trustedProxies'] as const
     if (!fields.some((field) => patch[field] !== undefined)) throw invalid('body', '至少修改一个字段')
 
     const next: SiteSettings = { ...current }
+    if (patch.trustedProxies !== undefined) next.trustedProxies = parseTrustedProxyList(patch.trustedProxies)
     if (patch.siteName !== undefined) next.siteName = textField(patch.siteName, 'siteName', 64, true)
     if (patch.siteShortName !== undefined) next.siteShortName = textField(patch.siteShortName, 'siteShortName', 24, false)
     if (patch.siteDescription !== undefined) next.siteDescription = textField(patch.siteDescription, 'siteDescription', 300, false)
@@ -319,7 +349,7 @@ export class SiteSettingsService {
     }
     statements.push(this.db.prepare(`UPDATE site_settings SET
         site_name = ?, site_short_name = ?, site_description = ?,
-        primary_domain_id = ?, subscription_domain_id = ?, base_path = ?,
+        primary_domain_id = ?, subscription_domain_id = ?, base_path = ?, trusted_proxies = ?,
         version = version + 1, updated_by = ?, updated_at = ?
       WHERE id = 'default' AND version = ?
         AND (? = 0 OR EXISTS (
@@ -334,6 +364,7 @@ export class SiteSettingsService {
       next.primaryDomainId,
       next.subscriptionDomainId,
       next.basePath,
+      next.trustedProxies.join(','),
       actorId,
       now,
       expected,

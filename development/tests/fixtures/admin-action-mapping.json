@@ -380,6 +380,11 @@
       "action": "system_domains_list"
     },
     {
+      "endpoint": "GET /api/admin/system/domains/platform-inventory",
+      "module": "域名",
+      "action": "system_domains_platform_inventory_list"
+    },
+    {
       "endpoint": "GET /api/admin/system/home-shortcuts",
       "module": "内容与导航",
       "action": "system_home_shortcuts_list"
@@ -537,6 +542,11 @@
       "endpoint": "PATCH /api/admin/system/domains/:kind/:id",
       "module": "域名",
       "action": "system_domains_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/system/domains/configuration",
+      "module": "域名",
+      "action": "system_domains_configuration_update"
     },
     {
       "endpoint": "PATCH /api/admin/user-plans/:id",
@@ -802,9 +812,24 @@
       "action": "system_domains_challenge_create"
     },
     {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/check",
+      "module": "域名",
+      "action": "system_domains_check_create"
+    },
+    {
       "endpoint": "POST /api/admin/system/domains/:kind/:id/primary",
       "module": "域名",
       "action": "system_domains_primary_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/removal-ticket",
+      "module": "域名",
+      "action": "system_domains_removal_ticket_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/retire",
+      "module": "域名",
+      "action": "system_domains_retire_create"
     },
     {
       "endpoint": "POST /api/admin/system/domains/:kind/:id/verify",
@@ -1118,10 +1143,15 @@
     "system_app_downloads_update",
     "system_domain_restriction_update",
     "system_domains_challenge_create",
+    "system_domains_check_create",
+    "system_domains_configuration_update",
     "system_domains_create",
     "system_domains_delete",
     "system_domains_list",
+    "system_domains_platform_inventory_list",
     "system_domains_primary_create",
+    "system_domains_removal_ticket_create",
+    "system_domains_retire_create",
     "system_domains_update",
     "system_domains_verify_create",
     "system_home_shortcuts_list",

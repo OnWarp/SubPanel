@@ -10,6 +10,7 @@ import profileSql from '../../../migrations/0035_user_profiles.sql?raw'
 import permissionSql from '../../../migrations/0036_feature_permissions.sql?raw'
 import p5Sql from '../../../migrations/0037_p5_redemption_renewal.sql?raw'
 import domainBindingsSql from '../../../migrations/0029_domain_bindings.sql?raw'
+import siteDomainsP1Sql from '../../../migrations/0053_site_domains_p1.sql?raw'
 import platformRendererSql from '../../../migrations/0034_subscription_platform_renderer.sql?raw'
 import contractSql from '../../../docs/unified-subscription-pr6-full-NOT-EXECUTED.sql?raw'
 import backfillSql from '../../../migrations/0028_unified_subscription_backfill.sql?raw'
@@ -242,6 +243,11 @@ export const domainBindingsMigration = {
   queries: splitSqlStatements(domainBindingsSql),
 }
 
+export const siteDomainsP1Migration = {
+  name: '0053_site_domains_p1.sql',
+  queries: splitSqlStatements(siteDomainsP1Sql),
+}
+
 export const platformRendererMigration = {
   name: '0034_subscription_platform_renderer.sql',
   queries: splitSqlStatements(platformRendererSql),
@@ -398,7 +404,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0025_core_g.sql', queries: coreGSql.trim().split(/;\s*\n(?=(?:ALTER|DROP|CREATE)|$)/u).filter(Boolean) },
   ])
   await applyUnifiedMigration(db)
-  await applyD1Migrations(db, [domainBindingsMigration, platformRendererMigration, userProfilesMigration, featurePermissionsMigration])
+  await applyD1Migrations(db, [domainBindingsMigration, siteDomainsP1Migration, platformRendererMigration, userProfilesMigration, featurePermissionsMigration])
 }
 
 export async function listTables(db: D1Database = env.DB): Promise<string[]> {

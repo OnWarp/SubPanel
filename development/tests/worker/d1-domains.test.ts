@@ -411,6 +411,7 @@ describe('domain CRUD and verification rules', () => {
       .toMatchObject({ failure: 'TIMEOUT', domain: { lastCheckError: 'TIMEOUT' } })
     expect(VERIFY_FAILURES).toEqual([
       'CHALLENGE_EXPIRED', 'CHALLENGE_INVALID', 'PROOF_INVALID', 'INSTANCE_MISMATCH', 'PROBE_FAILED', 'TIMEOUT',
+      'DNS_MISMATCH', 'PLATFORM_DENIED',
     ])
     expect(await new DomainService(env.DB).buildPanelUrl('/login')).toBe(`https://${host}/login`)
     await adminJson('/api/admin/system/domain-restriction', jsonRequest({ enabled: true }, { method: 'PUT' }))
@@ -623,8 +624,16 @@ describe('host gate', () => {
 
 it('normalizes bare hostnames', () => {
   expect(normalizeHostname('  Example.COM ')).toBe('example.com')
-  for (const invalid of ['https://example.com', 'a..com', 'a.com.', 'a.com:443', 'a.com/#', 'localhost', 'foo.localhost', '192.168.1.1', '127.1', '0x7f.1', '2130706433', '::1', '[::1]', 'K.com', '例子.com']) {
-    expect(normalizeHostname(invalid)).toBeNull()
+  expect(normalizeHostname('例子.com')).toBe('xn--fsqu00a.com')
+  expect(normalizeHostname('münchen.de')).toBe('xn--mnchen-3ya.de')
+  expect(normalizeHostname('a.com.')).toBe('a.com')
+  expect(normalizeHostname('\u212a.com')).toBe('k.com')
+  for (const invalid of [
+    'https://example.com', 'user:pass@a.com', 'user@a.com', 'a.com/path', 'a.com?x=1', 'a.com#frag',
+    '*.example.com', 'a.com:443', 'a.com:8080', 'a..com', 'a.com..', '.a.com', 'localhost', 'foo.localhost',
+    '192.168.1.1', '127.0.0.1', '127.1', '0x7f.1', '2130706433', '::1', '[::1]', '',
+  ]) {
+    expect(normalizeHostname(invalid), invalid).toBeNull()
   }
 })
 
