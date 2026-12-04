@@ -1,0 +1,358 @@
+import type { Context } from 'hono'
+import { z } from 'zod'
+import { defaultHomeShortcuts, validateHomeShortcutItems } from '../../shared/home-shortcuts.js'
+import { defaultUserMobileNavigation, isValidUserMobileNavigation } from '../../shared/user-mobile-navigation.js'
+import {
+  USER_SETTINGS_REVISION_KEY,
+  defaultShareSettingsSummary,
+  prepareUserSettingsUpdate,
+  userSettingDefinitions,
+  type UserSettingDefinition,
+  type UserSettingFieldState,
+  type UserSettingsDocument,
+} from '../../shared/user-settings-registry.js'
+import { auditStatement } from '../admin/audit.js'
+import type { AppEnv } from '../app-env.js'
+import { decodeSettingJson, getShareSettings } from '../db/settings-repository.js'
+import { apiError } from '../platform/api-error.js'
+import { readJson } from '../platform/http.js'
+
+const bodySchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+  changes: z.record(z.string(), z.unknown()),
+}).strict()
+
+function missingTable(cause: unknown, table: string): boolean {
+  const message = cause instanceof Error ? cause.message : String(cause)
+  return new RegExp(`no such table: (?:main\\.)?${table}\\b`, 'u').test(message)
+}
+
+function readRevision(raw: string | null): number {
+  if (raw === null) return 0
+  try {
+    const value = decodeSettingJson(raw)
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value
+  } catch {
+    // The row exists but is not an integer. Saving would hide that.
+  }
+  throw apiError(500, 'SETTINGS_CORRUPT', '用户端设置版本无法读取')
+}
+
+async function readRawSettings(db: D1Database, keys: readonly string[]): Promise<Map<string, string>> {
+  const placeholders = keys.map(() => '?').join(', ')
+  const listed = await db.prepare(
+    `SELECT key, value FROM system_settings WHERE key IN (${placeholders})`,
+  ).bind(...keys).all<{ key: string; value: string }>()
+  return new Map(listed.results.map(row => [row.key, row.value]))
+}
+
+function readBoolean(raw: string | undefined, fallback: boolean): UserSettingFieldState {
+  if (raw === undefined) return { value: fallback, source: 'default' }
+  try {
+    const value = decodeSettingJson(raw)
+    if (typeof value === 'boolean') return { value, source: 'stored' }
+  } catch {
+    // Invalid JSON falls through to the default shown in the form.
+  }
+  return { value: fallback, source: 'invalid' }
+}
+
+function readChoice(raw: string | undefined, allowed: readonly string[], fallback: string): UserSettingFieldState {
+  if (raw === undefined) return { value: fallback, source: 'default' }
+  try {
+    const value = decodeSettingJson(raw)
+    if (typeof value === 'string' && allowed.includes(value)) return { value, source: 'stored' }
+  } catch {
+    // Same as a boolean that cannot be parsed.
+  }
+  return { value: fallback, source: 'invalid' }
+}
+
+function readStringList(raw: string | undefined, allowed: readonly string[]): UserSettingFieldState {
+  if (raw === undefined) return { value: [], source: 'default' }
+  try {
+    const value = decodeSettingJson(raw)
+    if (Array.isArray(value) && value.every(item => typeof item === 'string' && allowed.includes(item)) && new Set(value).size === value.length) {
+      return { value: [...value].sort(), source: 'stored' }
+    }
+  } catch {
+    // Stored list is corrupt; the form shows the empty default until an admin saves a valid list.
+  }
+  return { value: [], source: 'invalid' }
+}
+
+function readLegacyId(raw: string | undefined): UserSettingFieldState {
+  if (raw === undefined) return { value: null, source: 'default' }
+  try {
+    const value = decodeSettingJson(raw)
+    if (typeof value === 'string') return { value, source: 'stored' }
+  } catch {
+    // Legacy key is display-only.
+  }
+  return { value: null, source: 'invalid' }
+}
+
+function readNotificationsEnabled(raw: string | undefined): UserSettingFieldState {
+  if (raw === undefined) return { value: false, source: 'default' }
+  if (raw === 'true' || raw === 'false') return { value: raw === 'true', source: 'stored' }
+  return { value: false, source: 'invalid' }
+}
+
+async function readNavigation(db: D1Database): Promise<UserSettingFieldState> {
+  const fallback = [...defaultUserMobileNavigation]
+  try {
+    const row = await db.prepare(
+      'SELECT schema_version, revision, items_json FROM user_navigation_settings WHERE key = ?',
+    ).bind('user_mobile_navigation').first<{ schema_version: number; revision: number; items_json: string }>()
+    if (!row) return { value: fallback, source: 'default', detail: { revision: 0, schemaVersion: 1 } }
+    let stored: unknown = null
+    try {
+      stored = JSON.parse(row.items_json)
+    } catch {
+      stored = null
+    }
+    const valid = isValidUserMobileNavigation(stored) && row.schema_version === 1
+    return {
+      value: valid ? stored : fallback,
+      source: valid ? 'stored' : 'invalid',
+      detail: { revision: row.revision, schemaVersion: row.schema_version, stored },
+    }
+  } catch (cause) {
+    if (missingTable(cause, 'user_navigation_settings')) {
+      return { value: fallback, source: 'default', detail: { revision: 0, schemaVersion: 1 } }
+    }
+    throw cause
+  }
+}
+
+async function readShortcuts(db: D1Database): Promise<UserSettingFieldState> {
+  const fallback = defaultHomeShortcuts.map(item => ({ ...item }))
+  try {
+    const row = await db.prepare(
+      'SELECT schema_version, revision, items_json FROM home_shortcuts_settings WHERE key = ?',
+    ).bind('home_shortcuts').first<{ schema_version: number; revision: number; items_json: string }>()
+    if (!row) return { value: fallback, source: 'default', detail: { revision: 0, schemaVersion: 1 } }
+    let stored: unknown = null
+    try {
+      stored = JSON.parse(row.items_json)
+    } catch {
+      stored = null
+    }
+    const valid = validateHomeShortcutItems(stored) && row.schema_version === 1
+    return {
+      value: valid ? stored : fallback,
+      source: valid ? 'stored' : 'invalid',
+      detail: { revision: row.revision, schemaVersion: row.schema_version, stored },
+    }
+  } catch (cause) {
+    if (missingTable(cause, 'home_shortcuts_settings')) {
+      return { value: fallback, source: 'default', detail: { revision: 0, schemaVersion: 1 } }
+    }
+    throw cause
+  }
+}
+
+async function readPlatforms(db: D1Database): Promise<UserSettingFieldState> {
+  try {
+    const listed = await db.prepare(
+      'SELECT platform, display_name, enabled FROM subscription_platform_settings ORDER BY sort_order, platform',
+    ).all<{ platform: string; display_name: string; enabled: number }>()
+    return {
+      value: listed.results.map(row => ({
+        platform: row.platform,
+        displayName: row.display_name,
+        enabled: row.enabled === 1,
+      })),
+      source: 'stored',
+    }
+  } catch (cause) {
+    if (missingTable(cause, 'subscription_platform_settings')) return { value: [], source: 'default' }
+    throw cause
+  }
+}
+
+async function readDomain(db: D1Database): Promise<UserSettingFieldState> {
+  const empty = { hostname: null, origin: null, verified: false, enabled: false }
+  try {
+    const row = await db.prepare(`
+      SELECT d.hostname, d.verified_at, b.enabled
+      FROM domain_bindings b
+      JOIN domains d ON d.id = b.domain_id
+      WHERE b.purpose = 'subscription' AND b.is_primary = 1
+    `).first<{ hostname: string; verified_at: string | null; enabled: number }>()
+    if (!row) return { value: empty, source: 'default' }
+    const verified = row.verified_at !== null
+    const enabled = row.enabled === 1
+    return {
+      value: { hostname: row.hostname, origin: enabled && verified ? `https://${row.hostname}` : null, verified, enabled },
+      source: 'stored',
+    }
+  } catch (cause) {
+    if (missingTable(cause, 'domain_bindings') || missingTable(cause, 'domains')) return { value: empty, source: 'default' }
+    throw cause
+  }
+}
+
+async function readShare(db: D1Database, raw: string | undefined): Promise<UserSettingFieldState> {
+  const fallback = { ...defaultShareSettingsSummary }
+  if (raw === undefined) return { value: fallback, source: 'default' }
+  try {
+    const settings = await getShareSettings(db)
+    return {
+      value: {
+        enabled: settings.enabled,
+        createAllowed: settings.createAllowed,
+        maxSharesPerSubscription: settings.maxSharesPerSubscription,
+        maxActiveSharesPerUser: settings.maxActiveSharesPerUser,
+        maxValidityDays: settings.maxValidityDays,
+      },
+      source: 'stored',
+    }
+  } catch {
+    return { value: fallback, source: 'invalid' }
+  }
+}
+
+async function readEnabledCounts(db: D1Database, table: 'notification_targets' | 'notification_rules'): Promise<UserSettingFieldState> {
+  const empty = { total: 0, enabled: 0 }
+  try {
+    const row = await db.prepare(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled FROM ${table}`,
+    ).first<{ total: number; enabled: number }>()
+    return { value: { total: Number(row?.total ?? 0), enabled: Number(row?.enabled ?? 0) }, source: 'stored' }
+  } catch (cause) {
+    if (missingTable(cause, table)) return { value: empty, source: 'default' }
+    throw cause
+  }
+}
+
+async function readField(db: D1Database, definition: UserSettingDefinition, raw: Map<string, string>): Promise<UserSettingFieldState> {
+  switch (definition.key) {
+    case 'user_mobile_navigation': return readNavigation(db)
+    case 'home_shortcuts': return readShortcuts(db)
+    case 'subscription_platforms': return readPlatforms(db)
+    case 'subscription_primary_domain': return readDomain(db)
+    case 'share_settings': return readShare(db, raw.get(definition.key))
+    case 'notifications_enabled': return readNotificationsEnabled(raw.get(definition.key))
+    case 'notification_targets': return readEnabledCounts(db, 'notification_targets')
+    case 'notification_rules': return readEnabledCounts(db, 'notification_rules')
+    case 'primary_subscription_domain_id': return readLegacyId(raw.get(definition.key))
+    default:
+      break
+  }
+  if (definition.control.type === 'readonly_status' && definition.defaultValue && typeof definition.defaultValue === 'object' && 'present' in definition.defaultValue) {
+    const present = raw.has(definition.key)
+    return { value: { present }, source: present ? 'stored' : 'default' }
+  }
+  const stored = raw.get(definition.key)
+  if (definition.control.type === 'switch') return readBoolean(stored, definition.defaultValue === true)
+  if (definition.control.type === 'select') {
+    return readChoice(stored, definition.control.options.map(option => option.value), String(definition.defaultValue))
+  }
+  if (definition.control.type === 'multi_select') {
+    return readStringList(stored, definition.control.options.map(option => option.value))
+  }
+  return { value: definition.defaultValue, source: 'default' }
+}
+
+export async function readUserSettingsDocument(db: D1Database): Promise<UserSettingsDocument> {
+  const systemKeys = [
+    USER_SETTINGS_REVISION_KEY,
+    ...userSettingDefinitions.filter(definition => definition.storage === 'system_settings').map(definition => definition.key),
+  ]
+  const raw = await readRawSettings(db, systemKeys)
+  const fields: Record<string, UserSettingFieldState> = {}
+  for (const definition of userSettingDefinitions) fields[definition.key] = await readField(db, definition, raw)
+  return { schemaVersion: 1, revision: readRevision(raw.get(USER_SETTINGS_REVISION_KEY) ?? null), fields }
+}
+
+function revisionStatement(db: D1Database, next: number, expected: number, token: string) {
+  const nextJson = JSON.stringify(next)
+  const expectedJson = JSON.stringify(expected)
+  // updated_at is a compare-and-swap token so a lost race cannot still write settings.
+  if (expected === 0) {
+    return db.prepare(`
+      INSERT INTO system_settings (key, value, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET
+        value = excluded.value,
+        updated_at = excluded.updated_at
+      WHERE system_settings.value = ?
+    `).bind(USER_SETTINGS_REVISION_KEY, nextJson, token, expectedJson)
+  }
+  return db.prepare(`
+    UPDATE system_settings SET value = ?, updated_at = ?
+    WHERE key = ? AND value = ?
+  `).bind(nextJson, token, USER_SETTINGS_REVISION_KEY, expectedJson)
+}
+
+function settingsStatement(db: D1Database, changes: Record<string, unknown>, next: number, token: string, now: string) {
+  const entries = Object.entries(changes)
+  const selects = entries.map(() => 'SELECT ? AS key, ? AS value, ? AS updated_at').join(' UNION ALL ')
+  const nextJson = JSON.stringify(next)
+  const sql = `
+    INSERT INTO system_settings (key, value, updated_at)
+    SELECT incoming.key, incoming.value, incoming.updated_at
+    FROM (${selects}) AS incoming
+    WHERE (SELECT value FROM system_settings WHERE key = ?) = ?
+      AND (SELECT updated_at FROM system_settings WHERE key = ?) = ?
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+    WHERE (SELECT value FROM system_settings WHERE key = ?) = ?
+      AND (SELECT updated_at FROM system_settings WHERE key = ?) = ?
+  `
+  const binds: unknown[] = []
+  for (const [key, value] of entries) binds.push(key, JSON.stringify(value), now)
+  binds.push(
+    USER_SETTINGS_REVISION_KEY, nextJson, USER_SETTINGS_REVISION_KEY, token,
+    USER_SETTINGS_REVISION_KEY, nextJson, USER_SETTINGS_REVISION_KEY, token,
+  )
+  return db.prepare(sql).bind(...binds)
+}
+
+async function conflict(db: D1Database) {
+  const current = await readUserSettingsDocument(db)
+  return apiError(409, 'USER_SETTINGS_CONFLICT', '用户端设置已由其他人更新', {
+    currentRevision: current.revision,
+    current,
+  })
+}
+
+export async function getAdminUserSettings(c: Context<AppEnv>) {
+  return c.json(await readUserSettingsDocument(c.env.DB))
+}
+
+export async function putAdminUserSettings(c: Context<AppEnv>) {
+  const input = await readJson(c, bodySchema, 400)
+  const db = c.env.DB
+  const before = await readUserSettingsDocument(db)
+  if (before.revision !== input.expectedRevision) throw await conflict(db)
+  const current = Object.fromEntries(Object.entries(before.fields).map(([key, field]) => [key, field.value]))
+  const prepared = prepareUserSettingsUpdate(current, input.changes)
+  if (!prepared.ok) {
+    throw apiError(400, 'VALIDATION_FAILED', prepared.message, { fieldErrors: prepared.fieldErrors })
+  }
+  if (Object.keys(prepared.changes).length === 0) return c.json(before)
+
+  const actor = c.get('principal').id
+  const now = new Date().toISOString()
+  const token = `${now}#${crypto.randomUUID()}`
+  const next = input.expectedRevision + 1
+  const beforeFields: Record<string, unknown> = {}
+  const afterFields: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(prepared.changes)) {
+    beforeFields[key] = current[key]
+    afterFields[key] = value
+  }
+  const [revisionResult] = await db.batch([
+    revisionStatement(db, next, input.expectedRevision, token),
+    auditStatement(db, actor, 'put.system.user-settings', 'system', 'user_settings', {
+      before: { revision: input.expectedRevision, fields: beforeFields },
+      after: { revision: next, fields: afterFields },
+    }, now, true),
+    settingsStatement(db, prepared.changes, next, token, now),
+  ])
+  if (!revisionResult || revisionResult.meta.changes !== 1) throw await conflict(db)
+  return c.json(await readUserSettingsDocument(db))
+}

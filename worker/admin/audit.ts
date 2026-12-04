@@ -10,6 +10,7 @@ export async function logAudit(db: D1Database, actor: string, action: string, ta
 // Only request metadata is recorded: never passwords, tokens, or mail secrets.
 export const auditAdminMutation: MiddlewareHandler<AppEnv> = async (c,next) => {
  if (c.req.method === 'PUT' && /^\/api\/admin\/system\/user-navigation\/?$/.test(c.req.path)) return next()
+ if (c.req.method === 'PUT' && /^\/api\/admin\/system\/user-settings\/?$/.test(c.req.path)) return next()
  if (c.req.method === 'PATCH' && /^\/api\/admin\/users\/[^/]+\/permissions\/?$/.test(c.req.path)) return next()
  if (/^\/api\/admin\/redemption-(batches|codes|records)(\/|$)/.test(c.req.path)) return next()
  await next()
