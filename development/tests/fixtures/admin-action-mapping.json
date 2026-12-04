@@ -1,0 +1,1157 @@
+{
+  "endpoints": [
+    {
+      "endpoint": "DELETE /api/admin/apps/:id",
+      "module": "内容与导航",
+      "action": "apps_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/catalog/groups/:groupId",
+      "module": "节点与节点组",
+      "action": "catalog_groups_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/catalog/sources/:sourceId",
+      "module": "节点与节点组",
+      "action": "catalog_sources_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/email-domains/:domain",
+      "module": "注册与邀请",
+      "action": "email_domains_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/invitations/:id",
+      "module": "注册与邀请",
+      "action": "invitations_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/invites/:id",
+      "module": "注册与邀请",
+      "action": "invites_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/kb/articles/:id",
+      "module": "内容与导航",
+      "action": "kb_articles_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/kb/categories/:id",
+      "module": "内容与导航",
+      "action": "kb_categories_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/mail-templates/:key",
+      "module": "邮件与通知",
+      "action": "mail_templates_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/notices/:id",
+      "module": "内容与导航",
+      "action": "notices_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/plan-definitions/:id",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_archive"
+    },
+    {
+      "endpoint": "DELETE /api/admin/plan-definitions/:id/permanent",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_delete_permanent"
+    },
+    {
+      "endpoint": "DELETE /api/admin/plan-templates/:id",
+      "module": "套餐与订阅",
+      "action": "plan_templates_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/plans/:id",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_archive"
+    },
+    {
+      "endpoint": "DELETE /api/admin/redeem-codes/:id",
+      "module": "套餐与订阅",
+      "action": "redeem_codes_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/system/domains/:kind/:id",
+      "module": "域名",
+      "action": "system_domains_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/user-plans/:id",
+      "module": "套餐与订阅",
+      "action": "user_plan_revoke"
+    },
+    {
+      "endpoint": "DELETE /api/admin/user-plans/:instanceId/members/:membershipId",
+      "module": "套餐与订阅",
+      "action": "user_plans_members_delete"
+    },
+    {
+      "endpoint": "DELETE /api/admin/users/:id",
+      "module": "用户与账户",
+      "action": "user_recycle"
+    },
+    {
+      "endpoint": "DELETE /api/admin/users/:id/template-bindings/:templateId",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_delete"
+    },
+    {
+      "endpoint": "GET /api/admin/activity-events",
+      "module": "系统管理",
+      "action": "activity_events_list"
+    },
+    {
+      "endpoint": "GET /api/admin/activity-events/:id",
+      "module": "系统管理",
+      "action": "activity_events_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/activity-settings",
+      "module": "邮件与通知",
+      "action": "activity_settings_list"
+    },
+    {
+      "endpoint": "GET /api/admin/apps",
+      "module": "内容与导航",
+      "action": "apps_list"
+    },
+    {
+      "endpoint": "GET /api/admin/audit-logs",
+      "module": "系统管理",
+      "action": "audit_logs_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog",
+      "module": "节点与节点组",
+      "action": "catalog_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/groups/:groupId",
+      "module": "节点与节点组",
+      "action": "catalog_groups_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/groups/:groupId/plans",
+      "module": "节点与节点组",
+      "action": "catalog_groups_plans_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/refresh-jobs",
+      "module": "节点与节点组",
+      "action": "catalog_refresh_jobs_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/refresh-jobs/:id",
+      "module": "节点与节点组",
+      "action": "catalog_refresh_jobs_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/refresh-jobs/:id/attempts",
+      "module": "节点与节点组",
+      "action": "catalog_refresh_jobs_attempts_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/refresh-jobs/:id/items",
+      "module": "节点与节点组",
+      "action": "catalog_refresh_jobs_items_list"
+    },
+    {
+      "endpoint": "GET /api/admin/catalog/sources/:sourceId/sync-runs",
+      "module": "节点与节点组",
+      "action": "catalog_sources_sync_runs_list"
+    },
+    {
+      "endpoint": "GET /api/admin/compile-jobs",
+      "module": "节点与节点组",
+      "action": "compile_jobs_list"
+    },
+    {
+      "endpoint": "GET /api/admin/compile-jobs/:id",
+      "module": "节点与节点组",
+      "action": "compile_jobs_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/compile-jobs/:id/items",
+      "module": "节点与节点组",
+      "action": "compile_jobs_items_list"
+    },
+    {
+      "endpoint": "GET /api/admin/compile-jobs/batch/capabilities",
+      "module": "节点与节点组",
+      "action": "compile_jobs_batch_capabilities_list"
+    },
+    {
+      "endpoint": "GET /api/admin/email-domains",
+      "module": "注册与邀请",
+      "action": "email_domains_list"
+    },
+    {
+      "endpoint": "GET /api/admin/invitations",
+      "module": "注册与邀请",
+      "action": "invitations_list"
+    },
+    {
+      "endpoint": "GET /api/admin/invites",
+      "module": "注册与邀请",
+      "action": "invites_list"
+    },
+    {
+      "endpoint": "GET /api/admin/kb/articles",
+      "module": "内容与导航",
+      "action": "kb_articles_list"
+    },
+    {
+      "endpoint": "GET /api/admin/kb/articles/:id",
+      "module": "内容与导航",
+      "action": "kb_articles_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/kb/categories",
+      "module": "内容与导航",
+      "action": "kb_categories_list"
+    },
+    {
+      "endpoint": "GET /api/admin/mail-broadcasts",
+      "module": "邮件与通知",
+      "action": "mail_broadcasts_list"
+    },
+    {
+      "endpoint": "GET /api/admin/mail-templates",
+      "module": "邮件与通知",
+      "action": "mail_templates_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notices",
+      "module": "内容与导航",
+      "action": "notices_list"
+    },
+    {
+      "endpoint": "GET /api/admin/operations/status",
+      "module": "系统管理",
+      "action": null,
+      "reason": "status",
+      "detail": "Cron health probe"
+    },
+    {
+      "endpoint": "GET /api/admin/overview",
+      "module": "系统管理",
+      "action": "overview_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-assignments/:id",
+      "module": "套餐与订阅",
+      "action": "plan_assignments_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-deliveries/:id",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "download",
+      "detail": "一次性兑换码交付，明文只在面板领取一次"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id/assignment-versions",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_assignment_versions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id/preview",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_preview_saved"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id/users",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_users_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-templates",
+      "module": "套餐与订阅",
+      "action": "plan_templates_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-templates/:id",
+      "module": "套餐与订阅",
+      "action": "plan_templates_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-templates/:id/versions",
+      "module": "套餐与订阅",
+      "action": "plan_templates_versions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plans",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plans/:id",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/plans/:id/preview",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_preview_saved"
+    },
+    {
+      "endpoint": "GET /api/admin/plans/:id/users",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_users_list"
+    },
+    {
+      "endpoint": "GET /api/admin/redeem-codes",
+      "module": "套餐与订阅",
+      "action": "redeem_codes_list"
+    },
+    {
+      "endpoint": "GET /api/admin/redeem-codes/:id/redemptions",
+      "module": "套餐与订阅",
+      "action": "redeem_codes_redemptions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/share-settings",
+      "module": "系统管理",
+      "action": "share_settings_list"
+    },
+    {
+      "endpoint": "GET /api/admin/shares",
+      "module": "系统管理",
+      "action": "shares_list"
+    },
+    {
+      "endpoint": "GET /api/admin/site/settings",
+      "module": "系统管理",
+      "action": "site_settings_list"
+    },
+    {
+      "endpoint": "GET /api/admin/stats",
+      "module": "系统管理",
+      "action": "stats_list"
+    },
+    {
+      "endpoint": "GET /api/admin/subscriptions",
+      "module": "套餐与订阅",
+      "action": "subscriptions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/agent",
+      "module": "MCP 管理",
+      "action": "agent_connections_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/agent/approvals/:id",
+      "module": "MCP 管理",
+      "action": "agent_approval_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/system/app-downloads",
+      "module": "内容与导航",
+      "action": "system_app_downloads_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/domains",
+      "module": "域名",
+      "action": "system_domains_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/home-shortcuts",
+      "module": "内容与导航",
+      "action": "system_home_shortcuts_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/mail",
+      "module": "邮件与通知",
+      "action": "system_mail_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/notifications",
+      "module": "邮件与通知",
+      "action": "system_notifications_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/registration",
+      "module": "注册与邀请",
+      "action": "system_registration_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/reminders",
+      "module": "邮件与通知",
+      "action": "system_reminders_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/status",
+      "module": "系统管理",
+      "action": null,
+      "reason": "status",
+      "detail": "System readiness probe"
+    },
+    {
+      "endpoint": "GET /api/admin/system/subscription-platforms",
+      "module": "内容与导航",
+      "action": "system_subscription_platforms_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/user-navigation",
+      "module": "内容与导航",
+      "action": "system_user_navigation_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/user-settings",
+      "module": "系统管理",
+      "action": "system_user_settings_list"
+    },
+    {
+      "endpoint": "GET /api/admin/tickets",
+      "module": "系统管理",
+      "action": "tickets_list"
+    },
+    {
+      "endpoint": "GET /api/admin/tickets/:id",
+      "module": "系统管理",
+      "action": "tickets_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/user-plans/:id/preview",
+      "module": "套餐与订阅",
+      "action": "user_plans_preview_list"
+    },
+    {
+      "endpoint": "GET /api/admin/user-plans/:instanceId/members",
+      "module": "套餐与订阅",
+      "action": "user_plans_members_list"
+    },
+    {
+      "endpoint": "GET /api/admin/user-plans/batch-revoke/:taskId",
+      "module": "套餐与订阅",
+      "action": "user_plans_batch_revoke_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/users",
+      "module": "用户与账户",
+      "action": "user_search"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id",
+      "module": "用户与账户",
+      "action": "user_detail"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/permissions",
+      "module": "用户与账户",
+      "action": "users_permissions_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/plans",
+      "module": "套餐与订阅",
+      "action": "users_plans_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/subscription/fetch-stats",
+      "module": "套餐与订阅",
+      "action": "users_subscription_fetch_stats_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/subscription/preview",
+      "module": "套餐与订阅",
+      "action": "users_subscription_preview_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/subscription/summary",
+      "module": "套餐与订阅",
+      "action": "users_subscription_summary_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/template-bindings",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_list"
+    },
+    {
+      "endpoint": "GET /api/admin/users/:id/template-bindings/:templateId/preview",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_preview_list"
+    },
+    {
+      "endpoint": "PATCH /api/admin/catalog/nodes/:nodeId",
+      "module": "节点与节点组",
+      "action": "catalog_nodes_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/plan-definitions/:id",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/plan-templates/:id",
+      "module": "套餐与订阅",
+      "action": "plan_templates_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/plans/:id",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/redeem-codes/:id",
+      "module": "套餐与订阅",
+      "action": "redeem_codes_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/site/settings",
+      "module": "系统管理",
+      "action": "site_settings_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/system/agent/:id",
+      "module": "MCP 管理",
+      "action": "agent_connection_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/system/domains/:kind/:id",
+      "module": "域名",
+      "action": "system_domains_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/user-plans/:id",
+      "module": "套餐与订阅",
+      "action": "user_plan_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/users/:id",
+      "module": "用户与账户",
+      "action": "user_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/users/:id/permissions",
+      "module": "用户与账户",
+      "action": "users_permissions_update"
+    },
+    {
+      "endpoint": "POST /api/admin/apps",
+      "module": "内容与导航",
+      "action": "apps_create"
+    },
+    {
+      "endpoint": "POST /api/admin/apps/:id/enabled",
+      "module": "内容与导航",
+      "action": "apps_enabled"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/groups",
+      "module": "节点与节点组",
+      "action": "catalog_groups_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/groups/preview",
+      "module": "节点与节点组",
+      "action": "catalog_groups_preview_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/nodes",
+      "module": "节点与节点组",
+      "action": "catalog_nodes_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/nodes/:nodeId/details",
+      "module": "节点与节点组",
+      "action": "catalog_nodes_details_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/nodes/:nodeId/test-output",
+      "module": "节点与节点组",
+      "action": "catalog_nodes_test_output_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/preview",
+      "module": "节点与节点组",
+      "action": "catalog_preview_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/refresh-jobs",
+      "module": "节点与节点组",
+      "action": "catalog_refresh_jobs_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources",
+      "module": "节点与节点组",
+      "action": "catalog_sources_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources/:sourceId/cancel-sync",
+      "module": "节点与节点组",
+      "action": "catalog_sources_cancel_sync_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources/:sourceId/confirm-sync",
+      "module": "节点与节点组",
+      "action": "catalog_sources_confirm_sync_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources/:sourceId/preview-diff",
+      "module": "节点与节点组",
+      "action": "catalog_sources_preview_diff_create"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources/:sourceId/refresh",
+      "module": "节点与节点组",
+      "action": "catalog_sources_refresh_create"
+    },
+    {
+      "endpoint": "POST /api/admin/compile-jobs/:id/cancel",
+      "module": "节点与节点组",
+      "action": "compile_jobs_cancel"
+    },
+    {
+      "endpoint": "POST /api/admin/compile-jobs/:id/retry",
+      "module": "节点与节点组",
+      "action": "compile_jobs_retry"
+    },
+    {
+      "endpoint": "POST /api/admin/compile-jobs/:id/run",
+      "module": "节点与节点组",
+      "action": "compile_jobs_run"
+    },
+    {
+      "endpoint": "POST /api/admin/compile-jobs/batch",
+      "module": "节点与节点组",
+      "action": "compile_jobs_batch_create"
+    },
+    {
+      "endpoint": "POST /api/admin/compile-jobs/batch/preview",
+      "module": "节点与节点组",
+      "action": "compile_jobs_batch_preview_create"
+    },
+    {
+      "endpoint": "POST /api/admin/email-domains",
+      "module": "注册与邀请",
+      "action": "email_domains_create"
+    },
+    {
+      "endpoint": "POST /api/admin/invitations",
+      "module": "注册与邀请",
+      "action": "invitations_create"
+    },
+    {
+      "endpoint": "POST /api/admin/invitations/:id/delete",
+      "module": "注册与邀请",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "invitations_delete"
+    },
+    {
+      "endpoint": "POST /api/admin/invites",
+      "module": "注册与邀请",
+      "action": "invites_create"
+    },
+    {
+      "endpoint": "POST /api/admin/jobs/expiry-reminders",
+      "module": "系统管理",
+      "action": "jobs_expiry_reminders_create"
+    },
+    {
+      "endpoint": "POST /api/admin/kb/articles",
+      "module": "内容与导航",
+      "action": "kb_articles_create"
+    },
+    {
+      "endpoint": "POST /api/admin/kb/categories",
+      "module": "内容与导航",
+      "action": "kb_categories_create"
+    },
+    {
+      "endpoint": "POST /api/admin/mail-broadcasts",
+      "module": "邮件与通知",
+      "action": "mail_broadcasts_create"
+    },
+    {
+      "endpoint": "POST /api/admin/mail/test",
+      "module": "邮件与通知",
+      "action": "mail_test_create"
+    },
+    {
+      "endpoint": "POST /api/admin/notices",
+      "module": "内容与导航",
+      "action": "notices_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-assignments",
+      "module": "套餐与订阅",
+      "action": "plan_assignments_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-assignments/:id/cancel",
+      "module": "套餐与订阅",
+      "action": "plan_assignments_cancel"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-assignments/preview",
+      "module": "套餐与订阅",
+      "action": "plan_assignments_preview_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-definitions",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-definitions/:id/duplicate",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_duplicate"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-definitions/preview",
+      "module": "套餐与订阅",
+      "action": "plan_definitions_preview"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-templates",
+      "module": "套餐与订阅",
+      "action": "plan_templates_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-templates/:id/copy",
+      "module": "套餐与订阅",
+      "action": "plan_templates_copy"
+    },
+    {
+      "endpoint": "POST /api/admin/plans",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_create"
+    },
+    {
+      "endpoint": "POST /api/admin/plans/:id/duplicate",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_duplicate"
+    },
+    {
+      "endpoint": "POST /api/admin/plans/preview",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "duplicate",
+      "detail": "plan_definitions_preview"
+    },
+    {
+      "endpoint": "POST /api/admin/redeem-code-batches/:id/disable",
+      "module": "套餐与订阅",
+      "action": "redeem_code_batches_disable"
+    },
+    {
+      "endpoint": "POST /api/admin/redeem-codes",
+      "module": "套餐与订阅",
+      "action": "redeem_codes_create"
+    },
+    {
+      "endpoint": "POST /api/admin/shares",
+      "module": "系统管理",
+      "action": "shares_create"
+    },
+    {
+      "endpoint": "POST /api/admin/shares/:id/disable",
+      "module": "系统管理",
+      "action": "shares_disable"
+    },
+    {
+      "endpoint": "POST /api/admin/shares/:id/revoke",
+      "module": "系统管理",
+      "action": "shares_revoke"
+    },
+    {
+      "endpoint": "POST /api/admin/system/agent/approvals/:id",
+      "module": "MCP 管理",
+      "action": "agent_approval_decide"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind",
+      "module": "域名",
+      "action": "system_domains_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/challenge",
+      "module": "域名",
+      "action": "system_domains_challenge_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/primary",
+      "module": "域名",
+      "action": "system_domains_primary_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/domains/:kind/:id/verify",
+      "module": "域名",
+      "action": "system_domains_verify_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/notifications/connections",
+      "module": "邮件与通知",
+      "action": "system_notifications_connections_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/notifications/connections/:id/verify",
+      "module": "邮件与通知",
+      "action": "system_notifications_connections_verify_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/notifications/targets",
+      "module": "邮件与通知",
+      "action": "system_notifications_targets_create"
+    },
+    {
+      "endpoint": "POST /api/admin/system/notifications/targets/:id/:action{verify|test}",
+      "module": "邮件与通知",
+      "action": "notification_target_verify_or_test"
+    },
+    {
+      "endpoint": "POST /api/admin/tickets/:id/close",
+      "module": "系统管理",
+      "action": "tickets_close"
+    },
+    {
+      "endpoint": "POST /api/admin/tickets/:id/reopen",
+      "module": "系统管理",
+      "action": "tickets_reopen"
+    },
+    {
+      "endpoint": "POST /api/admin/tickets/:id/replies",
+      "module": "系统管理",
+      "action": "tickets_replies"
+    },
+    {
+      "endpoint": "POST /api/admin/traffic-grants/:id/revoke",
+      "module": "套餐与订阅",
+      "action": "traffic_grants_revoke"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/:id/pause",
+      "module": "套餐与订阅",
+      "action": "user_plan_pause"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/:id/renew",
+      "module": "套餐与订阅",
+      "action": "user_plan_renew"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/:id/reset-token",
+      "module": "套餐与订阅",
+      "action": "user_plans_reset_token"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/:id/resume",
+      "module": "套餐与订阅",
+      "action": "user_plan_resume"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/:id/subscription-link",
+      "module": "套餐与订阅",
+      "action": "user_plans_subscription_link"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/batch-revoke",
+      "module": "套餐与订阅",
+      "action": "user_plans_batch_revoke"
+    },
+    {
+      "endpoint": "POST /api/admin/user-plans/batch-revoke/:taskId/cancel",
+      "module": "套餐与订阅",
+      "action": "user_plans_batch_revoke_cancel"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/aggregate-subscription-link",
+      "module": "套餐与订阅",
+      "action": "users_aggregate_subscription_link"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/password",
+      "module": "用户与账户",
+      "action": "users_password"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/plans",
+      "module": "套餐与订阅",
+      "action": "user_plan_assign"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/purge",
+      "module": "用户与账户",
+      "action": "user_purge"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/reset-aggregate-token",
+      "module": "套餐与订阅",
+      "action": "users_reset_aggregate_token"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/reset-password",
+      "module": "用户与账户",
+      "action": "users_reset_password"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/restore",
+      "module": "用户与账户",
+      "action": "user_restore"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/subscription/reset-token",
+      "module": "套餐与订阅",
+      "action": "users_subscription_reset_token"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/template-bindings/private-template",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_private_template"
+    },
+    {
+      "endpoint": "POST /api/admin/users/:id/template-bindings/replace",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_replace"
+    },
+    {
+      "endpoint": "PUT /api/admin/activity-settings",
+      "module": "邮件与通知",
+      "action": "activity_settings_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/apps/:id",
+      "module": "内容与导航",
+      "action": "apps_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/catalog/groups/:groupId",
+      "module": "节点与节点组",
+      "action": "catalog_groups_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/catalog/sources/:sourceId",
+      "module": "节点与节点组",
+      "action": "catalog_sources_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/kb/articles/:id",
+      "module": "内容与导航",
+      "action": "kb_articles_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/kb/categories/:id",
+      "module": "内容与导航",
+      "action": "kb_categories_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/mail-templates/:key",
+      "module": "邮件与通知",
+      "action": "mail_templates_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/notices/:id",
+      "module": "内容与导航",
+      "action": "notices_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/share-settings",
+      "module": "系统管理",
+      "action": "share_settings_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/agent",
+      "module": "MCP 管理",
+      "action": "agent_service_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/app-downloads",
+      "module": "内容与导航",
+      "action": "system_app_downloads_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/domain-restriction",
+      "module": "注册与邀请",
+      "action": "system_domain_restriction_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/home-shortcuts",
+      "module": "内容与导航",
+      "action": "system_home_shortcuts_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/mail",
+      "module": "邮件与通知",
+      "action": "system_mail_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/notifications/connections/:id",
+      "module": "邮件与通知",
+      "action": "system_notifications_connections_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/notifications/switch",
+      "module": "邮件与通知",
+      "action": "system_notifications_switch_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/notifications/targets/:id",
+      "module": "邮件与通知",
+      "action": "system_notifications_targets_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/notifications/targets/:id/rules/:event",
+      "module": "邮件与通知",
+      "action": "system_notifications_targets_rules_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/registration",
+      "module": "注册与邀请",
+      "action": "system_registration_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/reminders",
+      "module": "邮件与通知",
+      "action": "system_reminders_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/subscription-platforms",
+      "module": "内容与导航",
+      "action": "system_subscription_platforms_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/user-navigation",
+      "module": "内容与导航",
+      "action": "system_user_navigation_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/system/user-settings",
+      "module": "系统管理",
+      "action": "system_user_settings_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/users/:id/template-bindings/:templateId",
+      "module": "套餐与订阅",
+      "action": "users_template_bindings_update"
+    }
+  ],
+  "otherAdminEndpoints": [],
+  "existingUnregisteredActions": [
+    "activity_events_detail",
+    "activity_events_list",
+    "activity_settings_list",
+    "activity_settings_update",
+    "agent_approval_decide",
+    "agent_approval_detail",
+    "agent_connection_update",
+    "agent_connections_list",
+    "agent_service_update",
+    "apps_create",
+    "apps_delete",
+    "apps_enabled",
+    "apps_list",
+    "apps_update",
+    "audit_logs_list",
+    "email_domains_create",
+    "email_domains_delete",
+    "email_domains_list",
+    "invitations_create",
+    "invitations_delete",
+    "invitations_list",
+    "invites_create",
+    "invites_delete",
+    "invites_list",
+    "jobs_expiry_reminders_create",
+    "kb_articles_create",
+    "kb_articles_delete",
+    "kb_articles_detail",
+    "kb_articles_list",
+    "kb_articles_update",
+    "kb_categories_create",
+    "kb_categories_delete",
+    "kb_categories_list",
+    "kb_categories_update",
+    "mail_broadcasts_create",
+    "mail_broadcasts_list",
+    "mail_templates_delete",
+    "mail_templates_list",
+    "mail_templates_update",
+    "mail_test_create",
+    "notices_create",
+    "notices_delete",
+    "notices_list",
+    "notices_update",
+    "notification_target_verify_or_test",
+    "overview_list",
+    "share_settings_list",
+    "share_settings_update",
+    "shares_create",
+    "shares_disable",
+    "shares_list",
+    "shares_revoke",
+    "site_settings_list",
+    "site_settings_update",
+    "stats_list",
+    "system_app_downloads_list",
+    "system_app_downloads_update",
+    "system_domain_restriction_update",
+    "system_domains_challenge_create",
+    "system_domains_create",
+    "system_domains_delete",
+    "system_domains_list",
+    "system_domains_primary_create",
+    "system_domains_update",
+    "system_domains_verify_create",
+    "system_home_shortcuts_list",
+    "system_home_shortcuts_update",
+    "system_mail_list",
+    "system_mail_update",
+    "system_notifications_connections_create",
+    "system_notifications_connections_update",
+    "system_notifications_connections_verify_create",
+    "system_notifications_list",
+    "system_notifications_switch_update",
+    "system_notifications_targets_create",
+    "system_notifications_targets_rules_update",
+    "system_notifications_targets_update",
+    "system_registration_list",
+    "system_registration_update",
+    "system_reminders_list",
+    "system_reminders_update",
+    "system_subscription_platforms_list",
+    "system_subscription_platforms_update",
+    "system_user_navigation_list",
+    "system_user_navigation_update",
+    "system_user_settings_list",
+    "system_user_settings_update",
+    "tickets_close",
+    "tickets_detail",
+    "tickets_list",
+    "tickets_reopen",
+    "tickets_replies",
+    "users_password",
+    "users_reset_password"
+  ]
+}

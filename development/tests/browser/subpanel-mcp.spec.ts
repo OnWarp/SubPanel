@@ -6,10 +6,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { refreshAuthorization, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
+import tools from '../fixtures/admin-tools.json' with { type: 'json' }
 import { sdkLoopbackClient } from '../../../worker/mcp/clients'
 
 const screenshots = 'development/screenshots/subpanel-mcp'
 const password = 'correct horse battery staple'
+const readTools = tools.filter(tool => tool.risk === 'read')
+const readPermissions = [...new Set(readTools.map(tool => tool.permission))].sort()
 const callback = new URL(sdkLoopbackClient.redirectUris[0])
 
 const test = base.extend<{ oauthCallback: void }>({
@@ -32,7 +35,7 @@ const test = base.extend<{ oauthCallback: void }>({
   }, { auto: true }],
 })
 
-test('authorizes an SDK connection, verifies all three tools and refuses a revoked connection', async ({ page, baseURL }) => {
+test('authorizes an SDK connection, verifies the tool catalog and refuses a revoked connection', async ({ page, baseURL }) => {
   await runSdkScenario(page, baseURL!, false)
 })
 
@@ -40,9 +43,22 @@ test('stage2 authorizes, refreshes and reconnects a read-only SDK client', async
   await runSdkScenario(page, baseURL!, true)
 })
 
+async function listAllTools(client: Client): Promise<{ names: string[]; pages: number }> {
+  const names: string[] = []
+  let cursor: string | undefined
+  let pages = 0
+  do {
+    const page = await client.listTools(cursor === undefined ? undefined : { cursor })
+    names.push(...page.tools.map(tool => tool.name))
+    cursor = page.nextCursor
+    pages += 1
+  } while (cursor !== undefined)
+  return { names, pages }
+}
+
 async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   await mkdir(screenshots, { recursive: true })
-  const prefix = readOnly ? 'stage2-' : ''
+  const prefix = readOnly ? 'stage3-read-only-' : 'stage3-'
   const state = readOnly ? 'stage2-browser-test' : 'stage1-browser-test'
   const origin = new URL(baseURL).origin
   const headers = { origin }
@@ -91,7 +107,8 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     saveTokens: value => { tokens = value },
     state: () => state,
     redirectToAuthorization: async url => {
-      await page.goto(url.href)
+      const authorization = await page.goto(url.href)
+      expect(authorization?.status()).toBe(200)
       await expect(page.getByRole('heading', { name: 'Agent 授权' })).toBeVisible()
       await page.screenshot({ path: `${screenshots}/${prefix}authorization.png` })
       await page.getByRole('button', { name: readOnly ? '同意只读授权' : '同意所列权限' }).click()
@@ -113,8 +130,10 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   )
   await transport.finishAuth(authorizationCode)
   await client.connect(open())
-  expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(readOnly
-    ? ['user_search'] : ['user_plan_assign', 'user_purge', 'user_search'])
+  const { names: listedTools, pages: listPages } = await listAllTools(client)
+  if (!readOnly) expect(listPages).toBeGreaterThan(1)
+  expect(listedTools).toEqual(readOnly
+    ? readTools.map(tool => tool.id) : tools.map(tool => tool.id))
 
   const search = await client.callTool({ name: 'user_search', arguments: { q: username, pageSize: 1 } })
   expect(search.structuredContent).toEqual({
@@ -124,7 +143,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     userId: user.id, key: crypto.randomUUID(), assignment: { planId: plan.id, durationMode: 'inherit' },
   }
   if (readOnly) {
-    expect(tokens?.scope).toBe('users.read')
+    expect(tokens?.scope?.split(' ').sort()).toEqual(readPermissions)
     expect(await client.callTool({ name: 'user_plan_assign', arguments: assignment }))
       .toMatchObject({ isError: true, content: [{ text: expect.stringContaining('FORBIDDEN') }] })
     const metadata = await (await page.request.get('/.well-known/oauth-authorization-server')).json()
@@ -132,16 +151,16 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect(initialRefresh).toBeTruthy()
     tokens = await refreshAuthorization(origin, { metadata, clientInformation, refreshToken: initialRefresh!, resource: endpoint })
     expect(tokens.refresh_token).not.toBe(initialRefresh)
-    expect(tokens.scope).toBe('users.read')
+    expect(tokens.scope?.split(' ').sort()).toEqual(readPermissions)
     await client.close()
     const reconnected = new Client({ name: sdkLoopbackClient.id, version: '1' })
     await reconnected.connect(open())
-    expect((await reconnected.listTools()).tools.map(tool => tool.name)).toEqual(['user_search'])
+    expect((await listAllTools(reconnected)).names).toEqual(readTools.map(tool => tool.id))
     expect((await reconnected.callTool({ name: 'user_search', arguments: { q: username } })).structuredContent)
       .toEqual({ ...search.structuredContent, pageSize: 20 })
     await page.goto('/system/agent')
     await expect(page.getByText('MCP SDK 本地测试', { exact: true }).first()).toBeVisible()
-    await page.screenshot({ path: `${screenshots}/stage2-connections.png` })
+    await page.screenshot({ path: `${screenshots}/stage3-read-only-connections.png` })
     await reconnected.close()
     return
   }
@@ -158,11 +177,44 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const plans = await page.request.get(`/api/admin/users/${user.id}/plans`)
   expect(plans.ok()).toBe(true)
   expect((await plans.json()).instances).toMatchObject([{ id: assignmentId, plan_id: plan.id }])
+  const webAssignment = await api(`/api/admin/users/${user.id}/plans`, 'POST', assignment.assignment)
+  expect(webAssignment.status()).toBe(201)
+  const { instance } = await webAssignment.json()
+  expect(instance).toMatchObject({ user_id: user.id, plan_id: plan.id, status: 'active' })
+  expect(instance.expires_at - instance.starts_at).toBe(expiresAt - startsAt)
+  const previewInput = { nodeGroupIds: [group.id] }
+  const planPreview = await post('/api/admin/plan-definitions/preview', previewInput)
+  expect((await client.callTool({ name: 'plan_definitions_preview', arguments: previewInput })).structuredContent)
+    .toEqual(planPreview)
+  for (const prefix of ['plan-definitions', 'plans']) {
+    const saved = await page.request.get(`/api/admin/${prefix}/${plan.id}/preview`)
+    expect(saved.status()).toBe(200)
+    expect(await saved.json()).toEqual(planPreview)
+  }
+  expect((await client.callTool({ name: 'plan_definitions_preview_saved', arguments: { planId: plan.id } })).structuredContent)
+    .toEqual(planPreview)
+
+  const definitions = await page.request.get(`/api/admin/plan-definitions/${plan.id}`)
+  expect(definitions.status()).toBe(200)
+  expect((await client.callTool({ name: 'plan_definitions_detail', arguments: { planId: plan.id } })).structuredContent)
+    .toEqual(await definitions.json())
+
+  const webRenewal = await api(`/api/admin/user-plans/${instance.id}/renew`, 'POST', { durationSeconds: 30, version: instance.version })
+  expect(webRenewal.status()).toBe(200)
+  const { instance: renewedInWeb } = await webRenewal.json()
+  const toolRenewal = await client.callTool({
+    name: 'user_plan_renew', arguments: { id: assignmentId, durationSeconds: 30, version: 1 },
+  })
+  expect(toolRenewal.structuredContent).toMatchObject({
+    instance: { id: assignmentId, status: renewedInWeb.status, version: renewedInWeb.version, expires_at: expiresAt + 30_000 },
+  })
+  expect(renewedInWeb.expires_at - instance.expires_at).toBe(30_000)
+
   expect((await api(`/api/admin/users/${user.id}`, 'DELETE')).ok()).toBe(true)
 
   await page.goto('/system/agent')
   await expect(page.getByText('MCP SDK 本地测试', { exact: true }).first()).toBeVisible()
-  await page.screenshot({ path: `${screenshots}/connections.png` })
+  await page.screenshot({ path: `${screenshots}/stage3-connections.png` })
   const preview = await client.callTool({ name: 'user_purge', arguments: { userId: user.id } })
   expect(preview.structuredContent).toMatchObject({ state: 'approval_required', userId: user.id })
   const approvalId = preview.structuredContent?.approvalId
@@ -176,7 +228,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   expect((await recycledSearch()).structuredContent).toMatchObject({ total: 1 })
   await page.goto(String(preview.structuredContent?.approvalUrl))
   await expect(page.getByRole('heading', { name: '永久删除审批' })).toBeVisible()
-  await page.screenshot({ path: `${screenshots}/approval.png` })
+  await page.screenshot({ path: `${screenshots}/stage3-approval.png` })
   await page.getByRole('button', { name: '确认永久删除' }).click()
   await expect(page.getByText('已确认，等待客户端提交')).toBeVisible()
   const completed = await purge()
@@ -192,7 +244,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   await client.close()
   const reconnected = new Client({ name: sdkLoopbackClient.id, version: '1' })
   await reconnected.connect(open())
-  expect((await reconnected.listTools()).tools.length).toBe(3)
+  expect((await listAllTools(reconnected)).names).toEqual(tools.map(tool => tool.id))
   const agentSettings = await page.request.get('/api/admin/system/agent')
   expect(agentSettings.ok()).toBe(true)
   const { connections } = await agentSettings.json()
@@ -201,7 +253,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   expect((await api(`/api/admin/system/agent/${newest.id}`, 'PATCH', {
     action: 'restrict', permissions: ['users.read'],
   })).ok()).toBe(true)
-  expect((await reconnected.listTools()).tools.map(tool => tool.name)).toEqual(['user_search'])
+  expect((await listAllTools(reconnected)).names).toEqual(['user_search'])
   expect((await reconnected.callTool({ name: 'user_search', arguments: { q: username } })).structuredContent)
     .toMatchObject({ total: 0 })
   expect(await reconnected.callTool({ name: 'user_plan_assign', arguments: assignment }))
@@ -213,6 +265,6 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   await expect(page.getByRole('listitem').filter({ hasText: 'MCP SDK 本地测试' }).first()
     .getByText('已撤销', { exact: true })).toBeVisible()
   expect((await page.request.get('/mcp', { headers: { authorization: `Bearer ${tokens.access_token}` } })).status()).toBe(401)
-  await page.screenshot({ path: `${screenshots}/revoked.png` })
+  await page.screenshot({ path: `${screenshots}/stage3-revoked.png` })
   await reconnected.close()
 }

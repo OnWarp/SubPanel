@@ -3,7 +3,7 @@ import { auditStatement } from '../admin/audit.js'
 import { apiError } from '../platform/api-error.js'
 
 export const changeUsernameKey = 'profile.change_username'
-const permissionKeys = [
+export const permissionKeys = [
   'share.create', 'knowledge.read', 'app.download', changeUsernameKey,
   'subscription.access', 'subscription.redeem', 'subscription.reset_token',
 ] as const
@@ -35,7 +35,19 @@ export async function hasEffectivePermission(db: D1Database, userId: string, key
   return result?.allowed === 1
 }
 
-export async function readUserPermissions(db: D1Database, userId: string) {
+type PermissionView = {
+  permission_key: typeof permissionKeys[number]
+  override: 'inherit' | Effect
+  default: Effect
+  effective: Effect
+  source: 'default' | 'override'
+}
+
+export async function readUserPermissions(db: D1Database, userId: string): Promise<{
+  user_id: string
+  version: number
+  permissions: PermissionView[]
+}> {
   const rows = await db.prepare(`SELECT u.id, COALESCE(v.version, 1) AS version,
       d.permission_key, d.effect AS default_effect, o.effect AS override_effect
     FROM users u
@@ -51,19 +63,27 @@ export async function readUserPermissions(db: D1Database, userId: string) {
   return {
     user_id: userId,
     version: first.version,
-    permissions: permissionKeys.map(permission_key => {
+    permissions: permissionKeys.map((permission_key): PermissionView => {
       const row = byKey.get(permission_key)
       const override = row?.override_effect ?? 'inherit'
       const defaultEffect = row?.default_effect ?? 'deny'
-      return { permission_key, override, default: defaultEffect,
+      return {
+        permission_key,
+        override,
+        default: defaultEffect,
         effective: override === 'inherit' ? defaultEffect : override,
-        source: override === 'inherit' ? 'default' : 'override' }
+        source: override === 'inherit' ? 'default' : 'override',
+      }
     }),
   }
 }
 
 export async function writeUserPermissions(
-  db: D1Database, userId: string, actorId: string, { version, changes }: z.infer<typeof permissionUpdateSchema>,
+  db: D1Database,
+  userId: string,
+  actorId: string,
+  { version, changes }: z.infer<typeof permissionUpdateSchema>,
+  audit: { source: 'web' | 'mcp', requestId: string, grantId?: string },
 ) {
   const now = new Date().toISOString()
   const guard = `EXISTS (SELECT 1 FROM users u LEFT JOIN user_permission_versions v ON v.user_id=u.id
@@ -80,7 +100,13 @@ export async function writeUserPermissions(
   statements.push(
     db.prepare(`INSERT INTO user_permission_versions(user_id,version) SELECT ?,? WHERE ${guard}
       ON CONFLICT(user_id) DO UPDATE SET version=excluded.version`).bind(userId, version + 1, userId, version),
-    auditStatement(db, actorId, 'patch.users.permissions', 'users', userId, { version: version + 1, changes }, now, true),
+    auditStatement(db, actorId, 'patch.users.permissions', 'users', userId, {
+      version: version + 1,
+      changes,
+      source: audit.source,
+      requestId: audit.requestId,
+      ...(audit.grantId ? { grantId: audit.grantId } : {}),
+    }, now, true),
   )
   const results = await db.batch(statements)
   if (!results.at(-2)?.meta.changes) {

@@ -63,6 +63,21 @@ export async function readNodeRefresh(db: D1Database, now: string) {
   }
 }
 
+export async function submitRefreshJob(env: Env, requestId: string) {
+  const existing = await env.DB.prepare('SELECT job_id FROM catalog_refresh_requests WHERE id=?')
+    .bind(requestId).first<string>('job_id')
+  if (existing) return { job: await getRefreshJob(env.DB, existing), created: false as const }
+  const queue = env.CATALOG_REFRESH_QUEUE
+  if (!queue) throw apiError(503, 'REFRESH_QUEUE_UNAVAILABLE', '拉取执行服务暂不可用')
+  try {
+    // Publish before creating the request so a saved job always has a durable wakeup.
+    await queue.send({ requestId }, { delaySeconds: 1 })
+  } catch {
+    throw apiError(503, 'REFRESH_QUEUE_UNAVAILABLE', '拉取执行服务暂不可用')
+  }
+  return { job: await enqueueRefreshJob(env, requestId), created: true as const }
+}
+
 export async function enqueueRefreshJob(env: DataEnv, requestId: string) {
   const db = env.DB
   const existing = await db.prepare('SELECT job_id FROM catalog_refresh_requests WHERE id=?').bind(requestId).first<string>('job_id')

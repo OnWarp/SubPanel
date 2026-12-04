@@ -54,7 +54,8 @@ export async function readTrafficLedgers(db: D1Database, userId: string, instanc
   return ledgers
 }
 
-export async function revokeTrafficGrant(db: D1Database, id: string, actor: string, key: string, reason: string, now = Date.now()) {
+export async function revokeTrafficGrant(db: D1Database, id: string, actor: string, key: string, reason: string, now = Date.now(),
+  extra?: { statements?: D1PreparedStatement[]; auditDetail?: Record<string, unknown> }) {
   await limitPlanOperation(db, actor, 'revoke')
   const read = () => db.prepare(`SELECT id, instance_id AS instanceId, bytes, revoked_at AS revokedAt,
     revoked_by AS revokedBy, revoke_reason AS revokeReason, closed_at AS closedAt FROM p5_traffic_grants WHERE id=?`)
@@ -81,8 +82,9 @@ export async function revokeTrafficGrant(db: D1Database, id: string, actor: stri
       requireInBatch(db, 'changes()=1'),
       db.prepare('INSERT INTO p5_traffic_revocations VALUES (?,?,?,?,?)').bind(key, id, actor, reason, now),
       db.prepare('UPDATE user_plans SET version=version+1,updated_at=? WHERE id=?').bind(stamp, grant.instanceId),
+      ...(extra?.statements ?? []),
       auditStatement(db, actor, 'plan.traffic_grant.revoke', 'traffic_grant', id,
-        { requestId: key, instanceId: grant.instanceId, bytes: grant.bytes, reason, revokedAt: now }, stamp),
+        { requestId: key, instanceId: grant.instanceId, bytes: grant.bytes, reason, revokedAt: now, ...extra?.auditDetail }, stamp),
     ])
   } catch (error) {
     if (!planBatchAborted(error)) throw error

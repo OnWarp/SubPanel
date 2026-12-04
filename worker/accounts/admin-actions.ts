@@ -2,12 +2,18 @@ import { auditStatement } from '../admin/audit.js'
 import { planBatchAborted, requireInBatch } from '../plans/service.js'
 import { tokenDigest } from '../mcp/oauth.js'
 import { decodeCursor, encodeCursor } from '../platform/cursor.js'
-import { apiError } from '../platform/api-error.js'
+import { ApiError, apiError } from '../platform/api-error.js'
 import { preparePurgeUserFromD1 } from './d1-repository.js'
 import { accountsUseD1, findAccountUserById } from './repository.js'
 import { z } from 'zod'
-import { defineAdminAction } from '../admin/actions/registry.js'
+import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { searchAdminUsers } from './admin-search.js'
+import { readAdminUserDetail } from './admin-detail.js'
+import {
+  adminUserUpdateFields, recycleAdminUser, restoreAdminUser, saveAdminUserPermissions, updateAdminUser,
+  type UserAdminAudit,
+} from './admin-service.js'
+import { permissionKeys, permissionUpdateSchema, readUserPermissions } from './permissions.js'
 
 export const searchUsers = defineAdminAction({
   id: 'user_search',
@@ -121,5 +127,180 @@ export const purgeRecycledUser = defineAdminAction({
       throw error
     }
     return { state: 'queued' as const, approvalId, userId }
+  },
+})
+
+const userIdInput = z.string().min(1).max(512)
+
+function userAudit(context: ActionContext): UserAdminAudit {
+  return {
+    actorId: context.principal.id,
+    source: context.grantId ? 'mcp' : 'web',
+    requestId: context.requestId,
+    ...(context.grantId ? { grantId: context.grantId } : {}),
+  }
+}
+
+function requireUserScope(userScope: ActionContext['userScope'], userId: string) {
+  if (userScope !== 'all' && !userScope.includes(userId)) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+}
+
+function rethrowMissingUser(error: unknown, grantId: string): never {
+  if (grantId && error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+  throw error
+}
+
+const publicUserResult = z.strictObject({
+  id: z.string(),
+  username: z.string(),
+  role: z.enum(['admin', 'user']),
+  enabled: z.boolean(),
+  deletedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+const adminUserResult = publicUserResult.extend({
+  email: z.string().nullable(),
+  emailVerifiedAt: z.string().nullable(),
+  display_name: z.string().nullable(),
+  last_login_at: z.string().nullable(),
+  admin_note: z.string().nullable(),
+})
+
+const permissionEffect = z.enum(['inherit', 'allow', 'deny'])
+const permissionsResult = z.strictObject({
+  user_id: z.string(),
+  version: z.number().int(),
+  permissions: z.array(z.strictObject({
+    permission_key: z.enum(permissionKeys),
+    override: permissionEffect,
+    default: z.enum(['allow', 'deny']),
+    effective: z.enum(['allow', 'deny']),
+    source: z.enum(['default', 'override']),
+  })),
+})
+
+export const updateUser = defineAdminAction({
+  id: 'user_update',
+  title: '更新用户账户',
+  description: '修改授权范围内用户的角色、启用状态、用户名、邮箱或资料。停用或降级会保留最后一名管理员，并在角色或启用状态变化时使会话失效',
+  permission: 'users.update',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput, ...adminUserUpdateFields }),
+  output: z.strictObject({ user: adminUserResult }),
+  async handler(context, { userId, ...input }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await updateAdminUser(context.env, userId, input, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const recycleUser = defineAdminAction({
+  id: 'user_recycle',
+  title: '将用户移入回收站',
+  description: '软删除授权范围内的用户并使其会话失效。最后一名管理员不能删除',
+  permission: 'users.recycle',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput }),
+  output: z.strictObject({ user: publicUserResult }),
+  async handler(context, { userId }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await recycleAdminUser(context.env, userId, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const restoreUser = defineAdminAction({
+  id: 'user_restore',
+  title: '从回收站恢复用户',
+  description: '恢复授权范围内、已在回收站中的用户，并使其当前会话失效',
+  permission: 'users.restore',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput }),
+  output: z.strictObject({ user: publicUserResult }),
+  async handler(context, { userId }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await restoreAdminUser(context.env, userId, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const listUserPermissions = defineAdminAction({
+  id: 'users_permissions_list',
+  title: '查看用户权限',
+  description: '读取授权范围内用户的权限覆盖、默认值和生效结果',
+  permission: 'users.permissions.read',
+  risk: 'read',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput }),
+  output: permissionsResult,
+  async handler(context, { userId }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await readUserPermissions(context.env.DB, userId)
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const updateUserPermissions = defineAdminAction({
+  id: 'users_permissions_update',
+  title: '更新用户权限',
+  description: '按当前版本更新授权范围内用户的权限覆盖。账户数据位于数据库后可用',
+  permission: 'users.permissions.update',
+  risk: 'write',
+  retry: 'safe',
+  input: permissionUpdateSchema.extend({ userId: userIdInput }),
+  output: permissionsResult,
+  async handler(context, { userId, ...input }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await saveAdminUserPermissions(context.env, userId, input, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const readUserDetail = defineAdminAction({
+  id: 'user_detail',
+  title: '查看用户详情',
+  description: '读取授权范围内单个用户的账户状态和活跃套餐数量',
+  permission: 'users.detail',
+  risk: 'read',
+  retry: 'safe',
+  input: z.strictObject({ userId: z.string().min(1).max(512) }),
+  output: z.strictObject({
+    user: z.strictObject({
+      id: z.string(),
+      username: z.string(),
+      role: z.enum(['admin', 'user']),
+      enabled: z.boolean(),
+      subscriptionCount: z.number().int().nonnegative(),
+    }),
+  }),
+  async handler({ env, userScope }, { userId }) {
+    if (userScope !== 'all' && !userScope.includes(userId)) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+    try {
+      const { user: { id, username, role, enabled, subscriptionCount } } = await readAdminUserDetail(env, userId)
+      return { user: { id, username, role, enabled, subscriptionCount } }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+      throw error
+    }
   },
 })

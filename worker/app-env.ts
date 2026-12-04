@@ -56,5 +56,6 @@ export type AppEnv = {
   Variables: {
     principal: Principal
     validatedBody: unknown
+    adminActionAudited?: boolean
   }
 }

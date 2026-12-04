@@ -17,7 +17,7 @@ type Membership = {
 }
 type MemberView = ReturnType<typeof view>
 type Action = 'invite' | 'accept' | 'decline' | 'leave' | 'remove' | 'admin_remove'
-type Change = { actor: string; key: string; requestId: string }
+type Change = { actor: string; key: string; requestId: string; auditDetail?: Record<string, unknown> }
 const invitePeriod = 7 * 24 * 60 * 60 * 1000
 const view = (row: Membership, now: number) => ({
   membershipId: row.id, instanceId: row.instance_id,
@@ -67,6 +67,7 @@ function record(db: D1Database, change: Change, row: Membership, action: Action,
     auditStatement(db,change.actor,`plan.membership.${action}`,'subscription_membership',row.id,{
       requestId: change.requestId, instanceId: row.instance_id, memberUserId: row.member_user_id,
       before, after: row.status, ...(action === 'admin_remove' ? { reasonProvided: true } : {}),
+      ...change.auditDetail,
     }),
   ]
 }
@@ -171,7 +172,7 @@ async function memberToken(env: DataEnv, membership: string, now: number) {
 }
 
 export async function changeMembership(env: DataEnv, membership: string, action: Exclude<Action,'invite'>,
-  change: Change, instance?: string, reason?: string) {
+  change: Change, instance?: string, reason?: string, statements: D1PreparedStatement[] = []) {
   const { DB: db } = env
   const removal = action === 'remove' || action === 'admin_remove'
   const row = removal
@@ -201,6 +202,7 @@ export async function changeMembership(env: DataEnv, membership: string, action:
         .bind(after.status,after.accepted_at,after.ended_at,after.version,row.id),
       ...(accepting ? await memberToken(env,row.id,now) : []),
       ...record(db,change,after,action,fingerprint,now,row.status),
+      ...statements,
     ])
   } catch (error) {
     if (!planBatchAborted(error) && !(error instanceof Error && /P5_TOKEN_CONFLICT|UNIQUE constraint failed/.test(error.message))) throw error

@@ -7,11 +7,10 @@ import { findAccountUserById } from '../accounts/repository.js'
 import { resolveSessionUser } from '../accounts/auth.js'
 import type { AppEnv } from '../app-env.js'
 import { getSetting } from '../db/settings-repository.js'
+import type { AdminAction } from '../admin/actions/registry.js'
 import { requireInBatch } from '../plans/service.js'
 
 export const mcpEnabledKey = 'mcp_enabled'
-export const mcpPermissions = ['users.read', 'user_plans.assign', 'users.purge'] as const
-const permissionNames = { 'users.read': '读取用户列表', 'user_plans.assign': '分配套餐', 'users.purge': '发起永久删除审批' }
 const accessLifetime = 300
 const grantLifetime = 30 * 24 * 60 * 60 * 1000
 const tokenPattern = /^[a-f0-9]{64}$/
@@ -80,17 +79,6 @@ export async function readAccessGrant(db: D1Database, authorization: string | un
     .bind(await tokenDigest(candidate), Date.now()).first<Grant>()
 }
 
-const authorizationInput = z.object({
-  response_type: z.literal('code'),
-  client_id: z.string().max(128),
-  redirect_uri: z.string().max(2048),
-  code_challenge_method: z.literal('S256'),
-  code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  resource: z.string().max(2048),
-  state: z.string().max(1024).optional(),
-  scope: z.string().max(128).optional(),
-})
-
 async function form(c: Context<AppEnv>) {
   if (!c.req.header('Content-Type')?.toLowerCase().startsWith('application/x-www-form-urlencoded')) return null
   const reader = c.req.raw.body?.pipeThrough(new TextDecoderStream()).getReader()
@@ -110,7 +98,19 @@ async function form(c: Context<AppEnv>) {
   return Object.keys(data).length === [...params].length ? data : null
 }
 
-export function createOAuthRoutes(clients: readonly McpClient[]) {
+export function createOAuthRoutes(clients: readonly McpClient[], registry: ReadonlyMap<string, AdminAction>) {
+  const actions = [...registry.values()]
+  const mcpPermissions = [...new Set(actions.map(action => action.permission))].sort()
+  const authorizationInput = z.object({
+    response_type: z.literal('code'),
+    client_id: z.string().max(128),
+    redirect_uri: z.string().max(2048),
+    code_challenge_method: z.literal('S256'),
+    code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    resource: z.string().max(2048),
+    state: z.string().max(1024).optional(),
+    scope: z.string().max(Math.max(128, mcpPermissions.join(' ').length)).optional(),
+  })
   const routes = new Hono<AppEnv>()
   routes.use('/.well-known/*', async (c, next) => {
     await next()
@@ -153,6 +153,7 @@ export function createOAuthRoutes(clients: readonly McpClient[]) {
     const requestedScopes = [...new Set((input.scope ?? 'users.read').split(' '))]
     const scopes = z.array(z.enum(mcpPermissions)).nonempty().safeParse(requestedScopes)
     if (!scopes.success) return c.json({ error: 'invalid_scope' }, 400)
+    const readScopes = scopes.data.filter(scope => !actions.some(action => action.permission === scope && action.risk !== 'read'))
     const client = clients.find(entry => entry.id === input.client_id && clientMatchesIssuer(entry, issuer) && entry.redirectUris.includes(input.redirect_uri))
     if (!client || input.resource !== issuer + '/mcp') return c.json({ error: 'invalid_request' }, 400)
     const redirect = new URL(input.redirect_uri)
@@ -166,18 +167,18 @@ export function createOAuthRoutes(clients: readonly McpClient[]) {
     if (!isPost) {
       return c.html(html`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Agent 授权</title>
         <h1>Agent 授权</h1><p>${client.name} 请求以下权限，有效期为 30 天</p>
-        <ul>${scopes.data.map(scope => html`<li>${permissionNames[scope]}</li>`)}</ul>
-        ${scopes.data.includes('users.purge') ? html`<p>永久删除需要单独审批</p>` : ''}
+        <ul>${actions.filter(action => scopes.data.includes(action.permission)).map(action =>
+          html`<li>${action.title}${action.risk === 'high' ? '（高影响，执行前需要审批）' : ''}</li>`)}</ul>
         <p>授权管理员为 ${admin.username}</p>
         <form method="post" action="/oauth/authorize">
           ${Object.entries(input).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`)}
-          ${scopes.data.includes('users.read') ? html`<button name="consent" value="allow">同意只读授权</button>` : ''}
+          ${readScopes.length ? html`<button name="consent" value="allow">同意只读授权</button>` : ''}
           <button name="consent" value="allow_requested">同意所列权限</button>
           <button name="consent" value="deny">拒绝</button>
         </form></html>`)
     }
     const grantedScopes = raw?.consent === 'allow_requested' ? scopes.data
-      : raw?.consent === 'allow' && scopes.data.includes('users.read') ? ['users.read'] : []
+      : raw?.consent === 'allow' ? readScopes : []
     if (!grantedScopes.length) {
       redirect.searchParams.set('error', 'access_denied')
       return redirectToClient(c, client, redirect)

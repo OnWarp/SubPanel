@@ -284,3 +284,80 @@ it('returns batch HTTP status codes for first submission, replay and changed inp
   expect(status.status).toBe(200)
   expect(await status.json()).toMatchObject({ jobId, items: [{ user_id: member.id }] })
 })
+
+it('preserves definition and instance responses through the web executor', async () => {
+  const { id, version } = await deletionFixture()
+  const path = '/api/admin/plan-definitions/' + id
+  const get = (url: string) => call(url, adminCookie, undefined, 'GET')
+  const patch = await call(path, adminCookie, { version, name: '迁移套餐' }, 'PATCH')
+  expect(patch.status).toBe(200)
+  const detail = await patch.json<{ plan: { id: string; version: number } }>()
+  expect(detail).toEqual(await (await get(path)).json())
+  expect(await (await get('/api/admin/plan-definitions?search=迁移套餐')).json()).toEqual({ plans: [detail.plan] })
+  expect(await (await get('/api/admin/plans/' + id)).json()).toEqual(detail)
+
+  const assign = await call('/api/admin/users/' + member.id + '/plans', adminCookie, {
+    planId: id, durationMode: 'custom', durationSeconds: 86400,
+  })
+  const { instance } = await assign.json<{ instance: { id: string; expires_at: number; version: number } }>()
+  const instancePath = '/api/admin/user-plans/' + instance.id
+  const attempt = async (url: string, method: string, input: unknown, expected: object) => {
+    const response = await call(url, adminCookie, input, method)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ instance: await db.prepare('SELECT * FROM user_plans WHERE id=?').bind(instance.id).first() })
+    expect(await db.prepare('SELECT * FROM user_plans WHERE id=?').bind(instance.id).first()).toMatchObject(expected)
+  }
+  await attempt(instancePath, 'PATCH', { version: instance.version, remark: 'fixture' }, { remark: 'fixture' })
+  await attempt(instancePath + '/pause', 'POST', undefined, { status: 'paused' })
+  await attempt(instancePath + '/resume', 'POST', undefined, { status: 'active' })
+  await attempt(instancePath + '/renew', 'POST', { durationSeconds: 60 }, { expires_at: instance.expires_at + 60_000 })
+
+  const users = await get(path + '/users')
+  expect(users.status).toBe(200)
+  const usersBody = await users.json()
+  expect(usersBody).toMatchObject({ instances: [{ id: instance.id, username: 'member' }], plan: { id } })
+  expect(await (await get('/api/admin/plans/' + id + '/users')).json()).toEqual(usersBody)
+  const revoked = await call(instancePath, adminCookie, undefined, 'DELETE')
+  expect(revoked.status).toBe(204)
+  expect(await revoked.text()).toBe('')
+  expect((await call(instancePath, adminCookie, undefined, 'DELETE')).status).toBe(204)
+  const archived = await call('/api/admin/plans/' + id, adminCookie, { version: detail.plan.version }, 'DELETE')
+  expect(archived.status).toBe(204)
+  expect(await archived.text()).toBe('')
+  const audits = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE target_id IN (?,?) AND action IN (
+      'plan.definition.update','plan.definition.archive','plan.instance.patch',
+      'plan.instance.pause','plan.instance.resume','plan.instance.renew','plan.instance.revoke'
+    ) ORDER BY action`).bind(id, instance.id).all()
+  expect(audits.results).toEqual([
+    'plan.definition.archive', 'plan.definition.update', 'plan.instance.patch', 'plan.instance.pause',
+    'plan.instance.renew', 'plan.instance.resume', 'plan.instance.revoke',
+  ].map(action => ({ action, source: 'web' })))
+})
+
+it('preserves the batch assignment preview envelope and missing-user details', async () => {
+  const { id, version } = await deletionFixture()
+  const snapshotId = crypto.randomUUID()
+  const duration = { value: 30, unit: 'day' }
+  await db.prepare(`INSERT INTO p5_plan_snapshots (id, plan_id, definition_version, config_json, created_at)
+    VALUES (?, ?, ?, ?, ?)`).bind(snapshotId, id, version, JSON.stringify({
+    name: 'Snapshot fixture', groupIds: [], nodeIds: [], duration,
+    quotaKind: 'unknown', quotaBytes: null, templateId: null, templateVersionId: null,
+  }), Date.now()).run()
+  const versions = await call(`/api/admin/plan-definitions/${id}/assignment-versions`, adminCookie, undefined, 'GET')
+  expect(versions.status).toBe(200)
+  expect(await versions.json()).toEqual({
+    versions: [{ id: snapshotId, definition_version: version, template_version_id: null, created_at: expect.any(Number) }],
+  })
+  const path = '/api/admin/plan-assignments/preview'
+  const input = { planId: id, templateVersionId: snapshotId, userIds: [member.id] }
+  const response = await call(path, adminCookie, input)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    snapshotId, plan: { name: 'Snapshot fixture', duration },
+    candidates: [{ userId: member.id, username: 'member', exclusionReason: null }],
+    summary: { total: 1, eligible: 1, excluded: 0 },
+  })
+  expect(await errorOf(await call(path, adminCookie, { ...input, userIds: ['missing-user'] })))
+    .toMatchObject({ status: 400, code: 'INVALID_INPUT', details: { userIds: ['missing-user'] } })
+})

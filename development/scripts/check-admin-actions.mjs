@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 
 const worker = new URL('../../worker/', import.meta.url)
@@ -40,6 +40,18 @@ try {
   if (discovered.size !== adminActionRegistry.size
     || [...discovered].some(([id, action]) => adminActionRegistry.get(id) !== action)) {
     throw new Error('Administrator action catalog differs from discovered module exports')
+  }
+  const manifest = [...discovered.values()]
+    .sort((left, right) => left.id.localeCompare(right.id))
+    .map(({ id, title, description, permission, risk, retry, inputSchema, outputSchema }) => ({
+      id, title, description, permission, risk, retry, inputSchema, outputSchema,
+    }))
+  const fixture = new URL('../tests/fixtures/admin-tools.json', import.meta.url)
+  const serialized = JSON.stringify(manifest, null, 2) + '\n'
+  if (process.argv.includes('--write-tools')) {
+    writeFileSync(fixture, serialized)
+  } else if (readFileSync(fixture, 'utf8') !== serialized) {
+    throw new Error('Administrator tool metadata changed. Review the schema and authorization diff, then run node development/scripts/check-admin-actions.mjs --write-tools')
   }
   console.log(`Validated ${discovered.size} administrator actions`)
 } finally {

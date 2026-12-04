@@ -2,55 +2,40 @@ import { parseNodeBrowserQuery, projectNodeBrowser } from '../plans/node-browser
 import { trackSubscription } from '../activity/subscription.js'
 import type { ActivityEvent } from '../activity/events.js'
 import { readMemberAttribution, readMemberScope } from '../plans/memberships.js'
-import { activationAllowed } from '../plans/activation-state.js'
+import { executeWebAction } from '../admin/actions/web.js'
 import { instanceDisplayStatus, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
-import { readPlanSummary } from '../plans/me.js'
 import { resolveForApi } from '../plans/routes.js'
-import { changeToken, listActiveTokens, readOwnedInstance } from '../plans/service.js'
-import { planStorageAvailable, readAliasTarget, readPlanToken, revealPlanToken } from '../plans/tokens.js'
+import {
+  createPrivateTemplateBinding, deleteUserTemplateBinding, listSubscriptions, listUserTemplateBindings,
+  previewUserSubscription, previewUserTemplateBinding, readUserSubscriptionFetchStats, readUserSubscriptionSummary,
+  replaceUserTemplateBindings, resetUserSubscriptionToken, updateUserTemplateBinding,
+} from '../plans/admin-actions.js'
+import { changeToken, readOwnedInstance } from '../plans/service.js'
+import { planStorageAvailable, readAliasTarget, readPlanToken } from '../plans/tokens.js'
 import { ownsPlanInstances, readPlanSubscriptionSummary } from '../plans/subscription-summary.js'
 import { tokenPattern } from './subscription-token.js'
 import { readShare, readShareSettings } from '../shares/repository.js'
-import { noteSubscriptionFetch, readUserFetchSummary, stageSubscriptionFetch } from './fetch-stats.js'
+import { noteSubscriptionFetch, stageSubscriptionFetch } from './fetch-stats.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { requireAuth } from '../accounts/auth.js'
 import { listEnabledPlatforms, resolveSubscriptionClient } from '../domains/service.js'
-import { DomainService } from '../domains/domain-service.js'
 import { apiError, ApiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
 import { readJson } from '../platform/http.js'
 import { clientAliases, clientFromUserAgent } from './public-client.js'
-import { bindingInput, mutateBinding, planBinding, readBindingRevision, readBindings, replaceInput, type Binding, type BindingChange } from './bindings.js'
+import { bindingInput, replaceInput } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
 import { entitlementTemplateRoutes } from './entitlement-template-routes.js'
-import { createEntitlementTemplate, templateInputSchema } from './entitlement-templates.js'
+import { templateInputSchema } from './entitlement-templates.js'
 import { allowSubscriptionFetch } from './public-rate-limit.js'
-import { listPlans, subscriptionPlanState } from './plans.js'
 import { clientIdSchema } from './schema.js'
-import { listAllSubscriptions } from './service.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
-import { accountAvailable, bindingConflict, readUserAccess, requireUnifiedSubscription, subscriptionNotFound, unifiedOperationsEnabled } from './user-access.js'
+import { accountAvailable, readUserAccess, requireUnifiedSubscription, subscriptionNotFound } from './user-access.js'
 
 const resetInput = z.strictObject({ expectedRevision: z.number().int().positive() })
 const removeInput = resetInput.extend({ requestId: z.string().min(1).max(128) })
-
-const iso = (date: number | null) => date === null ? null : new Date(date).toISOString()
-
-function bindingView(row: Binding) {
-  return {
-    templateId: row.template_id, status: row.status, revision: row.revision,
-    startsAt: iso(row.starts_at), expiresAt: iso(row.expires_at),
-  }
-}
-
-function changesView(changes: BindingChange[]) {
-  return changes.map(({ before, after }) => ({
-    before: before ? bindingView(before) : null,
-    after: bindingView(after),
-  }))
-}
 
 async function privateResponse(c: Context<AppEnv>, next: () => Promise<void>, publicAccess = false, signedIn = false) {
   c.header('Cache-Control', 'private, no-store')
@@ -126,51 +111,11 @@ unifiedUserRoutes.post('/reset-token', async c => {
 
 export const unifiedAdminRoutes = new Hono<AppEnv>()
 unifiedAdminRoutes.get('/subscriptions', async c => {
-  const [subscriptions, plans] = await Promise.all([listAllSubscriptions(c.env), listPlans(c.env.DB)])
-  const plansById = new Map(plans.map(plan => [plan.id, plan]))
-  const now = Date.now()
-  const view = (sub: (typeof subscriptions)[number]) => {
-    const plan = sub.planId ? plansById.get(sub.planId) ?? null : null
-    return {
-      id: sub.id,
-      userId: sub.userId,
-      name: sub.name,
-      groupIds: sub.groupIds,
-      tokenPrefix: sub.tokenPrefix,
-      enabled: sub.enabled,
-      defaultClient: sub.defaultClient,
-      revision: sub.revision,
-      startsAt: sub.startsAt,
-      expiresAt: sub.expiresAt,
-      createdAt: sub.createdAt,
-      updatedAt: sub.updatedAt,
-      planId: sub.planId ?? null,
-      planName: plan?.name ?? null,
-      planState: subscriptionPlanState(sub, plan, now),
-      trafficGb: sub.trafficGb ?? 0,
-      speedLimitMbps: sub.speedLimitMbps ?? 0,
-      deviceLimit: sub.deviceLimit ?? 0,
-      directNodeCount: sub.nodeIds?.length ?? 0,
-      nodeIds: sub.nodeIds,
-      templateVersionId: sub.templateVersionId,
-      entitlementTemplateName: sub.entitlementTemplateName,
-      entitlementVersionNumber: sub.entitlementVersionNumber,
-    }
-  }
   const query = c.req.query()
-  if (query.page === undefined && query.pageSize === undefined) {
-    return c.json({ subscriptions: subscriptions.map(view) })
-  }
-  const requestedPage = Number.parseInt(query.page ?? '', 10)
-  const requestedPageSize = Number.parseInt(query.pageSize ?? '', 10)
-  const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1
-  const pageSize = Number.isFinite(requestedPageSize) && requestedPageSize > 0 ? Math.min(requestedPageSize, 100) : 20
-  return c.json({
-    subscriptions: subscriptions.slice((page - 1) * pageSize, page * pageSize).map(view),
-    total: subscriptions.length,
-    page,
-    pageSize,
-  })
+  return c.json(await executeWebAction(c, listSubscriptions, {
+    ...(query.page === undefined ? {} : { page: query.page }),
+    ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
+  }))
 })
 
 unifiedAdminRoutes.route('/plan-templates', entitlementTemplateRoutes)
@@ -180,23 +125,14 @@ unifiedAdminRoutes.use(bindings, privateResponse)
 unifiedAdminRoutes.use(`${bindings}/*`, privateResponse)
 unifiedAdminRoutes.use(`${subscription}/*`, privateResponse)
 
-unifiedAdminRoutes.get(bindings, async c => {
-  const db = c.env.DB
-  const userId = c.req.param('id')
-  if (!await readPlanUser(db, userId)) throw subscriptionNotFound()
-  const [revision, rows] = await Promise.all([readBindingRevision(db, userId), readBindings(db, userId)])
-  return c.json({ revision, bindings: rows.map(row => ({
-    ...bindingView(row), templateStatus: row.template_status, templateRevision: row.template_revision,
-    scope: row.owner_user_id === null ? 'shared' : 'private',
-  })) })
-})
+unifiedAdminRoutes.get(bindings, async c =>
+  c.json(await executeWebAction(c, listUserTemplateBindings, { userId: c.req.param('id') })))
 
 unifiedAdminRoutes.post(`${bindings}/private-template`, async c => {
   const userId = c.req.param('id')
   if (!accountAvailable(await readUserAccess(c.env.DB, { userId }))) throw subscriptionNotFound()
   const input = await readJson(c, templateInputSchema)
-  const template = await createEntitlementTemplate(c.env.DB, input, c.get('principal').id, 'enabled', userId)
-  return c.json({ template: { ...template, scope: 'private', ownerUserId: userId } }, 201)
+  return c.json(await executeWebAction(c, createPrivateTemplateBinding, { ...input, userId, key: crypto.randomUUID() }), 201)
 })
 
 unifiedAdminRoutes.get(`${bindings}/:templateId/preview`, async c => {
@@ -218,105 +154,45 @@ unifiedAdminRoutes.get(`${bindings}/:templateId/preview`, async c => {
   }
   const input = (isReplace ? replaceInput : bindingInput).safeParse(args)
   if (!input.success) throw apiError(400, 'BINDING_PREVIEW_INVALID', '授权预览参数无效')
-  const { changes } = await planBinding(c.env.DB, c.req.param('id'), c.req.param('templateId'), input.data, Date.now())
-  return c.json({ changes: changesView(changes) })
+  return c.json(await executeWebAction(c, previewUserTemplateBinding, {
+    userId: c.req.param('id'), templateId: c.req.param('templateId'), operation: input.data,
+  }))
 })
 
 unifiedAdminRoutes.put(`${bindings}/:templateId`, async c => {
   const input = await readJson(c, bindingInput)
-  const result = await mutateBinding(c.env, c.req.param('id'), c.req.param('templateId'), input, c.get('principal').id)
-  return c.json({ revision: result.revision, changes: changesView(result.changes) })
+  return c.json(await executeWebAction(c, updateUserTemplateBinding, {
+    userId: c.req.param('id'), templateId: c.req.param('templateId'), operation: input,
+  }))
 })
 
 unifiedAdminRoutes.delete(`${bindings}/:templateId`, async c => {
   const input = await readJson(c, removeInput)
-  const result = await mutateBinding(c.env, c.req.param('id'), c.req.param('templateId'),
-    { ...input, mode: 'revoke' }, c.get('principal').id)
-  return c.json({ revision: result.revision, changes: changesView(result.changes) })
+  return c.json(await executeWebAction(c, deleteUserTemplateBinding, {
+    userId: c.req.param('id'), templateId: c.req.param('templateId'), operation: { ...input, mode: 'revoke' },
+  }))
 })
 
 unifiedAdminRoutes.post(`${bindings}/replace`, async c => {
   const input = await readJson(c, replaceInput)
-  const result = await mutateBinding(c.env, c.req.param('id'), input.newTemplateId, input, c.get('principal').id)
-  return c.json({ revision: result.revision, changes: changesView(result.changes) })
+  return c.json(await executeWebAction(c, replaceUserTemplateBindings, { userId: c.req.param('id'), operation: input }))
 })
 
 unifiedAdminRoutes.post(`${subscription}/reset-token`, async c => {
   const input = await readJson(c, resetInput)
-  const id = c.req.param('id')
-  const actor = c.get('principal').id
-  const access = await readUserAccess(c.env.DB, { userId: id })
-  if (!accountAvailable(access) || access.revision === null) throw subscriptionNotFound()
-  if (access.revision !== input.expectedRevision) throw bindingConflict()
-  await changeToken(c.env, id, null, actor, 'reset', input.expectedRevision)
-  return c.json({ revision: input.expectedRevision + 1 })
+  return c.json(await executeWebAction(c, resetUserSubscriptionToken, { userId: c.req.param('id'), ...input }))
 })
 
-async function resolveAdminSubscription(db: D1Database, userId: string, now: number) {
-  const user = await readPlanUser(db, userId)
-  if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const [summary, entitlement, timeline] = await Promise.all([
-    readPlanSummary(db, userId, now),
-    resolveForApi(db, user, null, now),
-    db.prepare(`SELECT
-      min(CASE WHEN i.starts_at>?1 THEN i.starts_at END) AS nextStart,
-      max(CASE WHEN i.starts_at<=?1 THEN i.expires_at END) AS latestExpiry
-      FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
-      WHERE i.user_id=?2 AND i.status='active' AND p.enabled=1 AND ${activationAllowed('i.id')}
-        AND (i.expires_at IS NULL OR i.expires_at>max(i.starts_at, ?1))
-        AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)`)
-      .bind(now, userId).first<{ nextStart: number | null; latestExpiry: number | null }>(),
-  ])
-  return { summary, entitlement, timeline }
-}
+unifiedAdminRoutes.get(`${subscription}/summary`, async c =>
+  c.json(await executeWebAction(c, readUserSubscriptionSummary, { userId: c.req.param('id') })))
 
-unifiedAdminRoutes.get(`${subscription}/summary`, async c => {
-  const db = c.env.DB
-  const userId = c.req.param('id')
-  const { summary, entitlement, timeline } = await resolveAdminSubscription(db, userId, Date.now())
-  const [tokens, logs] = await Promise.all([
-    unifiedOperationsEnabled(db).then(enabled => enabled ? listActiveTokens(db, userId) : []),
-    db.prepare(`SELECT id, action, created_at AS createdAt FROM audit_logs
-      WHERE target_type='user' AND target_id=? ORDER BY created_at DESC, id DESC LIMIT 50`)
-      .bind(userId).all<{ id: string; action: string; createdAt: string }>(),
-  ])
-  const aggregate = tokens.find(token => token.scope === 'aggregate')
-  const token = aggregate ? await revealPlanToken(c.env, aggregate) : null
-  const subscriptionUrl = token ? await new DomainService(db).buildUnifiedSubscriptionUrl(token) : null
-  return c.json({
-    expiresAt: iso(summary.validUntil), permanent: summary.hasPermanentActivePlan,
-    status: summary.accessStatus, effectiveBindingCount: summary.active,
-    latestExpiresAt: iso(timeline?.latestExpiry ?? null), lastExpiredAt: iso(summary.lastExpiredAt),
-    nodes: entitlement.nodes.map(node => ({ name: node.displayName, protocol: node.protocol })),
-    subscriptionUrl,
-    tokenRevision: (await readUserAccess(db, { userId }))?.revision ?? null,
-    logs: logs.results,
-  })
-})
+unifiedAdminRoutes.get(`${subscription}/preview`, async c =>
+  c.json(await executeWebAction(c, previewUserSubscription, {
+    userId: c.req.param('id'), client: c.req.query('client') ?? 'generic',
+  })))
 
-unifiedAdminRoutes.get(`${subscription}/preview`, async c => {
-  const client = clientIdSchema.safeParse(c.req.query('client') ?? 'generic')
-  if (!client.success) throw apiError(400, 'SUBSCRIPTION_CLIENT_NOT_FOUND', '订阅格式不存在')
-  const now = Date.now()
-  const db = c.env.DB
-  const userId = c.req.param('id')
-  const { summary, entitlement: { catalog, nodes }, timeline } = await resolveAdminSubscription(db, userId, now)
-  const nextTransition = Math.min(timeline?.nextStart ?? Infinity, summary.nextExpiryAt ?? Infinity)
-  const output = await renderResolvedSubscription(c.env, { id: null, revision: 1 }, client.data,
-    { catalog, nodes, speed: 0, zeroNodeReason: nodes.length ? null : 'noEnabledNodes' }, new Date(now).toISOString())
-  return c.json({
-    status: summary.accessStatus, expiresAt: iso(summary.validUntil), permanent: summary.hasPermanentActivePlan,
-    nextTransitionAt: Number.isFinite(nextTransition) ? iso(nextTransition) : null,
-    nodeCount: nodes.length, outputNodes: output.outputNodes, diagnostics: [],
-    rendererDiagnostics: output.diagnostics,
-  })
-})
-
-unifiedAdminRoutes.get(`${subscription}/fetch-stats`, async c => {
-  const userId = c.req.param('id')
-  if (!await readUserAccess(c.env.DB, { userId })) throw subscriptionNotFound()
-  return c.json({ fetches: await readUserFetchSummary(c.env.DATA, userId, []), measuredTraffic: null })
-})
+unifiedAdminRoutes.get(`${subscription}/fetch-stats`, async c =>
+  c.json(await executeWebAction(c, readUserSubscriptionFetchStats, { userId: c.req.param('id') })))
 
 export const unifiedPublicRoutes = new Hono<AppEnv>()
 unifiedPublicRoutes.all('/s', c => {

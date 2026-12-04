@@ -12,7 +12,11 @@ import { Switch } from '../../ui/Switch'
 
 const path = '/api/admin/system/agent'
 const labels = { active: '有效', paused: '已暂停', revoked: '已撤销', expired: '已过期' }
-const permissions: Record<string, string> = { 'users.read': '读取用户', 'users.purge': '永久删除用户', 'user_plans.assign': '分配套餐' }
+const permissions: Record<string, string> = {
+  'users.read': '读取用户', 'users.purge': '永久删除用户', 'user_plans.assign': '分配套餐',
+  'plan_definitions.delete': '永久删除套餐', 'user_plans.batch_revoke': '批量撤销套餐', 'redeem_codes.create': '生成兑换码',
+  'catalog.sources.delete': '删除节点来源', 'catalog.sources.confirm': '提交来源同步', 'compile_jobs.batch': '提交批量订阅变更',
+}
 type Connection = {
   id: string
   administrator: string
@@ -23,7 +27,68 @@ type Connection = {
   status: keyof typeof labels
 }
 type State = { enabled: boolean; address: string | null; connections: Connection[] }
-type Approval = { id: string; userId: string; username: string; client: string; expiresAt: number; approvedAt: number | null }
+type Approval = {
+  id: string
+  actionId?: string
+  userId?: string
+  username?: string
+  planId?: string
+  planName?: string
+  version?: number
+  count?: number
+  impact?: string
+  sourceId?: string
+  sourceName?: string
+  revision?: number
+  removableNodes?: number
+  client: string
+  expiresAt: number
+  approvedAt: number | null
+}
+type Delivery = { batchId: string; codes: { id: string; code: string; tail: string }[] }
+
+function approvalCopy(approval: Approval) {
+  if (approval.actionId === 'plan_definitions_delete_permanent') {
+    return {
+      title: '删除套餐审批',
+      body: `${approval.client} 请求永久删除套餐 ${approval.planName ?? ''}（${approval.planId ?? ''}），版本 ${approval.version ?? ''}`,
+      confirm: '确认删除套餐',
+    }
+  }
+  if (approval.actionId === 'user_plans_batch_revoke') {
+    return {
+      title: '批量撤销审批',
+      body: `${approval.client} 请求撤销 ${approval.count ?? 0} 个套餐实例。${approval.impact ?? ''}`,
+      confirm: '确认批量撤销',
+    }
+  }
+  if (approval.actionId === 'catalog_sources_delete') {
+    return {
+      title: '删除节点来源审批',
+      body: `${approval.client} 请求删除来源 ${approval.sourceName ?? ''}（${approval.sourceId ?? ''}），将移除 ${approval.removableNodes ?? 0} 个未保留节点。目录版本 ${approval.revision ?? ''}`,
+      confirm: '确认删除来源',
+    }
+  }
+  if (approval.actionId === 'catalog_sources_confirm_sync_create') {
+    return {
+      title: '提交来源同步审批',
+      body: `${approval.client} 请求按预览提交来源 ${approval.sourceId ?? ''} 的同步。目录版本 ${approval.revision ?? ''}`,
+      confirm: '确认提交同步',
+    }
+  }
+  if (approval.actionId === 'compile_jobs_batch_create') {
+    return {
+      title: '批量订阅变更审批',
+      body: `${approval.client} 请求提交 ${approval.count ?? 0} 项批量订阅变更。${approval.impact ?? ''}`,
+      confirm: '确认提交批量变更',
+    }
+  }
+  return {
+    title: '永久删除审批',
+    body: `${approval.client} 请求永久删除回收站用户 ${approval.username ?? ''}（${approval.userId ?? ''}）`,
+    confirm: '确认永久删除',
+  }
+}
 type Mode = 'details' | 'restrict' | 'pause' | 'revoke'
 
 function connectionDetails(connection: Connection) {
@@ -40,11 +105,13 @@ export function AgentAccessSection() {
   const [query, setQuery] = useSearchParams()
   const [state, setState] = useState<State | null>(null)
   const [approval, setApproval] = useState<Approval | null>(null)
+  const [delivery, setDelivery] = useState<Delivery | null>(null)
   const [dialog, setDialog] = useState<{ connection: Connection; mode: Mode } | null>(null)
   const [selection, setSelection] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const approvalId = query.get('approval')
+  const deliveryId = query.get('delivery')
   const refresh = useCallback(async () => setState(await api<State>(path)), [])
 
   useEffect(() => {
@@ -59,6 +126,15 @@ export function AgentAccessSection() {
       .catch(() => { if (!controller.signal.aborted) setNotice('无法加载审批') })
     return () => controller.abort()
   }, [approvalId])
+
+  useEffect(() => {
+    if (!deliveryId) return
+    const controller = new AbortController()
+    void api<Delivery>(`/api/admin/plan-deliveries/${encodeURIComponent(deliveryId)}`, { signal: controller.signal })
+      .then(setDelivery)
+      .catch(() => { if (!controller.signal.aborted) setNotice('无法加载交付') })
+    return () => controller.abort()
+  }, [deliveryId])
 
   async function mutate(operation: () => Promise<unknown>) {
     setBusy(true)
@@ -127,14 +203,23 @@ export function AgentAccessSection() {
         </ul> : <p>{state ? '暂无连接' : '正在加载连接'}</p>}
       </Section>
     </>}
-    {activeApproval && <Section title="永久删除审批">
-      <p>{activeApproval.client} 请求永久删除回收站用户 {activeApproval.username}（{activeApproval.userId}）</p>
-      <p>审批截止时间 {new Date(activeApproval.expiresAt).toLocaleString()}</p>
-      {activeApproval.approvedAt ? <p>已确认，等待客户端提交</p> :
-        <Button type="button" disabled={busy || activeApproval.expiresAt <= Date.now()} onClick={() => void mutate(async () => {
-          await api(`${path}/approvals/${encodeURIComponent(activeApproval.id)}`, { method: 'POST' })
-          setApproval({ ...activeApproval, approvedAt: Date.now() })
-        })}>确认永久删除</Button>}
+    {activeApproval && (() => {
+      const copy = approvalCopy(activeApproval)
+      return <Section title={copy.title}>
+        <p>{copy.body}</p>
+        <p>审批截止时间 {new Date(activeApproval.expiresAt).toLocaleString()}</p>
+        {activeApproval.approvedAt ? <p>已确认，等待客户端提交</p> :
+          <Button type="button" disabled={busy || activeApproval.expiresAt <= Date.now()} onClick={() => void mutate(async () => {
+            await api(`${path}/approvals/${encodeURIComponent(activeApproval.id)}`, { method: 'POST' })
+            setApproval({ ...activeApproval, approvedAt: Date.now() })
+          })}>{copy.confirm}</Button>}
+      </Section>
+    })()}
+    {deliveryId && delivery && <Section title="兑换码交付">
+      <p>批次 {delivery.batchId}。这些兑换码只显示一次。</p>
+      <ul>
+        {delivery.codes.map(code => <li key={code.id}><code>{code.code}</code></li>)}
+      </ul>
     </Section>}
     {notice && <p role="status">{notice}</p>}
     {dialog?.mode === 'details' && <Dialog open placement="end" title={dialog.connection.client} onClose={() => setDialog(null)}>
