@@ -9,6 +9,7 @@
   --color-canvas: #F7F7F4;
   --color-canvas-sunken: #EFEEE9;
   --color-surface: #FFFFFF;
+  --color-site-preview-dark: #22211C;
   --color-surface-1: var(--color-surface);
   --color-surface-raised: #FFFFFF;
   --color-surface-2: var(--color-surface-raised);
@@ -22,11 +23,11 @@
   --color-border-strong: rgb(38 37 30 / 0.20);
   --color-border-control: #8A8984;
 
-  --color-primary: #F54E00;
+  --color-primary: var(--site-accent, #F54E00);
   --color-accent: var(--color-primary);
   --color-accent-text: #C43D00;
-  --color-primary-hover: #DE4700;
-  --color-primary-active: #C43D00;
+  --color-primary-hover: var(--site-accent-hover, #DE4700);
+  --color-primary-active: var(--site-accent-active, #C43D00);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
   --color-primary-contrast: #FFFFFF;
 
@@ -146,11 +147,11 @@
   --color-border-strong: rgb(237 236 230 / 0.20);
   --color-border-control: #7D7C77;
 
-  --color-primary: #F54E00;
+  --color-primary: var(--site-accent, #F54E00);
   --color-accent: var(--color-primary);
   --color-accent-text: #FF6A2B;
-  --color-primary-hover: #FF5F14;
-  --color-primary-active: #DE4700;
+  --color-primary-hover: var(--site-accent-hover, #FF5F14);
+  --color-primary-active: var(--site-accent-hover, #DE4700);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
   --color-primary-contrast: #FFFFFF;
 

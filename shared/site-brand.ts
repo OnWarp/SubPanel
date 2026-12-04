@@ -13,3 +13,38 @@ export const SITE_LOCALE_LABELS: Record<SiteLocale, string> = {
 export function isSiteLocale(value: string): value is SiteLocale {
   return (SITE_LOCALES as readonly string[]).includes(value)
 }
+
+export const BRAND_ASSET_FIELDS = ['logoAssetId', 'logoDarkAssetId', 'faviconAssetId'] as const
+export const BRAND_IMAGE_KINDS = ['logo', 'logoDark', 'favicon'] as const
+
+export type PublicSiteConfig = {
+  siteName: string
+  siteShortName: string
+  siteDescription: string
+  logoUrl: string | null
+  logoDarkUrl: string | null
+  faviconUrl: string | null
+  accentColor: string
+  supportUrl: string
+  contactEmail: string
+  footerText: string
+  defaultLocale: SiteLocale
+  indexingEnabled: boolean
+  maintenanceEnabled: boolean
+}
+
+export const DEFAULT_SITE_BRAND: PublicSiteConfig = {
+  siteName: 'SubPanel',
+  siteShortName: '',
+  siteDescription: '',
+  logoUrl: null,
+  logoDarkUrl: null,
+  faviconUrl: null,
+  accentColor: '',
+  supportUrl: '',
+  contactEmail: '',
+  footerText: '',
+  defaultLocale: DEFAULT_SITE_LOCALE,
+  indexingEnabled: false,
+  maintenanceEnabled: false,
+}

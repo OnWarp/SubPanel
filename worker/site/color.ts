@@ -1,6 +1,6 @@
 import { apiError } from '../platform/api-error.js'
 
-const MIN_ACCENT_CONTRAST = 3
+const MIN_ACCENT_CONTRAST = 4.5
 const WHITE = '#FFFFFF'
 
 function invalid(message: string) {
@@ -36,12 +36,4 @@ export function normalizeAccent(value: string): string {
     throw invalid('强调色与白色文字的对比度不足')
   }
   return normalized
-}
-
-export function shadeAccent(hex: string, amount: number): string {
-  const mix = (channelValue: number) => Math.max(0, Math.min(255, Math.round(channelValue * (1 - amount))))
-  const red = mix(Number.parseInt(hex.slice(1, 3), 16))
-  const green = mix(Number.parseInt(hex.slice(3, 5), 16))
-  const blue = mix(Number.parseInt(hex.slice(5, 7), 16))
-  return `#${[red, green, blue].map((item) => item.toString(16).padStart(2, '0')).join('')}`
 }

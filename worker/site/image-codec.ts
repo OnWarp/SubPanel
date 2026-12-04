@@ -1,23 +1,27 @@
+import decodeWebp, { init as initWebp } from '@jsquash/webp/decode.js'
+import webpModule from '@jsquash/webp/codec/dec/webp_dec.wasm?module'
 import { decode as decodeJpeg } from 'jpeg-js'
-import { apiError } from '../platform/api-error.js'
+import { FAVICON_MAX_BYTES, LOGO_MAX_BYTES } from './asset-contract.js'
+import { ApiError, apiError } from '../platform/api-error.js'
+
+// The Worker bundler provides the compiled module to jSquash's manual initializer.
+const webpReady = initWebp(webpModule as Parameters<typeof initWebp>[0])
 
 export type BrandImageKind = 'logo' | 'logoDark' | 'favicon'
 
-export const LOGO_MAX_BYTES = 2 * 1024 * 1024
-export const FAVICON_MAX_BYTES = 512 * 1024
 const MAX_EDGE = 4096
 const MAX_PIXELS = 4_000_000
 
 const PNG_SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)
 
 type Decoded = { width: number; height: number; rgba: Uint8Array }
-type Sanitized = { bytes: Uint8Array; mime: 'image/png' | 'image/webp' }
+type Sanitized = { bytes: Uint8Array<ArrayBuffer>; mime: 'image/png' }
 
 function invalid(message: string) {
   return apiError(400, 'VALIDATION_FAILED', message, { field: 'file' })
 }
 
-function concat(parts: Uint8Array[]): Uint8Array {
+function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const total = parts.reduce((sum, part) => sum + part.length, 0)
   const out = new Uint8Array(total)
   let offset = 0
@@ -88,7 +92,7 @@ async function inflate(data: Uint8Array, maxOut: number): Promise<Uint8Array> {
     }
   } catch (error) {
     await reader.cancel().catch(() => undefined)
-    if (error instanceof Error && error.name === 'ApiError') throw error
+    if (error instanceof ApiError) throw error
     throw invalid('图片无法解码')
   }
   const writeError = await pumping
@@ -140,76 +144,17 @@ function unfilter(inflated: Uint8Array, height: number, rowBytes: number, bytesP
 
 function sample(row: Uint8Array, index: number, bitDepth: number): number {
   if (bitDepth === 8) return row[index]
-  if (bitDepth === 16) return row[index * 2]
+  if (bitDepth === 16) return (row[index * 2] << 8) | row[index * 2 + 1]
   const start = index * bitDepth
   const shift = 8 - bitDepth - (start & 7)
   return (row[start >> 3] >> shift) & ((1 << bitDepth) - 1)
 }
 
 function scaleSample(value: number, bitDepth: number): number {
-  if (bitDepth === 8 || bitDepth === 16) return value
+  if (bitDepth === 8) return value
+  if (bitDepth === 16) return value >>> 8
   const max = (1 << bitDepth) - 1
   return Math.round((value / max) * 255)
-}
-
-function decodePng(bytes: Uint8Array): Decoded {
-  if (bytes.length < 8 || !PNG_SIGNATURE.every((value, index) => bytes[index] === value)) throw invalid('PNG 文件头无效')
-  const view = viewOf(bytes)
-  let offset = 8
-  let width = 0
-  let height = 0
-  let bitDepth = 0
-  let colorType = -1
-  const idat: Uint8Array[] = []
-  let palette: Uint8Array | null = null
-  let transparency: Uint8Array | null = null
-  let sawHeader = false
-  let sawEnd = false
-  while (offset + 12 <= bytes.length) {
-    const length = view.getUint32(offset)
-    const type = ascii(bytes, offset + 4, 4)
-    const dataStart = offset + 8
-    const dataEnd = dataStart + length
-    const crcOffset = dataEnd
-    if (length < 0 || crcOffset + 4 > bytes.length) throw invalid('PNG 块无效')
-    const expected = view.getUint32(crcOffset)
-    if (crc32(bytes.subarray(offset + 4, dataEnd)) !== expected) throw invalid('PNG 校验失败')
-    const data = bytes.subarray(dataStart, dataEnd)
-    if (!sawHeader) {
-      if (type !== 'IHDR' || data.length !== 13) throw invalid('PNG 文件头无效')
-      width = view.getUint32(dataStart)
-      height = view.getUint32(dataStart + 4)
-      bitDepth = data[8]
-      colorType = data[9]
-      if (data[10] !== 0 || data[11] !== 0 || data[12] !== 0) throw invalid('不支持这种 PNG')
-      assertDimensions(width, height)
-      sawHeader = true
-    } else if (type === 'PLTE') {
-      palette = data
-    } else if (type === 'tRNS') {
-      transparency = data
-    } else if (type === 'IDAT') {
-      idat.push(data)
-    } else if (type === 'IEND') {
-      sawEnd = true
-      break
-    }
-    offset = crcOffset + 4
-  }
-  if (!sawHeader || !sawEnd || idat.length === 0) throw invalid('PNG 内容不完整')
-  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 3 ? 1 : colorType === 4 ? 2 : colorType === 6 ? 4 : 0
-  if (!channels) throw invalid('不支持这种 PNG')
-  if (![1, 2, 4, 8, 16].includes(bitDepth)) throw invalid('不支持这种 PNG')
-  if (colorType === 3 && (bitDepth === 16 || !palette || palette.length % 3 !== 0)) throw invalid('PNG 调色板无效')
-  if ((colorType === 2 || colorType === 4 || colorType === 6) && bitDepth < 8) throw invalid('不支持这种 PNG')
-  const rowBytes = Math.ceil((width * bitDepth * channels) / 8)
-  const bytesPerPixel = Math.max(1, Math.ceil((bitDepth * channels) / 8))
-  const raw = unfilter(awaitInflate(concat(idat), height * (rowBytes + 1)), height, rowBytes, bytesPerPixel)
-  return { width, height, rgba: expandPng(raw, width, height, bitDepth, colorType, rowBytes, palette, transparency) }
-}
-
-function awaitInflate(data: Uint8Array, maxOut: number): Uint8Array {
-  throw new Error(`inflate must be awaited:${data.byteLength}:${maxOut}`)
 }
 
 function expandPng(
@@ -218,6 +163,7 @@ function expandPng(
   height: number,
   bitDepth: number,
   colorType: number,
+  channels: number,
   rowBytes: number,
   palette: Uint8Array | null,
   transparency: Uint8Array | null,
@@ -234,30 +180,35 @@ function expandPng(
       if (colorType === 3 && palette) {
         const index = sample(row, x, bitDepth)
         const source = index * 3
-        rgba[target] = palette[source] ?? 0
-        rgba[target + 1] = palette[source + 1] ?? 0
-        rgba[target + 2] = palette[source + 2] ?? 0
+        if (source >= palette.length) throw invalid('PNG 调色板索引无效')
+        rgba[target] = palette[source]
+        rgba[target + 1] = palette[source + 1]
+        rgba[target + 2] = palette[source + 2]
         rgba[target + 3] = transparency && index < transparency.length ? transparency[index] : 255
         continue
       }
-      const channels = colorType === 0 ? 1 : colorType === 4 ? 2 : colorType === 2 ? 3 : 4
-      const values = Array.from({ length: channels }, (_, channel) => scaleSample(sample(row, x * channels + channel, bitDepth), bitDepth))
+      const first = x * channels
+      const red = sample(row, first, bitDepth)
+      rgba[target] = scaleSample(red, bitDepth)
       if (colorType === 0 || colorType === 4) {
-        rgba[target] = values[0]
-        rgba[target + 1] = values[0]
-        rgba[target + 2] = values[0]
-        rgba[target + 3] = colorType === 4 ? values[1] : (grayKey !== null && sample(row, x, bitDepth) === grayKey ? 0 : 255)
+        rgba[target + 1] = rgba[target]
+        rgba[target + 2] = rgba[target]
+        rgba[target + 3] = colorType === 4 ? scaleSample(sample(row, first + 1, bitDepth), bitDepth) : (red === grayKey ? 0 : 255)
       } else {
-        rgba[target] = values[0]
-        rgba[target + 1] = values[1]
-        rgba[target + 2] = values[2]
-        const keyed = rgbKey !== null && values[0] === (rgbKey[0] & 0xff) && values[1] === (rgbKey[1] & 0xff) && values[2] === (rgbKey[2] & 0xff)
-        rgba[target + 3] = colorType === 6 ? values[3] : (keyed ? 0 : 255)
+        const green = sample(row, first + 1, bitDepth)
+        const blue = sample(row, first + 2, bitDepth)
+        rgba[target + 1] = scaleSample(green, bitDepth)
+        rgba[target + 2] = scaleSample(blue, bitDepth)
+        const keyed = rgbKey && red === rgbKey[0] && green === rgbKey[1] && blue === rgbKey[2]
+        rgba[target + 3] = colorType === 6 ? scaleSample(sample(row, first + 3, bitDepth), bitDepth) : (keyed ? 0 : 255)
       }
     }
   }
   return rgba
 }
+
+// Adam7 pass origin and stride in pixels.
+const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
 
 async function decodePngBytes(bytes: Uint8Array): Promise<Decoded> {
   if (bytes.length < 8 || !PNG_SIGNATURE.every((value, index) => bytes[index] === value)) throw invalid('PNG 文件头无效')
@@ -267,6 +218,7 @@ async function decodePngBytes(bytes: Uint8Array): Promise<Decoded> {
   let height = 0
   let bitDepth = 0
   let colorType = -1
+  let interlaced = false
   const idat: Uint8Array[] = []
   let palette: Uint8Array | null = null
   let transparency: Uint8Array | null = null
@@ -286,15 +238,19 @@ async function decodePngBytes(bytes: Uint8Array): Promise<Decoded> {
       height = view.getUint32(dataStart + 4)
       bitDepth = data[8]
       colorType = data[9]
-      if (data[10] !== 0 || data[11] !== 0 || data[12] !== 0) throw invalid('不支持这种 PNG')
+      if (data[10] !== 0 || data[11] !== 0 || data[12] > 1) throw invalid('不支持这种 PNG')
+      interlaced = data[12] === 1
       assertDimensions(width, height)
       sawHeader = true
     } else if (type === 'PLTE') palette = data
     else if (type === 'tRNS') transparency = data
     else if (type === 'IDAT') idat.push(data)
     else if (type === 'IEND') {
+      if (length !== 0 || dataEnd + 4 !== bytes.length) throw invalid('PNG 文件尾无效')
       sawEnd = true
       break
+    } else if (/^[A-Z]/u.test(type)) {
+      throw invalid('不支持这种 PNG')
     }
     offset = dataEnd + 4
   }
@@ -303,13 +259,36 @@ async function decodePngBytes(bytes: Uint8Array): Promise<Decoded> {
   if (!channels || ![1, 2, 4, 8, 16].includes(bitDepth)) throw invalid('不支持这种 PNG')
   if ((colorType === 2 || colorType === 4 || colorType === 6) && bitDepth < 8) throw invalid('不支持这种 PNG')
   if (colorType === 3 && (bitDepth === 16 || !palette || palette.length % 3 !== 0)) throw invalid('PNG 调色板无效')
-  const rowBytes = Math.ceil((width * bitDepth * channels) / 8)
+  const passes = (interlaced ? ADAM7 : [[0, 0, 1, 1]]).map(([x, y, dx, dy]) => {
+    const cols = Math.ceil((width - x) / dx)
+    const rows = Math.ceil((height - y) / dy)
+    const rowBytes = Math.ceil((cols * bitDepth * channels) / 8)
+    return { x, y, dx, dy, cols, rows, rowBytes, length: rows * (rowBytes + 1) }
+  }).filter(({ cols, rows }) => cols > 0 && rows > 0)
+  const expected = passes.reduce((total, pass) => total + pass.length, 0)
+  if (expected > 17 * 1024 * 1024) throw invalid('PNG 解码后过大')
+  const inflated = await inflate(concat(idat), expected)
+  if (inflated.length !== expected) throw invalid('PNG 解码长度无效')
   const bytesPerPixel = Math.max(1, Math.ceil((bitDepth * channels) / 8))
-  const raw = unfilter(await inflate(concat(idat), height * (rowBytes + 1)), height, rowBytes, bytesPerPixel)
-  return { width, height, rgba: expandPng(raw, width, height, bitDepth, colorType, rowBytes, palette, transparency) }
+  const rgba = new Uint8Array(interlaced ? width * height * 4 : 0)
+  let cursor = 0
+  for (const { x, y, dx, dy, cols, rows, rowBytes, length } of passes) {
+    const raw = unfilter(inflated.subarray(cursor, cursor + length), rows, rowBytes, bytesPerPixel)
+    cursor += length
+    const pixels = expandPng(raw, cols, rows, bitDepth, colorType, channels, rowBytes, palette, transparency)
+    if (!interlaced) return { width, height, rgba: pixels }
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        const source = (row * cols + col) * 4
+        const destination = ((y + row * dy) * width + x + col * dx) * 4
+        rgba.set(pixels.subarray(source, source + 4), destination)
+      }
+    }
+  }
+  return { width, height, rgba }
 }
 
-export async function encodePng(image: Decoded): Promise<Uint8Array> {
+async function encodePng(image: Decoded): Promise<Uint8Array<ArrayBuffer>> {
   assertDimensions(image.width, image.height)
   if (image.rgba.length < image.width * image.height * 4) throw invalid('图片无法编码')
   const header = new Uint8Array(13)
@@ -356,7 +335,7 @@ type RiffChunk = { type: string; data: Uint8Array }
 function parseWebp(bytes: Uint8Array): RiffChunk[] {
   if (bytes.length < 12 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WEBP') throw invalid('WebP 文件头无效')
   const declared = viewOf(bytes).getUint32(4, true)
-  if (declared < 4 || declared + 8 > bytes.length) throw invalid('WebP 长度无效')
+  if (declared < 4 || declared + 8 !== bytes.length) throw invalid('WebP 长度无效')
   const end = declared + 8
   const chunks: RiffChunk[] = []
   let offset = 12
@@ -368,7 +347,7 @@ function parseWebp(bytes: Uint8Array): RiffChunk[] {
     chunks.push({ type, data: bytes.subarray(offset + 8, dataEnd) })
     offset = dataEnd + (size & 1)
   }
-  if (!chunks.length) throw invalid('WebP 内容不完整')
+  if (offset !== end || !chunks.length) throw invalid('WebP 内容不完整')
   return chunks
 }
 
@@ -388,38 +367,28 @@ function vp8lSize(data: Uint8Array): { width: number; height: number } {
   return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 }
 }
 
-function buildWebp(chunks: RiffChunk[]): Uint8Array {
-  const body = concat(chunks.map((chunk) => {
-    const header = new Uint8Array(8)
-    header.set(new TextEncoder().encode(chunk.type))
-    new DataView(header.buffer).setUint32(4, chunk.data.length, true)
-    return concat([header, chunk.data, chunk.data.length & 1 ? Uint8Array.of(0) : new Uint8Array()])
-  }))
-  const out = new Uint8Array(12 + body.length)
-  out.set(new TextEncoder().encode('RIFF'))
-  new DataView(out.buffer).setUint32(4, body.length + 4, true)
-  out.set(new TextEncoder().encode('WEBP'), 8)
-  out.set(body, 12)
-  return out
-}
-
-function remuxWebp(bytes: Uint8Array): Uint8Array {
+async function decodeWebpImage(bytes: Uint8Array): Promise<Decoded> {
   const chunks = parseWebp(bytes)
-  if (chunks.some((chunk) => chunk.type === 'ANIM' || chunk.type === 'ANMF')) throw invalid('不支持动画 WebP')
-  const image = chunks.filter((chunk) => chunk.type === 'VP8 ' || chunk.type === 'VP8L')
-  if (image.length !== 1) throw invalid('WebP 图像无效')
-  const size = image[0].type === 'VP8 ' ? vp8Size(image[0].data) : vp8lSize(image[0].data)
+  if (chunks.some(({ type }) => type === 'ANIM' || type === 'ANMF')) throw invalid('不支持动画 WebP')
+  const images = chunks.filter(({ type }) => type === 'VP8 ' || type === 'VP8L')
+  if (images.length !== 1) throw invalid('WebP 图像无效')
+  const { type, data } = images[0]
+  const size = type === 'VP8 ' ? vp8Size(data) : vp8lSize(data)
   assertDimensions(size.width, size.height)
-  const extended = chunks.find((chunk) => chunk.type === 'VP8X')
-  if (extended) {
-    if (extended.data.length < 10) throw invalid('WebP 图像无效')
-    if ((extended.data[0] & 0x02) !== 0) throw invalid('不支持动画 WebP')
-    const canvasWidth = 1 + (extended.data[4] | (extended.data[5] << 8) | (extended.data[6] << 16))
-    const canvasHeight = 1 + (extended.data[7] | (extended.data[8] << 8) | (extended.data[9] << 16))
-    assertDimensions(canvasWidth, canvasHeight)
+  for (const { data } of chunks.filter(({ type }) => type === 'VP8X')) {
+    if (data.length !== 10 || (data[0] & 2)) throw invalid('WebP 图像无效')
+    const width = 1 + (data[4] | (data[5] << 8) | (data[6] << 16))
+    const height = 1 + (data[7] | (data[8] << 8) | (data[9] << 16))
+    if (width !== size.width || height !== size.height) throw invalid('WebP 画布尺寸无效')
   }
-  const kept = chunks.filter((chunk) => chunk.type === 'VP8X' || chunk.type === 'ALPH' || chunk.type === 'VP8 ' || chunk.type === 'VP8L')
-  return buildWebp(kept)
+  try {
+    await webpReady
+    const decoded = await decodeWebp(bytes.slice().buffer)
+    if (decoded.width !== size.width || decoded.height !== size.height) throw invalid('WebP 图像无效')
+    return { ...size, rgba: new Uint8Array(decoded.data) }
+  } catch {
+    throw invalid('WebP 无法解码')
+  }
 }
 
 function decodeBmp(bytes: Uint8Array): Decoded {
@@ -464,25 +433,23 @@ async function decodeIco(bytes: Uint8Array): Promise<Decoded> {
   if (view.getUint16(0, true) !== 0 || view.getUint16(2, true) !== 1) throw invalid('ICO 文件头无效')
   const count = view.getUint16(4, true)
   if (count < 1 || bytes.length < 6 + count * 16) throw invalid('ICO 内容不完整')
-  let best: Decoded | null = null
-  let bestArea = 0
-  for (let index = 0; index < count; index += 1) {
-    const entry = 6 + index * 16
-    const stored = view.getUint32(entry + 8, true)
+  const directoryEnd = 6 + count * 16
+  let best: { bytes: Uint8Array; width: number; height: number } | null = null
+  for (let entry = 6; entry < directoryEnd; entry += 16) {
+    const width = bytes[entry] || 256
+    const height = bytes[entry + 1] || 256
+    const length = view.getUint32(entry + 8, true)
     const offset = view.getUint32(entry + 12, true)
-    if (stored < 1 || offset + stored > bytes.length) throw invalid('ICO 图像无效')
-    const image = bytes.subarray(offset, offset + stored)
-    let decoded: Decoded
-    if (PNG_SIGNATURE.every((value, signature) => image[signature] === value)) decoded = await decodePngBytes(image)
-    else decoded = decodeBmp(image)
-    const area = decoded.width * decoded.height
-    if (area > bestArea) {
-      best = decoded
-      bestArea = area
+    if (length < 1 || offset < directoryEnd || offset + length > bytes.length) throw invalid('ICO 图像无效')
+    if (!best || width * height > best.width * best.height) {
+      best = { bytes: bytes.subarray(offset, offset + length), width, height }
     }
   }
   if (!best) throw invalid('ICO 内容不完整')
-  return best
+  const png = PNG_SIGNATURE.every((value, signature) => best.bytes[signature] === value)
+  const decoded = png ? await decodePngBytes(best.bytes) : decodeBmp(best.bytes)
+  if (decoded.width !== best.width || decoded.height !== best.height) throw invalid('ICO 图像尺寸无效')
+  return decoded
 }
 
 function looksLikeSvg(bytes: Uint8Array): boolean {
@@ -490,7 +457,7 @@ function looksLikeSvg(bytes: Uint8Array): boolean {
   return head.startsWith('<svg') || head.startsWith('<?xml') || head.includes('<svg')
 }
 
-function kindLimit(kind: BrandImageKind): number {
+export function kindLimit(kind: BrandImageKind): number {
   return kind === 'favicon' ? FAVICON_MAX_BYTES : LOGO_MAX_BYTES
 }
 
@@ -502,14 +469,12 @@ export async function sanitizeBrandImage(kind: BrandImageKind, bytes: Uint8Array
   const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
   const webp = bytes.length > 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP'
   const ico = bytes.length > 4 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0
-  if (kind === 'favicon') {
-    if (!png && !ico) throw invalid('Favicon 只支持 ICO 或 PNG')
-  } else if (!png && !jpeg && !webp) {
-    throw invalid('Logo 只支持 PNG、JPEG 或 WebP')
-  }
-  if (webp && kind !== 'favicon') return { bytes: remuxWebp(bytes), mime: 'image/webp' }
-  const decoded = png ? await decodePngBytes(bytes) : jpeg ? decodeJpegImage(bytes) : await decodeIco(bytes)
-  return { bytes: await encodePng(decoded), mime: 'image/png' }
+  if (!(png || jpeg || webp || (ico && kind === 'favicon'))) throw invalid('图片格式无效')
+  const decoded = png ? await decodePngBytes(bytes)
+    : jpeg ? decodeJpegImage(bytes)
+      : webp ? await decodeWebpImage(bytes)
+        : await decodeIco(bytes)
+  const encoded = await encodePng(decoded)
+  if (encoded.length > kindLimit(kind)) throw invalid('重新编码后的图片超过大小限制')
+  return { bytes: encoded, mime: 'image/png' }
 }
-
-void decodePng

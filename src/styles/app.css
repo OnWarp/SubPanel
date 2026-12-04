@@ -83,7 +83,7 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 .auth-page { display: grid; min-height: 100svh; grid-template-rows: var(--size-topbar) minmax(0,1fr); background: var(--color-canvas); }
 .auth-topbar, .account-topbar { display: flex; min-height: var(--size-topbar); padding: 0 clamp(16px,4vw,32px); align-items: center; justify-content: space-between; background: var(--color-canvas); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: var(--weight-heading); }
-.brand-mark { display: block; width: 28px; height: 28px; border-radius: var(--radius-control); }
+.brand-mark { display: block; width: 28px; height: 28px; object-fit: contain; border-radius: var(--radius-control); }
 .auth-panel { display: grid; width: min(420px, calc(100% - 32px)); margin: auto; padding: var(--space-6); align-content: start; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
 .auth-heading { margin-bottom: 22px; }
 .auth-heading h1 { margin: 0; font-size: 32px; font-weight: var(--weight-heading); letter-spacing: -.01em; line-height: var(--leading-display); }
@@ -600,3 +600,25 @@ tbody tr:last-child td { border-bottom: 0; }
   .sp-dialog.admin-drawer:modal .sp-dialog-panel { animation: admin-drawer-enter 160ms ease-out; }
 }
 @keyframes admin-drawer-enter { from { transform: translateX(-100%); } }
+
+.auth-page:has(.site-auth-footer) {
+  grid-template-rows: var(--size-topbar) minmax(auto, 1fr) auto;
+}
+
+.site-auth-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.site-auth-footer p { margin: 0; }
+
+.site-mobile-brand { min-width: 0; }
+.site-mobile-brand > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,3 +1,4 @@
+import { SiteLogo, useSiteBrand } from './site-brand'
 import { ChevronDown, ChevronsLeft, ChevronsRight, LayoutGrid, LogOut, Menu, Rss, ShieldCheck, UserRound } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
@@ -111,6 +112,8 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useSession()
+  const brand = useSiteBrand()
+  const narrowBrand = brand.siteShortName || brand.siteName
   const navigate = useNavigate()
   const location = useLocation()
   const admin = useAdminLayout()
@@ -188,8 +191,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed && !hasAdminDrawer ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
       {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
         <div className="sidebar-brand">
-          <img className="brand-mark" src="/logo.png" alt="" />
-          <div><strong>SubPanel</strong></div>
+          <SiteLogo />
+          <div><strong>{brand.siteName}</strong></div>
         </div>
         {isAdmin ? (
           <AdminNavigation activeDomain={adminDomain} layout="sidebar" collapsed={sidebarCollapsed} />
@@ -206,7 +209,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
-          <div className="admin-topbar-brand"><img className="brand-mark" src="/logo.png" alt="" /><strong>SubPanel</strong></div>
+          <div className="admin-topbar-brand"><SiteLogo /><strong>{brand.siteName}</strong></div>
           <AdminNavigation activeDomain={adminDomain} layout="topbar" />
           <AdminAccount placement="topbar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
@@ -221,7 +224,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               setDrawerLocation(location)
             }}><Menu size={20} aria-hidden="true" /></button>
           ) : !hasAdminTopbar && <button className="icon-button sidebar-toggle" type="button" aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'} onClick={toggleSidebar}>{sidebarCollapsed ? <ChevronsRight aria-hidden="true" size={18} /> : <ChevronsLeft aria-hidden="true" size={18} />}</button>}
-          tools={!isAdmin && <ThemeMenu />}
+          tools={!isAdmin && <>
+            {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
+            <ThemeMenu />
+          </>}
           account={isAdmin && <div className="topbar-account"><AdminAccount placement="mobile" signOut={signOut} onError={setSignOutError} /></div>}
           tabs={adminDomain?.section && !contentOwnsModuleTabs(location.pathname)
             && !matchPath('/users/:id', location.pathname)
@@ -234,7 +240,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </PageFrame>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
-          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="SubPanel" className="admin-drawer" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
+          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title={narrowBrand} className="admin-drawer" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
+            <SiteLogo />
             <AdminNavigation activeDomain={adminDomain} layout="sidebar" onSelect={selectDrawerDestination} />
           </Dialog>
         )}

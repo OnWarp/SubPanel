@@ -1,3 +1,7 @@
+import { z } from 'zod'
+import { BRAND_ASSET_FIELDS, DEFAULT_SITE_BRAND, isSiteLocale, type PublicSiteConfig } from '../../shared/site-brand.js'
+import { ASSET_ID, assetRetentionDeadline, FAVICON_MAX_BYTES, LOGO_MAX_BYTES } from './asset-contract.js'
+import { normalizeAccent } from './color.js'
 import { apiError } from '../platform/api-error.js'
 import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { queryFirst, type AppDatabase } from '../db/db.js'
@@ -6,7 +10,23 @@ import { isIpAddress } from '../domains/probe-guard.js'
 export type SiteProtocol = 'http' | 'https'
 export type SiteSettingsSource = 'site_settings' | 'legacy'
 
-export type SiteSettings = {
+type BrandSettings = Pick<PublicSiteConfig,
+  'accentColor' | 'supportUrl' | 'contactEmail' | 'footerText' | 'defaultLocale' | 'indexingEnabled'
+> & Record<(typeof BRAND_ASSET_FIELDS)[number], string | null>
+
+const DEFAULT_BRAND_SETTINGS: BrandSettings = {
+  logoAssetId: null,
+  logoDarkAssetId: null,
+  faviconAssetId: null,
+  accentColor: DEFAULT_SITE_BRAND.accentColor,
+  supportUrl: DEFAULT_SITE_BRAND.supportUrl,
+  contactEmail: DEFAULT_SITE_BRAND.contactEmail,
+  footerText: DEFAULT_SITE_BRAND.footerText,
+  defaultLocale: DEFAULT_SITE_BRAND.defaultLocale,
+  indexingEnabled: DEFAULT_SITE_BRAND.indexingEnabled,
+}
+
+export type SiteSettings = BrandSettings & {
   siteName: string
   siteShortName: string
   siteDescription: string
@@ -21,7 +41,7 @@ export type SiteSettings = {
   source: SiteSettingsSource
 }
 
-export type SiteSettingsPatch = {
+export type SiteSettingsPatch = Partial<Omit<BrandSettings, 'defaultLocale'> & { defaultLocale: string }> & {
   siteName?: string
   siteShortName?: string
   siteDescription?: string
@@ -33,6 +53,15 @@ export type SiteSettingsPatch = {
 }
 
 type StoredRow = {
+  logo_asset_id?: string | null
+  logo_dark_asset_id?: string | null
+  favicon_asset_id?: string | null
+  accent_color?: string
+  support_url?: string
+  contact_email?: string
+  footer_text?: string
+  default_locale?: string
+  indexing_enabled?: number
   siteName: string
   siteShortName: string
   siteDescription: string
@@ -46,13 +75,20 @@ type StoredRow = {
   updatedAt: string
 }
 
-const ROW_SQL = `SELECT site_name AS siteName, site_short_name AS siteShortName,
+const ROW_SQL = `SELECT site_settings.*, site_name AS siteName, site_short_name AS siteShortName,
   site_description AS siteDescription, primary_domain_id AS primaryDomainId,
   subscription_domain_id AS subscriptionDomainId, base_path AS basePath, protocol,
   trusted_proxies AS trustedProxies, version, updated_by AS updatedBy, updated_at AS updatedAt
   FROM site_settings WHERE id = 'default'`
 
 const DOMAIN_ID = /^dom_[A-Za-z0-9_-]+$/u
+
+const ASSETS_AVAILABLE = `NOT EXISTS (
+  SELECT 1 FROM (SELECT ? AS asset_id UNION ALL SELECT ? UNION ALL SELECT ?) requested
+  WHERE requested.asset_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM site_assets WHERE id = requested.asset_id AND cleanup_claim IS NULL
+  )
+)`
 
 function missingTable(error: unknown, table: string): boolean {
   const message = error instanceof Error ? error.message : String(error)
@@ -176,6 +212,15 @@ export async function readSiteSettingsRow(db: AppDatabase): Promise<StoredRow | 
 
 function toView(row: StoredRow): SiteSettings {
   return {
+    logoAssetId: row.logo_asset_id ?? null,
+    logoDarkAssetId: row.logo_dark_asset_id ?? null,
+    faviconAssetId: row.favicon_asset_id ?? null,
+    accentColor: row.accent_color ?? '',
+    supportUrl: row.support_url ?? '',
+    contactEmail: row.contact_email ?? '',
+    footerText: row.footer_text ?? '',
+    defaultLocale: row.default_locale && isSiteLocale(row.default_locale) ? row.default_locale : DEFAULT_BRAND_SETTINGS.defaultLocale,
+    indexingEnabled: row.indexing_enabled === 1,
     siteName: row.siteName,
     siteShortName: row.siteShortName,
     siteDescription: row.siteDescription,
@@ -217,7 +262,8 @@ async function legacyView(db: AppDatabase): Promise<SiteSettings> {
     legacyDomainId(db, 'subscription'),
   ])
   return {
-    siteName: 'SubPanel',
+    ...DEFAULT_BRAND_SETTINGS,
+    siteName: DEFAULT_SITE_BRAND.siteName,
     siteShortName: '',
     siteDescription: '',
     primaryDomainId,
@@ -252,6 +298,7 @@ function promoteStatements(
   currentId: string | null,
   version: number,
   now: string,
+  assetIds: Array<string | null>,
 ) {
   return [
     db.prepare(`UPDATE domain_bindings SET is_primary = 0, updated_at = ?
@@ -261,8 +308,8 @@ function promoteStatements(
           AND d.verification_status = 'verified' AND d.verified_at IS NOT NULL
           AND d.retired_at IS NULL
           AND (d.access_scope = 'both' OR d.access_scope = ?)
-      ) AND (SELECT version FROM site_settings WHERE id = 'default') = ?`)
-      .bind(now, currentId, id, purpose, purpose, version),
+      ) AND (SELECT version FROM site_settings WHERE id = 'default') = ? AND ${ASSETS_AVAILABLE}`)
+      .bind(now, currentId, id, purpose, purpose, version, ...assetIds),
     db.prepare(`UPDATE domain_bindings SET is_primary = 1, updated_at = ?
       WHERE id = ? AND purpose = ? AND enabled = 1 AND (? IS NULL OR changes() = 1)
         AND NOT EXISTS (SELECT 1 FROM domain_bindings WHERE purpose = ? AND is_primary = 1)
@@ -272,8 +319,8 @@ function promoteStatements(
             AND retired_at IS NULL
             AND (access_scope = 'both' OR access_scope = ?)
         )
-        AND (SELECT version FROM site_settings WHERE id = 'default') = ?`)
-      .bind(now, id, purpose, currentId, purpose, purpose, version),
+        AND (SELECT version FROM site_settings WHERE id = 'default') = ? AND ${ASSETS_AVAILABLE}`)
+      .bind(now, id, purpose, currentId, purpose, purpose, version, ...assetIds),
   ]
 }
 
@@ -309,10 +356,43 @@ export class SiteSettingsService {
     const usedIfMatch = ifMatch !== undefined
     if (current.version !== expected) throw versionConflict(usedIfMatch)
 
-    const fields = ['siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath', 'trustedProxies'] as const
+    const fields = [...BRAND_ASSET_FIELDS, 'accentColor', 'supportUrl', 'contactEmail', 'footerText', 'defaultLocale', 'indexingEnabled', 'siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath', 'trustedProxies'] as const
     if (!fields.some((field) => patch[field] !== undefined)) throw invalid('body', '至少修改一个字段')
 
     const next: SiteSettings = { ...current }
+    for (const field of BRAND_ASSET_FIELDS) {
+      const id = patch[field]
+      if (id === undefined) continue
+      if (id !== null) {
+        if (!ASSET_ID.test(id)) throw invalid(field, '图片资源无效')
+        const maxSize = field === 'faviconAssetId' ? FAVICON_MAX_BYTES : LOGO_MAX_BYTES
+        const asset = await this.db.prepare('SELECT id FROM site_assets WHERE id = ? AND size <= ? AND cleanup_claim IS NULL')
+          .bind(id, maxSize).first()
+        if (!asset) throw invalid(field, '图片资源无效或超过大小限制')
+      }
+      next[field] = id
+    }
+    if (patch.accentColor !== undefined) next.accentColor = normalizeAccent(patch.accentColor)
+    if (patch.supportUrl !== undefined) {
+      const url = textField(patch.supportUrl, 'supportUrl', 300, false)
+      const parsed = URL.parse(url)
+      if (url && (!/^https:\/\//iu.test(url) || !parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password)) {
+        throw invalid('supportUrl', '请输入 HTTPS 客服链接')
+      }
+      next.supportUrl = url
+    }
+    if (patch.contactEmail !== undefined) {
+      const email = textField(patch.contactEmail, 'contactEmail', 254, false)
+      if (email && !z.email().safeParse(email).success) throw invalid('contactEmail', '请输入有效的邮箱地址')
+      next.contactEmail = email
+    }
+    if (patch.footerText !== undefined) next.footerText = textField(patch.footerText, 'footerText', 300, false)
+    if (patch.defaultLocale !== undefined) {
+      if (!isSiteLocale(patch.defaultLocale)) throw invalid('defaultLocale', '不支持该语言')
+      next.defaultLocale = patch.defaultLocale
+    }
+    if (patch.indexingEnabled !== undefined) next.indexingEnabled = patch.indexingEnabled
+
     if (patch.trustedProxies !== undefined) next.trustedProxies = parseTrustedProxyList(patch.trustedProxies)
     if (patch.siteName !== undefined) next.siteName = textField(patch.siteName, 'siteName', 64, true)
     if (patch.siteShortName !== undefined) next.siteShortName = textField(patch.siteShortName, 'siteShortName', 24, false)
@@ -329,6 +409,7 @@ export class SiteSettingsService {
 
     const now = new Date().toISOString()
     const statements = []
+    const assetIds = BRAND_ASSET_FIELDS.map((field) => next[field])
     const panelChanged = next.primaryDomainId !== current.primaryDomainId
     const subscriptionChanged = next.subscriptionDomainId !== current.subscriptionDomainId
     if (panelChanged && next.primaryDomainId) {
@@ -336,7 +417,7 @@ export class SiteSettingsService {
         "SELECT id FROM domain_bindings WHERE purpose = 'panel' AND is_primary = 1",
       ).first<{ id: string }>()
       if (primary?.id !== next.primaryDomainId) {
-        statements.push(...promoteStatements(this.db, 'panel', next.primaryDomainId, primary?.id ?? null, expected, now))
+        statements.push(...promoteStatements(this.db, 'panel', next.primaryDomainId, primary?.id ?? null, expected, now, assetIds))
       }
     }
     if (subscriptionChanged && next.subscriptionDomainId) {
@@ -344,14 +425,17 @@ export class SiteSettingsService {
         "SELECT id FROM domain_bindings WHERE purpose = 'subscription' AND is_primary = 1",
       ).first<{ id: string }>()
       if (primary?.id !== next.subscriptionDomainId) {
-        statements.push(...promoteStatements(this.db, 'subscription', next.subscriptionDomainId, primary?.id ?? null, expected, now))
+        statements.push(...promoteStatements(this.db, 'subscription', next.subscriptionDomainId, primary?.id ?? null, expected, now, assetIds))
       }
     }
     statements.push(this.db.prepare(`UPDATE site_settings SET
         site_name = ?, site_short_name = ?, site_description = ?,
         primary_domain_id = ?, subscription_domain_id = ?, base_path = ?, trusted_proxies = ?,
+        logo_asset_id = ?, logo_dark_asset_id = ?, favicon_asset_id = ?, accent_color = ?,
+        support_url = ?, contact_email = ?, footer_text = ?, default_locale = ?, indexing_enabled = ?,
         version = version + 1, updated_by = ?, updated_at = ?
       WHERE id = 'default' AND version = ?
+        AND ${ASSETS_AVAILABLE}
         AND (? = 0 OR EXISTS (
           SELECT 1 FROM domain_bindings WHERE id = ? AND purpose = 'panel' AND is_primary = 1
         ))
@@ -365,17 +449,34 @@ export class SiteSettingsService {
       next.subscriptionDomainId,
       next.basePath,
       next.trustedProxies.join(','),
+      next.logoAssetId,
+      next.logoDarkAssetId,
+      next.faviconAssetId,
+      next.accentColor,
+      next.supportUrl,
+      next.contactEmail,
+      next.footerText,
+      next.defaultLocale,
+      Number(next.indexingEnabled),
       actorId,
       now,
       expected,
+      ...assetIds,
       panelChanged ? 1 : 0,
       next.primaryDomainId,
       subscriptionChanged ? 1 : 0,
       next.subscriptionDomainId,
     ))
+    const updateIndex = statements.length - 1
+    if (BRAND_ASSET_FIELDS.some((field) => current[field] !== next[field])) {
+      statements.push(this.db.prepare(`UPDATE site_assets SET retain_until = ?
+        WHERE changes() = 1 AND id IN (?, ?, ?) AND NOT EXISTS (
+          SELECT 1 FROM site_settings WHERE site_assets.id IN (logo_asset_id, logo_dark_asset_id, favicon_asset_id)
+        )`).bind(assetRetentionDeadline(), current.logoAssetId, current.logoDarkAssetId, current.faviconAssetId))
+    }
     const results = await this.db.batch(statements)
-    if (!results[results.length - 1]?.meta.changes) throw versionConflict(usedIfMatch)
-    const settings = await this.get()
+    if (!results[updateIndex]?.meta.changes) throw versionConflict(usedIfMatch)
+    const settings = { ...next, version: expected + 1, updatedBy: actorId, updatedAt: now }
     return { previous: current, settings }
   }
 }

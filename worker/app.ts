@@ -24,7 +24,8 @@ import { getUserHomeShortcuts } from './system/home-shortcuts.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
 import { adminDomainRoutes, domainProbeRoutes, publicSystemRoutes, userDomainRoutes } from './domains/routes.js'
-import { adminSiteSettingsRoutes } from './site/routes.js'
+import { PublicSiteConfigService } from './site/public-config-service.js'
+import { adminSiteSettingsRoutes, publicSiteRoutes } from './site/routes.js'
 import { unifiedAdminRoutes, unifiedPublicRoutes, unifiedUserRoutes } from './delivery/unified-routes.js'
 import { adminNoticeRoutes, adminTicketRoutes, noticeRoutes, userTicketRoutes } from './tickets/routes.js'
 import { adminPhase3Routes, userPhase3Routes } from './plans/routes.js'
@@ -33,7 +34,14 @@ import { adminKbRoutes, userKbRoutes } from './kb/routes.js'
 export const app = new Hono<AppEnv>()
 
 app.use('*', securityHeaders)
-app.use('/api/*', noStore)
+app.use('/api/*', (c, next) => {
+  if (c.req.path === '/api/public/site' || c.req.path.startsWith('/api/public/site/assets/')) {
+    return next().then(() => {
+      if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store')
+    })
+  }
+  return noStore(c, next)
+})
 app.use('/api/*', originGuard)
 app.use('/s/*', subscriptionPrivacy)
 app.use('/sub/*', subscriptionPrivacy)
@@ -48,6 +56,13 @@ app.route('/', createMcpRoutes())
 
 app.get('/api/health', c => c.json({ ok: true }))
 
+app.get('/robots.txt', async (c) => {
+  const { indexingEnabled } = await new PublicSiteConfigService(c.env.DB).get()
+  const publicPages = indexingEnabled ? 'Allow: /login$\nAllow: /login/$\nAllow: /register$\nAllow: /register/$\n' : ''
+  return c.text(`User-agent: *\n${publicPages}Disallow: /\n`, 200, { 'Cache-Control': 'no-cache' })
+})
+
+app.route('/api', publicSiteRoutes)
 app.route('/api', publicAccountRoutes)
 app.route('/api', registrationRoutes)
 
@@ -139,6 +154,10 @@ app.notFound(async (c) => {
       // a CSP when the response has none, so deleting it here would let the
       // strict script-src 'self' come back and block the Vite dev preamble.
       headers.set('Content-Security-Policy', SHELL_CONTENT_SECURITY_POLICY)
+      const publicAuthPage = /^\/(login|register)\/?$/u.test(pathname)
+      const isIndexable = publicAuthPage && (await new PublicSiteConfigService(c.env.DB).get()).indexingEnabled
+      headers.set('X-Robots-Tag', isIndexable ? 'index' : 'noindex')
+      if (publicAuthPage) headers.set('Cache-Control', 'no-cache')
       return new Response(shell.body, { status: shell.status, headers })
     }
   }

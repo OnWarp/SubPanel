@@ -1,3 +1,4 @@
+import { SiteBrandProvider } from './site-brand'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AppRouter } from './router'
 import { SessionProvider, useSession } from './session'
@@ -16,7 +17,7 @@ function SessionAppearance() {
 
 const router = createBrowserRouter([{
   path: '*',
-  element: <ToastProvider><SessionProvider><SessionAppearance /></SessionProvider></ToastProvider>,
+  element: <ToastProvider><SiteBrandProvider><SessionProvider><SessionAppearance /></SessionProvider></SiteBrandProvider></ToastProvider>,
 }])
 
 export function App() {

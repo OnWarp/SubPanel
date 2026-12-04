@@ -21,10 +21,12 @@ CREATE TABLE IF NOT EXISTS site_assets (
   mime TEXT NOT NULL CHECK (mime IN ('image/png', 'image/webp')),
   size INTEGER NOT NULL CHECK (size > 0 AND size <= 2097152),
   hash TEXT NOT NULL CHECK (length(hash) = 64 AND hash GLOB '[0-9a-f]*'),
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  retain_until TEXT NOT NULL,
+  cleanup_claim TEXT
 );
 
-CREATE INDEX IF NOT EXISTS site_assets_created ON site_assets(created_at);
+CREATE INDEX IF NOT EXISTS site_assets_retention ON site_assets(retain_until);
 
 ALTER TABLE site_settings ADD COLUMN logo_asset_id TEXT;
 
