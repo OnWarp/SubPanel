@@ -7,7 +7,17 @@ describe('Stage 1 administrator route inventory', () => {
     const mounted = new Set(app.routes
       .filter(({ method }) => method !== 'ALL')
       .map(({ method, path }) => `${method} ${path}`))
-    const missing = [...baseline.endpoints, ...baseline.otherAdminEndpoints].filter((endpoint) => !mounted.has(endpoint))
+    const expected = [
+      ...baseline.endpoints, ...baseline.otherAdminEndpoints,
+      'GET /api/admin/system/user-settings',
+      'PUT /api/admin/system/user-settings',
+      'GET /api/admin/system/agent',
+      'PUT /api/admin/system/agent',
+      'PATCH /api/admin/system/agent/:id',
+      'GET /api/admin/system/agent/approvals/:id',
+      'POST /api/admin/system/agent/approvals/:id',
+    ]
+    const missing = expected.filter(endpoint => !mounted.has(endpoint))
     expect(missing).toEqual([])
   })
 })

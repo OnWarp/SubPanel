@@ -106,7 +106,8 @@ export function createOAuthRoutes(clients: readonly McpClient[]) {
   routes.use('/oauth/*', async (c, next) => {
     await next()
     c.header('Cache-Control', 'no-store')
-    c.header('Referrer-Policy', 'no-referrer')
+    // Keep Origin on the consent POST without sending a referrer to the client callback.
+    c.header('Referrer-Policy', 'same-origin')
     c.header('X-Frame-Options', 'DENY')
   })
 

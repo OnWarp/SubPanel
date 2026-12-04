@@ -385,6 +385,8 @@ export function preparePurgeUserFromD1(
           OR invitation_id IN (SELECT id FROM invitations WHERE user_id = ?)`,
     ).bind(user.id, user.id),
     db.prepare('DELETE FROM invitations WHERE user_id = ?').bind(user.id),
+    // Keep invite_codes.used_count intact when removing the account's redemption record.
+    db.prepare('DELETE FROM invite_code_redemptions WHERE user_id = ?').bind(user.id),
     db.prepare('DELETE FROM email_verifications WHERE user_id = ?').bind(user.id),
     db.prepare('DELETE FROM email_change_requests WHERE user_id = ?').bind(user.id),
     // Replies reference their author; own tickets are removed next and their
