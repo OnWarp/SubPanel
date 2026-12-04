@@ -206,6 +206,8 @@ export async function clearAccountsStorage(db: AppDatabase): Promise<void> {
 
 export interface AdminUserFilters {
   query: string | null
+  allowedIds?: readonly string[]
+  searchEmail?: boolean
   role: 'admin' | 'user' | null
   enabled: boolean | null
   deleted: 'active' | 'only' | 'all'
@@ -238,9 +240,18 @@ function adminUserWhere(filters: AdminUserFilters, now = Date.now()): { clause: 
     clauses.push('u.enabled = ?')
     binds.push(filters.enabled ? 1 : 0)
   }
+  if (filters.allowedIds) {
+    clauses.push('u.id IN (SELECT value FROM json_each(?))')
+    binds.push(JSON.stringify(filters.allowedIds))
+  }
   if (filters.query !== null && filters.query !== '') {
-    clauses.push('(instr(lower(u.username), ?) > 0 OR instr(lower(coalesce(u.email, \'\')), ?) > 0)')
-    binds.push(filters.query, filters.query)
+    if (filters.searchEmail === false) {
+      clauses.push('instr(lower(u.username), ?) > 0')
+      binds.push(filters.query)
+    } else {
+      clauses.push("(instr(lower(u.username), ?) > 0 OR instr(lower(coalesce(u.email, '')), ?) > 0)")
+      binds.push(filters.query, filters.query)
+    }
   }
   if (filters.expirySoon) {
     const end = now + 7 * 86_400_000
@@ -354,10 +365,10 @@ export async function listAdminUserRedemptions(db: AppDatabase, userId: string):
 // redemptions reference both users and the user's own invitations; the
 // CASCADE tables (email_verifications, email_change_requests) are deleted
 // explicitly anyway so the batch does not depend on FK enforcement being on.
-export async function purgeUserFromD1(
+export function preparePurgeUserFromD1(
   db: AppDatabase,
   user: { id: string, username: string, emailNormalized: string | null },
-): Promise<void> {
+): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [
     db.prepare(`DELETE FROM legacy_subscription_routes WHERE (target_scope='aggregate' AND target_id=?)
       OR (target_scope='package' AND target_id IN (SELECT id FROM user_plans WHERE user_id=?))`).bind(user.id, user.id),
@@ -389,5 +400,12 @@ export async function purgeUserFromD1(
     )
   }
   statements.push(db.prepare('DELETE FROM users WHERE id = ?').bind(user.id))
-  await batch(db, statements)
+  return statements
+}
+
+export async function purgeUserFromD1(
+  db: AppDatabase,
+  user: Parameters<typeof preparePurgeUserFromD1>[1],
+): Promise<void> {
+  await batch(db, preparePurgeUserFromD1(db, user))
 }

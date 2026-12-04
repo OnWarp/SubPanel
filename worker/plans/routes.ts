@@ -1,3 +1,4 @@
+import { assignmentInput } from './assignment-input.js'
 import { activityRecorder, recordActivity } from '../activity/events.js'
 import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
 import { assignmentPage, assignmentPreview, assignmentSubmit, cancelAssignment, listAssignmentVersions,
@@ -38,14 +39,6 @@ const versionInput = z.strictObject({ version })
 const instanceEditInput = z.strictObject({
   version, startsAt: timestamp.optional(), expiresAt: timestamp.nullable().optional(), remark: remark.optional(),
 })
-const assignment = {
-  planId: id, startsAt: timestamp.optional(), remark: remark.optional(), idempotencyKey: z.uuid().optional(),
-}
-const assignmentInput = z.union([
-  z.strictObject({ ...assignment, durationMode: z.enum(['inherit', 'permanent']) }),
-  z.strictObject({ ...assignment, durationMode: z.literal('custom'), expiresAt: timestamp }),
-  z.strictObject({ ...assignment, durationMode: z.literal('custom'), durationSeconds: seconds }),
-])
 const pagination = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),

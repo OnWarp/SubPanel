@@ -402,7 +402,8 @@ type AssignmentExpiry = { durationMode: 'inherit' | 'permanent' } |
   { durationMode: 'custom'; durationSeconds: number } | { durationMode: 'custom'; expiresAt: number }
 
 export async function assignPlan(env: DataEnv, userId: string, planId: string,
-  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string }, actor: string, now = Date.now(), record?: ActivityRecorder) {
+  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string }, actor: string, now = Date.now(), record?: ActivityRecorder,
+  transaction?: { auditDetail: Record<string, unknown>; statements: (result: UserPlanRow) => D1PreparedStatement[] }) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
   if (input.idempotencyKey) {
@@ -421,11 +422,12 @@ export async function assignPlan(env: DataEnv, userId: string, planId: string,
   const stamp = new Date(now).toISOString()
   const grant = await prepareInstanceGrant(env, {
     userId, planId, startsAt: start, expiresAt: expires, source: 'admin', sourceId: input.idempotencyKey ?? null,
-    remark: input.remark ?? null, actor, action: 'plan.instance.assign', detail: { userId, planId }, stamp,
+    remark: input.remark ?? null, actor, action: 'plan.instance.assign', detail: { userId, planId, ...transaction?.auditDetail }, stamp,
   })
   await commit(db, [
     requireInBatch(db, `${usableUser} AND EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?
       AND enabled=1 AND archived_at IS NULL AND (owner_user_id IS NULL OR owner_user_id=?))`, userId, planId, plan.version, userId),
+    ...(transaction?.statements(grant.row) ?? []),
     ...grant.statements,
   ], notAssignable)
   record?.({ type: 'user_plan.assigned', actorId: actor, actorType: 'admin', subjectUserId: userId,

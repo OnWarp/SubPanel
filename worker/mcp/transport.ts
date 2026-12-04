@@ -1,0 +1,56 @@
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { ApiError } from '../platform/api-error.js'
+import type { ActionExecutionPolicy, AdminAction, buildAdminActionRegistry } from '../admin/actions/registry.js'
+
+const publicCodes = new Set([
+  'VALIDATION_FAILED', 'OBJECT_NOT_FOUND', 'VERSION_CONFLICT', 'APPROVAL_EXPIRED',
+  'IDEMPOTENCY_CONFLICT', 'RATE_LIMITED', 'FORBIDDEN',
+])
+
+function toolError(code: string, requestId: string) {
+  const result = { code, requestId, retryable: code === 'RATE_LIMITED' }
+  return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(result) }] }
+}
+
+type Registry = ReturnType<typeof buildAdminActionRegistry>
+type McpAuthorization = {
+  canList: (action: AdminAction) => boolean
+  executionPolicy: ActionExecutionPolicy
+}
+
+export async function serveMcp(request: Request, registry: Registry, authorization: McpAuthorization, requestId: string = crypto.randomUUID()) {
+  const origin = request.headers.get('Origin')
+  if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 })
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
+
+  const server = new Server({ name: 'subpanel', version: '0.1.0' }, { capabilities: { tools: {} } })
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...registry.values()].filter(authorization.canList).map(action => ({
+      name: action.id, title: action.title, description: action.description,
+      inputSchema: action.inputSchema as Tool['inputSchema'],
+      outputSchema: action.outputSchema as Tool['outputSchema'],
+    })),
+  }))
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const action = registry.get(params.name)
+    if (!action || !authorization.canList(action)) return toolError('FORBIDDEN', requestId)
+    try {
+      const result = await action.execute(params.arguments ?? {}, authorization.executionPolicy)
+      return { structuredContent: result, content: [{ type: 'text', text: JSON.stringify(result) }] }
+    } catch (error) {
+      return toolError(error instanceof ApiError && publicCodes.has(error.code) ? error.code : 'INTERNAL_ERROR', requestId)
+    }
+  })
+  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true })
+  await server.connect(transport)
+  try {
+    const response = await transport.handleRequest(request)
+    const headers = new Headers(response.headers)
+    headers.set('Cache-Control', 'no-store')
+    return new Response(response.body, { status: response.status, headers })
+  } finally {
+    await server.close()
+  }
+}
