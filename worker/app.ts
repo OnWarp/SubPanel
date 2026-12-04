@@ -24,6 +24,7 @@ import { getUserHomeShortcuts } from './system/home-shortcuts.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
 import { adminDomainRoutes, domainProbeRoutes, publicSystemRoutes, userDomainRoutes } from './domains/routes.js'
+import { adminSiteSettingsRoutes } from './site/routes.js'
 import { unifiedAdminRoutes, unifiedPublicRoutes, unifiedUserRoutes } from './delivery/unified-routes.js'
 import { adminNoticeRoutes, adminTicketRoutes, noticeRoutes, userTicketRoutes } from './tickets/routes.js'
 import { adminPhase3Routes, userPhase3Routes } from './plans/routes.js'
@@ -93,6 +94,7 @@ app.route('/api/admin', adminPhase3Routes)
 app.route('/api/admin', adminRegistrationRoutes)
 app.route('/api/admin', adminSystemRoutes)
 app.route('/api/admin', adminDomainRoutes)
+app.route('/api/admin', adminSiteSettingsRoutes)
 app.route('/api/admin', adminTicketRoutes)
 app.route('/api/admin', adminNoticeRoutes)
 app.route('/api/admin', adminKbRoutes)

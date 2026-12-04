@@ -13,6 +13,7 @@ import {
   type DomainKind,
 } from './domain-service.js'
 import { listEnabledPlatforms, listPlatformSettings, updatePlatformSettings } from './service.js'
+import { requestHost } from './host-gate.js'
 import { DOMAIN_VERIFY_PATH } from './verification-contract.js'
 import { allowDomainProbe, createDomainProof, getOrCreateInstanceId, issueDomainChallenge, verifyDomain } from './verification.js'
 
@@ -203,7 +204,8 @@ export const domainProbeRoutes = new Hono<AppEnv>()
 
 domainProbeRoutes.get(DOMAIN_VERIFY_PATH, async (c) => {
   c.header('Cache-Control', 'no-store')
-  const { hostname, search } = new URL(c.req.url)
+  const hostname = await requestHost(c)
+  const { search } = new URL(c.req.url)
   const nonce = /^\?challenge=([A-Za-z0-9_-]{43})$/u.exec(search)?.[1]
   if (!nonce || c.req.raw.body || c.req.header('Transfer-Encoding') || Number(c.req.header('Content-Length')) > 0) {
     return c.notFound()

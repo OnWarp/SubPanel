@@ -14,22 +14,18 @@ function configuredOrigin(value?: string | null): string {
     const url = new URL(trimmed)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return ''
     if (url.username || url.password || url.search || url.hash) return ''
-    if (url.pathname !== '/' && url.pathname !== '') return ''
-    return url.origin
+    const path = url.pathname === '/' ? '' : url.pathname.replace(/\/$/u, '')
+    if (path.includes('..') || path.includes('//') || /[\s?#\\]/u.test(path)) return ''
+    return `${url.origin}${path}`
   } catch {
     return ''
   }
 }
 
-function currentOrigin(origin?: string): string {
-  if (origin) return origin
-  if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin
-  return ''
-}
-
 /**
  * Share links prefer a policy publicBaseUrl when the API actually sends one.
  * There is no user-readable settings endpoint, so callers pass it only if a response includes it.
+ * Absolute links are not taken from window.location. A missing configured origin stays relative.
  */
 export function readPublicBaseUrl(source: unknown): string | undefined {
   if (!source || typeof source !== 'object') return undefined
@@ -49,12 +45,12 @@ export function readPublicBaseUrl(source: unknown): string | undefined {
 }
 
 export function buildShareUrl(token: string, publicBaseUrl?: string | null, origin?: string): string {
-  const base = configuredOrigin(publicBaseUrl) || currentOrigin(origin)
+  const base = configuredOrigin(publicBaseUrl) || configuredOrigin(origin)
   return `${base}/s/${token}`
 }
 
 export function buildShareExportUrl(token: string, client: string, baseUrl?: string | null, origin?: string): string {
-  const base = configuredOrigin(baseUrl) || currentOrigin(origin)
+  const base = configuredOrigin(baseUrl) || configuredOrigin(origin)
   return `${base}/api/shares/${encodeURIComponent(token)}/export?client=${encodeURIComponent(client)}`
 }
 

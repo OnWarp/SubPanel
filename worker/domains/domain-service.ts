@@ -3,6 +3,8 @@ import { apiError } from '../platform/api-error.js'
 import { type AppDatabase, queryFirst } from '../db/db.js'
 import { decodeSettingJson, getSetting, putSetting } from '../db/settings-repository.js'
 import { subscriptionLinks, subscriptionPath } from '../delivery/links.js'
+import { hasSiteSettingsTable, sitePrimaryPointerStatement } from '../site/settings-service.js'
+import { configuredOrigin, SiteUrlService } from '../site/urls.js'
 import { listPlatformSettings } from './service.js'
 
 export type DomainKind = 'panel' | 'subscription'
@@ -134,11 +136,14 @@ export class DomainService {
         new Date().toISOString(), id, enabled, before.enabled, before.isPrimary, enabled, enabled, enabled),
     ])
     if (!result.results.length) throw conflict()
-    return {
-      domain: await this.get(purpose, id),
-      autoPrimary: input.enabled === true && before.enabled === 0
-        && (result.results[0] as { isPrimary: number }).isPrimary === 1,
+    const autoPrimary = input.enabled === true && before.enabled === 0
+      && (result.results[0] as { isPrimary: number }).isPrimary === 1
+    // Enabling the first domain promotes it. Point site_settings at that
+    // binding so the new configuration stays the only writer of the role.
+    if (autoPrimary && await hasSiteSettingsTable(this.db)) {
+      await sitePrimaryPointerStatement(this.db, purpose, id, new Date().toISOString()).run()
     }
+    return { domain: await this.get(purpose, id), autoPrimary }
   }
 
   async delete(purpose: DomainKind, id: string): Promise<void> {
@@ -164,7 +169,9 @@ export class DomainService {
     if (!target.enabled) throw apiError(409, 'DOMAIN_DISABLED', '请先启用域名')
     if (current?.id === id) return toBinding(target)
     const now = new Date().toISOString()
-    const [, promoted] = await this.changeGate([
+    // Legacy primary writes update site_settings in the same batch. The old
+    // system_settings primary_* keys are left unchanged.
+    const statements = [
       this.db.prepare(`UPDATE domain_bindings SET is_primary = 0, updated_at = ?
         WHERE id = ? AND is_primary = 1 AND EXISTS (
           SELECT 1 FROM domain_bindings b JOIN domains d ON d.id = b.domain_id
@@ -175,8 +182,10 @@ export class DomainService {
           AND NOT EXISTS (SELECT 1 FROM domain_bindings WHERE purpose = ? AND is_primary = 1)
           AND EXISTS (SELECT 1 FROM domains WHERE domains.id = domain_bindings.domain_id
             AND verification_status = 'verified' AND verified_at IS NOT NULL)`).bind(now, id, current?.id ?? null, purpose),
-    ])
-    if (!promoted.meta.changes) throw conflict()
+    ]
+    if (await hasSiteSettingsTable(this.db)) statements.push(sitePrimaryPointerStatement(this.db, purpose, id, now))
+    const results = await this.changeGate(statements)
+    if (!results[1]?.meta.changes) throw conflict()
     return this.get(purpose, id)
   }
 
@@ -188,23 +197,19 @@ export class DomainService {
   }
 
   async getOrigin(purpose: DomainKind): Promise<string | null> {
-    const binding = await this.getPrimary(purpose)
-    return binding?.enabled && binding.verifiedAt !== null ? `https://${binding.hostname}` : null
+    return configuredOrigin(this.db, purpose)
   }
 
   async buildPanelUrl(path: string): Promise<string | null> {
-    const origin = await this.getOrigin('panel')
-    return origin ? `${origin}/${path.replace(/^\/+/, '')}` : null
+    return new SiteUrlService(this.db).panelUrl(path)
   }
 
   async buildSubscriptionUrl(token: string, platform = 'auto'): Promise<string | null> {
-    const origin = await this.getOrigin('subscription')
-    return origin ? `${origin}${subscriptionPath(token, platform)}` : null
+    return new SiteUrlService(this.db).subscriptionUrl(subscriptionPath(token, platform))
   }
 
   async buildUnifiedSubscriptionUrl(token: string): Promise<string | null> {
-    const origin = await this.getOrigin('subscription')
-    return origin ? `${origin}/s/${token}` : null
+    return new SiteUrlService(this.db).subscriptionUrl(`/s/${token}`)
   }
 
   async buildSubscriptionLinks(token: string): Promise<Record<string, string> | null> {
