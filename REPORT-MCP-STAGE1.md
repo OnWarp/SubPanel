@@ -3,8 +3,10 @@
 ## 交付状态
 
 - 盘点基线 `04d7d18b8d734e0d8a090caf5f8dc670e4d5d3f4`
-- 本地实现提交 `0a7c6fdf23bc931f21e2271e92389f245251b775`，分支 `task/subpanel-mcp`，已在临时可写检出中 rebase 到本地记录的 `origin/main` `2e151a2daa70fe1dfab3f3de6c4af1a44c746694`
-- 原工作树关联的共享 Git 元数据为只读。按简报执行 SSH push 时系统 SSH 配置权限检查失败。用空 SSH 配置重试时无法解析 `github.com`。GitHub 连接器要求重新认证。远端 main 最新状态和分支推送均未验证
+- 续跑时通过 SSH 获取 `origin/main`，rebase 基线为 `2e151a2daa70fe1dfab3f3de6c4af1a44c746694`
+- 工作树包含全部阶段 1 文件。rebase 的两个界面冲突采用 bundle 中已同时包含用户端设置和 Agent 接入的版本。rebase 后完整树与 bundle `ea8d2b3d6cb677a2f4f2c02fbdde3fda7897c762` 一致
+- 初始实现提交 `d4fb135624afa2df292565310c730b518efce135` 已推送至 `origin/task/subpanel-mcp`
+- 验收修复与截图提交 `c9e56353e62ab5262f10a623717beeca6122a95d` 已推送至同一分支。OAuth 授权页使用 `same-origin` Referrer-Policy，让 Chromium 的确认表单保留 Origin，并在跨源回调时省略 Referer。永久删除事务清理用户的邀请码兑换关联，保留邀请码使用次数
 - 未合并 main，未部署，未访问或修改生产 D1。未进入阶段 2–4
 
 ## 对照设计 §9.1
@@ -21,36 +23,31 @@
 
 ## 验证
 
-| 验证 | 通过 | 失败或阻塞 | 结果 |
+| 验证 | 通过 | 失败 | 结果 |
 | --- | ---: | ---: | --- |
-| `npm run check` | 1 | 0 | 0 错误。77 条 lint 警告。3 条操作通过构建校验 |
-| `wrangler types --check` | 1 | 0 | 类型定义有效 |
-| `npm run check:patterns` | 0 | 1 | `spawnSync git EPERM`。用命令行 Git 提供相同增量，再执行原规则函数，3 个文件通过、0 个违规 |
-| 受影响 Vitest | 0 | 4 | 4 个 Worker 文件均在监听本地地址时发生 EPERM |
-| 全量 `npm test` | 30 | 88 | UI 30 条通过，0 条断言失败。88 个 Worker 文件在启动时因监听 EPERM 未运行 |
-| SDK 传输隔离测试 | 1 | 0 | 真实 SDK Client 经进程内 fetch 验证发现、严格输入、授权变化和重新连接 |
-| SDK OAuth 与纵向样例 | 1 | 0 | 实际 Hono app、真实 SDK Client、进程内 fetch、隔离 SQLite。验证 PKCE、授权回调、令牌轮换、重新连接和重复使用撤销 |
-| 路由清单复核 | 193 | 0 | rebased Worker 保留全部基线路由。新增 2 个来自 main 的用户端设置入口和 5 个 Agent 管理入口 |
-| 本地 D1 迁移 | 0 | 1 | Wrangler 指定 `--local` 和临时状态目录后仍因监听 EPERM 失败 |
-| SQLite 迁移替代验证 | 49 | 0 | 全部实际迁移文件应用至隔离 SQLite。编号跳过 0013。外键完整性检查无问题 |
-| Playwright 阶段 1 spec | 0 | 1 | Vite 在 127.0.0.1:4179 启动时无法枚举网络接口。单独运行 spec 时 Chromium 的 Crashpad `setsockopt` 被拦截。无可提交截图 |
+| `npm run check` | 1 | 0 | 0 错误，77 条 lint 警告，3 条操作通过构建校验，Wrangler 类型定义有效 |
+| `npm run check:patterns` | 1 | 0 | 检查真实 Git 增量 |
+| 全量 `npm test` | 744 | 0 | 95 个文件全部通过。使用 `development/vitest.config.ts`，工作树无 `.dev.vars`。1 个兑换批次写入基准按默认配置跳过，仅在 `VITE_SUB_V2_P4_BENCH=1` 时运行 |
+| 路由清单 | 200 | 0 | 对照实际挂载的 Hono 方法和路径，保留全部 193 条基线路由，另有 2 条用户端设置与 5 条 Agent 管理路由 |
+| 本地 D1 迁移 | 49 | 0 | Wrangler `--local` 应用 0001–0050 实际文件，编号跳过 0013。按浏览器测试脚本写入 7 个就绪标志 |
+| Playwright Chromium | 1 | 0 | Vite 在 `127.0.0.1:4179` 运行实际 Worker。SDK 实测同意授权、刷新轮换、重连、收窄授权和撤销后的 HTTP 401。回调由测试监听器接收，三条样例均使用本地 D1 |
 
-check、types 和 Vitest 均在没有 `.dev.vars` 的检出中执行。
+截图位于 [development/screenshots/subpanel-mcp/](development/screenshots/subpanel-mcp/)，包括授权页、连接列表、永久删除审批和已撤销状态。
 
 ## 三条纵向样例
 
-| 样例 | 隔离验收 |
+| 样例 | 实际 Worker 与本地 D1 验收 |
 | --- | --- |
-| 用户搜索 | SDK 返回授权范围的分页结果。网页和 Agent 共用既有查询与分页，Agent 的字段投影限制为 ID、用户名、角色和启用状态 |
-| 套餐分配 | 60 秒套餐的到期时间较分配起始时间多 60,000 毫秒。相同键和参数返回同一权益。更改参数返回 `IDEMPOTENCY_CONFLICT`，数据库中仅生成一条权益 |
-| 回收站永久删除 | 首次只返回预览，用户仍存在。自报 `confirmed` 被拒绝。面板确认后 SDK 提交审批 ID，D1 删除并登记 KV 清理任务。样例策略限制为 D1 内回收站普通用户 |
+| 用户搜索 | 按用户名分页返回 ID、用户名、角色和启用状态。授权收窄至只读后，工具目录只列出 `user_search`，搜索仍成功，直接调用写入工具返回 `FORBIDDEN` |
+| 套餐分配 | 两个并发请求使用相同键和参数时返回同一权益。实际有效期为 60,000 毫秒，管理 API 只读到一条权益。相同键更改参数返回 `IDEMPOTENCY_CONFLICT` |
+| 回收站永久删除 | 预览后目标仍在回收站。自报 `confirmed` 与审批前提交均遭拒绝。面板确认后提交成功，审批不能重复使用。Wrangler 查询确认审批已消费、用户和邀请码兑换关联已移除、保留邀请码使用次数，并写入一条 MCP 审计和一条待执行的 KV 清理任务 |
 
 ## 未决事项
 
-- 预登记清单只有使用 SDK Client 实测的本地测试客户端 `subpanel-sdk-local`。确切回调为 `http://127.0.0.1:49157/callback`，测试由进程内 fetch 核对重定向，浏览器回调另有待跑 spec。该客户端仅限本机资源。
-- Roye 待定生产客户端、精确回调和稳定 HTTPS `MCP_PUBLIC_ORIGIN`。OAuth 采用公开预登记客户端、2 分钟授权码、最长 5 分钟访问令牌和最长 30 天连接。DCR、客户端元数据文档、长连接与列表变更通知留待后续确定。
-- 真实 Workerd/D1 回归、浏览器与截图、KV 清理故障恢复、生产域名行为仍需验证。操作声明通过构建时目录扫描校验，静态导入清单仍需随声明更新。
-- 需在允许本地监听及 GitHub 推送的环境完成剩余验证。下表破折号表示阶段 1 尚无对应工具。完成标记待验收与推送后追加。
+- 预登记清单暂仅有本机资源专用的 SDK 客户端 `subpanel-sdk-local`，精确回调为 `http://127.0.0.1:49157/callback`
+- Roye 待定生产客户端清单、精确回调和稳定 HTTPS `MCP_PUBLIC_ORIGIN`
+- OAuth 采用公开预登记客户端、2 分钟授权码、最长 5 分钟访问令牌和最长 30 天连接。DCR、客户端元数据文档、长连接与列表变更通知留待后续确定
+- 生产域名行为及 KV 清理故障恢复留待后续验证。操作声明通过构建时目录扫描校验，静态导入清单仍需随声明更新
 
 ## 后台入口映射
 
@@ -249,5 +246,12 @@ check、types 和 Vitest 均在没有 `.dev.vars` 的检出中执行。
 | PUT | `/api/admin/system/subscription-platforms` | — |
 | PUT | `/api/admin/system/user-navigation` | — |
 | PUT | `/api/admin/users/:id/template-bindings/:templateId` | — |
+| GET | `/api/admin/system/user-settings` | main 新增用户端设置 |
+| PUT | `/api/admin/system/user-settings` | main 新增用户端设置 |
+| GET | `/api/admin/system/agent` | Agent 设置和连接列表 |
+| PUT | `/api/admin/system/agent` | Agent 接入开关 |
+| PATCH | `/api/admin/system/agent/:id` | 收窄授权、暂停和撤销 |
+| GET | `/api/admin/system/agent/approvals/:id` | 审批详情 |
+| POST | `/api/admin/system/agent/approvals/:id` | 面板确认审批 |
 
-Rebase 后另外确认 `GET`、`PUT /api/admin/system/user-settings` 来自 main。阶段 1 新增 `GET`、`PUT /api/admin/system/agent`，`PATCH /api/admin/system/agent/:id`，以及 `GET`、`POST /api/admin/system/agent/approvals/:id`。
+DONE-STAGE1
