@@ -8973,6 +8973,12 @@
                 "site_settings",
                 "legacy"
               ]
+            },
+            "maintenanceEnabled": {
+              "type": "boolean"
+            },
+            "maintenanceMessage": {
+              "type": "string"
             }
           },
           "required": [
@@ -8986,7 +8992,9 @@
             "version",
             "updatedBy",
             "updatedAt",
-            "source"
+            "source",
+            "maintenanceEnabled",
+            "maintenanceMessage"
           ],
           "additionalProperties": false
         }
@@ -9158,6 +9166,12 @@
                 "site_settings",
                 "legacy"
               ]
+            },
+            "maintenanceEnabled": {
+              "type": "boolean"
+            },
+            "maintenanceMessage": {
+              "type": "string"
             }
           },
           "required": [
@@ -9171,7 +9185,9 @@
             "version",
             "updatedBy",
             "updatedAt",
-            "source"
+            "source",
+            "maintenanceEnabled",
+            "maintenanceMessage"
           ],
           "additionalProperties": false
         },
