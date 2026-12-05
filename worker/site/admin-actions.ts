@@ -13,7 +13,7 @@ const settingsOutput = z.strictObject({
     siteName: z.string(), siteShortName: z.string(), siteDescription: z.string(),
     primaryDomainId: z.string().nullable(), subscriptionDomainId: z.string().nullable(),
     basePath: z.string(), protocol: z.enum(['http', 'https']), version: z.number().int().nonnegative(),
-    updatedBy: z.string().nullable(), updatedAt: z.string().nullable(), source: z.enum(['site_settings', 'legacy']),
+    updatedBy: z.string().nullable(), updatedAt: z.string().nullable(), source: z.enum(['site_settings', 'legacy']), maintenanceEnabled: z.boolean(), maintenanceMessage: z.string(),
   }),
 })
 
