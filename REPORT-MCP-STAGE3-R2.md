@@ -196,6 +196,23 @@ R2 登记后为 194 个操作，覆盖 R2 的 207 条映射。当前 rebase 工�
 - 无 `.dev.vars` 环境重跑 `npm run check`、`npm run check:patterns` 和三个管理检查脚本，均退出 0。注册表核对 194 项，权限扩大核对 95 项且都有测试。边界检查报告 5 条已记录例外、0 条扫描器未解析路由。六项 P1/P2 未登记入口仍在映射 fixture。日志为 `/tmp/r2-full-access-{check,page-spec,actions,executor-boundary,permission-expansion}.log`。
 - 全量 `npm test` 与六文件专项回归已启动，Worker 回环端口已成功监听。Chromium 在当前源码的独立副本中运行，使主工作树的 Worker 测试可继续在无 `.dev.vars` 环境执行。最终结果待记录。
 
+## cmd 续跑（第 2 任，--max-turns 200）
+
+- 起始状态：工作树 `/data/workspace/subpanel-mcp-stage3-r2`，分支 `task/subpanel-mcp-stage3-r2`，基底 `a6b4896`，HEAD `f7d2ad1`。`origin/main` 已到 `a8a1c9f`（P3 已合 main 上线），按简报未 rebase、未合 main。node_modules 沿用，未重装。全程在 loop1 原位运行（非沙箱），无回环 EPERM。
+- 先按 §1 核对 WIP3 绿：`node_modules/.bin/tsc -b` 退出 0。`npm test -- development/tests/worker/d1-mail.test.ts development/tests/worker/plan-admin-stage3.test.ts development/tests/worker/tickets-notices.test.ts` 首跑 3 文件 40 项，1 失败：`plan-admin-stage3.test.ts` 的「removes plan members…」用整对象 `toEqual` 比较网页与 MCP 成员，因两条 membership 行的 `invitedAt/inviteExpiresAt/acceptedAt/endedAt` 是各自时间戳而失败。改为对这 4 个时间字段用 `expect.any(Number)`，保留其余结构对照。复跑 `plan-admin-stage3.test.ts` 退出 0，11 项通过。`d1-mail.test.ts` 的 `mail_test_create` 双入口用例绿，网页 200 `{ok:true,provider:'resend'}`、MCP 同一投递、重放同 ID、web/mcp 各一条审计。
+- 逐项核对 117 项：多数「待核实／部分通过」行其实已被既有通过用例覆盖（agent 三操作见 `mcp-admin-stage3.test.ts`；内容与邮件见 `tickets-notices.test.ts`；套餐、兑换码、模板绑定、订阅链接/凭据见 `plan-admin-stage3.test.ts`；流量授权见 `plan-redeem.test.ts`；域名与站点设置见 `site-settings.test.ts`；导航/快捷入口/平台见 `d1-registration.test.ts`；批量撤销见 `plan-admin-stage3.test.ts`；目录拉取任务见 `parity-batch2-stage3.test.ts` 的模拟队列）。发现两处真实缺口：`mail_broadcasts_create` 只有 MCP 侧覆盖、缺网页同步入口与两来源审计；`user_purge` 缺一个明确对比网页即时执行与 MCP 审批排队的 worker 用例（此前只有浏览器 spec 与部分 scope 断言）。
+- 补测 1（群发双入口）：`development/tests/worker/d1-mail.test.ts` 新增「sends a broadcast through both entries with one source-specific audit each」。加载 0050＋0052（补 `snapshot_json` 列）。网页 `POST /api/admin/mail-broadcasts` 返回 201 同步 `{status:'sent',total:1,sent:1,failed:0}`；MCP `mail_broadcasts_create` 先 `approval_required`，面板确认后 `{status:'sending',total:1}`；`mail_broadcasts_create` 审计 web/mcp 各一条。单跑退出 0，该文件全量 25 项通过。
+- 补测 2（用户永久删除双入口）：`development/tests/worker/mcp-stage2.test.ts` 新增「purges a recycled user immediately from the web entry and through approval from MCP」。网页回收后 `POST /api/admin/users/:id/purge` 立即 200 `{purged:true,userId}` 并删除记录（保留原即时语义）；MCP 先 `approval_required`、经面板 POST 确认、再执行 `{state:'queued',approvalId,userId}` 并删除记录，重放返回 `OBJECT_NOT_FOUND`；`user.purge` 审计来源 mcp 一条。网页入口按设计走既有的即时清理路径（导入边界 CI 已记录该例外），故仅审计 MCP 侧，符合原契约。单跑退出 0，该文件全量 17 项通过。
+- 清单计数：改前 77 通过／12 部分／28 待核实（WIP3 已把 `mail_test_create`、`user_plans_members_delete` 计入通过）；本轮把其余 40 行逐项核对到有通过用例后更新为 **117 项全部通过**。`development/tests/fixtures/admin-write-parity-stage3-r2.md` 已按实测补写每行的网页响应、MCP 结果、审计来源与对应用例名。
+- 受影响回归合并跑：`npm test -- mcp-admin-stage3 plan-admin-stage3 plan-redeem tickets-notices site-settings d1-registration mcp-stage2 d1-mail parity-batch2` 退出 0，9 文件、121 项通过。
+- 静态与 CI：`node_modules/.bin/tsc -b` 退出 0（TypeScript 0 错误）。`node development/scripts/check-admin-actions.mjs` 退出 0（194 项）。`check-admin-executor-boundary.mjs` 退出 0（5 条已记录例外、0 条未解析）。`check-admin-permission-expansion.mjs` 退出 0（95 项扩权均有锁定测试）。`npm run check:patterns` 退出 0。`git diff --check` 退出 0。均在 loop1 无 `.dev.vars` 环境。
+- 全量 `npm test` 退出 0：**109 文件全部通过、838 项通过、1 项跳过**（上一轮为 105 文件 799 项，本轮新增两处补测与既有文件增长的合计）。日志 `/tmp/r2-cmd2-full.log`。运行前无 `.dev.vars`。
+- Playwright：`CHROMIUM_PATH=/usr/bin/chromium node development/test-e2e.mjs subpanel-mcp.spec.ts` 退出 0，Chromium 2 项通过（全授权 SDK 目录与撤销，读权重连）。启动前确认 4173/49157 空闲，脚本清理本地 D1、重放至 0058 并插入七个就绪标志。日志 `/tmp/r2-cmd2-browser.log`。运行后按 §4 删除 `.dev.vars`；本次流程未变，截图已用 `git checkout` 还原为原图。
+- 依赖记录（合 main 前不变）：本分支基底 `a6b4896` 的映射 fixture 仍含 6 个 P1/P2 未登记入口（`site_assets_upload`、`system_domains_check_create`、`system_domains_configuration_update`、`system_domains_platform_inventory_list`、`system_domains_removal_ticket_create`、`system_domains_retire_create`），`existingUnregisteredActions` 保持 6，未在本分支注册，留待协调员合 main 时对账。
+- 未提交、未推送、未部署；未动生产 Worker／D1／secrets。
+
+DONE-STAGE3-R2
+
 ## 生产侧待补做
 
 - 全量验收通过后，由协调员备份生产 D1、核对生产迁移记录并按顺序单文件应用 `0056_admin_test_deliveries.sql`、`0057_admin_mail_jobs.sql`、`0058_compile_job_creation_audit.sql`。

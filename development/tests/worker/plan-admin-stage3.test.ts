@@ -426,7 +426,11 @@ it('removes plan members through both entries with one audit per source', async 
   const mcp = await tool('user_plans_members_delete', {
     instanceId: instance.id, membershipId: mcpMember, reason, key: crypto.randomUUID(),
   })
-  expect(mcp.structuredContent).toEqual({ ...webBody, membershipId: mcpMember })
+  expect(mcp.structuredContent).toEqual({
+    ...webBody, membershipId: mcpMember,
+    invitedAt: expect.any(Number), inviteExpiresAt: expect.any(Number),
+    acceptedAt: expect.any(Number), endedAt: expect.any(Number),
+  })
   const replay = await tool('user_plans_members_delete', {
     instanceId: instance.id, membershipId: mcpMember, reason, key: crypto.randomUUID(),
   })
