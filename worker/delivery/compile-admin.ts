@@ -112,15 +112,16 @@ export async function listCompileItems(db: D1Database, id: string) {
   return { items: results }
 }
 
-export async function runCompilePage(env: DataEnv, id: string) {
+export async function runCompilePage(env: DataEnv, id: string, audit: D1PreparedStatement) {
   const db = env.DB
   const started = Date.now()
   const lease = crypto.randomUUID()
-  const job = await db.prepare(`UPDATE compile_jobs SET lease=?, lease_until=?, status='running', updated_at=?
+  const [claimed] = await db.batch<Job>([db.prepare(`UPDATE compile_jobs SET lease=?, lease_until=?, status='running', updated_at=?
     WHERE id=? AND status IN ('queued','running')
       AND json_type(operation_json, '$.input.templateId')='text'
       AND coalesce(json_extract(operation_json,'$.input.action'),'') NOT IN ('copy','transfer') AND (lease_until IS NULL OR lease_until <= ?)
-    RETURNING *`).bind(lease, started + leaseMs, new Date(started).toISOString(), id, started).first<Job>()
+    RETURNING *`).bind(lease, started + leaseMs, new Date(started).toISOString(), id, started), audit])
+  const job = claimed.results[0]
   if (!job) {
     const existing = await getCompileJob(db, id)
     rejectRetiredAction(existing.action)
@@ -129,13 +130,13 @@ export async function runCompilePage(env: DataEnv, id: string) {
   return { job: await runBatchPage(env, job, lease, started) }
 }
 
-export async function cancelCompileJob(db: D1Database, id: string) {
-  const result = await db.prepare(`UPDATE compile_jobs SET status='cancelled', lease=NULL, lease_until=NULL, updated_at=?,
+export async function cancelCompileJob(db: D1Database, id: string, audit: D1PreparedStatement) {
+  const [result] = await db.batch([db.prepare(`UPDATE compile_jobs SET status='cancelled', lease=NULL, lease_until=NULL, updated_at=?,
       compiled=CASE WHEN operation_json IS NULL THEN compiled ELSE (
         SELECT count(*) FROM compile_job_items WHERE job_id=? AND outcome='applied') END,
       failures=CASE WHEN operation_json IS NULL THEN failures ELSE (
         SELECT count(*) FROM compile_job_items WHERE job_id=? AND outcome='failed') END
-    WHERE id=? AND status IN ('queued','running')`).bind(new Date().toISOString(), id, id, id).run()
+    WHERE id=? AND status IN ('queued','running')`).bind(new Date().toISOString(), id, id, id), audit])
   const job = await getCompileJob(db, id)
   if (!result.meta.changes && job.status !== 'cancelled') throw apiError(409, 'COMPILE_JOB_UNAVAILABLE', '任务已结束')
   return { job }

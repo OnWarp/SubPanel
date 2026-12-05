@@ -400,4 +400,47 @@ it('uses the public probe for delegated verification and freezes both primary up
   ])
   expect(audits.results.every(row => JSON.parse(row.detail).source === 'mcp')).toBe(true)
   expect(JSON.stringify(audits.results)).not.toContain(challenge.nonce)
+
+  const lastAudit = await db.prepare('SELECT max(rowid) AS last FROM audit_logs').first<number>('last')
+  const collection = '/api/admin/system/domains/panel'
+  const webWrite = (path: string, method: string, body: unknown) =>
+    fetchApi(path, withCookie(cookie, jsonRequest(body, { method })))
+  const webHost = 'web-domain.example'
+  const webCreated = await webWrite(collection, 'POST', { hostname: webHost })
+  expect(webCreated.status).toBe(201)
+  const webBinding = (await webCreated.json<Binding>()).domain
+  expect(webBinding).toMatchObject({ enabled: false, verificationStatus: 'pending' })
+  const webPath = `${collection}/${webBinding.id}`
+  const webIssued = await webWrite(webPath + '/challenge', 'POST', {})
+  expect(webIssued.status).toBe(200)
+  expect(webIssued.headers.get('cache-control')).toBe('no-store')
+  const webChallenge = (await webIssued.json<{ challenge: { nonce: string; challengeId: string } }>()).challenge
+  expect(webChallenge).toMatchObject({ nonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), challengeId: expect.any(String) })
+  const webProof = await exports.default.fetch('https://' + webHost + DOMAIN_VERIFY_PATH + '?challenge=' + webChallenge.nonce)
+  expect(webProof.status).toBe(200)
+  const webVerified = await webWrite(webPath + '/verify', 'POST', { proof: await webProof.json() })
+  expect(webVerified.status).toBe(200)
+  expect(await webVerified.json()).toMatchObject({ domain: { verificationStatus: 'verified', enabled: false } })
+  const webUpdated = await webWrite(webPath, 'PATCH', { enabled: true, note: 'candidate' })
+  expect(webUpdated.status).toBe(200)
+  expect(await webUpdated.json()).toMatchObject({ domain: { enabled: true, isPrimary: false, note: 'candidate' } })
+  const current = await settings.get()
+  const webSettings = await webWrite('/api/admin/site/settings', 'PATCH', { version: current.version, primaryDomainId: webBinding.id })
+  expect(webSettings.status).toBe(200)
+  expect(webSettings.headers.get('etag')).toBe(`"${current.version + 1}"`)
+  expect(await webSettings.json()).toMatchObject({ settings: { primaryDomainId: webBinding.id, version: current.version + 1 } })
+  const webPrimary = await webWrite(`${collection}/${oldPrimary.id}/primary`, 'POST', {})
+  expect(webPrimary.status).toBe(200)
+  expect(await webPrimary.json()).toMatchObject({ domain: { id: oldPrimary.id, isPrimary: true }, refreshList: true })
+  const webRemoved = await fetchApi(webPath, withCookie(cookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }))
+  expect(webRemoved.status).toBe(204)
+  expect(await webRemoved.text()).toBe('')
+  const webAudits = await db.prepare(`SELECT action,detail FROM audit_logs WHERE rowid > ? AND
+    (target_id=? OR action IN ('domain.primary','site.settings.update')) ORDER BY action`)
+    .bind(lastAudit, webBinding.id).all<{ action: string; detail: string }>()
+  expect(webAudits.results.map(row => ({ action: row.action, source: JSON.parse(row.detail).source }))).toEqual(
+    ['domain.challenge', 'domain.create', 'domain.delete', 'domain.primary', 'domain.update', 'domain.verify', 'site.settings.update']
+      .map(action => ({ action, source: 'web' })),
+  )
+  expect(JSON.stringify(webAudits.results)).not.toContain(webChallenge.nonce)
 })

@@ -472,6 +472,8 @@ it('separates delegated drafts from release and keeps application downloads behi
   expect(categoryResponse.status).toBe(201)
   const { category: temporaryCategory } = await categoryResponse.json<{ category: { id: number } }>()
   const temporary = (await tool<{ category: { id: number } }>('kb_categories_create', { key: 'temporary-category', name: '委托临时分类' })).structuredContent!.category
+  expect(temporaryCategory).toMatchObject({ name: '网页临时分类' })
+  expect(temporary).toMatchObject({ name: '委托临时分类' })
   const edit = { name: '已编辑临时分类' }
   const edited = await call(cookie, 'PUT', categories + '/' + temporaryCategory.id, edit)
   expect(edited.status).toBe(200)
@@ -490,6 +492,29 @@ it('separates delegated drafts from release and keeps application downloads behi
     const webDraft = await webCreate.json<Record<string, { id: string | number }>>()
     const draftInput = 'title' in input ? { ...input, title: '委托' + input.title } : { ...input, name: '委托' + input.name }
     const mcpDraft = (await tool<Record<string, { id: string | number }>>(name + '_create', { ...draftInput, key: name + '-to-delete' })).structuredContent!
+    const webId = webDraft[field].id
+    const mcpId = mcpDraft[field].id
+    const expected = 'title' in input ? { title: input.title } : { name: input.name }
+    expect(webDraft).toMatchObject({ [field]: expected })
+    expect(mcpDraft).toMatchObject({ [field]: 'title' in draftInput ? { title: draftInput.title } : { name: draftInput.name } })
+
+    const update = 'title' in input ? { title: '更新后的草稿' } : { ...input, name: '更新后的应用' }
+    const webUpdate = await call(cookie, 'PUT', path + '/' + webId, update)
+    expect(webUpdate.status).toBe(200)
+    const updatedFields = 'title' in update ? { title: update.title } : { name: update.name, enabled: false }
+    expect(await webUpdate.json()).toMatchObject({ [field]: { id: webId, ...updatedFields } })
+    expect((await tool(name + '_update', { ...update, id: mcpId })).structuredContent)
+      .toMatchObject({ [field]: { id: mcpId, ...updatedFields } })
+
+    if (name === 'apps') {
+      const webEnabled = await call(cookie, 'POST', path + '/' + webId + '/enabled', { enabled: true })
+      expect(webEnabled.status).toBe(200)
+      expect(await webEnabled.json()).toMatchObject({ app: { id: webId, enabled: true } })
+      const enabledAudits = await db.prepare(`SELECT target_id, json_extract(detail,'$.source') AS source
+        FROM audit_logs WHERE action='apps_enabled' AND target_id IN (?,?) ORDER BY source`).bind(appId, webId).all()
+      expect(enabledAudits.results).toEqual([{ target_id: appId, source: 'mcp' }, { target_id: webId, source: 'web' }])
+    }
+
     const remove = await call(cookie, 'DELETE', path + '/' + webDraft[field].id)
     expect(remove.status).toBe(204)
     expect(await remove.text()).toBe('')
@@ -498,7 +523,12 @@ it('separates delegated drafts from release and keeps application downloads behi
   }
   expect((await call(cookie, 'DELETE', categories + '/' + temporaryCategory.id)).status).toBe(204)
   expect((await tool('kb_categories_delete', { id: temporary.id })).structuredContent).toEqual({ ok: true })
-  for (const action of ['notices_delete', 'kb_articles_delete', 'apps_delete', 'kb_categories_delete', 'kb_categories_update']) {
+  for (const action of [
+    'notices_create', 'notices_update', 'notices_delete',
+    'kb_articles_create', 'kb_articles_update', 'kb_articles_delete',
+    'apps_create', 'apps_update', 'apps_delete',
+    'kb_categories_create', 'kb_categories_delete', 'kb_categories_update',
+  ]) {
     const writes = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
       FROM audit_logs WHERE action=? AND rowid>? ORDER BY source`).bind(action, beforeDraftWrites).all()
     expect(writes.results, action).toEqual([{ source: 'mcp' }, { source: 'web' }])

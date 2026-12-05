@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 
 const root = new URL('../..', import.meta.url)
 const current = JSON.parse(readFileSync(new URL('development/tests/fixtures/admin-tools.json', root), 'utf8'))
-const baseline = JSON.parse(execFileSync('git', ['show', 'HEAD:development/tests/fixtures/admin-tools.json'], {
-  cwd: root, encoding: 'utf8',
-}))
+const gitOptions = { cwd: root, encoding: 'utf8' }
+const baselineRef = process.env.SUBPANEL_ADMIN_PERMISSIONS_BASE
+  ?? execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], gitOptions).trim()
+const baseline = JSON.parse(execFileSync('git', ['show', `${baselineRef}:development/tests/fixtures/admin-tools.json`], gitOptions))
 const lockFile = new URL('development/tests/worker/admin-permission-expansion.test.ts', root)
 const locked = new Map()
 for (const match of readFileSync(lockFile, 'utf8').matchAll(/\['([a-z][a-z0-9_]*)',\s*'([^']*)',\s*'(read|write|high)',\s*'(safe|idempotency_key|approval)'\]/g)) {

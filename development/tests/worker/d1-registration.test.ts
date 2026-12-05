@@ -707,6 +707,11 @@ it('issues invitations through both entries with one audit and one-time panel de
   const platforms = { platforms: [{ platform: 'auto', displayName: '自动', enabled: true, sortOrder: 0, renderer: 'auto' }] }
   await compare('/system/subscription-platforms', 'PUT', 'system_subscription_platforms_update',
     platforms, platforms, platforms)
+  for (const setting of ['user-navigation', 'home-shortcuts', 'subscription-platforms']) {
+    const audits = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+      FROM audit_logs WHERE action=? ORDER BY source`).bind('put.system.' + setting).all()
+    expect(audits.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  }
 
   for (const [path, name, input] of [
     ['/system/domains', 'system_domains_list', {}],
@@ -719,9 +724,21 @@ it('issues invitations through both entries with one audit and one-time panel de
   ] as const) {
     const webResult = await admin(path, 'GET')
     expect(webResult.status).toBe(200)
-    const webBody = await webResult.json<{ settings?: { version: number } }>()
-    expect((await call(name, input)).structuredContent).toEqual(webBody)
-    if (webBody.settings) expect(webResult.headers.get('etag')).toBe(JSON.stringify(String(webBody.settings.version)))
+    const webBody = await webResult.json<{ settings?: Record<string, unknown> }>()
+    const delegated = (await call(name, input)).structuredContent
+    if (name === 'site_settings_list') {
+      const { logoAssetId, logoDarkAssetId, faviconAssetId, accentColor, supportUrl, contactEmail,
+        footerText, defaultLocale, indexingEnabled, trustedProxies, ...mcpSettings } = webBody.settings!
+      expect({ logoAssetId, logoDarkAssetId, faviconAssetId, accentColor, supportUrl, contactEmail,
+        footerText, defaultLocale, indexingEnabled, trustedProxies }).toEqual({
+        logoAssetId: null, logoDarkAssetId: null, faviconAssetId: null, accentColor: '', supportUrl: '', contactEmail: '',
+        footerText: '', defaultLocale: 'zh-CN', indexingEnabled: false, trustedProxies: [],
+      })
+      expect(delegated).toEqual({ settings: mcpSettings })
+      expect(webResult.headers.get('etag')).toBe(JSON.stringify(String(mcpSettings.version)))
+    } else {
+      expect(delegated).toEqual(webBody)
+    }
   }
 
 })

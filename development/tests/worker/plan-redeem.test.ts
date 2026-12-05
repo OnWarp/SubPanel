@@ -9,6 +9,8 @@ import { normalizeCode } from '../../../shared/redemption-code'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groups from '../../../migrations/0032_group_metadata.sql?raw'
+import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
+import { tokenDigest } from '../../../worker/mcp/oauth'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
@@ -385,7 +387,9 @@ it('adds traffic, preserves the receipt on replay and revokes without returning 
   expect(revoked.status).toBe(200)
   const retry = await call(path, adminCookie, revoke)
   expect(retry.status).toBe(200)
-  expect(await retry.json()).toEqual(await revoked.json())
+  const webGrant = await revoked.json<{ id: string; bytes: number; revokeReason: string }>()
+  expect(await retry.json()).toEqual(webGrant)
+  expect(webGrant).toMatchObject({ id: effect.grantId, bytes: 512, revokeReason: revoke.reason })
   expect((await call(path, adminCookie, { ...revoke, idempotencyKey: crypto.randomUUID() })).status).toBe(409)
   const replay = await call('/api/me/redeem', member.cookie, body)
   expect(replay.status).toBe(200)
@@ -393,6 +397,42 @@ it('adds traffic, preserves the receipt on replay and revokes without returning 
   const detail = await call(`/api/me/plans/${target}`, member.cookie, undefined, 'GET')
   expect(await detail.json()).toMatchObject({ plan: { quotaBytes: 2 * 1024 ** 3, trafficGrants: [{ id: effect.grantId, effective: false }] } })
   expect((await counts(pack.id)).used).toBe(1)
+
+  const secondPack = await issue(definition.id, { purpose: 'traffic', trafficBytes: 512 })
+  const second = await call('/api/me/plans/redeem', member.cookie, {
+    code: secondPack.code, idempotencyKey: crypto.randomUUID(), targetInstanceId: target,
+  })
+  expect(second.status).toBe(201)
+  const { effect: { grantId } } = await second.json<{ effect: { grantId: string } }>()
+  await run(mcpMigration)
+  const resource = 'http://127.0.0.1:49158/mcp'
+  const token = 'e'.repeat(64)
+  const now = Date.now()
+  await db.batch([
+    db.prepare(`INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)
+      ON CONFLICT(key) DO UPDATE SET value='true'`).bind(new Date(now).toISOString()),
+    db.prepare(`INSERT INTO mcp_grants (id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+      SELECT 'traffic-parity', id, session_version, 'subpanel-sdk-local', ?, '["traffic_grants.revoke"]', '{"users":"all"}', ?, ?
+      FROM users WHERE id=?`).bind(resource, now + 300_000, now, actor),
+    db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'traffic-parity','access',?)")
+      .bind(await tokenDigest(token), now + 300_000),
+  ])
+  const args = { grantId, reason: revoke.reason, key: crypto.randomUUID() }
+  async function revokeThroughMcp() {
+    const response = await app.fetch(new Request(resource, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'traffic_grants_revoke', arguments: args } }),
+    }), bindings)
+    expect(response.status).toBe(200)
+    return (await response.json<{ result: { structuredContent?: object } }>()).result.structuredContent
+  }
+  const delegated = await revokeThroughMcp()
+  expect(delegated).toEqual({ ...webGrant, id: grantId, revokedAt: expect.any(Number) })
+  expect(await revokeThroughMcp()).toEqual(delegated)
+  const audits = await db.prepare(`SELECT target_id, json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE action='plan.traffic_grant.revoke' ORDER BY rowid`).all()
+  expect(audits.results).toEqual([{ target_id: effect.grantId, source: 'web' }, { target_id: grantId, source: 'mcp' }])
 })
 
 it.each([

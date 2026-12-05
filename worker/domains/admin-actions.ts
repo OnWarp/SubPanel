@@ -6,10 +6,10 @@ import { apiError } from '../platform/api-error.js'
 import { readCryptoMaterial, signHmac } from '../platform/crypto.js'
 import { requireInBatch } from '../plans/service.js'
 import { applyDomainApproval, domainApproval, domainApprovalPermissions } from './admin-approval.js'
-import { issueDomainChallenge, verifyDomain } from './verification.js'
+import { issueDomainChallenge, verifyDomain, type ChallengeMethod, type VerifyDomainOptions } from './verification.js'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { activePlanGuard, planAudit, requireGlobalScope, runIdempotent } from '../plans/admin-runtime.js'
-import { DomainService, getDomainRestrictionEnabled, type DomainBinding } from './domain-service.js'
+import { DomainService, getDomainRestrictionEnabled, type AccessScope, type DeleteContext, type DomainBinding } from './domain-service.js'
 
 const purpose = z.enum(['panel', 'subscription'])
 const health = z.enum(['pending', 'verified', 'failed'])
@@ -25,6 +25,11 @@ const binding = z.strictObject({
   verifiedAt: z.string().nullable(),
   lastCheckAt: z.string().nullable(),
   lastCheckError: z.string().nullable(),
+  lastCheckResult: z.string().nullable(),
+  accessScope: z.enum(['panel', 'subscription', 'both']),
+  verificationMethod: z.string(),
+  retiredAt: z.string().nullable(),
+  status: z.enum(['pending', 'verified', 'failed', 'retired']),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -105,12 +110,18 @@ export const domainsCreate = defineAdminAction({
 export const domainsUpdate = defineAdminAction({
   id: 'system_domains_update', title: '修改域名绑定', description: '修改备注、启用或停用域名，首次启用会成为主域时需要审批',
   permission: domainApprovalPermissions.system_domains_update, risk: 'high', retry: 'approval',
-  input: target.extend({ ...domainPatch.shape, approvalId: approvalIdInput })
-    .refine(({ note, enabled }) => note !== undefined || enabled !== undefined),
-  output: z.strictObject({ domain: binding.optional(), autoPrimary: z.boolean().optional(), ...previewFields }),
+  input: target.extend({ ...domainPatch.shape, approvalId: approvalIdInput }),
+  output: z.strictObject({
+    domain: binding.optional(), autoPrimary: z.boolean().optional(),
+    warning: z.literal('SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE').optional(), ...previewFields,
+  }),
   async handler(context, { purpose, id, approvalId, ...patch }) {
     requireGlobalScope(context.userScope)
     const service = new DomainService(context.env.DB)
+    const { accessScope } = (context.webInput ?? {}) as { accessScope?: AccessScope }
+    if (patch.note === undefined && patch.enabled === undefined && accessScope === undefined) {
+      throw apiError(400, 'VALIDATION_FAILED', '操作参数无效')
+    }
     let guard = activePlanGuard(context)
     if (context.grantId && (patch.enabled === true || approvalId)) {
       const currentPrimary = await service.getPrimary(purpose)
@@ -123,7 +134,7 @@ export const domainsUpdate = defineAdminAction({
           'EXISTS (SELECT 1 FROM domain_bindings WHERE purpose=? AND is_primary=1)', purpose))
       }
     }
-    return applyDomainApproval(() => service.update(purpose, id, patch, guard,
+    return applyDomainApproval(() => service.update(purpose, id, { ...patch, accessScope }, guard,
       (before, after, detail, conditional) => auditDomain(context, 'update', before, after, detail, conditional)))
   },
 })
@@ -144,7 +155,7 @@ export const domainsDelete = defineAdminAction({
       if (approval.preview) return approval.preview
       guard = approval.statements
     }
-    await applyDomainApproval(() => service.delete(purpose, id, guard,
+    await applyDomainApproval(() => service.delete(purpose, id, context.webInput as DeleteContext | undefined, guard,
       (before, after, detail, conditional) => auditDomain(context, 'delete', before, after, detail, conditional)))
     return { ok: true as const }
   },
@@ -179,13 +190,16 @@ export const domainsChallenge = defineAdminAction({
   id: 'system_domains_challenge_create', title: '签发域名验证挑战',
   description: '签发两分钟挑战，用返回的 nonce 请求该绑定域名的公开验证探针',
   permission: 'domains.verify', risk: 'write', retry: 'idempotency_key', input: target.extend({ key }),
-  output: z.strictObject({ challenge: challengeSummary.extend({ nonce: z.string() }) }),
+  output: z.strictObject({ challenge: challengeSummary.extend({
+    nonce: z.string(), method: z.enum(['http', 'dns_txt', 'platform']).optional(),
+    recordName: z.string().optional(), recordValue: z.string().optional(),
+  }) }),
   async handler(context, { purpose, id, key }) {
     requireGlobalScope(context.userScope)
     const { DB: db, DATA } = context.env
     const before = await new DomainService(db).get(purpose, id)
     if (!context.grantId) {
-      const challenge = await issueDomainChallenge(db, purpose, id, [], {
+      const challenge = await issueDomainChallenge(db, purpose, id, context.webInput as ChallengeMethod | undefined, [], {
         statements: summary => [auditDomain(context, 'challenge', before, before, summary)],
       })
       return { challenge }
@@ -195,7 +209,7 @@ export const domainsChallenge = defineAdminAction({
     const result = await runIdempotent(context, 'system_domains_challenge_create', key, { purpose, id }, challengeSummary, async insert => {
       const challengeId = crypto.randomUUID()
       const nonce = await nonceFor(challengeId)
-      const result = await issueDomainChallenge(db, purpose, id, activePlanGuard(context), {
+      const result = await issueDomainChallenge(db, purpose, id, 'http', activePlanGuard(context), {
         id: challengeId, nonce,
         statements: summary => [...insert(summary), auditStatement(db, context.principal.id, 'domain.challenge', 'domain_binding', id,
           { ...summary, purpose, hostname: before.hostname, ...planAudit(context) })],
@@ -215,7 +229,8 @@ export const domainsVerify = defineAdminAction({
   async handler(context, { purpose, id, ...input }) {
     requireGlobalScope(context.userScope)
     const before = await new DomainService(context.env.DB).get(purpose, id)
-    const { domain, failure } = await verifyDomain(context.env, purpose, id, input, activePlanGuard(context),
+    const { domain, failure } = await verifyDomain(context.env, purpose, id, input,
+      context.webInput as VerifyDomainOptions | undefined, activePlanGuard(context),
       (after, conditional) => auditDomain(context, 'verify', before, after, {}, conditional))
     if (failure) throw apiError(422, 'VERIFY_FAILED', '域名验证失败', { reason: failure })
     return { domain }

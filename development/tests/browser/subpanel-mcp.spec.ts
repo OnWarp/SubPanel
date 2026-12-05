@@ -36,6 +36,7 @@ const test = base.extend<{ oauthCallback: void }>({
 })
 
 test('authorizes an SDK connection, verifies the tool catalog and refuses a revoked connection', async ({ page, baseURL }) => {
+  test.setTimeout(90_000)
   await runSdkScenario(page, baseURL!, false)
 })
 
@@ -314,8 +315,17 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   }, '批量订阅变更审批', '确认提交批量变更', 'compile-batch')
   expect(batch.structuredContent).toMatchObject({ created: true, job: { id: expect.any(String), status: 'queued', total: 1 } })
   const { job: mcpJob } = batch.structuredContent as { job: { id: string; status: string; total: number } }
-  const webPreview = await post('/api/admin/compile-jobs/batch/preview', selection)
-  const confirmation = { ...selection, previewId: webPreview.previewId, fingerprint: webPreview.fingerprint }
+  const { invite: webInvite } = await post('/api/admin/invites', {})
+  const webUsername = `compile-web-${Date.now()}`
+  const webRegistration = await api('/api/register', 'POST', {
+    username: webUsername, email: `${webUsername}@example.com`, inviteCode: webInvite.code, password,
+  })
+  expect(webRegistration.status()).toBe(201)
+  const { user: webUser } = await webRegistration.json()
+  expect((await api('/api/login', 'POST', { username: 'admin', password })).ok()).toBe(true)
+  const webSelection = { ...selection, ids: [webUser.id] }
+  const webPreview = await post('/api/admin/compile-jobs/batch/preview', webSelection)
+  const confirmation = { ...webSelection, previewId: webPreview.previewId, fingerprint: webPreview.fingerprint }
   const submitWeb = () => api('/api/admin/compile-jobs/batch', 'POST', confirmation)
   const webBatch = await submitWeb()
   expect(webBatch.status()).toBe(201)
@@ -328,7 +338,9 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const exported = await call('compile_jobs_items_list', { jobId: mcpJob.id })
   const webItems = await page.request.get(`/api/admin/compile-jobs/${webJob.id}/items`)
   expect(webItems.status()).toBe(200)
-  expect(exported.structuredContent).toEqual(await webItems.json())
+  expect(await webItems.json()).toEqual({
+    items: [{ id: webUser.id, outcome: null, errorCode: null, copyId: null }],
+  })
   expect(exported.structuredContent).toEqual({
     items: [{ id: user.id, outcome: null, errorCode: null, copyId: null }],
   })
@@ -342,6 +354,30 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect(JSON.parse(jobAudits[0].detail)).toMatchObject({ source })
   }
 
+  const webRun = await api(`/api/admin/compile-jobs/${webJob.id}/run`, 'POST')
+  expect(webRun.status()).toBe(200)
+  const completedJob = { status: 'completed', total: 1, compiled: 1, failures: 0, processed: 1, busy: 0 }
+  expect(await webRun.json()).toMatchObject({ job: { id: webJob.id, ...completedJob } })
+  const mcpRun = await call('compile_jobs_run', { jobId: mcpJob.id })
+  expect(mcpRun.structuredContent).toMatchObject({ job: { id: mcpJob.id, ...completedJob } })
+  const webRunItems = await page.request.get(`/api/admin/compile-jobs/${webJob.id}/items`)
+  expect(webRunItems.status()).toBe(200)
+  expect(await webRunItems.json()).toEqual({
+    items: [{ id: webUser.id, outcome: 'applied', errorCode: null, copyId: null }],
+  })
+  expect((await call('compile_jobs_items_list', { jobId: mcpJob.id })).structuredContent).toEqual({
+    items: [{ id: user.id, outcome: 'applied', errorCode: null, copyId: null }],
+  })
+  const runAudit = await page.request.get('/api/admin/audit-logs?pageSize=100')
+  expect(runAudit.status()).toBe(200)
+  const { logs: runLogs } = await runAudit.json() as { logs: typeof logs }
+  for (const [job, source] of [[mcpJob, 'mcp'], [webJob, 'web']] as const) {
+    const jobAudits = runLogs.filter(log => log.target_id === job.id)
+    expect(jobAudits.map(log => log.action).sort()).toEqual(['compile_job.run', 'subscription_batch.created'])
+    expect(JSON.parse(jobAudits.find(log => log.action === 'compile_job.run')!.detail)).toMatchObject({ source })
+  }
+
+  expect((await api(`/api/admin/users/${webUser.id}`, 'DELETE')).ok()).toBe(true)
   expect((await api(`/api/admin/users/${user.id}`, 'DELETE')).ok()).toBe(true)
 
   await page.goto('/system/agent')

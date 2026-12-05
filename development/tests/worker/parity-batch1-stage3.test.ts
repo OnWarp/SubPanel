@@ -22,6 +22,7 @@ const permissions = [
   'mail.reminders.write',
   'catalog.groups.create', 'catalog.groups.update', 'catalog.groups.delete',
   'catalog.sources.create', 'catalog.sources.update',
+  'compile_jobs.run', 'compile_jobs.cancel',
 ]
 const ssLine = (name: string) => `ss://${btoa(`aes-128-gcm:${secret}`)}@ss.example.com:8388#${encodeURIComponent(name)}`
 
@@ -101,6 +102,52 @@ it('preserves reminder days across web and MCP with one audit per entry', async 
   const delegated = await tool('system_reminders_update', { reminder_days: 14 })
   expect(delegated.structuredContent).toEqual({ reminder_days: 14 })
   expect(await auditSources('system_reminders_update')).toEqual(['mcp', 'web'])
+})
+
+it.each([
+  { command: 'run', status: 'completed', total: 0, compiled: 0 },
+  { command: 'cancel', status: 'cancelled', total: 2, compiled: 1 },
+])('audits a compile job $command once per entry', async ({ command, status, total, compiled }) => {
+  const cookie = await login()
+  const action = `compile_job.${command}`
+  for (const source of ['web', 'mcp']) {
+    const id = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await db.prepare(`INSERT INTO compile_jobs (id,actor_user_id,platform,operation_json,total,created_at,updated_at)
+      VALUES (?, 'usr_1', 'auto', ?, ?, ?, ?)`).bind(id,
+      JSON.stringify({ input: { action: 'assign', templateId: 'plan-fixture' } }), total, now, now).run()
+    if (command === 'cancel') {
+      await db.prepare(`INSERT INTO compile_job_items (job_id,subscription_id,outcome)
+        VALUES (?, 'sub_1', 'applied'), (?, 'sub_2', NULL)`).bind(id, id).run()
+    }
+    const invoke = async () => {
+      if (source === 'mcp') return (await tool(`compile_jobs_${command}`, { jobId: id }))?.structuredContent
+      const response = await adminApi(cookie, `/compile-jobs/${id}/${command}`)
+      expect(response.status).toBe(200)
+      return response.json()
+    }
+    expect(await invoke()).toEqual({ job: {
+      id, platform: 'auto', action: 'assign', planId: null, groupId: null, status, total,
+      compiled, cacheHits: 0, skipped: 0, failures: 0, processed: compiled,
+      lastFailureId: null, errorCode: null, createdAt: now, updatedAt: expect.any(String),
+      durationMs: expect.any(Number), busy: 0,
+    } })
+    if (command === 'cancel') {
+      expect(await invoke()).toMatchObject({ job: { id, status, compiled } })
+      const outcomes = await db.prepare('SELECT outcome FROM compile_job_items WHERE job_id=? ORDER BY subscription_id').bind(id).all()
+      expect(outcomes.results).toEqual([{ outcome: 'applied' }, { outcome: null }])
+    } else if (source === 'web') {
+      const replay = await adminApi(cookie, `/compile-jobs/${id}/run`)
+      expect(replay.status).toBe(409)
+      expect(await replay.json()).toMatchObject({ error: { code: 'COMPILE_JOB_UNAVAILABLE' } })
+    } else {
+      const replay = await call('compile_jobs_run', { jobId: id })
+      expect(replay).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('COMPILE_JOB_UNAVAILABLE') }] })
+    }
+    const logs = await db.prepare(`SELECT action,json_extract(detail,'$.source') AS source
+      FROM audit_logs WHERE target_id=?`).bind(id).all()
+    expect(logs.results).toEqual([{ action, source }])
+  }
 })
 
 it('preserves catalog group create, update and delete across web and MCP', async () => {

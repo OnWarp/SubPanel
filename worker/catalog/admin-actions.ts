@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
+import { auditStatement } from '../admin/audit.js'
 import {
   cancelCompileJob, getCompileJob, listCompileItems, listCompileJobs, previewCompileBatch, readCompileCapabilities,
   retryCompileJob, runCompilePage, submitCompileBatch,
@@ -786,9 +787,8 @@ export const runCompileJob = defineAdminAction({
   output: catalogResult,
   async handler(context, { jobId }) {
     requireCatalogScope(context)
-    const result = await runCompilePage(context.env, jobId)
-    await auditCatalog(context, 'compile_job.run', 'compile_job', jobId)
-    return result
+    return runCompilePage(context.env, jobId, auditStatement(context.env.DB, context.principal.id,
+      'compile_job.run', 'compile_job', jobId, planAudit(context), undefined, true))
   },
 })
 
@@ -803,9 +803,8 @@ export const cancelCompileJobAction = defineAdminAction({
   output: catalogResult,
   async handler(context, { jobId }) {
     requireCatalogScope(context)
-    const result = await cancelCompileJob(context.env.DB, jobId)
-    await auditCatalog(context, 'compile_job.cancel', 'compile_job', jobId)
-    return result
+    return cancelCompileJob(context.env.DB, jobId, auditStatement(context.env.DB, context.principal.id,
+      'compile_job.cancel', 'compile_job', jobId, planAudit(context), undefined, true))
   },
 })
 

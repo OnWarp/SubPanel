@@ -1,9 +1,10 @@
-import { applyD1Migrations } from 'cloudflare:test'
+import { applyD1Migrations, createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, expect, it, vi } from 'vitest'
 import { notificationEvents, notificationRuleSchema, renderNotification, validNotificationRule } from '../../../shared/notification-events'
 import { app } from '../../../worker/app'
 import { getOrCreateCryptoMaterial, randomToken } from '../../../worker/platform/crypto'
+import { tokenDigest } from '../../../worker/mcp/oauth'
 import { enqueueNotification } from '../../../worker/notifications/delivery'
 import { telegramChannel } from '../../../worker/notifications/telegram'
 import { orderedMigrationQueries } from './d1'
@@ -157,4 +158,82 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
   expect((await post(targetPaths[0] + '/verify')).status).toBe(200)
   expect((await post(targetPaths[0], { name: 'Target', address: '-44', connection_id: connectionId }, 'PUT')).status).toBe(200)
   expect((await post(targetPaths[0] + '/test')).status).toBe(409)
+
+  const permissions = [
+    'notifications.switch.write', 'notifications.connections.write', 'notifications.connections.verify',
+    'notifications.targets.write', 'notifications.targets.verify_or_test', 'notifications.rules.write',
+  ]
+  const access = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+  const grant = crypto.randomUUID()
+  const resource = new URL('http://127.0.0.1:49158/mcp')
+  const now = Date.now()
+  await db.batch([
+    db.prepare(`INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)
+      ON CONFLICT(key) DO UPDATE SET value='true'`).bind(new Date(now).toISOString()),
+    db.prepare(`INSERT INTO mcp_grants (id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+      SELECT ?,id,session_version,'subpanel-sdk-local',?,?, '{"users":"all"}',?,? FROM users WHERE username=?`)
+      .bind(grant, resource.href, JSON.stringify(permissions), now + 300_000, now, ADMIN_USERNAME),
+    db.prepare('INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,?,?,?)')
+      .bind(await tokenDigest(access), grant, 'access', now + 300_000),
+  ])
+
+  async function auditRows(action: string) {
+    const rows = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+      FROM audit_logs WHERE action=? ORDER BY rowid`).bind(action).all<{ source: string }>()
+    return rows.results.map(row => row.source)
+  }
+
+  async function compare(action: string, path: string, status: number, body: unknown, method: string,
+    args: Record<string, unknown>, expected: Record<string, unknown>, mcpExpected = expected, auditAction = action) {
+    const before = (await auditRows(auditAction)).length
+    const web = await post(path, body, method)
+    expect(web.status).toBe(status)
+    const webResult = await web.json<Record<string, unknown>>()
+    expect(webResult).toEqual(expected)
+    expect((await auditRows(auditAction)).slice(before)).toEqual(['web'])
+
+    const response = await app.fetch(new Request(resource, {
+      method: 'POST', headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: action, arguments: args } }),
+    }), bindings, createExecutionContext())
+    expect(response.status).toBe(200)
+    const { result } = await response.json<{ result: { isError?: boolean; structuredContent: Record<string, unknown> } }>()
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toEqual(mcpExpected)
+    expect((await auditRows(auditAction)).slice(before)).toEqual(['web', 'mcp'])
+    return [webResult, result.structuredContent]
+  }
+
+  const connectionInput = { name: 'Parity', secret_ref: reference }
+  const idResult = { id: expect.any(String) }
+  const ok = { ok: true }
+  const [webConnection, mcpConnection] = await compare('system_notifications_connections_create', '/connections', 201,
+    connectionInput, 'POST', { ...connectionInput, key: crypto.randomUUID() }, idResult)
+  const renamed = { ...connectionInput, name: 'Parity renamed' }
+  await compare('system_notifications_connections_update', `/connections/${webConnection.id}`, 200,
+    renamed, 'PUT', { ...renamed, id: mcpConnection.id }, ok)
+  await compare('system_notifications_connections_verify_create', `/connections/${webConnection.id}/verify`, 200,
+    {}, 'POST', { id: mcpConnection.id }, ok)
+  const targetInput = { name: 'Parity target', address: '-45' }
+  const [webTarget, mcpTarget] = await compare('system_notifications_targets_create', '/targets', 201,
+    { ...targetInput, connection_id: webConnection.id }, 'POST',
+    { ...targetInput, connection_id: mcpConnection.id, key: crypto.randomUUID() }, idResult)
+  const webPath = `/targets/${webTarget.id}`
+  await compare('system_notifications_targets_update', webPath, 200,
+    { ...targetInput, enabled: true, connection_id: webConnection.id }, 'PUT',
+    { ...targetInput, id: mcpTarget.id, enabled: true, connection_id: mcpConnection.id }, ok)
+  await compare('system_notifications_targets_rules_update', `${webPath}/rules/plan.created`, 200,
+    rule, 'PUT', { ...rule, id: mcpTarget.id, event: 'plan.created' }, ok)
+  await compare('notification_target_verify_or_test', `${webPath}/verify`, 200,
+    {}, 'POST', { id: mcpTarget.id, action: 'verify' }, ok, ok, 'notification_targets_verify')
+  const sentBefore = outbound.length
+  await compare('notification_target_verify_or_test', `${webPath}/test`, 200,
+    {}, 'POST', { id: mcpTarget.id, action: 'test', key: crypto.randomUUID() }, ok,
+    { ...ok, id: expect.any(String), status: 'sent', provider: 'telegram' })
+  expect(outbound.slice(sentBefore)).toEqual([
+    expect.objectContaining({ chat_id: '-45', text: 'SubPanel 通知测试' }),
+    expect.objectContaining({ chat_id: '-45', text: 'SubPanel 通知测试' }),
+  ])
+  await compare('system_notifications_switch_update', '/switch', 200,
+    { enabled: false }, 'PUT', { enabled: false }, { enabled: false })
 })

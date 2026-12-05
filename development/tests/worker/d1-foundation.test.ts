@@ -133,9 +133,9 @@ describe('D1 migrations', () => {
       '0034_subscription_platform_renderer.sql',
       '0035_user_profiles.sql',
       '0036_feature_permissions.sql',
-      '0054_admin_test_deliveries.sql',
-      '0055_admin_mail_jobs.sql',
-      '0056_compile_job_creation_audit.sql',
+      '0056_admin_test_deliveries.sql',
+      '0057_admin_mail_jobs.sql',
+      '0058_compile_job_creation_audit.sql',
     ])
 
     await applyMigrations(env.DB)

@@ -9223,6 +9223,20 @@
             },
             "nonce": {
               "type": "string"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "http",
+                "dns_txt",
+                "platform"
+              ]
+            },
+            "recordName": {
+              "type": "string"
+            },
+            "recordValue": {
+              "type": "string"
             }
           },
           "required": [
@@ -9340,6 +9354,38 @@
                 "null"
               ]
             },
+            "lastCheckResult": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accessScope": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription",
+                "both"
+              ]
+            },
+            "verificationMethod": {
+              "type": "string"
+            },
+            "retiredAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed",
+                "retired"
+              ]
+            },
             "createdAt": {
               "type": "string"
             },
@@ -9359,6 +9405,11 @@
             "verifiedAt",
             "lastCheckAt",
             "lastCheckError",
+            "lastCheckResult",
+            "accessScope",
+            "verificationMethod",
+            "retiredAt",
+            "status",
             "createdAt",
             "updatedAt"
           ],
@@ -9542,6 +9593,38 @@
                   "null"
                 ]
               },
+              "lastCheckResult": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "accessScope": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription",
+                  "both"
+                ]
+              },
+              "verificationMethod": {
+                "type": "string"
+              },
+              "retiredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed",
+                  "retired"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -9561,6 +9644,11 @@
               "verifiedAt",
               "lastCheckAt",
               "lastCheckError",
+              "lastCheckResult",
+              "accessScope",
+              "verificationMethod",
+              "retiredAt",
+              "status",
               "createdAt",
               "updatedAt"
             ],
@@ -9628,6 +9716,38 @@
                   "null"
                 ]
               },
+              "lastCheckResult": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "accessScope": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription",
+                  "both"
+                ]
+              },
+              "verificationMethod": {
+                "type": "string"
+              },
+              "retiredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed",
+                  "retired"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -9647,6 +9767,11 @@
               "verifiedAt",
               "lastCheckAt",
               "lastCheckError",
+              "lastCheckResult",
+              "accessScope",
+              "verificationMethod",
+              "retiredAt",
+              "status",
               "createdAt",
               "updatedAt"
             ],
@@ -9714,6 +9839,38 @@
                   "null"
                 ]
               },
+              "lastCheckResult": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "accessScope": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription",
+                  "both"
+                ]
+              },
+              "verificationMethod": {
+                "type": "string"
+              },
+              "retiredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed",
+                  "retired"
+                ]
+              },
               "createdAt": {
                 "type": "string"
               },
@@ -9733,6 +9890,11 @@
               "verifiedAt",
               "lastCheckAt",
               "lastCheckError",
+              "lastCheckResult",
+              "accessScope",
+              "verificationMethod",
+              "retiredAt",
+              "status",
               "createdAt",
               "updatedAt"
             ],
@@ -9855,6 +10017,38 @@
                 "null"
               ]
             },
+            "lastCheckResult": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accessScope": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription",
+                "both"
+              ]
+            },
+            "verificationMethod": {
+              "type": "string"
+            },
+            "retiredAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed",
+                "retired"
+              ]
+            },
             "createdAt": {
               "type": "string"
             },
@@ -9874,6 +10068,11 @@
             "verifiedAt",
             "lastCheckAt",
             "lastCheckError",
+            "lastCheckResult",
+            "accessScope",
+            "verificationMethod",
+            "retiredAt",
+            "status",
             "createdAt",
             "updatedAt"
           ],
@@ -10030,6 +10229,38 @@
                 "null"
               ]
             },
+            "lastCheckResult": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accessScope": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription",
+                "both"
+              ]
+            },
+            "verificationMethod": {
+              "type": "string"
+            },
+            "retiredAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed",
+                "retired"
+              ]
+            },
             "createdAt": {
               "type": "string"
             },
@@ -10049,6 +10280,11 @@
             "verifiedAt",
             "lastCheckAt",
             "lastCheckError",
+            "lastCheckResult",
+            "accessScope",
+            "verificationMethod",
+            "retiredAt",
+            "status",
             "createdAt",
             "updatedAt"
           ],
@@ -10056,6 +10292,10 @@
         },
         "autoPrimary": {
           "type": "boolean"
+        },
+        "warning": {
+          "type": "string",
+          "const": "SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE"
         },
         "state": {
           "type": "string",
@@ -10241,6 +10481,38 @@
                 "null"
               ]
             },
+            "lastCheckResult": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accessScope": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription",
+                "both"
+              ]
+            },
+            "verificationMethod": {
+              "type": "string"
+            },
+            "retiredAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed",
+                "retired"
+              ]
+            },
             "createdAt": {
               "type": "string"
             },
@@ -10260,6 +10532,11 @@
             "verifiedAt",
             "lastCheckAt",
             "lastCheckError",
+            "lastCheckResult",
+            "accessScope",
+            "verificationMethod",
+            "retiredAt",
+            "status",
             "createdAt",
             "updatedAt"
           ],

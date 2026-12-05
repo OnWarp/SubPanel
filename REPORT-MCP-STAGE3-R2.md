@@ -16,7 +16,7 @@
 
 - `worker/notifications/admin-actions.ts`、`worker/notifications/routes.ts`、`worker/activity/admin-actions.ts` 和邮件管理路由接入通知配置、验证及活动与提醒策略。
 - `worker/accounts/mail-secret-ref.ts`、`worker/accounts/email.ts`、`worker/system/mail-settings.ts` 与系统动作支持专用密钥引用和单次投递。
-- `worker/notifications/test-delivery.ts`、`worker/admin/mail-jobs.ts`、MCP 审批路由、审批面板、定时入口及迁移 `0054_admin_test_deliveries.sql`、`0055_admin_mail_jobs.sql` 支持可靠测试投递和群发任务。
+- `worker/notifications/test-delivery.ts`、`worker/admin/mail-jobs.ts`、MCP 审批路由、审批面板、定时入口及迁移 `0056_admin_test_deliveries.sql`、`0057_admin_mail_jobs.sql` 支持可靠测试投递和群发任务。
 
 - `worker/admin/admin-actions.ts`、`worker/admin/mail-schema.ts`、邮件管理路由及 `worker/system/admin-actions.ts` 接入模板、群发状态及邮件设置脱敏读取。
 
@@ -62,7 +62,7 @@
 
 §2.7 另增 `activity_events_list`、`activity_events_detail`、`overview_list`、`stats_list`、`jobs_expiry_reminders_create`、`shares_list`、`shares_create`、`shares_disable`、`shares_revoke`、`share_settings_list`、`share_settings_update`、`tickets_list`、`tickets_detail`、`tickets_replies`、`tickets_close`、`tickets_reopen`。
 
-登记后为 194 个操作。映射端点 207 条（原 206 条加上密码录入页）。`existingUnregisteredActions` 已清空。
+R2 登记后为 194 个操作，覆盖 R2 的 207 条映射。当前 rebase 工作树另含 6 条 P1/P2 待登记端点，映射文件共 213 条，`existingUnregisteredActions` 为 6 项。
 
 ## §5 验收
 
@@ -139,7 +139,7 @@
 - 直接比较 `1fb69a2` 的 `admin-tools.json` 和当前 fixture，结果为基线 99、当前 194、新增 95、变化 0、移除 0。
 - `npm run check:patterns` 退出码 0。单独运行 `check-admin-actions.mjs`、`check-admin-executor-boundary.mjs` 和 `check-admin-permission-expansion.mjs` 均退出码 0，分别核对 194 项注册、1 条例外且 0 条未解析、95 项权限锁定。浏览器实测覆盖 CI 的授权目录分页、只读委托拒绝写入、两入口套餐分配与批量撤销审批。
 - 无 `.dev.vars` 环境复跑 `npm run check` 退出码 0，TypeScript 0 错误、Oxlint 83 条警告，无 TS5033。`npm test -- development/tests/worker/tickets-notices.test.ts` 退出码 0，6 项通过。新增断言覆盖网页邮件设置返回原对象、MCP 切换 Resend 密钥引用、非法输入错误、管理日志投影、成功摘要与密钥读取均不泄露合成凭据。两次成功写入各一条审计。
-- 编译批量提交进一步补了网页 201／重放 200、两入口队列和下载逐项结果以及审计对照。新增 `migrations/0056_compile_job_creation_audit.sql`，让旧编译触发器只写无批量操作的任务，批量提交保留事务内带 web 或 mcp 来源的一条审计。SQLite 内存验证退出码 0，覆盖 2 种创建入口。全量 Vitest 结束后复跑 `node development/test-e2e.mjs subpanel-mcp.spec.ts`，应用本地 0056，退出码 0、Chromium 2 项通过。新增断言还覆盖确认同步网页 200、网页与 MCP 各一条来源可辨的审计，以及超长旧网页用户路径仍返回 404。日志 `/tmp/stage3-r2-close-browser-audit.log`。
+- 编译批量提交进一步补了网页 201／重放 200、两入口队列和下载逐项结果以及审计对照。新增 `migrations/0058_compile_job_creation_audit.sql`，让旧编译触发器只写无批量操作的任务，批量提交保留事务内带 web 或 mcp 来源的一条审计。SQLite 内存验证退出码 0，覆盖 2 种创建入口。全量 Vitest 结束后复跑 `node development/test-e2e.mjs subpanel-mcp.spec.ts`，应用本地 0056，退出码 0、Chromium 2 项通过。新增断言还覆盖确认同步网页 200、网页与 MCP 各一条来源可辨的审计，以及超长旧网页用户路径仍返回 404。日志 `/tmp/stage3-r2-close-browser-audit.log`。
 - 第一遍全量 `npm test` 退出码 1，105 个文件（103 通过、2 失败），799 项（796 通过、2 失败、1 跳过）。运行时无 `.dev.vars`。基础迁移夹具的预期漏了三个邮件表和对应迁移，已更新并接入 0056，专项复跑 11 项通过（退出码 0）。域名探针限流用例将 61 次并发全部算作同一分钟，实际得到 61 个 200，预期 60 个。旧用例隔离复跑退出码 0（1 项通过、21 项跳过）。现用已用完额度的两个相邻分钟窗口验证 404，另用新地址取签名，原有管理员 429 检查保留；新用例待复跑。
 - 对照缺口仍包括逐项核实全部 117 个非只读操作。排除权限锁定 fixture 后，按测试源码中的操作 ID 搜索，有约 60 个操作缺少直接引用。该数字只用于确定核对顺序，现有网页路径和服务用例需要人工配对。续跑优先从目录修改、编译运行和取消、通知配置、套餐及模板编辑、分享禁用和工单状态开始，逐项记录网页状态及 JSON、MCP 结果和各入口的变更审计次数。
 - 本轮文件包括 `worker/admin/actions/{registry,web}.ts`、`worker/accounts/admin-{actions,routes}.ts`、`worker/plans/{admin-actions,routes}.ts`、`worker/system/{admin-actions,routes}.ts`、`development/tests/fixtures/admin-executor-gaps.json`、浏览器 SDK 用例与六张截图、邮件与内容 Worker 回归。
@@ -159,8 +159,45 @@
 - 清单现为 53 项通过、12 项部分证据、52 项待逐项核实（共 117 项）。后续按优先级继续：通知配置、编译执行/取消、套餐与模板编辑、用户套餐操作、兑换码、邮件广播、流量授权、Agent 操作及剩余内容操作，再更新 §5 对应条目。引擎（Codex 与 Grok）均于 2026-12-04 19:22 UTC 左右耗尽，Codex 提示 23:46 UTC 恢复；loop1 有等候进程在轮询，恢复后继续逐项对照，之后再跑最终全量 Vitest。最终报告保留完成标记为空，直到逐项对照及全量验收通过。
 - 无 `.dev.vars` 环境的 `npm run check` 退出码 0，TypeScript 0 错误、Oxlint 82 条警告，无 TS5033（日志 `/tmp/stage3-r2-final-static.log`）。`npm run check:patterns` 和 `git diff --check` 均退出 0。清单完整性检查确认 117 个非只读工具 ID 均有行，注册表 194 项、映射 207 条、未登记 0 项。最终报告保留完成标记为空，直到逐项对照及全量验收通过。
 
+## Rebase 后续跑检查点
+
+- `git log --oneline -2` 与 `git status` 确认 HEAD 为 `d15b057`，基底及本地 `origin/main` 为 `a6b4896`，rebase 已结束。保留了前一会话对域名服务签名、站点设置网页字段及工具输出 Schema 的三处对齐修改。
+- 首次 `npm run check` 退出码 1，边界检查发现 P1/P2 新入口绕开共享执行器。首次 `npm test -- development/tests/worker/{d1-domains,d1-foundation,d1-registration,site-settings}.test.ts` 退出码 1，4 个文件加载失败、0 项执行，缺少 `@jsquash/webp`。从本机 npm 缓存按 lockfile 摘要校验后只补了三个缺失包 `@jsquash/webp`、`wasm-feature-detect`、`jpeg-js`，沿用了现有 `node_modules` 及 lockfile。
+- 合入后实测注册表 194 项，路由映射 213 条。相对 `1fb69a2` 的 99 项重新核对，新加 95 项、变化和移除均为 0。映射中另有 6 个 P1/P2 新入口待登记，分别为域名平台清单、配置更新、检查、移除票据、退役和站点资源上传。边界 fixture 暂按脚本结果记录 5 条例外、0 条未解析，包含原用户永久删除。域名检查与退役的路由源码同样直接调服务，扫描器未报告，仍应补验。这批缺口尚未关闭。
+- 权限扩大脚本原先比较 `HEAD`，WIP 提交和 rebase 后实际报告 0 项。现默认以 `HEAD` 和 `origin/main` 的合并基底比较，可通过 `SUBPANEL_ADMIN_PERMISSIONS_BASE` 指定 CI 基底。单独复查报告 95 项扩权、0 项移除，均有锁定测试。
+- 三个 MCP 迁移已重排到 0056、0057、0058，夹具引用同步，0055 留给 P3。浏览器测试脚本按文件名自动清库重放本地迁移，无需配置编号。历史测试的最高迁移编号仍以当时记录为准。
+- 补齐依赖后，五文件基线回归退出码 1，66 通过、1 失败。唯一失败是旧断言要求站点设置网页响应与 MCP 完全相同，P2 增加了网页字段。修订断言分别锁定网页品牌默认值、ETag 和原 MCP 投影。复跑 `npm test -- development/tests/worker/{d1-domains,d1-foundation,d1-registration,site-settings,admin-route-inventory,notifications,admin-permission-expansion}.test.ts`（Bash 展开七个文件）退出码 0，71 项通过，其中基础迁移 11 项通过。两次均在 loop1 无 `.dev.vars` 环境。日志 `/tmp/r2-resume-baseline-test2.log`、`/tmp/r2-resume-0058-regression.log`。
+- 通知配置八项完成对照，包含连接创建、更新、验证，总开关，目标创建、更新、规则及目标验证／测试两个分支。`notifications.test.ts` 对照了网页状态与 JSON、真实 MCP 端点结果和每入口一条来源可辨的审计。第一遍通知回归使用测试 HTTPS 主机请求 MCP 得到 404，切换到本地回环资源后随七文件回归通过。清单计数为 61 通过、12 部分证据、44 待核实。
+- 编译推进和取消发现旧进度触发器与操作处理器重复审计。0058 移除旧进度触发器，`worker/delivery/compile-admin.ts` 与 `worker/catalog/admin-actions.ts` 把来源审计和成功领取租约／取消状态写入同一 D1 批次。取消重放继续返回原任务，零新增审计。`npm test -- development/tests/worker/parity-batch1-stage3.test.ts` 退出码 0，7 项通过。新增两项覆盖网页 200、MCP 同结构、每入口一条任务变更审计及取消重放。推进用例当前覆盖空页，带待处理项仍待对照。清单为 62 通过、13 部分证据、42 待核实。
+- `npm run check` 重排后和编译修复后均退出码 0，TypeScript 0 错误，未出现 TS5033，日志 `/tmp/r2-resume-0058-check.log`、`/tmp/r2-resume-current-check.log`。`npm run check:patterns`、`git diff --check` 均退出码 0。检查和 Vitest 均在 loop1 无 `.dev.vars` 环境，未在沙箱外另跑。SQLite 内存从零重放 56 个迁移文件至 0058，并确认旧进度触发器已移除，退出码 0。
+- 首次 0058 Chromium 复跑本地迁移与七个标志成功，浏览器 1 项通过、1 项超时，退出码 1。耗尽整个 30 秒预算时全授权场景已进到来源同步审批页。将该长场景预算调为 90 秒，并加入两套独立用户的真实非空编译执行对照。日志 `/tmp/r2-resume-0058-browser.log`。
+- 第二次 Chromium 复跑迁移成功，但新增断言与既有永久删除用例重用了 `completed` 变量，Playwright 解析失败，退出码 1、执行 0 项。变量已改名。日志 `/tmp/r2-resume-0058-browser2.log`。
+- 套餐编辑、复制、归档及权益模板创建、更新、复制、归档完成双入口对照。`npm test -- development/tests/worker/plan-admin-stage3.test.ts` 退出码 0，7 项通过，覆盖两个套餐路由别名、网页状态及 JSON、MCP 结果和各审计次数。运行于 loop1 无 `.dev.vars`，日志 `/tmp/r2-resume-plan.log`。清单为 69 通过、13 部分证据、35 待核实。
+- 用户套餐实例编辑、续期、暂停、恢复和单笔撤销完成双入口对照，含 200／204 网页兼容、MCP 契约、各一条业务审计及重复撤销零新增。`npm test -- development/tests/worker/{plan-admin-stage3,parity-batch1-stage3,mcp-acceptance-stage3}.test.ts` 退出码 0，17 项通过，同时复跑了安装升级、关闭和撤销后的面板管理、SDK 目标版本冲突及编译空页重放。编译已完成的任务再次推进，网页 409 与 MCP 同为 `COMPILE_JOB_UNAVAILABLE`，无第二条变更审计。日志 `/tmp/r2-resume-user-plans.log`。清单为 74 通过、13 部分证据、30 待核实。
+- 最新 `npm run check` 退出码 0，TypeScript 0 错误、Oxlint 84 条警告，无 TS5033，日志 `/tmp/r2-resume-latest-check.log`。`npm run check:patterns`、浏览器 spec 语法检查及 `git diff --check` 退出码 0。
+- 第三次浏览器复跑中，真实 SDK 和网页各执行独立编译任务，均完成一个条目，逐项导出均为 `applied`，各一条推进审计。整个 suite 退出码 1、1 通过、1 失败，失败发生在之后的用户回收站用例，新增网页编译用户的名称命中了原用户的子串搜索。已改为独立名称并重跑。日志 `/tmp/r2-resume-0058-browser3.log`。非空编译推进对照已更新，清单为 75 通过、12 部分证据、30 待核实。
+- 最终 `CHROMIUM_PATH=/usr/bin/chromium node development/test-e2e.mjs subpanel-mcp.spec.ts` 退出码 0，Chromium 2 项通过。4173 和 49157 均在启动前确认空闲，本地 D1 清理后重放至 0058 并插入七个就绪标志。SDK 客户端 `subpanel-sdk-local` 通过 `Client` 与 `StreamableHTTPClientTransport`，OAuth 回调 `http://127.0.0.1:49157/callback`。全授权目录 194 项，串通套餐永久删除、批量撤销、兑换码一次性交付、目录来源删除／确认同步和编译批量审批。网页及 MCP 的非空编译运行都返回 `completed`、1 个 `applied` 条目、各一条推进审计。只读客户端刷新和重连通过，缓存写操作被拒。六张 R2 截图已更新，运行后移除临时 `.dev.vars`。日志 `/tmp/r2-resume-0058-browser4.log`。
+
+## 本次续跑验证与剩余验收
+
+- 开始时核对了 31 处未提交改动。保留现有工作，继续使用 0056、0057、0058，0055 留给 P3。
+- 依据已通过的 `/tmp/r2-resume-user-plans.log`，清单补登套餐实例编辑、续期、暂停、恢复和单笔撤销 5 项。该次运行 3 文件、17 项通过。五项均锁定网页状态和响应、MCP 返回及每入口一条来源审计。
+- 当前 117 项写入清单为 **75 项通过、12 项部分通过、30 项待核实**。逐项剩余操作见 `development/tests/fixtures/admin-write-parity-stage3-r2.md` 中的「待逐项核实」及「部分通过」行。为队列可用时的目录拉取任务增加了模拟队列、真实 MCP 入口和重放断言，为导航、快捷入口及订阅平台增加了来源审计断言。新增断言尚未执行，保留这四项为部分通过。
+- `node development/scripts/check-admin-actions.mjs` 退出 0，验证 194 个注册操作。`node development/scripts/check-admin-executor-boundary.mjs` 退出 0，5 条已记录例外、0 条扫描器未解析路由。实际 fixture 仍有 6 个未登记的 P1/P2 操作，分别是 `site_assets_upload`、`system_domains_check_create`、`system_domains_configuration_update`、`system_domains_platform_inventory_list`、`system_domains_removal_ticket_create`、`system_domains_retire_create`。
+- 本次全量 `npm test` 在无 `.dev.vars` 环境退出 1。7 文件、30 项通过，102 个 Worker 测试文件因监听 `127.0.0.1` 返回 EPERM 而未启动。四文件定向运行同样退出 1，0 项执行。日志 `/tmp/r2-final-vitest.log`、`/tmp/r2-resume-parity.log`。
+- 本次 `npm run check` 退出 1。将 Wrangler 日志移到可写临时目录后，类型配置校验、注册表和边界脚本执行成功，权限脚本启动 Git 时返回 EPERM。单独运行权限脚本退出 1，`npm run check:patterns` 同因启动 Git 返回 EPERM，退出 2。日志 `/tmp/r2-resume-check-final-xdg.log`。`git diff --check` 退出 0。
+- 本次浏览器测试前置检查受限，无法读取端口监听状态，回环 socket 创建也返回 EPERM。未启动本地迁移或浏览器复跑，工作树无 `.dev.vars`。此前浏览器两项通过的证据仍见 `/tmp/r2-resume-0058-browser4.log`。本次没有在沙箱外执行验证。
+- 单独运行 `node_modules/.bin/tsc -b` 退出 0，TypeScript 0 错误。日志 `/tmp/r2-resume-tsc-final.log`。
+- 完成状态待定。剩余逐项验证、六个登记缺口和最终回归尚待完成。
+
+## danger-full-access 续跑
+
+- 起始清单实数为 117 项，75 项通过、12 项部分通过、30 项待核实。基底为 `a6b4896`，HEAD 为 `d15b057`。
+- 无 `.dev.vars` 环境重跑 `npm run check`、`npm run check:patterns` 和三个管理检查脚本，均退出 0。注册表核对 194 项，权限扩大核对 95 项且都有测试。边界检查报告 5 条已记录例外、0 条扫描器未解析路由。六项 P1/P2 未登记入口仍在映射 fixture。日志为 `/tmp/r2-full-access-{check,page-spec,actions,executor-boundary,permission-expansion}.log`。
+- 全量 `npm test` 与六文件专项回归已启动，Worker 回环端口已成功监听。Chromium 在当前源码的独立副本中运行，使主工作树的 Worker 测试可继续在无 `.dev.vars` 环境执行。最终结果待记录。
+
 ## 生产侧待补做
 
-- 全量验收通过后，由协调员确认部署窗口并核对生产 D1 迁移编号。本阶段新增 `0054_admin_test_deliveries.sql`、`0055_admin_mail_jobs.sql` 和 `0056_compile_job_creation_audit.sql`，生产均待协调员应用。
-- 工作树无 `0053` 文件，P1 预留 `0053_site_domains_p1.sql`。生产应用顺序由协调员确定。
+- 全量验收通过后，由协调员备份生产 D1、核对生产迁移记录并按顺序单文件应用 `0056_admin_test_deliveries.sql`、`0057_admin_mail_jobs.sql`、`0058_compile_job_creation_audit.sql`。
+- 基底包含 P1 的 `0053_site_domains_p1.sql` 和 P2 的 `0054_site_assets.sql`，0055 留给 P3。
 - 稳定资源地址确定后，使用预登记客户端核对授权、连接、刷新与撤销，再验证关闭服务后面板仍可管理。

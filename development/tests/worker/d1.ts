@@ -1,6 +1,6 @@
-import compileJobCreationAuditSql from '../../../migrations/0056_compile_job_creation_audit.sql?raw'
-import adminMailJobsSql from '../../../migrations/0055_admin_mail_jobs.sql?raw'
-import adminTestDeliveriesSql from '../../../migrations/0054_admin_test_deliveries.sql?raw'
+import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
+import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
+import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
 import activitySql from '../../../migrations/0044_activity_events.sql?raw'
 import templateMetadataSql from '../../../migrations/0043_backfill_legacy_template_metadata.sql?raw'
@@ -411,9 +411,9 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
   ])
   await applyUnifiedMigration(db)
   await applyD1Migrations(db, [domainBindingsMigration, siteDomainsP1Migration, platformRendererMigration, userProfilesMigration, featurePermissionsMigration,
-    { name: '0054_admin_test_deliveries.sql', queries: splitSqlStatements(adminTestDeliveriesSql) },
-    { name: '0055_admin_mail_jobs.sql', queries: splitSqlStatements(adminMailJobsSql) },
-    { name: '0056_compile_job_creation_audit.sql', queries: [
+    { name: '0056_admin_test_deliveries.sql', queries: splitSqlStatements(adminTestDeliveriesSql) },
+    { name: '0057_admin_mail_jobs.sql', queries: splitSqlStatements(adminMailJobsSql) },
+    { name: '0058_compile_job_creation_audit.sql', queries: [
       ...splitSqlStatements(compileJobCreationAuditSql.replace(triggerPattern, '')),
       ...(compileJobCreationAuditSql.match(triggerPattern) ?? []),
     ] },

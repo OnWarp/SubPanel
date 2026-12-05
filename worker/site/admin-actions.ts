@@ -9,7 +9,7 @@ import { activePlanGuard, planAudit, requireGlobalScope } from '../plans/admin-r
 import { SiteSettingsService, type SiteSettings } from './settings-service.js'
 
 const settingsOutput = z.strictObject({
-  settings: z.strictObject({
+  settings: z.object({
     siteName: z.string(), siteShortName: z.string(), siteDescription: z.string(),
     primaryDomainId: z.string().nullable(), subscriptionDomainId: z.string().nullable(),
     basePath: z.string(), protocol: z.enum(['http', 'https']), version: z.number().int().nonnegative(),
@@ -24,13 +24,15 @@ export const siteSettingsList = defineAdminAction({
   input: z.strictObject({}), output: settingsOutput,
   async handler(context) {
     requireGlobalScope(context.userScope)
-    return { settings: await new SiteSettingsService(context.env.DB).get() }
+    const settings = await new SiteSettingsService(context.env.DB).get()
+    context.capture?.(settings)
+    return { settings }
   },
 })
 
 function auditView(settings: SiteSettings) {
-  const { siteName, siteShortName, siteDescription, primaryDomainId, subscriptionDomainId, basePath, protocol, version } = settings
-  return { siteName, siteShortName, siteDescription, primaryDomainId, subscriptionDomainId, basePath, protocol, version }
+  const { updatedAt: _updatedAt, updatedBy: _updatedBy, source: _source, ...view } = settings
+  return view
 }
 
 export const siteSettingsUpdate = defineAdminAction({
@@ -73,10 +75,11 @@ export const siteSettingsUpdate = defineAdminAction({
       }
     }
     const { settings } = await applyDomainApproval(() =>
-      service.update(context.principal.id, patch, { ifMatch, version: patch.version, confirmMaintenance }, guard, (previous, next) =>
+      service.update(context.principal.id, context.webInput as typeof patch ?? patch, { ifMatch, version: patch.version, confirmMaintenance }, guard, (previous, next) =>
         auditStatement(db, context.principal.id, 'site.settings.update', 'site_settings', 'default', {
           before: auditView(previous), after: auditView(next), ...planAudit(context),
         })))
+    context.capture?.(settings)
     return { settings }
   },
 })

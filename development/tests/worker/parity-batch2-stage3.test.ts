@@ -39,12 +39,12 @@ const adminApi = (cookie: string, path: string, body?: unknown, method = 'POST')
   withCookie(cookie, body === undefined && method === 'GET'
     ? { method, headers: { origin: TEST_ORIGIN } }
     : jsonRequest(body ?? {}, { method, headers: { origin: TEST_ORIGIN } })))
-const call = async (name: string, args: Record<string, unknown> = {}) => {
-  const response = await exports.default.fetch(endpoint, {
+const call = async (name: string, args: Record<string, unknown> = {}, bindings: Env = env) => {
+  const response = await app.fetch(new Request(endpoint, {
     method: 'POST',
     headers: { authorization: `Bearer ${access}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-  })
+  }), bindings, createExecutionContext())
   const body = await response.json<{ result?: { structuredContent?: Record<string, unknown>; isError?: boolean; content?: { text: string }[] } }>()
   return body.result
 }
@@ -155,7 +155,7 @@ it('preserves cancel-sync across web and MCP with one audit per entry', async ()
   expect(await auditSources('catalog.source.cancel_sync', sourceId)).toEqual(['mcp', 'web'])
 })
 
-it('creates refresh jobs on the web with a queue and reports the same queue error on MCP', async () => {
+it('creates refresh jobs through both entries with a queue and reports the same error without one', async () => {
   const cookie = await login()
   const requestId = crypto.randomUUID()
   const webNoQueue = await adminApi(cookie, '/catalog/refresh-jobs', { requestId })
@@ -173,6 +173,21 @@ it('creates refresh jobs on the web with a queue and reports the same queue erro
   }), routeEnv, createExecutionContext())
   expect(queued.status).toBe(202)
   const job = (await queued.json<{ job: { id: string } }>()).job
+  expect(job).toMatchObject({ trigger: 'manual', status: 'empty', total: 0 })
   expect(messages).toEqual([{ requestId }])
   expect(await auditSources('catalog.refresh_job.create', job.id)).toEqual(['web'])
+
+  const delegatedId = crypto.randomUUID()
+  const args = { requestId: delegatedId, key: crypto.randomUUID() }
+  const delegated = await call('catalog_refresh_jobs_create', args, routeEnv)
+  expect(delegated?.isError).not.toBe(true)
+  expect(delegated?.structuredContent).toEqual({
+    created: true, job: {
+      ...job, id: expect.any(String), createdAt: expect.any(String), finishedAt: expect.any(String),
+    },
+  })
+  expect((await call('catalog_refresh_jobs_create', args, routeEnv))?.structuredContent)
+    .toEqual(delegated?.structuredContent)
+  expect(messages).toEqual([{ requestId }, { requestId: delegatedId }])
+  expect(await auditSources('catalog.refresh_job.create')).toEqual(['mcp', 'web'])
 })

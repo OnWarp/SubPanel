@@ -122,7 +122,9 @@ it('requires panel approval to close access and refuses expansion, self-approval
   expect(await view.json()).toMatchObject({ actionId: 'agent_service_update', enabled: false, affectedConnections: 1 })
   const delegated = await call('agent_approval_decide', { id: freshId })
   expect(delegated.result?.content?.[0].text).toContain('FORBIDDEN')
-  expect((await adminApi(cookie, `/system/agent/approvals/${freshId}`, {}, 'POST')).status).toBe(200)
+  const approved = await adminApi(cookie, `/system/agent/approvals/${freshId}`, {}, 'POST')
+  expect(approved.status).toBe(200)
+  expect(await approved.json()).toEqual({ ok: true })
   const closed = await call('agent_service_update', { enabled: false, approvalId: freshId })
   expect(closed.result?.structuredContent).toEqual({ enabled: false })
   const replay = await call('agent_service_update', { enabled: false, approvalId: freshId })
@@ -141,6 +143,9 @@ it('requires panel approval to close access and refuses expansion, self-approval
   expect(JSON.parse(held?.permissions ?? '[]')).not.toContain('users.read')
   const narrowed = await call('agent_connection_update', { id: grant, action: 'restrict', permissions: ['mcp.connections.read'] })
   expect(narrowed.result?.structuredContent).toEqual({ ok: true })
+  const narrowedAudit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE action='agent_connection_update' AND target_id=?`).bind(grant).all()
+  expect(narrowedAudit.results).toEqual([{ source: 'mcp' }])
 })
 
 it('pages audit logs safely and keeps the web log response', async () => {
