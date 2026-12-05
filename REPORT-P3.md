@@ -59,3 +59,18 @@
 - 续跑使用没有 `.dev.vars` 的 P3 工作树执行 `npm test`，Playwright 用 4191/4192 两个独立快照和本地域名解析。两套全量测试总汇总待取得。
 
 未合并主干、未部署、未连接生产 D1。生产验收待协调员部署后执行。
+## 收尾验证（2026-12-05，cmd 收尾协调员）
+
+- 全量 vitest：`npm test`，102 文件、798 通过、1 跳过，退出 0（`/tmp/p3-vitest-full-3.log`）。上轮两个失败均未复现：`mcp-stage2.test.ts` 17/17、`apps-api.test.ts` 5/5。
+- Playwright 全量 c 轮（Codex 会话 14:01 SGT 撞额度退出时正在跑）：两分片各 10 通过/17 失败，末行 Killed，实为会话退出时 shell 被杀连带杀掉子进程；design-system-pr3 定向重试 1 通过/1 失败（`/tmp/p3-browser-failure-retry.log`）。
+- Playwright 全量 d 轮：两分片各 8 处 `Vite exited with 1`，失败的 spec 全是 vite 启动失败（共享 `node_modules/.vite/deps_subpanel` 里的 `hono_factory.js` 不存在）；已由协调员 `instabox jobs kill` 杀掉。
+- 根因（已实证）：两分片 vite 共用符号链接 node_modules 下的 `.vite/deps_subpanel`，并发重优化互相踩出半写缓存致 vite 启动 exit 1。Vite 8 里优化器缓存位置由顶层 `cacheDir` 决定，`optimizeDeps.cacheDir` 对优化器路径无效（d 轮实测：配置里有该值但 `.vite-4191` 目录始终未生成，`.vite/deps*` 的 `_metadata.json` 仍在 d 轮期间被写）。正确做法是顶层 `cacheDir: "node_modules/.vite-<端口>"`。
+- Playwright 全量 e 轮（顶层 cacheDir 隔离，4191/4192）：**0 次 vite 崩溃，48/54 spec 文件通过**（分片 0：23/27，分片 1：25/27；日志 `/tmp/p3-playwright-shard-0e.log`、`/tmp/p3-playwright-shard-1e.log`）。通过的关键 spec：admin-frontend 20/20、design-system-pr3 8/8、design-system-pr4 14/14、modal-p2 36/36、mobile-nav 18/18。
+- e 轮 6 个失败的定性：
+  - 端口产物 3 个（spec 把 origin/端口写死 4173，分片 vite 在 4191/4192 上必失败，非产品 bug）：platform-manage-e2e（setup 403 ORIGIN_REQUIRED）、review-pr3（ECONNREFUSED 127.0.0.1:4173）、skin-phase5-shots（page.goto 4173 连接拒绝）。
+  - 偶发 1 个：review-pr1（「维护公告」缓存清除断言），c 轮同一 spec 3/3 通过。
+  - 测试 bug 2 个：auth（`.workspace-topbar` 内找「用户管理」标题，定位器过期；a6b4896 基底同样失败）；mine-edit-display-name（1440px 用例跳到 /me/notifications 后立即断言旧 profile 元素已卸载，无等待，时序竞态；4 次运行 3 失败 1 通过）。
+- 4173 端口单跑复核（`bash /tmp/p3-run-browser.sh`，`/tmp/p3-standalone-rerun.log`）：platform-manage-e2e、review-pr3、skin-phase5-shots、review-pr1 四个 spec 共 **89/89 通过**，RERUN EXIT 0。
+- 测试修复提交 `e023815`（cmd 执行，2 个文件各改 1 行）：auth.spec.ts 的 `.workspace-topbar` → `.page-header`（`/users` 经 ListPage 以 `header={{ placement: 'inline' }}` 传给 PageHeader，标题在页面内真实 header 中）；mine-edit-display-name.spec.ts 的 101 行改 `expect.poll(() => isConnected, { timeout: 5000 }).toBe(false)`。单跑：auth 7/7、mine-edit-display-name 2/2。只推分支，未合 main。
+- 独立复验（无 `.dev.vars` 的工作树，`/tmp/p3-final-check.log`）：`npm run check` 退出 0、`npm run check:patterns` 退出 0、`npm run build` 退出 0。
+- 结论：全量 vitest 绿（798/799）＋全量 Playwright 54/54 spec 文件绿（48 e 轮＋4 个 4173 单跑＋2 个修复后单跑），可合 main。
