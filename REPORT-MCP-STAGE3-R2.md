@@ -218,3 +218,11 @@ DONE-STAGE3-R2
 - 全量验收通过后，由协调员备份生产 D1、核对生产迁移记录并按顺序单文件应用 `0056_admin_test_deliveries.sql`、`0057_admin_mail_jobs.sql`、`0058_compile_job_creation_audit.sql`。
 - 基底包含 P1 的 `0053_site_domains_p1.sql` 和 P2 的 `0054_site_assets.sql`，0055 留给 P3。
 - 稳定资源地址确定后，使用预登记客户端核对授权、连接、刷新与撤销，再验证关闭服务后面板仍可管理。
+
+## 收尾（2026-12-06 00:30 SGT，续跑收尾协调员）
+
+- 上一任收尾协调员在合 main 前结束，未留最终报告；接手核对：merge-base a8a1c9f、注册表 201 个操作（含 P3 的 7 个动作）、迁移 0056/0057/0058 内容完整、existingUnregisteredActions 为 0，分支 HEAD 8c79bc3 与 origin 同步。
+- 合 main 树首轮验证发现 1 个真实合流失败：d1-registration.test.ts（site_settings_list 输出缺 P3 的 maintenanceEnabled/maintenanceMessage，因 R2 分支的 settingsOutput 写在 P3 之前）。修复：worker/site/admin-actions.ts 的 settingsOutput 补两个字段（提交 a83a166）＋重新生成 admin-tools.json（提交 c5d7753，diff 仅两处输出各加两个字段）；单测 20/20 通过。check-admin-actions 报元数据过期属预期，已随修复更新。
+- 最终合 main 提交 5824297（--no-ff，a8a1c9f → 5824297，无冲突），已推 origin/main。合 main 树独立验证全绿：npm run check exit 0（201 个操作、边界 1 记录缺口/0 未解决、95 个扩展）、check:patterns exit 0、全量 vitest 109 文件 841 通过/1 跳过（首轮 1 个 activity-events 失败为偶发：单跑 10/10 通过，全量重跑全绿）、Playwright subpanel-mcp.spec.ts 2/2。
+- 迁移：先备份 D1（/root/subpanel-d1-backup-20261206-mcp-stage3-r2.sql，349,742 字节），再单文件执行 0056/0057/0058；核实 3 张新表存在（admin_test_deliveries、admin_mail_jobs、admin_mail_items），触发器 compile_job_progress 已删、compile_job_created 保留。
+- 部署：hwsg redeploy_subpanel.py 成功，生产版本 254135b9（100% 流量），构建产物 index-Dl6rmoKY.js。生产核实：三域名首页 200、/api/bootstrap 200、GET /api/public/site 200、未登录 /api/me/overview 与 /api/admin/overview 与 /api/admin/site/settings 均为 401、POST /mcp 404（origin 未定，预期关闭）；D1 计数无损（用户 2、套餐 1、分组 9、节点 69、user_plans 0、delivery_subscriptions 0）。
