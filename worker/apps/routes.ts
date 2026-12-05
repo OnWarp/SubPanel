@@ -1,3 +1,6 @@
+import { appsCreate, appsDelete, appsEnabled, appsList, appsUpdate } from './admin-actions.js'
+import { executeWebAction } from '../admin/actions/web.js'
+import { sortedPlatforms } from './admin-view.js'
 import { allowsFeature, requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -9,18 +12,13 @@ import {
   appIdSchema,
   appWriteSchema,
   isHttpsUrl,
-  platformRank,
   type App,
   type AppsSnapshot,
   type Platform,
 } from './schema.js'
 import {
   AppsError,
-  createApp,
-  deleteApp,
   readAppsState,
-  setAppEnabled,
-  updateApp,
 } from './service.js'
 
 function requireAppId(value: string | undefined): string {
@@ -39,33 +37,6 @@ async function run<T>(operation: () => Promise<T>): Promise<T> {
       throw apiError(500, 'APPS_STATE_INVALID', '应用数据不可用')
     }
     throw error
-  }
-}
-
-function sortedPlatforms(platforms: Platform[]): Platform[] {
-  return [...platforms].sort((left, right) => left.sortOrder - right.sortOrder
-    || platformRank(left.platform) - platformRank(right.platform)
-    || left.id.localeCompare(right.id))
-}
-
-function toAdminApp(app: App, platforms: Platform[]) {
-  return {
-    id: app.id,
-    name: app.name,
-    description: app.description,
-    enabled: app.enabled,
-    sortOrder: app.sortOrder,
-    createdAt: app.createdAt,
-    updatedAt: app.updatedAt,
-    platforms: sortedPlatforms(platforms.filter((item) => item.appId === app.id)).map((platform) => ({
-      id: platform.id,
-      platform: platform.platform,
-      downloadUrl: platform.downloadUrl,
-      documentationUrl: platform.documentationUrl ?? null,
-      sortOrder: platform.sortOrder,
-      createdAt: platform.createdAt,
-      updatedAt: platform.updatedAt,
-    })),
   }
 }
 
@@ -98,42 +69,25 @@ function toPublicApps(snapshot: AppsSnapshot) {
 
 export const adminAppRoutes = new Hono<AppEnv>()
 
-adminAppRoutes.get('/', async (c) => {
-  const snapshot = await run(() => readAppsState(c.env))
-  return c.json({
-    schemaVersion: snapshot.schemaVersion,
-    revision: snapshot.revision,
-    updatedAt: snapshot.updatedAt,
-    apps: snapshot.apps.map((app) => toAdminApp(app, snapshot.platforms)),
-  })
-})
+adminAppRoutes.get('/', async c => c.json(await executeWebAction(c, appsList, {})))
 
-adminAppRoutes.post('/', async (c) => {
-  const input = await readJson(c, appWriteSchema)
-  const { app, platforms } = await run(() => createApp(c.env, input))
-  return c.json({ app: toAdminApp(app, platforms) }, 201)
-})
+adminAppRoutes.post('/', async c =>
+  c.json(await executeWebAction(c, appsCreate, { ...await readJson(c, appWriteSchema), key: crypto.randomUUID() }), 201))
 
-adminAppRoutes.put('/:id', async (c) => {
+adminAppRoutes.put('/:id', async c => {
   const id = requireAppId(c.req.param('id'))
-  const input = await readJson(c, appWriteSchema)
-  const { app, platforms } = await run(() => updateApp(c.env, id, input))
-  return c.json({ app: toAdminApp(app, platforms) })
+  return c.json(await executeWebAction(c, appsUpdate, { ...await readJson(c, appWriteSchema), id }))
 })
 
-const enabledBodySchema = z.object({ enabled: z.boolean() }).strict()
+const enabledBodySchema = z.strictObject({ enabled: z.boolean() })
 
-adminAppRoutes.post('/:id/enabled', async (c) => {
+adminAppRoutes.post('/:id/enabled', async c => {
   const id = requireAppId(c.req.param('id'))
-  const input = await readJson(c, enabledBodySchema)
-  const app = await run(() => setAppEnabled(c.env, id, input.enabled))
-  const snapshot = await run(() => readAppsState(c.env))
-  return c.json({ app: toAdminApp(app, snapshot.platforms) })
+  return c.json(await executeWebAction(c, appsEnabled, { ...await readJson(c, enabledBodySchema), id }))
 })
 
-adminAppRoutes.delete('/:id', async (c) => {
-  const id = requireAppId(c.req.param('id'))
-  await run(() => deleteApp(c.env, id))
+adminAppRoutes.delete('/:id', async c => {
+  await executeWebAction(c, appsDelete, { id: requireAppId(c.req.param('id')) })
   return c.body(null, 204)
 })
 
@@ -158,5 +112,13 @@ userAppRoutes.get('/:id', async (c) => {
   if (!app || !app.enabled) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
   const publicApp = toPublicApp(app, snapshot.platforms)
   if (publicApp.platforms.length === 0) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
+  const download = c.req.query('download')
+  if (download !== undefined) {
+    const platform = publicApp.platforms.find(item => item.id === download)
+    if (!platform) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
+    const destination = new URL(platform.downloadUrl)
+    if (destination.username || destination.password) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
+    return c.redirect(destination.href, 302)
+  }
   return c.json({ app: publicApp })
 })

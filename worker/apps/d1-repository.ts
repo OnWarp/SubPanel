@@ -171,9 +171,16 @@ function platformInsert(db: AppDatabase, row: AppPlatformRow): D1PreparedStateme
   )
 }
 
-export async function persistAppsSnapshot(db: AppDatabase, snapshot: AppsSnapshot): Promise<void> {
+export async function persistAppsSnapshot(db: AppDatabase, snapshot: AppsSnapshot,
+  before: D1PreparedStatement[] = [], expectedRevision?: number,
+): Promise<void> {
   const converted = convertApps(snapshot)
+  const guard = expectedRevision === undefined ? [] : [db.prepare(`INSERT INTO system_settings(key,value,updated_at)
+    SELECT 'apps_write_conflict',NULL,'' WHERE COALESCE(
+      (SELECT CAST(value AS INTEGER) FROM system_settings WHERE key=?), 0) <> ?`)
+    .bind(APPS_SETTING_KEYS.revision, expectedRevision)]
   const statements: D1PreparedStatement[] = [
+    ...guard, ...before,
     db.prepare('DELETE FROM app_platforms'),
     db.prepare('DELETE FROM apps'),
     ...converted.rows.apps.map((row) => appInsert(db, row)),

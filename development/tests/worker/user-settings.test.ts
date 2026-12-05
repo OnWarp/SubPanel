@@ -116,6 +116,8 @@ it('saves changed fields atomically, bumps the revision and writes one audit row
   expect(JSON.parse(results[0].detail)).toEqual({
     before: { revision: 0, fields: { [notices]: true, 'user_settings.nodes.default_view': 'all', 'user_settings.user_mail_items': [] } },
     after: { revision: 1, fields: { [notices]: false, 'user_settings.nodes.default_view': 'subscriptions', 'user_settings.user_mail_items': ['user_plan.expiring', 'user_plan.redeemed'] } },
+    source: 'web',
+    requestId: expect.any(String),
   })
 })
 

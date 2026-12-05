@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { BRAND_ASSET_FIELDS, DEFAULT_MAINTENANCE_MESSAGE, DEFAULT_SITE_BRAND, isSiteLocale, type PublicSiteConfig } from '../../shared/site-brand.js'
 import { ASSET_ID, assetRetentionDeadline, FAVICON_MAX_BYTES, LOGO_MAX_BYTES } from './asset-contract.js'
 import { normalizeAccent } from './color.js'
+import { bumpGateRevision, invalidateGateCache } from '../domains/domain-service.js'
 import { apiError } from '../platform/api-error.js'
 import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { queryFirst, type AppDatabase } from '../db/db.js'
-import { planBatchAborted, requireInBatch } from '../plans/service.js'
 import { isIpAddress } from '../domains/probe-guard.js'
 
 export type SiteProtocol = 'http' | 'https'
@@ -187,13 +187,13 @@ export async function hasSiteSettingsTable(db: AppDatabase): Promise<boolean> {
   return row?.ok === 1
 }
 
-export function sitePrimaryPointerStatement(db: AppDatabase, purpose: 'panel' | 'subscription', id: string, now: string) {
+export function sitePrimaryPointerStatement(db: AppDatabase, purpose: 'panel' | 'subscription', id: string, now: string, afterChange = false) {
   return db.prepare(`UPDATE site_settings SET
       primary_domain_id = CASE WHEN ? = 'panel' THEN ? ELSE primary_domain_id END,
       subscription_domain_id = CASE WHEN ? = 'subscription' THEN ? ELSE subscription_domain_id END,
       version = version + 1,
       updated_at = ?
-    WHERE id = 'default' AND EXISTS (
+    WHERE id = 'default' ${afterChange ? 'AND changes()=1' : ''} AND EXISTS (
       SELECT 1 FROM domain_bindings WHERE id = ? AND purpose = ? AND is_primary = 1
     )`).bind(purpose, id, purpose, id, now, id, purpose)
 }
@@ -497,21 +497,28 @@ export class SiteSettingsService {
       subscriptionChanged ? 1 : 0,
       next.subscriptionDomainId,
     ))
-    const settings = { ...next, version: expected + 1, updatedBy: actorId, updatedAt: now }
-    statements.push(requireInBatch(this.db, 'changes() = 1'))
+    const writeGuard = this.db.prepare(
+      "INSERT INTO system_settings(key,value,updated_at) SELECT 'site_write_conflict',NULL,'' WHERE changes()<>1")
+    const switchesDomain = panelChanged || subscriptionChanged
+    const auditRows = audit ? [audit(current, { ...next, version: expected + 1, updatedBy: actorId, updatedAt: now })] : []
+    statements.push(writeGuard)
     if (BRAND_ASSET_FIELDS.some((field) => current[field] !== next[field])) {
       statements.push(this.db.prepare(`UPDATE site_assets SET retain_until = ?
         WHERE id IN (?, ?, ?) AND NOT EXISTS (
           SELECT 1 FROM site_settings WHERE site_assets.id IN (logo_asset_id, logo_dark_asset_id, favicon_asset_id)
         )`).bind(assetRetentionDeadline(), current.logoAssetId, current.logoDarkAssetId, current.faviconAssetId))
     }
-    if (audit) statements.push(audit(current, settings))
     try {
-      await this.db.batch(statements)
+      await this.db.batch([...statements, ...auditRows, ...(switchesDomain ? [bumpGateRevision(this.db)] : [])])
     } catch (error) {
-      if (!guard.length && planBatchAborted(error)) throw versionConflict(usedIfMatch)
+      // Unapproved requests keep the legacy optimistic-lock response.
+      if (!guard.length && error instanceof Error && error.message.includes('NOT NULL constraint failed: system_settings.value')) {
+        throw versionConflict(usedIfMatch)
+      }
       throw error
     }
+    if (switchesDomain) invalidateGateCache(this.db)
+    const settings = await this.get()
     return { previous: current, settings }
   }
 }

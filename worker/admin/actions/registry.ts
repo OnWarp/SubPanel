@@ -18,6 +18,7 @@ export type ActionContext = {
   uploadBody?: ReadableStream<Uint8Array> | null
   // Web-only sink for values that must stay out of the tool result.
   capture?: (value: unknown) => void
+  webInput?: unknown
 }
 
 type ActionDefinition<I extends z.ZodType, O extends z.ZodType> = {

@@ -82,6 +82,7 @@ export async function createInviteCodes(
   createdBy: string,
   input: { type: 'multi' | 'batch'; maxUses?: number | null; expiresAt?: string | null; count?: number },
   now = new Date(),
+  extras?: (codes: CreatedInviteCode[]) => Promise<D1PreparedStatement[]>,
 ): Promise<CreatedInviteCode[]> {
   const nowIso = now.toISOString()
   // 'multi' creates one reusable code; 'batch' creates count one-time codes
@@ -112,7 +113,8 @@ export async function createInviteCodes(
       createdAt: nowIso,
     })
   }
-  await db.batch(statements)
+  const additional = extras ? await extras(created) : []
+  await db.batch([...additional, ...statements])
   return created
 }
 
@@ -123,18 +125,23 @@ export async function listInviteCodes(db: AppDatabase): Promise<PublicInviteCode
   return listed.results.map(toPublicInviteCode)
 }
 
-export async function disableInviteCode(db: AppDatabase, id: string): Promise<void> {
-  const existing = await queryFirst<{ id: string }>(
-    db.prepare('SELECT id FROM invite_codes WHERE id = ?').bind(id),
-  )
-  if (!existing) throw apiError(404, 'INVITE_CODE_NOT_FOUND', '邀请码不存在')
-  await db.prepare('UPDATE invite_codes SET disabled = 1 WHERE id = ?').bind(id).run()
+export async function disableInviteCode(db: AppDatabase, id: string, before: D1PreparedStatement[] = [], after?: D1PreparedStatement): Promise<void> {
+  const results = await db.batch([
+    ...before,
+    db.prepare('UPDATE invite_codes SET disabled = 1 WHERE id = ?').bind(id),
+    ...(after ? [after] : []),
+  ])
+  if (!results[before.length].meta.changes) throw apiError(404, 'INVITE_CODE_NOT_FOUND', '邀请码不存在')
 }
 
 // Preserve redemption history: only disabled codes that were never used can be removed.
-export async function deleteUnusedInviteCode(db: AppDatabase, id: string): Promise<void> {
-  const result = await db.prepare(`DELETE FROM invite_codes WHERE id = ? AND disabled = 1 AND used_count = 0
-    AND NOT EXISTS (SELECT 1 FROM invite_code_redemptions WHERE code_id = invite_codes.id)`).bind(id).run()
+export const unusedInviteCondition = `disabled=1 AND used_count=0
+  AND NOT EXISTS (SELECT 1 FROM invite_code_redemptions WHERE code_id=invite_codes.id)`
+
+export async function deleteUnusedInviteCode(db: AppDatabase, id: string, before: D1PreparedStatement[] = [], after?: D1PreparedStatement): Promise<void> {
+  const mutation = db.prepare(`DELETE FROM invite_codes WHERE id=? AND ${unusedInviteCondition}`).bind(id)
+  const results = await db.batch([...before, mutation, ...(after ? [after] : [])])
+  const result = results[before.length]
   if (result.meta.changes === 0) {
     const existing = await queryFirst<{ id: string }>(db.prepare('SELECT id FROM invite_codes WHERE id = ?').bind(id))
     if (!existing) throw apiError(404, 'INVITE_CODE_NOT_FOUND', '邀请码不存在')

@@ -1,24 +1,21 @@
-import { searchAdminUsers } from './admin-search.js'
+import { mailTestCreate } from './mail-test-action.js'
 import { redactActivityUser } from '../activity/events.js'
-import { readAdminUserDetail } from './admin-detail.js'
-import { listUserPermissions, recycleUser, restoreUser, updateUser, updateUserPermissions } from './admin-actions.js'
+import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserPermissions, usersPassword, usersResetPassword } from './admin-actions.js'
+import { stagePasswordMaterial } from './password-material.js'
 import { adminUserUpdateSchema, hasOtherAdmin } from './admin-service.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
-import { createInviteCodes, disableInviteCode, importLegacyInvites, listInviteCodes } from './invite-codes.js'
+import { invitesCreate, invitesDelete, invitesList } from './registration-actions.js'
 import { readJson } from '../platform/http.js'
-import { DomainService } from '../domains/domain-service.js'
-import { sendTestEmail } from './email.js'
-import { hashPassword } from './password.js'
+import type { MailSendResult } from './email.js'
 import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
 import { purgeUserFromD1 } from './d1-repository.js'
 import {
   emailInputSchema,
   passwordInputSchema,
-  toPublicUser,
 } from './schema.js'
 import { scrubKvDelivery, scrubKvShares } from './purge-cleanup.js'
 import { permissionUpdateSchema } from './permissions.js'
@@ -27,9 +24,18 @@ const resetPasswordSchema = z.object({ newPassword: passwordInputSchema })
 
 export const adminAccountRoutes = new Hono<AppEnv>()
 
-adminAccountRoutes.get('/users', async c => c.json(await searchAdminUsers(c.env, c.req.query())))
+adminAccountRoutes.get('/users', async c => {
+  let body: unknown
+  await executeWebAction(c, searchUsers, {}, undefined, value => { body = value }, c.req.query())
+  return c.json(body)
+})
 
-adminAccountRoutes.get('/users/:id', async c => c.json(await readAdminUserDetail(c.env, c.req.param('id'))))
+adminAccountRoutes.get('/users/:id', async c => {
+  let body: unknown
+  const userId = c.req.param('id')
+  await executeWebAction(c, readUserDetail, { userId: userId.slice(0, 512) }, undefined, value => { body = value }, userId)
+  return c.json(body)
+})
 
 adminAccountRoutes.patch('/users/:id', async (c) => {
   const input = await readJson(c, adminUserUpdateSchema)
@@ -47,23 +53,10 @@ adminAccountRoutes.patch('/users/:id/permissions', async (c) => {
 
 adminAccountRoutes.post('/users/:id/password', async (c) => {
   const input = await readJson(c, resetPasswordSchema)
-  const accounts = await readAccounts(c.env)
-  const index = accounts.users.findIndex(({ id }) => id === c.req.param('id'))
-  if (index < 0) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
-  if (accounts.users[index].deletedAt) throw apiError(409, 'USER_DELETED', '用户已在回收站，请先恢复后再修改')
-  if (accounts.users[index].role === 'admin') {
-    throw apiError(409, 'ADMIN_PASSWORD_SELF_SERVICE', '管理员必须在账户安全中修改自己的密码')
-  }
-
-  const now = new Date().toISOString()
-  const user = {
-    ...accounts.users[index],
-    password: await hashPassword(input.newPassword),
-    sessionVersion: accounts.users[index].sessionVersion + 1,
-    updatedAt: now,
-  }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
-  return c.json({ user: toPublicUser(user) })
+  const userId = c.req.param('id')
+  const staged = await stagePasswordMaterial(c.env, { password: input.newPassword, userId, actionId: 'users_password' })
+  const result = await executeWebAction(c, usersPassword, { userId, passwordRef: staged.passwordRef, passwordHash: staged.passwordHash })
+  return c.json({ user: result.user })
 })
 
 // Batch 8 endpoint: same guard rails as /password, but the freshly set
@@ -71,23 +64,10 @@ adminAccountRoutes.post('/users/:id/password', async (c) => {
 // can hand it to the user (the invite-link reveal follows the same rule).
 adminAccountRoutes.post('/users/:id/reset-password', async (c) => {
   const input = await readJson(c, resetPasswordSchema)
-  const accounts = await readAccounts(c.env)
-  const index = accounts.users.findIndex(({ id }) => id === c.req.param('id'))
-  if (index < 0) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
-  if (accounts.users[index].deletedAt) throw apiError(409, 'USER_DELETED', '用户已在回收站，请先恢复后再修改')
-  if (accounts.users[index].role === 'admin') {
-    throw apiError(409, 'ADMIN_PASSWORD_SELF_SERVICE', '管理员必须在账户安全中修改自己的密码')
-  }
-
-  const now = new Date().toISOString()
-  const user = {
-    ...accounts.users[index],
-    password: await hashPassword(input.newPassword),
-    sessionVersion: accounts.users[index].sessionVersion + 1,
-    updatedAt: now,
-  }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
-  return c.json({ user: toPublicUser(user), temporaryPassword: input.newPassword })
+  const userId = c.req.param('id')
+  const staged = await stagePasswordMaterial(c.env, { password: input.newPassword, userId, actionId: 'users_reset_password' })
+  const result = await executeWebAction(c, usersResetPassword, { userId, passwordRef: staged.passwordRef, passwordHash: staged.passwordHash })
+  return c.json({ user: result.user, temporaryPassword: input.newPassword })
 })
 
 adminAccountRoutes.delete('/users/:id', async (c) => {
@@ -138,18 +118,16 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
 })
 
 // Compatibility aliases use the same qualification codes as /invitations.
-adminAccountRoutes.get('/invites', async (c) => {
-  await importLegacyInvites(c.env)
-  return c.json({ invites: await listInviteCodes(c.env.DB) })
+adminAccountRoutes.get('/invites', async c =>
+  c.json(await executeWebAction(c, invitesList, {})))
+adminAccountRoutes.post('/invites', async c => {
+  let invite: unknown
+  await executeWebAction(c, invitesCreate, { key: crypto.randomUUID() }, undefined,
+    value => { invite = (value as { codes: unknown[] }).codes[0] })
+  return c.json({ invite }, 201)
 })
-adminAccountRoutes.post('/invites', async (c) => {
-  const [invite] = await createInviteCodes(c.env.DB, c.get('principal').id, { type: 'batch', count: 1, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() })
-  const link = await new DomainService(c.env.DB).buildPanelUrl(`/invite/${invite.code}`)
-  return c.json({ invite: { ...invite, link } }, 201)
-})
-adminAccountRoutes.delete('/invites/:id', async (c) => {
-  await importLegacyInvites(c.env)
-  await disableInviteCode(c.env.DB, c.req.param('id'))
+adminAccountRoutes.delete('/invites/:id', async c => {
+  await executeWebAction(c, invitesDelete, { id: c.req.param('id') })
   return c.body(null, 204)
 })
 
@@ -160,7 +138,10 @@ const mailTestSchema = z.object({ email: emailInputSchema })
 // show "not configured" and provider failures as data.
 adminAccountRoutes.post('/mail/test', async (c) => {
   const input = await readJson(c, mailTestSchema)
-  const result = await sendTestEmail(input.email)
+  let original: MailSendResult | undefined
+  const delivery = await executeWebAction(c, mailTestCreate, { ...input, key: crypto.randomUUID() }, undefined,
+    result => { original = result as MailSendResult })
+  const result = original ?? { ok: delivery.ok as boolean, provider: delivery.provider, error: '邮件投递结果待核对' }
   return c.json({
     ok: result.ok,
     provider: result.provider,

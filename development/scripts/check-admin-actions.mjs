@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 
 const worker = new URL('../../worker/', import.meta.url)
+const shared = new URL('../../shared/', import.meta.url)
 const cloudflareModules = {
   'cloudflare:workers': 'export const env = {}',
   'cloudflare:sockets': 'export function connect() { throw new Error("Runtime-only binding") }',
@@ -15,7 +16,8 @@ const hooks = registerHooks({
         shortCircuit: true,
       }
     }
-    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.startsWith(worker.href)) {
+    const parent = context.parentURL ?? ''
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && (parent.startsWith(worker.href) || parent.startsWith(shared.href))) {
       const file = new URL(specifier.replace(/\.js$/, '.ts'), context.parentURL)
       if (existsSync(file)) return next(file.href, context)
     }

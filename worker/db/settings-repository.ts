@@ -59,15 +59,18 @@ export async function putSetting(
   key: string,
   value: unknown,
   now = new Date().toISOString(),
+  before: D1PreparedStatement[] = [],
 ): Promise<void> {
   if (key.length === 0) throw new Error('Setting value is corrupt')
-  await db.prepare(
+  const write = db.prepare(
     `INSERT INTO system_settings (key, value, updated_at)
      VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET
        value = excluded.value,
        updated_at = excluded.updated_at`,
-  ).bind(key, encodeSettingJson(value), now).run()
+  ).bind(key, encodeSettingJson(value), now)
+  if (before.length) await db.batch([...before, write])
+  else await write.run()
 }
 
 export async function getRegistrationMode(db: AppDatabase): Promise<RegistrationMode> {
@@ -90,16 +93,18 @@ export async function putShowAppDownloads(
   db: AppDatabase,
   enabled: boolean,
   now = new Date().toISOString(),
+  before: D1PreparedStatement[] = [],
 ): Promise<void> {
-  await putSetting(db, SHOW_APP_DOWNLOADS_KEY, z.boolean().parse(enabled), now)
+  await putSetting(db, SHOW_APP_DOWNLOADS_KEY, z.boolean().parse(enabled), now, before)
 }
 
 export async function putRegistrationMode(
   db: AppDatabase,
   mode: RegistrationMode,
   now = new Date().toISOString(),
+  before: D1PreparedStatement[] = [],
 ): Promise<void> {
-  await putSetting(db, REGISTRATION_MODE_KEY, registrationModeSchema.parse(mode), now)
+  await putSetting(db, REGISTRATION_MODE_KEY, registrationModeSchema.parse(mode), now, before)
 }
 
 export async function getShareSettings(db: AppDatabase): Promise<ShareSettings> {

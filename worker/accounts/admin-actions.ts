@@ -14,6 +14,9 @@ import {
   type UserAdminAudit,
 } from './admin-service.js'
 import { permissionKeys, permissionUpdateSchema, readUserPermissions } from './permissions.js'
+import { takePasswordMaterial } from './password-material.js'
+import { applyUserPassword } from './password-service.js'
+import { planAudit } from '../plans/admin-runtime.js'
 
 export const searchUsers = defineAdminAction({
   id: 'user_search',
@@ -39,7 +42,12 @@ export const searchUsers = defineAdminAction({
     pageSize: z.number().int(),
     nextCursor: z.string().optional(),
   }),
-  async handler({ env, userScope }, { page, pageSize, cursor, ...filters }) {
+  async handler({ env, userScope, grantId, capture, webInput }, { page, pageSize, cursor, ...filters }) {
+    if (!grantId && capture && webInput !== undefined) {
+      const result = await searchAdminUsers(env, z.record(z.string(), z.string()).parse(webInput))
+      capture(result)
+      return { ...result, users: result.users.map(({ id, username, role, enabled }) => ({ id, username, role, enabled })) }
+    }
     const afterId = cursor === undefined ? undefined : decodeCursor(cursor, /^users:usr_[1-9]\d{0,18}$/).slice('users:'.length)
     if (afterId !== undefined && page !== 1) throw apiError(400, 'VALIDATION_FAILED', '分页参数无效')
     const result = await searchAdminUsers(env, { ...filters, page: String(page), pageSize: String(pageSize) }, {
@@ -293,14 +301,69 @@ export const readUserDetail = defineAdminAction({
       subscriptionCount: z.number().int().nonnegative(),
     }),
   }),
-  async handler({ env, userScope }, { userId }) {
+  async handler({ env, userScope, grantId, capture, webInput }, { userId }) {
     if (userScope !== 'all' && !userScope.includes(userId)) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
     try {
-      const { user: { id, username, role, enabled, subscriptionCount } } = await readAdminUserDetail(env, userId)
+      const detail = await readAdminUserDetail(env, !grantId && typeof webInput === 'string' ? webInput : userId)
+      if (!grantId) capture?.(detail)
+      const { user: { id, username, role, enabled, subscriptionCount } } = detail
       return { user: { id, username, role, enabled, subscriptionCount } }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+      if (grantId && error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
       throw error
     }
   },
 })
+
+const passwordReference = z.strictObject({
+  userId: userIdInput,
+  passwordRef: z.uuid(),
+  passwordHash: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
+function passwordHandler(action: 'users_password' | 'users_reset_password') {
+  return async (context: ActionContext, input: z.infer<typeof passwordReference>) => {
+    requireUserScope(context.userScope, input.userId)
+    const password = await takePasswordMaterial(context.env, { ...input, actionId: action })
+    try {
+      return await applyUserPassword(context.env, input.userId, password, {
+        actorId: context.principal.id,
+        action,
+        detail: planAudit(context),
+      })
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  }
+}
+
+export const usersPassword = defineAdminAction({
+  id: 'users_password',
+  title: '设置用户密码',
+  description: '用面板一次性录入产生的短时引用设置用户密码。明文不进入工具参数',
+  permission: 'users.password',
+  risk: 'write',
+  retry: 'safe',
+  input: passwordReference,
+  output: z.strictObject({ user: publicUserResult }),
+  handler: passwordHandler('users_password'),
+})
+
+export const usersResetPassword = defineAdminAction({
+  id: 'users_reset_password',
+  title: '重置用户密码',
+  description: '用面板一次性录入产生的短时引用重置用户密码。网页仍返回一次性密码，委托结果只含用户对象',
+  permission: 'users.password.reset',
+  risk: 'write',
+  retry: 'safe',
+  input: passwordReference,
+  output: z.strictObject({ user: publicUserResult }),
+  handler: passwordHandler('users_reset_password'),
+})
+
+export {
+  invitationsList, invitationsCreate, invitationsDelete, invitationsDeletePermanent, invitesList, invitesCreate, invitesDelete,
+  emailDomainsList, emailDomainsCreate, emailDomainsDelete, registrationList, registrationUpdate, domainRestrictionUpdate,
+} from './registration-actions.js'
+
+export { mailTestCreate } from './mail-test-action.js'

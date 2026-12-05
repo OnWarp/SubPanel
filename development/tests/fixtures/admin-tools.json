@@ -1,5 +1,1352 @@
 [
   {
+    "id": "activity_events_detail",
+    "title": "查看一条操作记录",
+    "description": "读取一条操作记录。网页可看采集到的地址，委托结果只保留脱敏地址",
+    "permission": "activity.events.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "activity_events_list",
+    "title": "查看操作记录",
+    "description": "按分类、时间和筛选条件分页读取操作记录。地址已脱敏，可用原游标续页",
+    "permission": "activity.events.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^usr_\\d+$"
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^(?:[a-z\\d.-]+|\\[[a-f\\d:]+\\])$"
+        },
+        "subscriptionType": {
+          "type": "string",
+          "enum": [
+            "aggregate",
+            "package",
+            "member"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "mihomo",
+            "singbox",
+            "surge",
+            "loon",
+            "quantumultx",
+            "v2rayn",
+            "nekobox",
+            "shadowrocket",
+            "generic"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "success",
+            "returned",
+            "empty",
+            "not_modified",
+            "denied",
+            "failed"
+          ]
+        },
+        "category": {
+          "default": "subscription",
+          "type": "string",
+          "enum": [
+            "subscription",
+            "account",
+            "management"
+          ]
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "events",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "activity_settings_list",
+    "title": "查看活动记录配置",
+    "description": "读取活动记录和 IP 采集开关",
+    "permission": "activity.settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "activity_log_enabled": {
+          "type": "boolean"
+        },
+        "activity_log_collect_ip": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "activity_log_enabled",
+        "activity_log_collect_ip"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "activity_settings_update",
+    "title": "设置活动记录配置",
+    "description": "改变活动记录和 IP 采集开关",
+    "permission": "activity.settings.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "activity_log_enabled": {
+          "type": "boolean"
+        },
+        "activity_log_collect_ip": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "activity_log_enabled",
+        "activity_log_collect_ip"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "activity_log_enabled": {
+          "type": "boolean"
+        },
+        "activity_log_collect_ip": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "activity_log_enabled",
+        "activity_log_collect_ip"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "agent_approval_decide",
+    "title": "确认 Agent 审批",
+    "description": "由已登录的管理员在面板确认一次审批。委托调用会被拒绝，自报 confirmed 也不能代替确认",
+    "permission": "mcp.approvals.decide",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "agent_approval_detail",
+    "title": "查看 Agent 审批",
+    "description": "读取一条尚未消费的面板审批。目标变化后该审批不再可见",
+    "permission": "mcp.approvals.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "agent_connection_update",
+    "title": "管理 Agent 连接",
+    "description": "暂停、撤销或缩小一条连接的授权。扩大权限会被拒绝，需要管理员在面板重新授权",
+    "permission": "mcp.connections.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "pause",
+            "revoke",
+            "restrict"
+          ]
+        },
+        "permissions": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "agent_connections_list",
+    "title": "查看 Agent 连接",
+    "description": "读取 Agent 接入开关、服务地址和连接。扩大授权或重新启用已关闭的接入必须由管理员在面板完成，不能由委托自行签发",
+    "permission": "mcp.connections.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "administrator": {
+                "type": "string"
+              },
+              "client": {
+                "type": "string"
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "all"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "lastUsedAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "paused",
+                  "revoked",
+                  "expired"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "administrator",
+              "client",
+              "permissions",
+              "scope",
+              "lastUsedAt",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "address",
+        "connections"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "agent_service_update",
+    "title": "设置 Agent 接入开关",
+    "description": "关闭接入前返回受影响的连接和任务数量，并要求面板确认。委托不能重新打开已关闭的接入，也不能签发新授权",
+    "permission": "mcp.service.update",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "issuer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "approval_required"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "affectedConnections": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "affectedTasks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "apps_create",
+    "title": "创建应用草稿",
+    "description": "创建应用草稿。使用可见性操作预览和发布。",
+    "permission": "content.apps.write",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "platforms": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "android",
+                  "ios",
+                  "windows",
+                  "macos",
+                  "linux"
+                ]
+              },
+              "downloadUrl": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "documentationUrl": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "platform",
+              "downloadUrl"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "enabled",
+        "sortOrder",
+        "platforms",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^app_[1-9]\\d*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "sortOrder": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "platforms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "windows",
+                      "macos",
+                      "linux"
+                    ]
+                  },
+                  "sortOrder": {
+                    "type": "number"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "downloadUrl": {
+                    "type": "string"
+                  },
+                  "documentationUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "downloadPath": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "platform",
+                  "sortOrder",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "enabled",
+            "sortOrder",
+            "createdAt",
+            "updatedAt",
+            "platforms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "apps_delete",
+    "title": "删除应用草稿",
+    "description": "删除应用及其平台配置。已发布应用须先撤回。",
+    "permission": "content.apps.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^app_[1-9]\\d*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "apps_enabled",
+    "title": "发布或撤回应用",
+    "description": "先预览有下载权限的受众人数，再用目录版本提交可见性变更。",
+    "permission": "content.apps.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^app_[1-9]\\d*$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "previewOnly": {
+          "type": "boolean"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^app_[1-9]\\d*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "sortOrder": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "platforms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "windows",
+                      "macos",
+                      "linux"
+                    ]
+                  },
+                  "sortOrder": {
+                    "type": "number"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "downloadUrl": {
+                    "type": "string"
+                  },
+                  "documentationUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "downloadPath": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "platform",
+                  "sortOrder",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "enabled",
+            "sortOrder",
+            "createdAt",
+            "updatedAt",
+            "platforms"
+          ],
+          "additionalProperties": false
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "number"
+            },
+            "before": {
+              "type": "number"
+            },
+            "after": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "revision",
+            "before",
+            "after"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "apps_list",
+    "title": "查看应用目录",
+    "description": "读取应用及平台。下载地址由受控入口按当前权限解析。",
+    "permission": "content.apps.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^app_[1-9]\\d*$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              },
+              "platforms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string",
+                      "enum": [
+                        "android",
+                        "ios",
+                        "windows",
+                        "macos",
+                        "linux"
+                      ]
+                    },
+                    "sortOrder": {
+                      "type": "number"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    },
+                    "downloadUrl": {
+                      "type": "string"
+                    },
+                    "documentationUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "downloadPath": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "platform",
+                    "sortOrder",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "enabled",
+              "sortOrder",
+              "createdAt",
+              "updatedAt",
+              "platforms"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "updatedAt",
+        "apps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "apps_update",
+    "title": "更新应用草稿",
+    "description": "更新应用和平台。发布或撤回使用独立的可见性操作。",
+    "permission": "content.apps.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "platforms": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "android",
+                  "ios",
+                  "windows",
+                  "macos",
+                  "linux"
+                ]
+              },
+              "downloadUrl": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "documentationUrl": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "platform",
+              "downloadUrl"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^app_[1-9]\\d*$"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "enabled",
+        "sortOrder",
+        "platforms",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^app_[1-9]\\d*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "sortOrder": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "platforms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "windows",
+                      "macos",
+                      "linux"
+                    ]
+                  },
+                  "sortOrder": {
+                    "type": "number"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "downloadUrl": {
+                    "type": "string"
+                  },
+                  "documentationUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "downloadPath": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "platform",
+                  "sortOrder",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "enabled",
+            "sortOrder",
+            "createdAt",
+            "updatedAt",
+            "platforms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "audit_logs_list",
+    "title": "查看管理日志",
+    "description": "按时间和操作分页读取管理日志。委托结果会去掉密码、令牌和密钥；可用游标续页，也可按来源、连接、操作和结果筛选",
+    "permission": "audit.logs.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "actor": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "web",
+            "mcp"
+          ]
+        },
+        "connectionId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "result": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "logs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target_type": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "target_type",
+              "detail",
+              "created_at"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "total": {
+          "type": "number"
+        },
+        "page": {
+          "type": "number"
+        },
+        "pageSize": {
+          "type": "number"
+        },
+        "pagination": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "number"
+            },
+            "pageSize": {
+              "type": "number"
+            },
+            "total": {
+              "type": "number"
+            },
+            "pageCount": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "page",
+            "pageSize",
+            "total",
+            "pageCount"
+          ],
+          "additionalProperties": false
+        },
+        "nextCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "logs",
+        "total",
+        "page",
+        "pageSize",
+        "pagination"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "catalog_groups_create",
     "title": "新建节点组",
     "description": "新建节点组，可包含来源、包含、排除和排序。相同重试键和相同参数返回原结果，不同参数冲突",
@@ -1671,6 +3018,2234 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {},
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "email_domains_create",
+    "title": "添加注册邮箱域名",
+    "description": "添加允许注册的邮箱域名",
+    "permission": "registration.email_domains.create",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "domain",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "email_domains_delete",
+    "title": "删除注册邮箱域名",
+    "description": "从注册邮箱域名白名单移除指定域名",
+    "permission": "registration.email_domains.delete",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "email_domains_list",
+    "title": "列出注册邮箱域名",
+    "description": "读取允许注册的邮箱域名白名单",
+    "permission": "registration.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "domains"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invitations_create",
+    "title": "发放邀请码",
+    "description": "发放多次或批量单次邀请码，面板一次性领取，有效期使用 UTC",
+    "permission": "invitations.create",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "multi",
+            "batch"
+          ]
+        },
+        "maxUses": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 200
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "type",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "invitations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "multi",
+                  "single"
+                ]
+              },
+              "maxUses": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "maxUses",
+              "expiresAt",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "deliveryId": {
+          "type": "string"
+        },
+        "deliveryUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "invitations",
+        "deliveryId",
+        "deliveryUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invitations_delete",
+    "title": "停用邀请码",
+    "description": "停用指定邀请码，保留兑换历史",
+    "permission": "invitations.disable",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invitations_delete_permanent",
+    "title": "永久删除邀请码",
+    "description": "永久删除停用且未使用的邀请码。先预览并在面板确认，再用审批引用执行。",
+    "permission": "invitations.delete_permanent",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "approval_required",
+            "deleted"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "state",
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invitations_list",
+    "title": "列出邀请码",
+    "description": "列出邀请码的使用次数、有效期和状态",
+    "permission": "invitations.list",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "invitations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "multi",
+                  "single"
+                ]
+              },
+              "maxUses": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "usedCount": {
+                "type": "number"
+              },
+              "remaining": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disabled": {
+                "type": "boolean"
+              },
+              "createdBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "maxUses",
+              "expiresAt",
+              "createdAt",
+              "prefix",
+              "usedCount",
+              "remaining",
+              "disabled",
+              "createdBy"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "invitations"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invites_create",
+    "title": "发放一天期邀请",
+    "description": "发放一个 24 小时内有效的单次邀请码，面板一次性领取",
+    "permission": "invitations.create_24h",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "invitations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "multi",
+                  "single"
+                ]
+              },
+              "maxUses": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "maxUses",
+              "expiresAt",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "deliveryId": {
+          "type": "string"
+        },
+        "deliveryUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "invitations",
+        "deliveryId",
+        "deliveryUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invites_delete",
+    "title": "停用邀请",
+    "description": "通过兼容入口停用指定邀请码，保留兑换历史",
+    "permission": "invitations.disable",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "invites_list",
+    "title": "列出邀请",
+    "description": "通过兼容入口列出邀请码的使用次数、有效期和状态",
+    "permission": "invitations.list",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "invites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "multi",
+                  "single"
+                ]
+              },
+              "maxUses": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "usedCount": {
+                "type": "number"
+              },
+              "remaining": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disabled": {
+                "type": "boolean"
+              },
+              "createdBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "maxUses",
+              "expiresAt",
+              "createdAt",
+              "prefix",
+              "usedCount",
+              "remaining",
+              "disabled",
+              "createdBy"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "invites"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "jobs_expiry_reminders_create",
+    "title": "发送到期提醒",
+    "description": "按当前提醒策略发送订阅到期邮件，并在执行前复核授权",
+    "permission": "jobs.expiry_reminders",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "processed": {
+          "type": "number"
+        },
+        "sent": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "skipped": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "processed",
+        "sent",
+        "failed",
+        "skipped"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_articles_create",
+    "title": "创建知识库草稿",
+    "description": "创建文章草稿，支持幂等重试。使用更新操作单独发布。",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "categoryId",
+        "title",
+        "content",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "article": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryName": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "sort": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "categoryId",
+            "categoryName",
+            "title",
+            "published",
+            "sort",
+            "createdAt",
+            "updatedAt",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "article"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_articles_delete",
+    "title": "删除知识库草稿",
+    "description": "删除文章草稿。已发布文章须先撤回。",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_articles_detail",
+    "title": "读取知识库文章",
+    "description": "读取指定文章内容及发布状态",
+    "permission": "content.kb.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "article": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryName": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "sort": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "categoryId",
+            "categoryName",
+            "title",
+            "published",
+            "sort",
+            "createdAt",
+            "updatedAt",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "article"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_articles_list",
+    "title": "查看知识库文章列表",
+    "description": "按分类与发布状态分页读取文章摘要",
+    "permission": "content.kb.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "published": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "page": {
+          "default": 1,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pageSize": {
+          "default": 20,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "articles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "categoryId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "categoryName": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "sort": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "categoryId",
+              "categoryName",
+              "title",
+              "published",
+              "sort",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "number"
+        },
+        "page": {
+          "type": "number"
+        },
+        "pageSize": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "articles",
+        "total",
+        "page",
+        "pageSize"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_articles_update",
+    "title": "编辑或发布知识库文章",
+    "description": "编辑草稿或单独发布。使用 previewOnly 查看变更前后的受众人数和版本。",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "previewOnly": {
+          "type": "boolean"
+        },
+        "expectedVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "article": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "categoryName": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "sort": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "categoryId",
+            "categoryName",
+            "title",
+            "published",
+            "sort",
+            "createdAt",
+            "updatedAt",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "before": {
+              "type": "number"
+            },
+            "after": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "version",
+            "before",
+            "after"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_categories_create",
+    "title": "创建知识库分类",
+    "description": "创建知识库分类，支持幂等重试",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "sort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "name": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "sort",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_categories_delete",
+    "title": "删除空知识库分类",
+    "description": "删除没有文章的知识库分类",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_categories_list",
+    "title": "查看知识库分类",
+    "description": "读取知识库分类及排序",
+    "permission": "content.kb.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              },
+              "sort": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "sort",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "categories"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "kb_categories_update",
+    "title": "修改知识库分类",
+    "description": "改变分类名称或排序",
+    "permission": "content.kb.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "sort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "name": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "number"
+            },
+            "createdAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "sort",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_broadcasts_create",
+    "title": "审批、发起或取消邮件群发",
+    "description": "先预览收件范围，面板确认后用原参数和审批引用登记任务。可取消本连接任务未发送的邮件。",
+    "permission": "mail.broadcasts.send",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50000
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "all",
+            "active",
+            "expiring"
+          ]
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "cancelJobId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sending",
+            "sent",
+            "partial",
+            "failed"
+          ]
+        },
+        "total": {
+          "type": "number"
+        },
+        "sent": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "count": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_broadcasts_list",
+    "title": "查看邮件群发状态",
+    "description": "按时间倒序读取最近 100 项群发任务和发送计数",
+    "permission": "mail.broadcasts.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "afterUserId": {
+          "type": "string",
+          "maxLength": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "broadcasts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "active",
+                  "expiring"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "partial",
+                  "failed"
+                ]
+              },
+              "total": {
+                "type": "number"
+              },
+              "sent": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "subject",
+              "target",
+              "status",
+              "total",
+              "sent",
+              "failed",
+              "created_by",
+              "created_at",
+              "sent_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "user_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user_id",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "broadcasts"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_templates_delete",
+    "title": "恢复默认邮件模板",
+    "description": "移除指定模板的自定义内容并恢复默认模板",
+    "permission": "mail.templates.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "verification",
+            "expiry_reminder",
+            "broadcast"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_templates_list",
+    "title": "查看邮件模板",
+    "description": "读取默认和自定义邮件模板",
+    "permission": "mail.templates.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "enum": [
+                  "verification",
+                  "expiry_reminder",
+                  "broadcast"
+                ]
+              },
+              "subject": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "subject",
+              "body"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "templates"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_templates_update",
+    "title": "保存邮件模板",
+    "description": "修改指定邮件模板的主题与正文",
+    "permission": "mail.templates.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50000
+        },
+        "key": {
+          "type": "string",
+          "enum": [
+            "verification",
+            "expiry_reminder",
+            "broadcast"
+          ]
+        }
+      },
+      "required": [
+        "subject",
+        "body",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "verification",
+            "expiry_reminder",
+            "broadcast"
+          ]
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "subject",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "mail_test_create",
+    "title": "发送测试邮件",
+    "description": "向指定地址发送一封测试邮件，使用相同 key 查询原投递结果",
+    "permission": "mail.test.send",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "email",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sent",
+            "failed",
+            "needs_review"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "smtp",
+                "resend",
+                "telegram"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "ok",
+        "provider"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notices_create",
+    "title": "新建公告草稿",
+    "description": "新建公告草稿。发布前使用公告更新操作预览实际影响范围。",
+    "permission": "content.notices.create",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "notice": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "number"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "publishedAt": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "body",
+            "sortOrder",
+            "visible",
+            "publishedAt",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "notice"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notices_delete",
+    "title": "删除公告草稿",
+    "description": "删除公告草稿。已发布公告须先撤回。",
+    "permission": "content.notices.delete",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notices_list",
+    "title": "查看公告",
+    "description": "读取公告及其草稿或已发布状态",
+    "permission": "content.notices.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "sortOrder": {
+                "type": "number"
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "publishedAt": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "body",
+              "sortOrder",
+              "visible",
+              "publishedAt",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "notices"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notices_update",
+    "title": "编辑或发布公告",
+    "description": "编辑草稿或单独发布。使用 previewOnly 查看变更前后的受众人数与版本。",
+    "permission": "content.notices.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "previewOnly": {
+          "type": "boolean"
+        },
+        "expectedVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "notice": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "sortOrder": {
+              "type": "number"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "publishedAt": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "body",
+            "sortOrder",
+            "visible",
+            "publishedAt",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "before": {
+              "type": "number"
+            },
+            "after": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "version",
+            "before",
+            "after"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notification_target_verify_or_test",
+    "title": "验证或测试通知目标",
+    "description": "验证登记的目标，或使用幂等键发送一条测试消息。未知结果须核对。",
+    "permission": "notifications.targets.verify_or_test",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "verify",
+            "test"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sent",
+            "failed",
+            "needs_review"
+          ]
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "smtp",
+                "resend",
+                "telegram"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "overview_list",
+    "title": "查看管理总览",
+    "description": "读取管理首页的汇总、系统状态和待关注事项",
+    "permission": "overview.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "generatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "generatedAt"
+      ],
       "additionalProperties": {}
     }
   },
@@ -4754,115 +8329,94 @@
     }
   },
   {
-    "id": "site_assets_upload",
-    "title": "上传站点品牌图片",
-    "description": "上传经过净化的品牌图片，返回可在站点设置中引用的资源 ID",
-    "permission": "site_assets.write",
-    "risk": "write",
+    "id": "share_settings_list",
+    "title": "查看分享设置",
+    "description": "读取分享开关、数量上限和公网基址",
+    "permission": "shares.settings.read",
+    "risk": "read",
     "retry": "safe",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": {
-        "kind": {
-          "type": "string",
-          "enum": [
-            "logo",
-            "logoDark",
-            "favicon"
-          ]
-        },
-        "base64": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 2796204,
-          "format": "base64",
-          "contentEncoding": "base64",
-          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
-        }
-      },
-      "required": [
-        "kind"
-      ],
+      "properties": {},
       "additionalProperties": false
     },
     "outputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
-        "asset": {
+        "settings": {
           "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "url": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "mime": {
-              "type": "string"
-            },
-            "size": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "id",
-            "url",
-            "mime",
-            "size"
-          ],
-          "additionalProperties": false
+          "properties": {},
+          "additionalProperties": {}
         }
       },
       "required": [
-        "asset"
+        "settings"
       ],
       "additionalProperties": false
     }
   },
   {
-    "id": "site_maintenance_update",
-    "title": "更新维护模式",
-    "description": "开启维护需预览影响并在面板批准，随后携同一配置版本、参数和审批 ID 提交",
-    "permission": "site_settings.maintenance.write",
-    "risk": "high",
-    "retry": "approval",
+    "id": "share_settings_update",
+    "title": "保存分享设置",
+    "description": "更新分享开关、数量上限和公网基址",
+    "permission": "shares.settings.write",
+    "risk": "write",
+    "retry": "safe",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
-        "maintenanceEnabled": {
+        "enabled": {
           "type": "boolean"
         },
-        "maintenanceMessage": {
-          "type": "string"
+        "createAllowed": {
+          "type": "boolean"
         },
-        "version": {
+        "maxSharesPerSubscription": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
+          "minimum": 1,
+          "maximum": 100
         },
-        "confirmMaintenance": {
-          "type": "boolean",
-          "const": true
+        "maxActiveSharesPerUser": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         },
-        "approvalId": {
+        "maxValidityDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650
+        },
+        "defaultAllowOriginalLink": {
+          "type": "boolean"
+        },
+        "defaultAccessControl": {
           "type": "string",
-          "format": "uuid",
-          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          "enum": [
+            "none",
+            "password"
+          ]
         },
-        "dryRun": {
-          "type": "boolean",
-          "const": true
+        "requireLoginDefault": {
+          "type": "boolean"
+        },
+        "publicBaseUrl": {
+          "type": "string",
+          "maxLength": 256
         }
       },
       "required": [
-        "maintenanceEnabled",
-        "version"
+        "enabled",
+        "createAllowed",
+        "maxSharesPerSubscription",
+        "maxActiveSharesPerUser",
+        "maxValidityDays",
+        "defaultAllowOriginalLink",
+        "defaultAccessControl",
+        "requireLoginDefault",
+        "publicBaseUrl"
       ],
       "additionalProperties": false
     },
@@ -4872,23 +8426,550 @@
       "properties": {
         "settings": {
           "type": "object",
-          "properties": {
-            "maintenanceEnabled": {
-              "type": "boolean"
+          "properties": {},
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "shares_create",
+    "title": "创建分享",
+    "description": "为指定用户或旧订阅创建分享。访问密码只接受面板短时引用。委托调用必须带幂等键，结果不含明文令牌",
+    "permission": "shares.create",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^usr_[1-9]\\d*$"
+        },
+        "subscriptionId": {
+          "type": "string",
+          "pattern": "^sub_[1-9]\\d*$"
+        },
+        "scope": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "unified"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
             },
-            "maintenanceMessage": {
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "template"
+                },
+                "templateId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "type",
+                "templateId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "remark": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "allowOriginalLink": {
+          "type": "boolean"
+        },
+        "showSubscriptionName": {
+          "type": "boolean"
+        },
+        "showGroups": {
+          "type": "boolean"
+        },
+        "showExpiry": {
+          "type": "boolean"
+        },
+        "showNodeNames": {
+          "type": "boolean"
+        },
+        "requireLogin": {
+          "type": "boolean"
+        },
+        "maxAccessCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accessControl": {
+          "type": "string",
+          "enum": [
+            "none",
+            "password"
+          ]
+        },
+        "passwordRef": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "object",
+          "properties": {
+            "id": {
               "type": "string"
             },
-            "version": {
-              "type": "number"
+            "tokenPrefix": {
+              "type": "string"
             }
           },
           "required": [
-            "maintenanceEnabled",
-            "maintenanceMessage",
-            "version"
+            "id",
+            "tokenPrefix"
+          ],
+          "additionalProperties": {}
+        },
+        "linkBaseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "share",
+        "linkBaseUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "shares_disable",
+    "title": "停用分享",
+    "description": "停用一条分享。范围外的分享按不存在处理",
+    "permission": "shares.disable",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^shr_(?:[1-9]\\d*|[a-f0-9-]{36})$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "tokenPrefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "tokenPrefix"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "share"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "shares_list",
+    "title": "查看分享",
+    "description": "按用户、订阅或状态读取分享。结果不含令牌和访问密码",
+    "permission": "shares.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "string",
+          "pattern": "^usr_[1-9]\\d*$"
+        },
+        "subscription": {
+          "type": "string",
+          "pattern": "^sub_[1-9]\\d*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "disabled",
+            "revoked"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "tokenPrefix": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "tokenPrefix"
+            ],
+            "additionalProperties": {}
+          }
+        }
+      },
+      "required": [
+        "shares"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "shares_revoke",
+    "title": "撤销分享",
+    "description": "撤销一条分享。范围外的分享按不存在处理",
+    "permission": "shares.revoke",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^shr_(?:[1-9]\\d*|[a-f0-9-]{36})$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "tokenPrefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "tokenPrefix"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "share"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "site_settings_list",
+    "title": "查看站点设置",
+    "description": "读取站点名称、访问路径、主域绑定和设置版本",
+    "permission": "site_settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "properties": {
+            "siteName": {
+              "type": "string"
+            },
+            "siteShortName": {
+              "type": "string"
+            },
+            "siteDescription": {
+              "type": "string"
+            },
+            "primaryDomainId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subscriptionDomainId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "http",
+                "https"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "updatedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "updatedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "site_settings",
+                "legacy"
+              ]
+            }
+          },
+          "required": [
+            "siteName",
+            "siteShortName",
+            "siteDescription",
+            "primaryDomainId",
+            "subscriptionDomainId",
+            "basePath",
+            "protocol",
+            "version",
+            "updatedBy",
+            "updatedAt",
+            "source"
           ],
           "additionalProperties": false
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "site_settings_update",
+    "title": "更新站点设置",
+    "description": "更新站点设置，需要提交当前版本。主域变更需在面板确认后使用审批引用提交。",
+    "permission": "site_settings.write",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "siteName": {
+          "type": "string"
+        },
+        "siteShortName": {
+          "type": "string"
+        },
+        "siteDescription": {
+          "type": "string"
+        },
+        "primaryDomainId": {
+          "type": "string"
+        },
+        "subscriptionDomainId": {
+          "type": "string"
+        },
+        "basePath": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ifMatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "properties": {
+            "siteName": {
+              "type": "string"
+            },
+            "siteShortName": {
+              "type": "string"
+            },
+            "siteDescription": {
+              "type": "string"
+            },
+            "primaryDomainId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subscriptionDomainId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "http",
+                "https"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "updatedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "updatedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "site_settings",
+                "legacy"
+              ]
+            }
+          },
+          "required": [
+            "siteName",
+            "siteShortName",
+            "siteDescription",
+            "primaryDomainId",
+            "subscriptionDomainId",
+            "basePath",
+            "protocol",
+            "version",
+            "updatedBy",
+            "updatedAt",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "state": {
+          "type": "string",
+          "const": "approval_required"
         },
         "approvalId": {
           "type": "string",
@@ -4901,11 +8982,51 @@
         "expiresAt": {
           "type": "number"
         },
-        "impact": {
-          "type": "string"
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "purpose",
+              "id"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false
+    }
+  },
+  {
+    "id": "stats_list",
+    "title": "查看管理统计",
+    "description": "读取用户、工单、套餐、分组、节点和订阅的汇总数量",
+    "permission": "stats.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {}
     }
   },
   {
@@ -4954,188 +9075,10 @@
     }
   },
   {
-    "id": "system_domains_check_create",
-    "title": "检测域名",
-    "description": "检查已登记域名的 DNS 状态并记录结果",
-    "permission": "domains.check",
-    "risk": "write",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "purpose": {
-          "type": "string",
-          "enum": [
-            "panel",
-            "subscription"
-          ]
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^dom_[A-Za-z0-9_-]+$"
-        }
-      },
-      "required": [
-        "purpose",
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "domain": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "hostname": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "hostname"
-          ],
-          "additionalProperties": {}
-        }
-      },
-      "required": [
-        "domain"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "id": "system_domains_configuration_update",
-    "title": "更新域名配置",
-    "description": "切换面板及订阅主域名并保存启用列表。先返回影响预览，管理员在面板批准后提交",
-    "permission": "domains.configuration.write",
-    "risk": "high",
-    "retry": "approval",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "version": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "enabledIds": {
-          "minItems": 1,
-          "maxItems": 50,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^dom_[A-Za-z0-9_-]+$"
-          }
-        },
-        "primaryDomainId": {
-          "type": "string",
-          "pattern": "^dom_[A-Za-z0-9_-]+$"
-        },
-        "subscriptionDomainId": {
-          "type": "string",
-          "pattern": "^dom_[A-Za-z0-9_-]+$"
-        },
-        "approvalId": {
-          "type": "string",
-          "format": "uuid",
-          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-        }
-      },
-      "required": [
-        "version",
-        "enabledIds",
-        "primaryDomainId",
-        "subscriptionDomainId"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "panel": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "hostname": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "hostname"
-            ],
-            "additionalProperties": {}
-          }
-        },
-        "subscription": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "hostname": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "hostname"
-            ],
-            "additionalProperties": {}
-          }
-        },
-        "version": {
-          "type": "number"
-        },
-        "primaryPanelDomainId": {
-          "type": "string"
-        },
-        "primarySubscriptionDomainId": {
-          "type": "string"
-        },
-        "warnings": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "approvalId": {
-          "type": "string",
-          "format": "uuid",
-          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-        },
-        "approvalUrl": {
-          "type": "string"
-        },
-        "expiresAt": {
-          "type": "number"
-        },
-        "impact": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "system_domains_platform_inventory_list",
-    "title": "平台域名清单",
-    "description": "读取平台已配置的域名",
-    "permission": "domains.read",
+    "id": "system_app_downloads_list",
+    "title": "查看应用下载入口",
+    "description": "读取应用下载模块是否在站点显示",
+    "permission": "content.app_downloads.read",
     "risk": "read",
     "retry": "safe",
     "inputSchema": {
@@ -5148,30 +9091,91 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
-        "available": {
+        "enabled": {
           "type": "boolean"
-        },
-        "hostnames": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
-        "available",
-        "hostnames"
+        "enabled"
       ],
       "additionalProperties": false
     }
   },
   {
-    "id": "system_domains_removal_ticket_create",
-    "title": "申请域名移除凭证",
-    "description": "经已验证的替代面板域名申请短期移除凭证",
-    "permission": "domains.removal_ticket",
+    "id": "system_app_downloads_update",
+    "title": "设置应用下载入口",
+    "description": "设置应用下载模块是否对拥有下载权限的用户可见",
+    "permission": "content.app_downloads.write",
     "risk": "write",
     "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domain_restriction_update",
+    "title": "设置访问域名限制",
+    "description": "设置是否仅允许配置的面板和订阅域名访问",
+    "permission": "registration.domain_restriction.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_challenge_create",
+    "title": "签发域名验证挑战",
+    "description": "签发两分钟挑战，用返回的 nonce 请求该绑定域名的公开验证探针",
+    "permission": "domains.verify",
+    "risk": "write",
+    "retry": "idempotency_key",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -5186,6 +9190,213 @@
         "id": {
           "type": "string",
           "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "purpose",
+        "id",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "object",
+          "properties": {
+            "challengeId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "nonce": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "challengeId",
+            "expiresAt",
+            "nonce"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "challenge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_create",
+    "title": "添加域名",
+    "description": "添加待验证的域名绑定，支持幂等重试",
+    "permission": "domains.create",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "purpose",
+        "hostname",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription"
+              ]
+            },
+            "note": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "isPrimary": {
+              "type": "boolean"
+            },
+            "health": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verificationStatus": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "hostname",
+            "purpose",
+            "note",
+            "enabled",
+            "isPrimary",
+            "health",
+            "verificationStatus",
+            "verifiedAt",
+            "lastCheckAt",
+            "lastCheckError",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_delete",
+    "title": "删除域名绑定",
+    "description": "永久删除非主域绑定，委托需在面板确认",
+    "permission": "domains.delete",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
         }
       },
       "required": [
@@ -5198,25 +9409,360 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
-        "ticket": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        },
+        "state": {
+          "type": "string",
+          "const": "approval_required"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
           "type": "string"
         },
         "expiresAt": {
-          "type": "string"
+          "type": "number"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^dom_[A-Za-z0-9_-]+$"
+              }
+            },
+            "required": [
+              "purpose",
+              "id"
+            ],
+            "additionalProperties": false
+          }
         }
       },
-      "required": [
-        "ticket",
-        "expiresAt"
-      ],
       "additionalProperties": false
     }
   },
   {
-    "id": "system_domains_retire_create",
-    "title": "停用域名",
-    "description": "停用域名及对应绑定。先返回影响预览，管理员在面板批准后提交",
-    "permission": "domains.retire",
+    "id": "system_domains_list",
+    "title": "列出域名绑定",
+    "description": "读取面板和订阅域名的绑定及验证状态，可按用途筛选",
+    "permission": "domains.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isPrimary": {
+                "type": "boolean"
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verificationStatus": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckError": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname",
+              "purpose",
+              "note",
+              "enabled",
+              "isPrimary",
+              "health",
+              "verificationStatus",
+              "verifiedAt",
+              "lastCheckAt",
+              "lastCheckError",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "panel": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isPrimary": {
+                "type": "boolean"
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verificationStatus": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckError": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname",
+              "purpose",
+              "note",
+              "enabled",
+              "isPrimary",
+              "health",
+              "verificationStatus",
+              "verifiedAt",
+              "lastCheckAt",
+              "lastCheckError",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "subscription": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "isPrimary": {
+                "type": "boolean"
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verificationStatus": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "verifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastCheckError": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname",
+              "purpose",
+              "note",
+              "enabled",
+              "isPrimary",
+              "health",
+              "verificationStatus",
+              "verifiedAt",
+              "lastCheckAt",
+              "lastCheckError",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "primaryPanelDomainId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primarySubscriptionDomainId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "restrictionEnabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_primary_create",
+    "title": "切换主域名",
+    "description": "变更一个用途的主域名，委托需在面板确认",
+    "permission": "domains.primary",
     "risk": "high",
     "retry": "approval",
     "inputSchema": {
@@ -5258,19 +9804,88 @@
             },
             "hostname": {
               "type": "string"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription"
+              ]
+            },
+            "note": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "isPrimary": {
+              "type": "boolean"
+            },
+            "health": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verificationStatus": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
             }
           },
           "required": [
             "id",
-            "hostname"
+            "hostname",
+            "purpose",
+            "note",
+            "enabled",
+            "isPrimary",
+            "health",
+            "verificationStatus",
+            "verifiedAt",
+            "lastCheckAt",
+            "lastCheckError",
+            "createdAt",
+            "updatedAt"
           ],
-          "additionalProperties": {}
+          "additionalProperties": false
         },
-        "warning": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "refreshList": {
+          "type": "boolean",
+          "const": true
+        },
+        "state": {
+          "type": "string",
+          "const": "approval_required"
         },
         "approvalId": {
           "type": "string",
@@ -5283,11 +9898,1954 @@
         "expiresAt": {
           "type": "number"
         },
-        "impact": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^dom_[A-Za-z0-9_-]+$"
+              }
+            },
+            "required": [
+              "purpose",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_update",
+    "title": "修改域名绑定",
+    "description": "修改备注、启用或停用域名，首次启用会成为主域时需要审批",
+    "permission": "domains.update",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "purpose",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription"
+              ]
+            },
+            "note": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "isPrimary": {
+              "type": "boolean"
+            },
+            "health": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verificationStatus": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "hostname",
+            "purpose",
+            "note",
+            "enabled",
+            "isPrimary",
+            "health",
+            "verificationStatus",
+            "verifiedAt",
+            "lastCheckAt",
+            "lastCheckError",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        },
+        "autoPrimary": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "const": "approval_required"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": [
+                  "panel",
+                  "subscription"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^dom_[A-Za-z0-9_-]+$"
+              }
+            },
+            "required": [
+              "purpose",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_verify_create",
+    "title": "验证域名所有权",
+    "description": "提交该域名公开探针签名，或报告探针失败。操作不向外发起网络请求。",
+    "permission": "domains.verify",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "proof": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "number",
+              "const": 1
+            },
+            "hostname": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "challengeId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "instanceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "signature": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          "required": [
+            "version",
+            "hostname",
+            "challengeId",
+            "expiresAt",
+            "instanceId",
+            "signature"
+          ],
+          "additionalProperties": false
+        },
+        "challengeId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "const": "PROBE_FAILED"
+        }
+      },
+      "required": [
+        "purpose",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "hostname": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "subscription"
+              ]
+            },
+            "note": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "isPrimary": {
+              "type": "boolean"
+            },
+            "health": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verificationStatus": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "verified",
+                "failed"
+              ]
+            },
+            "verifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lastCheckError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "hostname",
+            "purpose",
+            "note",
+            "enabled",
+            "isPrimary",
+            "health",
+            "verificationStatus",
+            "verifiedAt",
+            "lastCheckAt",
+            "lastCheckError",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_home_shortcuts_list",
+    "title": "查看首页快捷入口",
+    "description": "读取首页快捷入口、模块可见性和版本",
+    "permission": "content.home_shortcuts.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "items": {},
+        "defaultItems": {
+          "type": "array",
+          "items": {}
+        },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "knowledge": {
+              "type": "boolean"
+            },
+            "downloads": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "knowledge",
+            "downloads"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "items",
+        "defaultItems",
+        "modules"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_home_shortcuts_update",
+    "title": "更新首页快捷入口",
+    "description": "按当前版本更新首页快捷入口。个人权限仍控制各入口是否可见",
+    "permission": "content.home_shortcuts.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "items": {
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "internal",
+                  "external"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "target": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "icon": {
+                "type": "string",
+                "enum": [
+                  "home",
+                  "network",
+                  "download",
+                  "book-open",
+                  "bell",
+                  "life-buoy",
+                  "user-round",
+                  "rss",
+                  "external-link"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "enabled",
+              "target"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "items": {},
+        "defaultItems": {
+          "type": "array",
+          "items": {}
+        },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "knowledge": {
+              "type": "boolean"
+            },
+            "downloads": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "knowledge",
+            "downloads"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "items",
+        "defaultItems",
+        "modules"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_mail_list",
+    "title": "查看邮件渠道设置",
+    "description": "读取邮件渠道设置与凭据配置状态，输出不包含密码或 API 密钥",
+    "permission": "mail.settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "smtp",
+                "resend"
+              ]
+            },
+            "from": {
+              "type": "string"
+            },
+            "smtpHost": {
+              "type": "string"
+            },
+            "smtpPort": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "smtpUser": {
+              "type": "string"
+            },
+            "smtpPasswordSet": {
+              "type": "boolean"
+            },
+            "resendApiKeySet": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "provider",
+            "from",
+            "smtpHost",
+            "smtpPort",
+            "smtpUser",
+            "smtpPasswordSet",
+            "resendApiKeySet"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_mail_update",
+    "title": "更新邮件渠道",
+    "description": "切换邮件供应商和发件人，引用已部署的邮件专用 Worker Secret",
+    "permission": "mail.settings.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "smtp",
+            "resend"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "smtpUrlRef": {
+          "type": "string",
+          "pattern": "^MCP_MAIL_SMTP_URL_[A-Z0-9_]{1,48}$"
+        },
+        "resendApiKeyRef": {
+          "type": "string",
+          "pattern": "^MCP_MAIL_RESEND_KEY_[A-Z0-9_]{1,48}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_connections_create",
+    "title": "创建通知连接",
+    "description": "使用已配置的 Telegram Secret 引用创建连接",
+    "permission": "notifications.connections.write",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "secret_ref": {
+          "type": "string",
+          "pattern": "^TELEGRAM_BOT_[A-Z0-9_]{1,64}$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name",
+        "secret_ref",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
           "type": "string"
         }
       },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_connections_update",
+    "title": "更新通知连接",
+    "description": "替换密钥引用后，原连接验证失效",
+    "permission": "notifications.connections.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "secret_ref": {
+          "type": "string",
+          "pattern": "^TELEGRAM_BOT_[A-Z0-9_]{1,64}$"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "secret_ref",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_connections_verify_create",
+    "title": "验证通知连接",
+    "description": "检查已登记 Telegram Bot 身份",
+    "permission": "notifications.connections.verify",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_list",
+    "title": "查看通知配置",
+    "description": "读取通知渠道、目标、规则与近期投递状态",
+    "permission": "notifications.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "deliveries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {}
+          }
+        },
+        "events": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "enabled",
+        "connections",
+        "targets",
+        "rules",
+        "deliveries",
+        "events"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_switch_update",
+    "title": "设置通知总开关",
+    "description": "启停业务通知，保留渠道和规则",
+    "permission": "notifications.switch.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_targets_create",
+    "title": "创建通知目标",
+    "description": "创建待验证且停用的通知目标",
+    "permission": "notifications.targets.write",
+    "risk": "write",
+    "retry": "idempotency_key",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "connection_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^-?[1-9][0-9]{0,15}$"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name",
+        "connection_id",
+        "address",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_targets_rules_update",
+    "title": "设置通知规则",
+    "description": "设置事件筛选、通知方式和模板",
+    "permission": "notifications.rules.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "immediate",
+            "cooldown",
+            "digest"
+          ]
+        },
+        "interval_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        },
+        "time_zone": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "template": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "outcome",
+        "mode",
+        "interval_minutes",
+        "time_zone",
+        "template",
+        "id",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_notifications_targets_update",
+    "title": "更新通知目标",
+    "description": "修改地址或连接后，原目标验证失效",
+    "permission": "notifications.targets.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "connection_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^-?[1-9][0-9]{0,15}$"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "connection_id",
+        "address",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_registration_list",
+    "title": "查看注册模式",
+    "description": "读取当前注册模式",
+    "permission": "registration.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "invite",
+            "open"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_registration_update",
+    "title": "设置注册模式",
+    "description": "设置关闭、邀请或开放注册",
+    "permission": "registration.mode.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "invite",
+            "open"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "invite",
+            "open"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_reminders_list",
+    "title": "查看到期提醒策略",
+    "description": "读取提前多少天发送订阅到期提醒",
+    "permission": "mail.reminders.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "reminder_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "required": [
+        "reminder_days"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_reminders_update",
+    "title": "设置到期提醒策略",
+    "description": "配置订阅到期提醒的提前天数",
+    "permission": "mail.reminders.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "reminder_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "required": [
+        "reminder_days"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "reminder_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "required": [
+        "reminder_days"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_subscription_platforms_list",
+    "title": "查看订阅平台",
+    "description": "读取订阅平台键、显示名称、渲染格式和可见性",
+    "permission": "content.subscription_platforms.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "renderer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "displayName",
+              "enabled",
+              "sortOrder",
+              "renderer"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "platforms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_subscription_platforms_update",
+    "title": "更新订阅平台",
+    "description": "以提交的列表替换订阅平台。省略旧键将移除对应平台及其专用订阅地址",
+    "permission": "content.subscription_platforms.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "renderer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "displayName",
+              "enabled",
+              "sortOrder",
+              "renderer"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "platforms"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "renderer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "displayName",
+              "enabled",
+              "sortOrder",
+              "renderer"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "platforms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_user_navigation_list",
+    "title": "查看用户导航",
+    "description": "读取移动端导航、默认入口、模块可见性和版本",
+    "permission": "content.user_navigation.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "items": {},
+        "defaultItems": {
+          "type": "array",
+          "items": {}
+        },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "knowledge": {
+              "type": "boolean"
+            },
+            "downloads": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "knowledge",
+            "downloads"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "items",
+        "defaultItems",
+        "modules"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_user_navigation_update",
+    "title": "更新用户导航",
+    "description": "按当前版本更新移动端导航。个人权限仍控制各入口是否可见",
+    "permission": "content.user_navigation.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "home",
+              "subscriptions",
+              "nodes",
+              "notices",
+              "tickets",
+              "knowledge",
+              "downloads",
+              "me"
+            ]
+          }
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "items": {},
+        "defaultItems": {
+          "type": "array",
+          "items": {}
+        },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "knowledge": {
+              "type": "boolean"
+            },
+            "downloads": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "knowledge",
+            "downloads"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "items",
+        "defaultItems",
+        "modules"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_user_settings_list",
+    "title": "查看用户端设置",
+    "description": "读取用户端设置、当前版本和各字段来源。输出不含邮件密码或 API 密钥",
+    "permission": "system.user_settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "revision": {
+          "type": "number"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "value": {},
+              "source": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stored",
+                  "invalid"
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "source"
+            ],
+            "additionalProperties": {}
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "fields"
+      ],
       "additionalProperties": {}
+    }
+  },
+  {
+    "id": "system_user_settings_update",
+    "title": "更新用户端设置",
+    "description": "按当前版本更新用户端设置。版本已被他人更新时返回冲突和当前文档",
+    "permission": "system.user_settings.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "changes": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "revision": {
+          "type": "number"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "value": {},
+              "source": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stored",
+                  "invalid"
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "source"
+            ],
+            "additionalProperties": {}
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "fields"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "tickets_close",
+    "title": "关闭工单",
+    "description": "关闭一条开启中的工单",
+    "permission": "tickets.close",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "tickets_detail",
+    "title": "查看工单详情",
+    "description": "读取工单和回复",
+    "permission": "tickets.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": {}
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": {}
+          }
+        }
+      },
+      "required": [
+        "ticket",
+        "replies"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "tickets_list",
+    "title": "查看工单",
+    "description": "按状态分页读取工单队列",
+    "permission": "tickets.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "total": {
+          "type": "number"
+        },
+        "page": {
+          "type": "number"
+        },
+        "pageSize": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "tickets",
+        "total",
+        "page",
+        "pageSize"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "tickets_reopen",
+    "title": "重新打开工单",
+    "description": "重新打开一条已关闭的工单",
+    "permission": "tickets.reopen",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "tickets_replies",
+    "title": "回复工单",
+    "description": "以管理员身份回复工单。回复正文不写入审计",
+    "permission": "tickets.reply",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        }
+      },
+      "required": [
+        "id",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": {}
+        },
+        "reply": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": {}
+        },
+        "reopened": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ticket",
+        "reply",
+        "reopened"
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -7098,6 +13656,93 @@
     }
   },
   {
+    "id": "users_password",
+    "title": "设置用户密码",
+    "description": "用面板一次性录入产生的短时引用设置用户密码。明文不进入工具参数",
+    "permission": "users.password",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "passwordRef": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "userId",
+        "passwordRef",
+        "passwordHash"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "user"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "deletedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "username",
+            "role",
+            "enabled",
+            "deletedAt",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "users_permissions_list",
     "title": "查看用户权限",
     "description": "读取授权范围内用户的权限覆盖、默认值和生效结果",
@@ -7441,6 +14086,93 @@
         "mode",
         "rotated",
         "maskedUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "users_reset_password",
+    "title": "重置用户密码",
+    "description": "用面板一次性录入产生的短时引用重置用户密码。网页仍返回一次性密码，委托结果只含用户对象",
+    "permission": "users.password.reset",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "passwordRef": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "userId",
+        "passwordRef",
+        "passwordHash"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "user"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "deletedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "username",
+            "role",
+            "enabled",
+            "deletedAt",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "user"
       ],
       "additionalProperties": false
     }

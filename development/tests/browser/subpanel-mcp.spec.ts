@@ -56,6 +56,33 @@ async function listAllTools(client: Client): Promise<{ names: string[]; pages: n
   return { names, pages }
 }
 
+// Seed the encrypted artifact normally produced after a successful upstream fetch.
+async function seedSyncPreview(page: Page, sourceId: string, revision: number) {
+  const localKv = '/cdn-cgi/local/explorer/api/storage/kv/namespaces'
+  const response = await page.request.get(localKv)
+  expect(response.ok()).toBe(true)
+  const { result } = await response.json() as { result: { id: string; title: string }[] }
+  const namespace = result.find(entry => entry.title === 'DATA')
+  const localKey = process.env.DATA_ENCRYPTION_KEY
+  if (!namespace || !localKey) throw new Error('Local KV fixture bindings are unavailable')
+  const key = await crypto.subtle.importKey('raw', Buffer.from(localKey, 'base64url'), 'AES-GCM', false, ['encrypt'])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const line = `ss://${btoa('aes-128-gcm:fixture')}@example.test:8388#sync`
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(line))
+  const id = crypto.randomUUID()
+  const saved = await page.request.put(`${localKv}/${namespace.id}/values/${encodeURIComponent('catalog:sync-preview:' + id)}`, {
+    headers: { 'content-type': 'application/octet-stream' },
+    data: Buffer.from(JSON.stringify({
+      revision, sourceId, format: 'uri-list', httpStatus: 200, durationMs: 1, startedAt: new Date().toISOString(),
+      diff: { added: 1, updated: 0, missing: 0, unchanged: 0, parseFailed: 0, skipped: 0 },
+      content: { version: 1, algorithm: 'AES-GCM', iv: Buffer.from(iv).toString('base64url'),
+        ciphertext: Buffer.from(encrypted).toString('base64url') },
+    })),
+  })
+  expect(saved.ok()).toBe(true)
+  return id
+}
+
 async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   await mkdir(screenshots, { recursive: true })
   const prefix = readOnly ? 'stage3-read-only-' : 'stage3-'
@@ -177,6 +204,8 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const plans = await page.request.get(`/api/admin/users/${user.id}/plans`)
   expect(plans.ok()).toBe(true)
   expect((await plans.json()).instances).toMatchObject([{ id: assignmentId, plan_id: plan.id }])
+  const missingUser = await api(`/api/admin/users/${'x'.repeat(513)}/plans`, 'POST', assignment.assignment)
+  expect(missingUser.status()).toBe(404)
   const webAssignment = await api(`/api/admin/users/${user.id}/plans`, 'POST', assignment.assignment)
   expect(webAssignment.status()).toBe(201)
   const { instance } = await webAssignment.json()
@@ -209,6 +238,109 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     instance: { id: assignmentId, status: renewedInWeb.status, version: renewedInWeb.version, expires_at: expiresAt + 30_000 },
   })
   expect(renewedInWeb.expires_at - instance.expires_at).toBe(30_000)
+
+  const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args })
+  const approve = async (
+    name: string, args: Record<string, unknown>, title: string, button: string, screenshot: string,
+  ) => {
+    const preview = await call(name, args)
+    expect(preview.structuredContent).toMatchObject({
+      state: 'approval_required', approvalId: expect.any(String), approvalUrl: expect.any(String),
+    })
+    await page.goto(String(preview.structuredContent?.approvalUrl))
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await page.screenshot({ path: `${screenshots}/stage3-r2-${screenshot}.png` })
+    await page.getByRole('button', { name: button }).click()
+    await expect(page.getByText('已确认，等待客户端提交')).toBeVisible()
+    return call(name, { ...args, approvalId: preview.structuredContent?.approvalId })
+  }
+
+  const { plan: unusedPlan } = await post('/api/admin/plan-definitions', {
+    name: `${username}-unused`, nodeGroupIds: [], durationSeconds: 60,
+  })
+  expect((await approve('plan_definitions_delete_permanent', { planId: unusedPlan.id },
+    '删除套餐审批', '确认删除套餐', 'delete-plan')).structuredContent)
+    .toMatchObject({ state: 'deleted', planId: unusedPlan.id })
+
+  const { instance: permanent } = await post(`/api/admin/users/${user.id}/plans`, {
+    planId: plan.id, durationMode: 'permanent',
+  })
+  expect((await approve('user_plans_batch_revoke', { instanceIds: [permanent.id] },
+    '批量撤销审批', '确认批量撤销', 'batch-revoke')).structuredContent)
+    .toMatchObject({ state: 'queued', count: 1, taskId: expect.any(String) })
+
+  const codes = await call('redeem_codes_create', { planId: plan.id, key: crypto.randomUUID() })
+  expect(codes.structuredContent).toMatchObject({ deliveryId: expect.any(String), deliveryUrl: expect.any(String) })
+  await page.goto(String(codes.structuredContent?.deliveryUrl))
+  await expect(page.getByRole('heading', { name: '兑换码交付' })).toBeVisible()
+  const deliveredCode = page.locator('li code')
+  await expect(deliveredCode).toHaveCount(1)
+  await page.screenshot({ path: `${screenshots}/stage3-r2-redeem-delivery.png`, mask: [deliveredCode] })
+  expect((await page.request.get(`/api/admin/plan-deliveries/${codes.structuredContent?.deliveryId}`)).status()).toBe(409)
+
+  const { source } = await post('/api/admin/catalog/sources', {
+    type: 'manual', name: `${username}-source`,
+    content: `ss://${btoa('aes-128-gcm:fixture')}@example.test:8388#fixture`,
+  })
+  expect((await approve('catalog_sources_delete', { sourceId: source.id },
+    '删除节点来源审批', '确认删除来源', 'delete-source')).structuredContent)
+    .toMatchObject({ state: 'deleted', sourceId: source.id })
+
+  const { source: remoteSource } = await post('/api/admin/catalog/sources', {
+    type: 'remote', name: `${username}-remote`, url: 'https://example.com/subscription',
+    refreshIntervalMinutes: 60, enabled: false,
+  })
+  const { revision } = await (await page.request.get('/api/admin/catalog')).json()
+  const syncPreviewId = await seedSyncPreview(page, remoteSource.id, revision)
+  expect((await approve('catalog_sources_confirm_sync_create', { sourceId: remoteSource.id, previewId: syncPreviewId },
+    '提交来源同步审批', '确认提交同步', 'confirm-sync')).structuredContent)
+    .toMatchObject({ success: true, source: { id: remoteSource.id } })
+  const afterSync = await (await page.request.get('/api/admin/catalog')).json()
+  const webSyncPreviewId = await seedSyncPreview(page, remoteSource.id, afterSync.revision)
+  const webSync = await api(`/api/admin/catalog/sources/${remoteSource.id}/confirm-sync`, 'POST', { previewId: webSyncPreviewId })
+  expect(webSync.status()).toBe(200)
+  expect(await webSync.json()).toMatchObject({ success: true, source: { id: remoteSource.id } })
+  const syncAudit = await page.request.get('/api/admin/audit-logs?action=catalog.source.confirm_sync')
+  expect(syncAudit.status()).toBe(200)
+  const { logs: syncLogs } = await syncAudit.json() as { logs: { target_id: string; detail: string }[] }
+  expect(syncLogs.filter(log => log.target_id === remoteSource.id).map(log => JSON.parse(log.detail).source).sort())
+    .toEqual(['mcp', 'web'])
+
+  const selection = { ids: [user.id], operation: { action: 'assign', templateId: plan.id } }
+  const picked = await call('compile_jobs_batch_preview_create', selection)
+  expect(picked.structuredContent).toMatchObject({ previewId: expect.any(String), fingerprint: expect.any(String) })
+  const batch = await approve('compile_jobs_batch_create', {
+    ...selection, previewId: picked.structuredContent?.previewId, fingerprint: picked.structuredContent?.fingerprint,
+  }, '批量订阅变更审批', '确认提交批量变更', 'compile-batch')
+  expect(batch.structuredContent).toMatchObject({ created: true, job: { id: expect.any(String), status: 'queued', total: 1 } })
+  const { job: mcpJob } = batch.structuredContent as { job: { id: string; status: string; total: number } }
+  const webPreview = await post('/api/admin/compile-jobs/batch/preview', selection)
+  const confirmation = { ...selection, previewId: webPreview.previewId, fingerprint: webPreview.fingerprint }
+  const submitWeb = () => api('/api/admin/compile-jobs/batch', 'POST', confirmation)
+  const webBatch = await submitWeb()
+  expect(webBatch.status()).toBe(201)
+  const { job: webJob } = await webBatch.json()
+  expect(webJob).toMatchObject({ status: mcpJob.status, total: mcpJob.total })
+  const webBatchReplay = await submitWeb()
+  expect(webBatchReplay.status()).toBe(200)
+  expect(await webBatchReplay.json()).toMatchObject({ job: { id: webJob.id } })
+
+  const exported = await call('compile_jobs_items_list', { jobId: mcpJob.id })
+  const webItems = await page.request.get(`/api/admin/compile-jobs/${webJob.id}/items`)
+  expect(webItems.status()).toBe(200)
+  expect(exported.structuredContent).toEqual(await webItems.json())
+  expect(exported.structuredContent).toEqual({
+    items: [{ id: user.id, outcome: null, errorCode: null, copyId: null }],
+  })
+  const audit = await page.request.get('/api/admin/audit-logs?pageSize=100')
+  expect(audit.status()).toBe(200)
+  const { logs } = await audit.json() as { logs: { action: string; target_id: string; detail: string }[] }
+  for (const [job, source] of [[mcpJob, 'mcp'], [webJob, 'web']] as const) {
+    const jobAudits = logs.filter(log => log.target_id === job.id)
+    expect(jobAudits).toHaveLength(1)
+    expect(jobAudits[0].action).toBe('subscription_batch.created')
+    expect(JSON.parse(jobAudits[0].detail)).toMatchObject({ source })
+  }
 
   expect((await api(`/api/admin/users/${user.id}`, 'DELETE')).ok()).toBe(true)
 

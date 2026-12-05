@@ -78,7 +78,10 @@ it('accepts only one initial insert and one update at each revision and audits o
   ).all<{ actor_user_id: string; detail: string }>()
   expect(results).toHaveLength(3)
   expect(results.map(row => ({ actor: row.actor_user_id, detail: JSON.parse(row.detail) }))).toContainEqual({
-    actor: 'usr_1', detail: { before: { revision: 0, items: defaultUserMobileNavigation }, after: { revision: 1, items: published } },
+    actor: 'usr_1', detail: {
+      before: { revision: 0, items: defaultUserMobileNavigation }, after: { revision: 1, items: published },
+      source: 'web', requestId: expect.any(String),
+    },
   })
 })
 

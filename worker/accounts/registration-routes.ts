@@ -1,17 +1,17 @@
 import { recordActivity } from '../activity/events.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { DomainService } from '../domains/domain-service.js'
+import { executeWebAction } from '../admin/actions/web.js'
+import {
+  emailDomainInput, emailDomainsCreate, emailDomainsDelete, emailDomainsList,
+  invitationInput, invitationsCreate, invitationsDelete, invitationsDeletePermanent, invitationsList,
+} from './registration-actions.js'
 import type { AppEnv } from '../app-env.js'
 import { getOrCreateCryptoMaterial } from '../platform/crypto.js'
 import { readJson } from '../platform/http.js'
-import { createInviteCodes, deleteUnusedInviteCode, disableInviteCode, importLegacyInvites, listInviteCodes } from './invite-codes.js'
 import {
-  addEmailDomain,
   getPublicRegistrationConfig,
-  listEmailDomains,
   registerUser,
-  removeEmailDomain,
   sendRegisterCode,
 } from './registration.js'
 import { emailInputSchema, passwordInputSchema, toPublicAccountUser, usernameInputSchema } from './schema.js'
@@ -56,67 +56,38 @@ registrationRoutes.post('/register', async (c) => {
   return c.json({ user: toPublicAccountUser(user) }, 201)
 })
 
-const createInvitationsSchema = z
-  .object({
-    type: z.enum(['multi', 'batch']),
-    maxUses: z.number().int().positive().max(100_000).nullable().optional(),
-    expiresAt: z.iso.datetime().nullable().optional(),
-    count: z.number().int().positive().max(200).optional(),
-  })
-  .refine((input) => input.type !== 'batch' || (input.count !== undefined && input.count >= 1), {
-    message: 'count is required for batch invitations',
-    path: ['count'],
-  })
-
-const addDomainSchema = z.object({ domain: z.string().trim().min(1).max(253) })
-
 export const adminRegistrationRoutes = new Hono<AppEnv>()
 
-adminRegistrationRoutes.post('/invitations', async (c) => {
-  const input = await readJson(c, createInvitationsSchema)
-  const codes = await createInviteCodes(c.env.DB, c.get('principal').id, {
-    type: input.type,
-    maxUses: input.maxUses ?? null,
-    expiresAt: input.expiresAt ?? null,
-    count: input.count,
-  })
-  // Plaintext codes appear only in this creation response.
-  const service = new DomainService(c.env.DB)
-  const invitations = await Promise.all(codes.map(async code => ({
-    ...code, link: await service.buildPanelUrl(`/invite/${code.code}`),
-  })))
+adminRegistrationRoutes.post('/invitations', async c => {
+  const input = await readJson(c, invitationInput)
+  let invitations: unknown
+  await executeWebAction(c, invitationsCreate, { ...input, key: crypto.randomUUID() }, undefined,
+    value => { invitations = (value as { codes: unknown }).codes })
   return c.json({ invitations }, 201)
 })
 
-adminRegistrationRoutes.get('/invitations', async (c) => {
-  await importLegacyInvites(c.env)
-  return c.json({ invitations: await listInviteCodes(c.env.DB) })
-})
+adminRegistrationRoutes.get('/invitations', async c =>
+  c.json(await executeWebAction(c, invitationsList, {})))
 
-adminRegistrationRoutes.delete('/invitations/:id', async (c) => {
-  // Deleting a code disables it; redemption history stays intact.
-  await importLegacyInvites(c.env)
-  await disableInviteCode(c.env.DB, c.req.param('id'))
+adminRegistrationRoutes.delete('/invitations/:id', async c => {
+  await executeWebAction(c, invitationsDelete, { id: c.req.param('id') })
   return c.body(null, 204)
 })
 
 adminRegistrationRoutes.post('/invitations/:id/delete', async (c) => {
-  await importLegacyInvites(c.env)
-  await deleteUnusedInviteCode(c.env.DB, c.req.param('id'))
+  await executeWebAction(c, invitationsDeletePermanent, { id: c.req.param('id') })
   return c.body(null, 204)
 })
 
-adminRegistrationRoutes.get('/email-domains', async (c) => {
-  return c.json({ domains: await listEmailDomains(c.env.DB) })
+adminRegistrationRoutes.get('/email-domains', async c =>
+  c.json(await executeWebAction(c, emailDomainsList, {})))
+
+adminRegistrationRoutes.post('/email-domains', async c => {
+  const input = await readJson(c, emailDomainInput)
+  return c.json(await executeWebAction(c, emailDomainsCreate, { ...input, key: crypto.randomUUID() }), 201)
 })
 
-adminRegistrationRoutes.post('/email-domains', async (c) => {
-  const input = await readJson(c, addDomainSchema)
-  const domain = await addEmailDomain(c.env.DB, input.domain)
-  return c.json({ domain }, 201)
-})
-
-adminRegistrationRoutes.delete('/email-domains/:domain', async (c) => {
-  await removeEmailDomain(c.env.DB, c.req.param('domain'))
+adminRegistrationRoutes.delete('/email-domains/:domain', async c => {
+  await executeWebAction(c, emailDomainsDelete, { domain: c.req.param('domain') })
   return c.body(null, 204)
 })

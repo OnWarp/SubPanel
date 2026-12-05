@@ -1,8 +1,10 @@
+import { mailReferenceKeys } from '../accounts/mail-secret-ref.js'
+import { upsertSettingStatement } from '../db/module-switch.js'
 import { env as workerEnv } from 'cloudflare:workers'
 import { apiError } from '../platform/api-error.js'
 import { z } from 'zod'
 import type { AppDatabase } from '../db/db.js'
-import { decodeSettingJson, getSetting, putSetting } from '../db/settings-repository.js'
+import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 
 export const MAIL_SETTING_KEYS = {
   provider: 'mail_provider',
@@ -122,6 +124,17 @@ export function toPublicMailSettings(settings: MailSettings): PublicMailSettings
   }
 }
 
+export async function readPublicMailSettings(db: AppDatabase): Promise<PublicMailSettings> {
+  const [settings, smtpRef, resendRef] = await Promise.all([
+    readMailSettings(db), getSetting(db, mailReferenceKeys.smtp), getSetting(db, mailReferenceKeys.resend),
+  ])
+  const view = toPublicMailSettings(settings)
+  return {
+    ...view, smtpPasswordSet: view.smtpPasswordSet || (smtpRef !== null && smtpRef !== 'null'),
+    resendApiKeySet: view.resendApiKeySet || (resendRef !== null && resendRef !== 'null'),
+  }
+}
+
 // Pure patch application, exported for tests: returns the next raw settings
 // plus the list of storage keys that must be written.
 export function applyMailSettingsPatch(
@@ -175,15 +188,17 @@ export async function updateMailSettings(
   db: AppDatabase,
   patch: MailSettingsPatch,
   now = new Date().toISOString(),
+  transaction: D1PreparedStatement[] = [],
 ): Promise<MailSettings> {
   if ((workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true' && (patch.smtpPassword || patch.resendApiKey)) {
     throw apiError(422, 'MAIL_SECRET_REQUIRED', '请通过部署密钥配置邮件凭据')
   }
   const current = await readMailSettings(db)
   const { next, changedKeys } = applyMailSettingsPatch(current, patch)
-  for (const key of changedKeys) {
-    const field = KEY_TO_FIELD[key]
-    await putSetting(db, key, next[field], now)
-  }
+  const statements = changedKeys.map(key => upsertSettingStatement(db, key, next[KEY_TO_FIELD[key]], now))
+  // Legacy direct credential updates replace the corresponding reference.
+  if (patch.smtpPassword) statements.push(upsertSettingStatement(db, mailReferenceKeys.smtp, null, now))
+  if (patch.resendApiKey) statements.push(upsertSettingStatement(db, mailReferenceKeys.resend, null, now))
+  if (transaction.length || statements.length) await db.batch([...transaction, ...statements])
   return next
 }

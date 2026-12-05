@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node development/scripts/check-admin-actions.mjs && tsc -b && vite build",
-    "check": "wrangler types --check && node development/scripts/check-admin-actions.mjs && tsc -b && oxlint -c development/oxlint.json",
+    "build": "node development/scripts/check-admin-actions.mjs && node development/scripts/check-admin-executor-boundary.mjs && node development/scripts/check-admin-permission-expansion.mjs && tsc -b && vite build",
+    "check": "wrangler types --check && node development/scripts/check-admin-actions.mjs && node development/scripts/check-admin-executor-boundary.mjs && node development/scripts/check-admin-permission-expansion.mjs && tsc -b && oxlint -c development/oxlint.json",
     "check:patterns": "node development/scripts/check-page-patterns.mjs",
     "lint": "oxlint -c development/oxlint.json",
     "test": "vitest run --config development/vitest.config.ts",

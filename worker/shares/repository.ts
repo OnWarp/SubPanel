@@ -339,7 +339,9 @@ async function listUnifiedShares(env: DataEnv, userId?: string) {
   return results.map(row => parseShare(row.record_json))
 }
 
-export async function writeUnifiedShare(env: DataEnv, actor: string, previous: ShareRecord | null, next: ShareRecord, action: string) {
+export async function writeUnifiedShare(env: DataEnv, actor: string, previous: ShareRecord | null, next: ShareRecord, action: string,
+  auditDetail: Record<string, unknown> = {},
+) {
   const db = env.DB
   const templateId = next.scope?.type === 'template' ? next.scope.templateId : null
   let statement: D1PreparedStatement
@@ -361,7 +363,7 @@ export async function writeUnifiedShare(env: DataEnv, actor: string, previous: S
         templateId, settings.maxSharesPerSubscription, next.ownerUserId, next.ownerUserId, settings.maxActiveSharesPerUser)
   }
   const audit = auditStatement(db, actor, `subscription.share.${action}`, 'share', next.id, {
-    userId: next.ownerUserId, templateId, requestId: crypto.randomUUID(),
+    userId: next.ownerUserId, templateId, requestId: crypto.randomUUID(), ...auditDetail,
     before: previous && { status: previous.status, expiresAt: previous.expiresAt },
     after: { status: next.status, expiresAt: next.expiresAt },
   }, next.updatedAt)

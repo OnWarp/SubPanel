@@ -8,6 +8,11 @@ import siteAssetsSql from '../../../migrations/0054_site_assets.sql?raw'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import migrationSql from '../../../migrations/0051_site_settings.sql?raw'
+import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
+import approvalMigration from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
+import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
+import { DOMAIN_VERIFY_PATH } from '../../../worker/domains/verification-contract'
+import { tokenDigest } from '../../../worker/mcp/oauth'
 import { DomainService, invalidateGateCache, putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
 import { requestHostname } from '../../../worker/domains/host-gate'
 import { safeRedirectTarget } from '../../../worker/site/redirect'
@@ -297,4 +302,102 @@ it('renders mail using the site name, configured absolute logo URL and escaped c
   expect(content.html).toContain('North &amp; South')
   expect(content.html).toContain('src="https://sub.warp.dpdns.org' + asset.url + '"')
   expect(content.html).toContain('&lt;user&gt;')
+})
+it('uses the public probe for delegated verification and freezes both primary update paths', async () => {
+  await markModuleReady(db, ACCOUNTS_D1_READY_KEY)
+  await setupAdmin()
+  const cookie = await login()
+  for (const migration of [mcpMigration, approvalMigration]) {
+    await db.batch(splitSqlStatements(migration).map(sql => db.prepare(sql)))
+  }
+  const access = 'b'.repeat(64)
+  const resource = 'http://127.0.0.1:49158/mcp'
+  const now = Date.now()
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT 'domain-test', id, session_version, 'subpanel-sdk-local', ?, ?, '{"users":"all"}', ?, ? FROM users WHERE role='admin'`)
+    .bind(resource, JSON.stringify(['domains.create', 'domains.update', 'domains.verify', 'domains.primary',
+      'domains.delete', 'site_settings.write']), now + 300_000, now).run()
+  await db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'domain-test','access',?)")
+    .bind(await tokenDigest(access), now + 300_000).run()
+  async function call<T>(name: string, args: Record<string, unknown>) {
+    const response = await exports.default.fetch(resource, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    expect(response.status).toBe(200)
+    return (await response.json<{ result: { structuredContent?: T; content: { text: string }[] } }>()).result
+  }
+  const confirm = (id: string) => fetchApi('/api/admin/system/agent/approvals/' + id,
+    withCookie(cookie, jsonRequest({})))
+  const readApproval = (id: string) => fetchApi('/api/admin/system/agent/approvals/' + id, withCookie(cookie))
+  const create = { purpose: 'panel', hostname: 'mcp-domain.example', key: 'create-1' }
+  type Binding = { domain: { id: string; enabled: boolean; isPrimary: boolean; verificationStatus: string; note: string } }
+  const created = await call<Binding>('system_domains_create', create)
+  expect(created.structuredContent?.domain).toMatchObject({ enabled: false, verificationStatus: 'pending' })
+  expect(await call('system_domains_create', create)).toEqual(created)
+  expect(JSON.stringify(await call('system_domains_create', { ...create, hostname: 'different.example' })))
+    .toContain('IDEMPOTENCY_CONFLICT')
+
+  const id = created.structuredContent!.domain.id
+  const domainTarget = { purpose: 'panel', id }
+  const issue = { ...domainTarget, key: 'challenge-1' }
+  const challengeResult = await call<{ challenge: { nonce: string; challengeId: string } }>('system_domains_challenge_create', issue)
+  expect(await call('system_domains_challenge_create', issue)).toEqual(challengeResult)
+  const challenge = challengeResult.structuredContent!.challenge
+  const proofResponse = await exports.default.fetch('https://' + create.hostname + DOMAIN_VERIFY_PATH + '?challenge=' + challenge.nonce)
+  expect(proofResponse.status).toBe(200)
+  const proof = await proofResponse.json()
+  expect((await call<Binding>('system_domains_verify_create', { ...domainTarget, proof })).structuredContent?.domain)
+    .toMatchObject({ verificationStatus: 'verified', enabled: false })
+  expect((await call<Binding>('system_domains_update', { ...domainTarget, enabled: true, note: 'candidate' })).structuredContent?.domain)
+    .toMatchObject({ enabled: true, isPrimary: false, note: 'candidate' })
+
+  const settings = new SiteSettingsService(db)
+  const initial = await settings.get()
+  const patch = { version: initial.version, primaryDomainId: id }
+  type Preview = { approvalId: string; targets: { purpose: string; id: string }[] }
+  const previewResult = await call<Preview>('site_settings_update', patch)
+  expect(previewResult.structuredContent).toMatchObject({ state: 'approval_required', targets: [domainTarget] })
+  const preview = previewResult.structuredContent!
+  expect((await settings.get()).primaryDomainId).toBe(initial.primaryDomainId)
+  const view = await readApproval(preview.approvalId)
+  expect(view.status).toBe(200)
+  expect(await view.json()).toMatchObject({ targets: [domainTarget], actionId: 'site_settings_update' })
+  expect(JSON.stringify(await call('site_settings_update', { ...patch, approvalId: preview.approvalId }))).toContain('APPROVAL_EXPIRED')
+  expect((await confirm(preview.approvalId)).status).toBe(200)
+  expect(JSON.stringify(await call('site_settings_update', { ...patch, siteName: 'modified', approvalId: preview.approvalId })))
+    .toContain('APPROVAL_EXPIRED')
+  await call('system_domains_update', { ...domainTarget, note: 'candidate replaced' })
+  expect(JSON.stringify(await call('site_settings_update', { ...patch, approvalId: preview.approvalId }))).toContain('APPROVAL_EXPIRED')
+
+  const fresh = (await call<Preview>('site_settings_update', patch)).structuredContent!
+  expect((await confirm(fresh.approvalId)).status).toBe(200)
+  const applied = await call('site_settings_update', { ...patch, approvalId: fresh.approvalId })
+  expect(applied.structuredContent).toMatchObject({ settings: { primaryDomainId: id, version: initial.version + 1 } })
+  expect(JSON.stringify(await call('site_settings_update', { ...patch, approvalId: fresh.approvalId }))).toContain('APPROVAL_EXPIRED')
+
+  const oldPrimary = { purpose: 'panel', id: initial.primaryDomainId }
+  const primary = (await call<Preview>('system_domains_primary_create', oldPrimary)).structuredContent!
+  expect((await confirm(primary.approvalId)).status).toBe(200)
+  expect((await call('system_domains_primary_create', { ...oldPrimary, approvalId: primary.approvalId })).structuredContent)
+    .toMatchObject({ domain: { id: oldPrimary.id, isPrimary: true }, refreshList: true })
+
+  expect((await call<Binding>('system_domains_update', { ...domainTarget, enabled: false })).structuredContent?.domain)
+    .toMatchObject({ enabled: false, isPrimary: false })
+  const removal = (await call<Preview>('system_domains_delete', domainTarget)).structuredContent!
+  expect((await confirm(removal.approvalId)).status).toBe(200)
+  expect((await call('system_domains_delete', { ...domainTarget, approvalId: removal.approvalId })).structuredContent)
+    .toEqual({ ok: true })
+
+  const audits = await db.prepare(`SELECT action,detail FROM audit_logs WHERE
+    target_id=? OR action IN ('domain.primary','site.settings.update')`).bind(id).all<{ action: string; detail: string }>()
+  expect(audits.results.map(row => row.action).sort()).toEqual([
+    'domain.challenge', 'domain.create', 'domain.delete', 'domain.primary', 'domain.update',
+    'domain.update', 'domain.update', 'domain.verify', 'site.settings.update',
+  ])
+  expect(audits.results.every(row => JSON.parse(row.detail).source === 'mcp')).toBe(true)
+  expect(JSON.stringify(audits.results)).not.toContain(challenge.nonce)
 })

@@ -8,6 +8,7 @@ import type { AppEnv } from '../app-env.js'
 import {
   createCatalogRefreshJob, listCatalogRefreshAttempts, listCatalogRefreshItems, listCatalogRefreshJobs, readCatalogRefreshJob,
 } from '../catalog/admin-actions.js'
+import { overviewList } from './admin-actions.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { readNodeRefresh } from '../catalog/refresh-jobs.js'
 import { readCatalogKv } from '../catalog/repository.js'
@@ -174,7 +175,7 @@ export async function readAdminOverview(env: Env, now = Date.now()): Promise<Adm
 }
 
 export const adminOverviewRoutes = new Hono<AppEnv>()
-adminOverviewRoutes.get('/overview', async c => c.json(await readAdminOverview(c.env)))
+adminOverviewRoutes.get('/overview', async c => c.json(await executeWebAction(c, overviewList, {})))
 
 const jobs = '/catalog/refresh-jobs'
 

@@ -1,4 +1,5 @@
 import { EntitlementResolver, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { logAudit } from '../admin/audit.js'
 import { connectionIdentity, resolveUserSubscription, uniqueConnections } from '../delivery/aggregate.js'
 import { readArtifactCatalog } from '../delivery/artifacts.js'
 import { renderResolvedSubscription } from '../delivery/compiler.js'
@@ -171,7 +172,9 @@ async function guard(
   return { share, aggregate }
 }
 
-async function setStatus(env: DataEnv, share: ShareRecord, status: ShareStatus, now: Date, actorRole: Principal['role'], actor = share.ownerUserId): Promise<ShareRecord> {
+async function setStatus(env: DataEnv, share: ShareRecord, status: ShareStatus, now: Date, actorRole: Principal['role'], actor = share.ownerUserId,
+  auditDetail?: Record<string, unknown>,
+): Promise<ShareRecord> {
   if (share.status === status) return share
   if (share.status === 'revoked') throw shareError(409, 'SHARE_REVOKED', '已撤销的分享不能变更状态')
   if (status === 'active') {
@@ -180,8 +183,11 @@ async function setStatus(env: DataEnv, share: ShareRecord, status: ShareStatus, 
     await assertActiveCapacity(env, settings, share.ownerUserId)
   }
   const next: ShareRecord = { ...share, status, updatedAt: now.toISOString() }
-  if (share.scope) await writeUnifiedShare(env, actor, share, next, status)
-  else await writeShare(env, next)
+  if (share.scope) await writeUnifiedShare(env, actor, share, next, status, auditDetail)
+  else {
+    await writeShare(env, next)
+    if (auditDetail) await logAudit(env.DB, actor, `subscription.share.${status}`, 'share', next.id, auditDetail)
+  }
   if (status !== 'active') await deleteShareCompiled(env.DATA, share.tokenHash)
   return next
 }
@@ -200,6 +206,7 @@ export async function createShare(
   input: CreateShareInput,
   now = new Date(),
   actorRole: Principal['role'] = 'user',
+  adminAudit?: { actor: string; detail: Record<string, unknown> },
 ): Promise<{ share: ShareView, token: string }> {
   const settings = await readShareSettings(env)
   assertFeatureEnabled(actorRole, settings)
@@ -248,7 +255,7 @@ export async function createShare(
     createdAt: nowIso,
     updatedAt: nowIso,
   }
-  await writeUnifiedShare(env, ownerUserId, null, record, 'create')
+  await writeUnifiedShare(env, adminAudit?.actor ?? ownerUserId, null, record, 'create', adminAudit?.detail)
   return { share: toShareView(record), token }
 }
 
@@ -441,8 +448,9 @@ export async function adminChangeStatus(
   status: 'disabled' | 'revoked',
   now = new Date(),
   actor?: string,
+  auditDetail?: Record<string, unknown>,
 ): Promise<ShareView> {
-  return toShareView(await setStatus(env, await requireById(env, id), status, now, 'admin', actor))
+  return toShareView(await setStatus(env, await requireById(env, id), status, now, 'admin', actor, auditDetail))
 }
 
 async function resolveShareScope(env: DataEnv, share: Pick<ShareRecord, 'scope' | 'ownerUserId'>, now: number) {

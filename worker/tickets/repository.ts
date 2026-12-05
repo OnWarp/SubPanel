@@ -261,9 +261,9 @@ export async function insertNotice(
   db: AppDatabase,
   fields: { title: string, body: string, sortOrder: number, visible: boolean, publishedAt: string },
   now: string,
+  transaction: { before?: D1PreparedStatement[]; after?: D1PreparedStatement[] } = {},
 ): Promise<number> {
-  const inserted = await queryFirst<{ id: number }>(
-    db.prepare(
+  const statement = db.prepare(
       `INSERT INTO notices (title, body, sort_order, visible, published_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
@@ -275,8 +275,10 @@ export async function insertNotice(
       fields.publishedAt,
       now,
       now,
-    ),
-  )
+    )
+  const before = transaction.before ?? []
+  const results = await db.batch<{ id: number }>([...before, statement, ...transaction.after ?? []])
+  const inserted = results[before.length].results[0]
   if (!inserted) throw new Error('Notice insert did not return an id')
   return inserted.id
 }
@@ -286,28 +288,28 @@ export async function updateNoticeFields(
   id: number,
   fields: { title: string, body: string, sortOrder: number, visible: boolean, publishedAt: string },
   now: string,
-): Promise<void> {
-  await db
-    .prepare(
-      `UPDATE notices
-       SET title = ?, body = ?, sort_order = ?, visible = ?, published_at = ?, updated_at = ?
-       WHERE id = ?`,
-    )
-    .bind(
-      fields.title,
-      fields.body,
-      fields.sortOrder,
-      fields.visible ? 1 : 0,
-      fields.publishedAt,
-      now,
-      id,
-    )
-    .run()
+  transaction: {
+    before?: D1PreparedStatement[]; after?: D1PreparedStatement; expectedVersion?: string
+  } = {},
+): Promise<boolean> {
+  const before = transaction.before ?? []
+  const version = transaction.expectedVersion ?? null
+  const result = await db.batch([
+    ...before,
+    db.prepare(`UPDATE notices
+      SET title=?, body=?, sort_order=?, visible=?, published_at=?, updated_at=?
+      WHERE id=? AND (? IS NULL OR updated_at=?)`)
+      .bind(fields.title, fields.body, fields.sortOrder, Number(fields.visible), fields.publishedAt, now, id, version, version),
+    ...(transaction.after ? [transaction.after] : []),
+  ])
+  return result[before.length].meta.changes === 1
 }
 
-export async function deleteNoticeById(db: AppDatabase, id: number): Promise<boolean> {
-  const result = await db.prepare('DELETE FROM notices WHERE id = ?').bind(id).run()
-  return (result.meta.changes ?? 0) > 0
+export async function deleteNoticeById(db: AppDatabase, id: number, before: D1PreparedStatement[] = [], after?: D1PreparedStatement): Promise<boolean> {
+  const results = await db.batch([
+    ...before, db.prepare('DELETE FROM notices WHERE id = ?').bind(id), ...(after ? [after] : []),
+  ])
+  return results[before.length].meta.changes === 1
 }
 
 export async function clearTicketsStorage(db: AppDatabase): Promise<void> {

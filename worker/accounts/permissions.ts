@@ -114,3 +114,12 @@ export async function writeUserPermissions(
     throw apiError(409, 'PERMISSION_VERSION_CONFLICT', '权限已更新，请重新加载')
   }
 }
+
+export async function countContentAudience(db: D1Database, key: 'knowledge.read' | 'app.download'): Promise<number> {
+  const result = await db.prepare(`SELECT count(*) AS total FROM users u
+    LEFT JOIN permission_defaults d ON d.permission_key=?
+    LEFT JOIN user_permission_overrides o ON o.permission_key=d.permission_key AND o.user_id=u.id
+    WHERE u.enabled=1 AND u.deleted_at IS NULL
+      AND (u.role='admin' OR COALESCE(o.effect,d.effect)='allow')`).bind(key).first<{ total: number }>()
+  return result?.total ?? 0
+}

@@ -20,6 +20,7 @@ import { setUserEmail } from '../../../worker/accounts/d1-repository'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
 import { putSetting } from '../../../worker/db/settings-repository'
 import { hashToken } from '../../../worker/platform/crypto'
+import { deliverMailJob, enqueueBroadcast } from '../../../worker/admin/mail-jobs'
 import { applyMigrations, baseInitMigration, emailVerificationPurposeMigration, emptyDatabase } from './d1'
 import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -405,4 +406,44 @@ describe('admin mail test endpoint', () => {
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ ok: false, provider: null, error: '邮件服务未配置' })
   })
+})
+
+it('uses one provider attempt and the delivery id when the reply is lost', async () => {
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, request: RequestInit) => {
+    expect(new Headers(request.headers).get('Idempotency-Key')).toBe('registered-delivery-1')
+    throw new Error('fixture connection closed after request')
+  })
+  vi.stubGlobal('fetch', transport)
+  const result = await sendMail({
+    to: 'recipient@example.com', subject: 'Test', text: 'Test', html: '<p>Test</p>',
+  }, 'registered-delivery-1')
+  expect(result).toMatchObject({ ok: false, provider: 'resend' })
+  expect(transport).toHaveBeenCalledTimes(1)
+})
+
+it('records uncertain broadcast delivery and never submits that item again', async () => {
+  await setupAdmin()
+  await env.DB.prepare("UPDATE users SET email='broadcast@example.com' WHERE id='usr_1'").run()
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, _request: RequestInit) => {
+    throw new Error('fixture upstream closed after submission')
+  })
+  vi.stubGlobal('fetch', transport)
+  const id = await enqueueBroadcast({
+    env, principal: { id: 'usr_1', username: 'admin', role: 'admin', sessionVersion: 0 },
+    requestId: 'broadcast-fixture', grantId: '', grantRevision: 0, userScope: 'all',
+  }, { subject: 'Test', body: 'Test', target: 'all' })
+
+  expect(transport).not.toHaveBeenCalled()
+  expect(await deliverMailJob(env.DB, id)).toMatchObject({ status: 'failed', failed: 1 })
+  expect(await env.DB.prepare('SELECT status FROM admin_mail_items WHERE job_id=?').bind(id).first('status'))
+    .toBe('needs_review')
+  expect(await deliverMailJob(env.DB, id)).toMatchObject({ status: 'failed', failed: 1 })
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(new Headers(transport.mock.calls[0][1].headers).get('Idempotency-Key')).toBe('broadcast-' + id + '-usr_1')
 })

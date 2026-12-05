@@ -1,4 +1,3 @@
-import type { Context } from 'hono'
 import { z } from 'zod'
 import { defaultHomeShortcuts, validateHomeShortcutItems } from '../../shared/home-shortcuts.js'
 import { defaultUserMobileNavigation, isValidUserMobileNavigation } from '../../shared/user-mobile-navigation.js'
@@ -12,15 +11,13 @@ import {
   type UserSettingsDocument,
 } from '../../shared/user-settings-registry.js'
 import { auditStatement } from '../admin/audit.js'
-import type { AppEnv } from '../app-env.js'
 import { decodeSettingJson, getShareSettings } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readJson } from '../platform/http.js'
 
-const bodySchema = z.object({
+export const userSettingsInput = z.strictObject({
   expectedRevision: z.number().int().nonnegative(),
   changes: z.record(z.string(), z.unknown()),
-}).strict()
+})
 
 function missingTable(cause: unknown, table: string): boolean {
   const message = cause instanceof Error ? cause.message : String(cause)
@@ -319,13 +316,12 @@ async function conflict(db: D1Database) {
   })
 }
 
-export async function getAdminUserSettings(c: Context<AppEnv>) {
-  return c.json(await readUserSettingsDocument(c.env.DB))
-}
-
-export async function putAdminUserSettings(c: Context<AppEnv>) {
-  const input = await readJson(c, bodySchema, 400)
-  const db = c.env.DB
+export async function writeUserSettings(
+  db: D1Database,
+  actor: string,
+  input: z.infer<typeof userSettingsInput>,
+  auditDetail: Record<string, unknown> = {},
+) {
   const before = await readUserSettingsDocument(db)
   if (before.revision !== input.expectedRevision) throw await conflict(db)
   const current = Object.fromEntries(Object.entries(before.fields).map(([key, field]) => [key, field.value]))
@@ -333,9 +329,8 @@ export async function putAdminUserSettings(c: Context<AppEnv>) {
   if (!prepared.ok) {
     throw apiError(400, 'VALIDATION_FAILED', prepared.message, { fieldErrors: prepared.fieldErrors })
   }
-  if (Object.keys(prepared.changes).length === 0) return c.json(before)
+  if (Object.keys(prepared.changes).length === 0) return before
 
-  const actor = c.get('principal').id
   const now = new Date().toISOString()
   const token = `${now}#${crypto.randomUUID()}`
   const next = input.expectedRevision + 1
@@ -350,9 +345,10 @@ export async function putAdminUserSettings(c: Context<AppEnv>) {
     auditStatement(db, actor, 'put.system.user-settings', 'system', 'user_settings', {
       before: { revision: input.expectedRevision, fields: beforeFields },
       after: { revision: next, fields: afterFields },
+      ...auditDetail,
     }, now, true),
     settingsStatement(db, prepared.changes, next, token, now),
   ])
   if (!revisionResult || revisionResult.meta.changes !== 1) throw await conflict(db)
-  return c.json(await readUserSettingsDocument(db))
+  return readUserSettingsDocument(db)
 }

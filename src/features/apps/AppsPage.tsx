@@ -105,7 +105,7 @@ export function AppsPage() {
                   </div>
                   {app.description ? <p className="appu-copy">{app.description}</p> : null}
                   <div className="appu-actions">
-                    <Button as="link" to={entry.downloadUrl} target="_blank" rel="noopener noreferrer">
+                    <Button as="link" to={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
                       <Download aria-hidden="true" size={16} />下载
                     </Button>
                     {entry.documentationUrl ? (

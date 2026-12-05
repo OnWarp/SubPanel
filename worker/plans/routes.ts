@@ -1,5 +1,5 @@
 import {
-  archivePlanDefinition, cancelPlanAssignment, cancelUserPlansBatchRevoke, copyAggregateSubscriptionLink,
+  assignUserPlan, previewPlanDefinition, archivePlanDefinition, cancelPlanAssignment, cancelUserPlansBatchRevoke, copyAggregateSubscriptionLink,
   copyUserPlanSubscriptionLink, createPlanAssignment, createPlanDefinition, createRedeemCodes, deletePlanDefinitionPermanent,
   deleteRedeemCode, disableRedeemCodeBatch, duplicatePlanDefinition, listPlanDefinitionUsers, listPlanDefinitions,
   listRedeemCodeRedemptions, listRedeemCodesAction, listUserPlanMembers, listUserPlans, pauseUserPlan, previewPlanAssignment,
@@ -10,10 +10,10 @@ import {
 } from './admin-actions.js'
 import { consumeSensitiveDelivery } from './admin-runtime.js'
 import { runPlanRevokes } from './batch-revoke.js'
-import { previewInput, previewSavedDefinition } from './definition-preview.js'
+import { previewInput } from './definition-preview.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { assignmentInput } from './assignment-input.js'
-import { activityRecorder, recordActivity } from '../activity/events.js'
+import { recordActivity } from '../activity/events.js'
 import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
 import { assignmentPage, assignmentPreview, assignmentSubmit, runAssignments } from './assignments.js'
 import { createInput, definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, pagination, versionInput } from './admin-input.js'
@@ -32,7 +32,7 @@ import { apiError } from '../platform/api-error.js'
 import { instanceDisplayStatus, listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
 import { generateRedeemInput, instanceView, previewPlanRedeem, redeemForUser, redeemPurposes, updateRedeemInput, type RedeemedGrant } from './redeem.js'
 import { listMyPlans, planFilters, planListItem, planNodeGroupCounts, readMyPlanDetail, readOverview, readPlanPage, readPlanSummary, type PlanFilter } from './me.js'
-import { assignPlan, changeToken, listActiveTokens } from './service.js'
+import { changeToken, listActiveTokens } from './service.js'
 import { resolveForApi } from './resolve-api.js'
 export { resolveForApi } from './resolve-api.js'
 
@@ -126,7 +126,7 @@ function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
     return c.json(await executeWebAction(c, listPlanDefinitionUsers, { planId: c.req.param('id'), ...page }))
   })
   adminPhase3Routes.get(`${prefix}/:id/preview`, async c =>
-    c.json(await previewSavedDefinition(c.env.DB, c.req.param('id'))))
+    capturedJson(c, previewPlanDefinition, { planId: c.req.param('id') }))
 }
 
 adminPhase3Routes.get('/plan-definitions', listDefinitionsResponse)
@@ -162,9 +162,13 @@ adminPhase3Routes.get('/users/:id/plans', async c => {
   return c.json(await executeWebAction(c, listUserPlans, { userId: c.req.param('id'), ...page }))
 })
 adminPhase3Routes.post('/users/:id/plans', async c => {
-  const { planId, ...input } = await readJson(c, assignmentInput)
-  const result = await assignPlan(c.env, c.req.param('id'), planId, input, c.get('principal').id, undefined, activityRecorder(c))
-  return c.json(result, result.replayed ? 200 : 201)
+  const assignment = await readJson(c, assignmentInput)
+  const userId = c.req.param('id')
+  let result: { replayed: boolean } | undefined
+  await executeWebAction(c, assignUserPlan, {
+    userId: userId.slice(0, 512), key: assignment.idempotencyKey ?? crypto.randomUUID(), assignment,
+  }, undefined, value => { result = value as { replayed: boolean } }, userId)
+  return c.json(result, result?.replayed ? 200 : 201)
 })
 const batchPage = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -231,7 +235,7 @@ adminPhase3Routes.get('/redeem-codes/:id/redemptions', async c => {
   return c.json(await executeWebAction(c, listRedeemCodeRedemptions, { codeId: c.req.param('id'), ...page }))
 })
 adminPhase3Routes.get('/plan-deliveries/:id', async c =>
-  c.json(await consumeSensitiveDelivery(c.env.DB, c.req.param('id'), c.get('principal').id)))
+  c.json(await consumeSensitiveDelivery(c.env.DB, c.req.param('id'), c.get('principal').id, c.env.DATA)))
 
 adminPhase3Routes.get(`${instance}/preview`, async c =>
   c.json(await executeWebAction(c, previewUserPlan, { instanceId: c.req.param('id') })))

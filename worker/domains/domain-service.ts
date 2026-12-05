@@ -16,6 +16,7 @@ type VerificationStatus = 'pending' | 'verified' | 'failed'
 
 type DomainRow = {
   id: string
+  bindingUpdatedAt: string
   domainId: string
   hostname: string
   purpose: DomainKind
@@ -36,7 +37,7 @@ type DomainRow = {
 
 const SAFE_CHECK_ERRORS = new Set<string>(VERIFY_FAILURES)
 
-function toBinding({ domainId: _, enabled, isPrimary, lastCheckError, retiredAt, ...row }: DomainRow) {
+function toBinding({ bindingUpdatedAt: _bindingVersion, domainId: _, enabled, isPrimary, lastCheckError, retiredAt, ...row }: DomainRow) {
   return {
     ...row,
     retiredAt,
@@ -50,7 +51,7 @@ function toBinding({ domainId: _, enabled, isPrimary, lastCheckError, retiredAt,
 
 export type DomainBinding = ReturnType<typeof toBinding>
 
-const BINDINGS = `SELECT b.id, b.domain_id AS domainId, d.hostname, b.purpose, b.note, b.enabled,
+const BINDINGS = `SELECT b.id, b.domain_id AS domainId, d.hostname, b.updated_at AS bindingUpdatedAt, b.purpose, b.note, b.enabled,
   b.is_primary AS isPrimary, d.verification_status AS verificationStatus, d.verified_at AS verifiedAt,
   d.last_checked_at AS lastCheckAt, d.last_error_code AS lastCheckError, d.last_check_result AS lastCheckResult,
   d.access_scope AS accessScope, d.verification_method AS verificationMethod, d.retired_at AS retiredAt,
@@ -114,6 +115,10 @@ export function normalizeHostname(input: string): string | null {
   return ascii
 }
 
+type DomainMutationAudit = (
+  before: DomainBinding, after: DomainBinding | null, detail: Record<string, unknown>, conditional: boolean,
+) => D1PreparedStatement
+
 export class DomainService {
   private readonly db: AppDatabase
 
@@ -144,33 +149,60 @@ export class DomainService {
     return toBinding(await this.requireRow(purpose, id))
   }
 
-  async create(purpose: DomainKind, input: { hostname: string; note?: string }): Promise<DomainBinding> {
+  async create(purpose: DomainKind, input: { hostname: string; note?: string },
+    transaction?: (id: string, hostname: string) => D1PreparedStatement[],
+  ): Promise<DomainBinding> {
     const hostname = normalizeHostname(input.hostname)
     if (!hostname) throw apiError(400, 'INVALID_HOSTNAME', '域名格式无效')
     const id = `dom_${crypto.randomUUID().replaceAll('-', '')}`
     const now = new Date().toISOString()
-    const [, binding] = await this.changeGate([
+    const before = transaction?.(id, hostname) ?? []
+    const results = await this.changeGate([
+      ...before,
       this.db.prepare(`INSERT INTO domains (id, hostname, verification_method, access_scope, created_at, updated_at)
         VALUES (?, ?, 'unset', 'both', ?, ?) ON CONFLICT(hostname) DO NOTHING`).bind(crypto.randomUUID(), hostname, now, now),
       this.db.prepare(`INSERT INTO domain_bindings (id, domain_id, purpose, note, created_at, updated_at)
         SELECT ?, id, ?, ?, ?, ? FROM domains WHERE hostname = ?
-        ON CONFLICT(domain_id, purpose) DO NOTHING`).bind(id, purpose, (input.note ?? '').trim(), now, now, hostname),
+        ${transaction ? '' : 'ON CONFLICT(domain_id, purpose) DO NOTHING'}`).bind(id, purpose, (input.note ?? '').trim(), now, now, hostname),
     ])
-    if (!binding.meta.changes) throw apiError(409, 'DOMAIN_EXISTS', '该用途已绑定此域名')
+    if (!results[before.length + 1].meta.changes) throw apiError(409, 'DOMAIN_EXISTS', '该用途已绑定此域名')
     return this.get(purpose, id)
   }
 
-  async update(purpose: DomainKind, id: string, input: { enabled?: boolean; note?: string }) {
+  async update(purpose: DomainKind, id: string, input: { enabled?: boolean; note?: string; accessScope?: AccessScope },
+    guard: D1PreparedStatement[] = [], audit?: DomainMutationAudit) {
     const before = await this.requireRow(purpose, id)
+    const accessScope = input.accessScope ?? before.accessScope
+    const scopeChanged = accessScope !== before.accessScope
+    if (scopeChanged) await this.assertAccessScope(before.domainId, accessScope)
     if (input.enabled === true && before.retiredAt) throw apiError(409, 'DOMAIN_RETIRED', '历史域名不能启用')
     if (input.enabled === true && (before.verificationStatus !== 'verified' || before.verifiedAt === null)) throw notVerified()
-    if (input.enabled === true && !scopeAllows(before.accessScope, purpose)) throw scopeMismatch(purpose)
+    if (input.enabled === true && !scopeAllows(accessScope, purpose)) throw scopeMismatch(purpose)
     if (input.enabled === false && before.isPrimary) throw protectedPrimary()
     if (input.enabled === false && before.enabled === 1 && before.verifiedAt && !before.retiredAt) {
       await this.assertRetainsEnabled(purpose, id)
     }
     const enabled = input.enabled === undefined ? null : Number(input.enabled)
-    const [result] = await this.changeGate([
+    const now = new Date().toISOString()
+    const updatePointer = input.enabled === true && before.enabled === 0 && await hasSiteSettingsTable(this.db)
+    const previous = toBinding(before)
+    // Freeze primary presence for audited updates so the audit and pointer
+    // use exactly the promotion decision made by the write.
+    const primary = audit ? await this.getPrimary(purpose) : null
+    const promotes = enabled === 1 && before.enabled === 0 && !primary
+    const next = {
+      ...previous, accessScope, enabled: input.enabled ?? previous.enabled, note: input.note?.trim() ?? previous.note,
+      isPrimary: previous.isPrimary || promotes, updatedAt: now > before.updatedAt ? now : before.updatedAt,
+    }
+    const results = await this.changeGate([
+      ...guard,
+      ...(scopeChanged ? [
+        this.db.prepare(`UPDATE domains SET access_scope = ?, updated_at = ? WHERE id = ? AND retired_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM domain_bindings
+            WHERE domain_id = domains.id AND is_primary = 1 AND ? NOT IN ('both', purpose))`)
+          .bind(accessScope, now, before.domainId, accessScope),
+        this.db.prepare("INSERT INTO system_settings(key,value,updated_at) SELECT 'domain_scope_conflict',NULL,'' WHERE changes()<>1"),
+      ] : []),
       this.db.prepare(`UPDATE domain_bindings SET note = COALESCE(?, note), enabled = COALESCE(?, enabled),
         is_primary = CASE WHEN ? = 1 AND enabled = 0 AND NOT EXISTS (
           SELECT 1 FROM domain_bindings AS current WHERE current.purpose = ? AND current.is_primary = 1
@@ -180,24 +212,28 @@ export class DomainService {
           SELECT 1 FROM domains WHERE domains.id = domain_bindings.domain_id AND verification_status = 'verified' AND verified_at IS NOT NULL
             AND retired_at IS NULL AND (access_scope = 'both' OR access_scope = ?)
         ) OR ? = 0 AND is_primary = 0)
+          AND (? = 0 OR updated_at = ? AND
+            ((SELECT id FROM domain_bindings WHERE purpose = ? AND is_primary = 1) IS ?))
         RETURNING is_primary AS isPrimary`).bind(input.note?.trim() ?? null, enabled, enabled, purpose,
-        new Date().toISOString(), id, enabled, before.enabled, before.isPrimary, enabled, enabled, purpose, enabled),
+        now, id, enabled, before.enabled, before.isPrimary, enabled, enabled, purpose, enabled,
+        audit ? 1 : 0, before.bindingUpdatedAt, purpose, primary?.id ?? null),
+      ...(scopeChanged ? [
+        this.db.prepare("INSERT INTO system_settings(key,value,updated_at) SELECT 'domain_scope_conflict',NULL,'' WHERE changes()<>1"),
+      ] : []),
+      ...(audit ? [audit(previous, next, { autoPrimary: promotes }, !scopeChanged)] : []),
+      ...(updatePointer ? [sitePrimaryPointerStatement(this.db, purpose, id, now, !scopeChanged || Boolean(audit))] : []),
     ])
+    const result = results[guard.length + (scopeChanged ? 2 : 0)]
     if (!result.results.length) throw conflict()
     const autoPrimary = input.enabled === true && before.enabled === 0
       && (result.results[0] as { isPrimary: number }).isPrimary === 1
-    // Enabling the first domain promotes it. Point site_settings at that
-    // binding so the new configuration stays the only writer of the role.
-    if (autoPrimary && await hasSiteSettingsTable(this.db)) {
-      await sitePrimaryPointerStatement(this.db, purpose, id, new Date().toISOString()).run()
-    }
     const warning = purpose === 'subscription' && input.enabled === false
       ? 'SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE' as const
       : undefined
     return { domain: await this.get(purpose, id), autoPrimary, warning }
   }
 
-  async delete(purpose: DomainKind, id: string, context: DeleteContext = {}): Promise<void> {
+  async delete(purpose: DomainKind, id: string, context: DeleteContext = {}, guard: D1PreparedStatement[] = [], audit?: DomainMutationAudit): Promise<void> {
     const row = await this.requireRow(purpose, id)
     if (row.isPrimary) throw protectedPrimary()
     if (row.enabled === 1 && row.verifiedAt && !row.retiredAt) await this.assertRetainsEnabled(purpose, id)
@@ -209,12 +245,14 @@ export class DomainService {
         purpose, id, adminId: context.adminId, targetHost: row.hostname,
       })
     }
-    const [result] = await this.changeGate([
+    const results = await this.changeGate([
+      ...guard,
       this.db.prepare('DELETE FROM domain_bindings WHERE id = ? AND is_primary = 0').bind(id),
+      ...(audit ? [audit(toBinding(row), null, {}, true)] : []),
       this.db.prepare(`DELETE FROM domains WHERE id = ?
         AND NOT EXISTS (SELECT 1 FROM domain_bindings WHERE domain_id = domains.id)`).bind(row.domainId),
     ])
-    if (!result.meta.changes) throw conflict()
+    if (!results[guard.length].meta.changes) throw conflict()
   }
 
   async getPrimary(purpose: DomainKind): Promise<DomainBinding | null> {
@@ -223,13 +261,18 @@ export class DomainService {
     return row ? toBinding(row) : null
   }
 
-  async setPrimary(purpose: DomainKind, id: string): Promise<DomainBinding> {
+  async setPrimary(purpose: DomainKind, id: string, guard: D1PreparedStatement[] = [], audit?: DomainMutationAudit): Promise<DomainBinding> {
     const [target, current] = await Promise.all([this.requireRow(purpose, id), this.getPrimary(purpose)])
     if (target.retiredAt) throw apiError(409, 'DOMAIN_RETIRED', '历史域名不能设为主域名')
     if (target.verificationStatus !== 'verified' || target.verifiedAt === null) throw notVerified()
     if (!scopeAllows(target.accessScope, purpose)) throw scopeMismatch(purpose)
     if (!target.enabled) throw apiError(409, 'DOMAIN_DISABLED', '请先启用域名')
-    if (current?.id === id) return toBinding(target)
+    if (current?.id === id) {
+      if (guard.length || audit) await this.db.batch([
+        ...guard, ...(audit ? [audit(toBinding(target), toBinding(target), { previousPrimary: current }, false)] : []),
+      ])
+      return toBinding(target)
+    }
     const now = new Date().toISOString()
     // Legacy primary writes update site_settings in the same batch. The old
     // system_settings primary_* keys are left unchanged.
@@ -247,9 +290,12 @@ export class DomainService {
             AND verification_status = 'verified' AND verified_at IS NOT NULL AND retired_at IS NULL
             AND (access_scope = 'both' OR access_scope = ?))`).bind(now, id, current?.id ?? null, purpose, purpose),
     ]
-    if (await hasSiteSettingsTable(this.db)) statements.push(sitePrimaryPointerStatement(this.db, purpose, id, now))
-    const results = await this.changeGate(statements)
-    if (!results[1]?.meta.changes) throw conflict()
+    if (audit) statements.push(audit(toBinding(target), {
+      ...toBinding(target), isPrimary: true, updatedAt: now > target.updatedAt ? now : target.updatedAt,
+    }, { previousPrimary: current }, true))
+    if (await hasSiteSettingsTable(this.db)) statements.push(sitePrimaryPointerStatement(this.db, purpose, id, now, true))
+    const results = await this.changeGate([...guard, ...statements])
+    if (!results[guard.length + 1]?.meta.changes) throw conflict()
     return this.get(purpose, id)
   }
 
@@ -288,10 +334,7 @@ export class DomainService {
       throw apiError(400, 'INVALID_SCOPE', '域名访问范围无效')
     }
     if (scope === row.accessScope) return toBinding(row)
-    const siblings = await this.db.prepare(`${BINDINGS} WHERE b.domain_id = ?`).bind(row.domainId).all<DomainRow>()
-    for (const sibling of siblings.results) {
-      if (sibling.isPrimary && !scopeAllows(scope, sibling.purpose)) throw scopeMismatch(sibling.purpose)
-    }
+    await this.assertAccessScope(row.domainId, scope)
     const now = new Date().toISOString()
     const [result] = await this.changeGate([
       this.db.prepare(`UPDATE domains SET access_scope = ?, updated_at = ? WHERE id = ? AND retired_at IS NULL`)
@@ -301,7 +344,14 @@ export class DomainService {
     return this.get(purpose, id)
   }
 
-  async retire(purpose: DomainKind, id: string, guard: D1PreparedStatement[] = [], expected?: string): Promise<DomainBinding> {
+  private async assertAccessScope(domainId: string, scope: AccessScope) {
+    const rows = await this.db.prepare(`${BINDINGS} WHERE b.domain_id = ? AND b.is_primary = 1`).bind(domainId).all<DomainRow>()
+    for (const row of rows.results) {
+      if (!scopeAllows(scope, row.purpose)) throw scopeMismatch(row.purpose)
+    }
+  }
+
+async retire(purpose: DomainKind, id: string, guard: D1PreparedStatement[] = [], expected?: string): Promise<DomainBinding> {
     const row = await this.requireRow(purpose, id)
     const siblings = await this.db.prepare(`${BINDINGS} WHERE b.domain_id = ?`).bind(row.domainId).all<DomainRow>()
     for (const sibling of siblings.results) {
@@ -518,8 +568,8 @@ function decodeRestriction(raw: string | null): boolean {
   return value
 }
 
-export async function putDomainRestrictionEnabled(db: AppDatabase, enabled: boolean): Promise<void> {
-  await putSetting(db, RESTRICTION_KEY, enabled)
+export async function putDomainRestrictionEnabled(db: AppDatabase, enabled: boolean, before: D1PreparedStatement[] = []): Promise<void> {
+  await putSetting(db, RESTRICTION_KEY, enabled, new Date().toISOString(), before)
   invalidateGateCache(db)
 }
 

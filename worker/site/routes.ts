@@ -3,17 +3,18 @@ import { apiError } from '../platform/api-error.js'
 import { sha256Base64Url } from '../platform/hash.js'
 import { AssetService } from './asset-service.js'
 import { PublicSiteConfigService } from './public-config-service.js'
-import { Hono } from 'hono'
-import { z } from 'zod'
-import type { AppEnv } from '../app-env.js'
+import { sitePatchSchema } from './admin-schema.js'
 import { executeWebAction } from '../admin/actions/web.js'
+import { siteSettingsList, siteSettingsUpdate } from './admin-actions.js'
+import { Hono } from 'hono'
+import type { AppEnv } from '../app-env.js'
 import { updateMaintenance, uploadSiteAsset } from './settings-admin-actions.js'
-import { maintenanceWebSchema, updateSiteSettings } from './admin-contract.js'
+import { maintenanceWebSchema } from './admin-contract.js'
 import { readJson } from '../platform/http.js'
-import { parseIfMatch, SiteSettingsService } from './settings-service.js'
+import { parseIfMatch } from './settings-service.js'
+import { z } from 'zod'
 
-const patchSchema = z.object({
-  siteName: z.string().optional(),
+const webBrandSchema = z.strictObject({
   logoAssetId: z.string().nullable().optional(),
   logoDarkAssetId: z.string().nullable().optional(),
   faviconAssetId: z.string().nullable().optional(),
@@ -32,24 +33,27 @@ const patchSchema = z.object({
   subscriptionDomainId: z.string().optional(),
   basePath: z.string().optional(),
   trustedProxies: z.array(z.string()).max(32).optional(),
-  version: z.number().int().nonnegative().optional(),
-}).strict()
+})
+const webPatchSchema = sitePatchSchema.extend(webBrandSchema.shape)
+
 
 export const adminSiteSettingsRoutes = new Hono<AppEnv>()
 
 adminSiteSettingsRoutes.get('/site/settings', async (c) => {
-  const settings = await new SiteSettingsService(c.env.DB).get()
-  return c.json({ settings }, 200, { ETag: `"${settings.version}"` })
+  let settings
+  const result = await executeWebAction(c, siteSettingsList, {}, undefined, value => { settings = value })
+  const { version } = result.settings as { version: number }
+  return c.json({ settings }, 200, { ETag: `"${version}"` })
 })
 
 adminSiteSettingsRoutes.patch('/site/settings', async (c) => {
-  const { confirmMaintenance, ...patch } = await readJson(c, patchSchema, 400)
-  const settings = await updateSiteSettings(c.env.DB, c.get('principal').id, patch, {
-    ifMatch: parseIfMatch(c.req.header('If-Match')),
-    version: patch.version,
-    confirmMaintenance,
-  })
-  return c.json({ settings }, 200, { ETag: `"${settings.version}"` })
+  const patch = await readJson(c, webPatchSchema, 400)
+  let settings
+  const result = await executeWebAction(c, siteSettingsUpdate,
+    { ...sitePatchSchema.strip().parse(patch), ifMatch: parseIfMatch(c.req.header('If-Match')) },
+    undefined, value => { settings = value }, patch)
+  const { version } = result.settings as { version: number }
+  return c.json({ settings }, 200, { ETag: `"${version}"` })
 })
 
 adminSiteSettingsRoutes.patch('/site/maintenance', async (c) => {

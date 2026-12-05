@@ -28,6 +28,10 @@ type Connection = {
 }
 type State = { enabled: boolean; address: string | null; connections: Connection[] }
 type Approval = {
+  subject?: string
+  target?: string
+  targets?: { purpose: string; id: string }[]
+  targetId?: string
   id: string
   actionId?: string
   targetVersion?: string
@@ -47,7 +51,9 @@ type Approval = {
   expiresAt: number
   approvedAt: number | null
 }
-type Delivery = { batchId: string; codes: { id: string; code: string; tail: string }[] }
+type Delivery =
+  | { kind?: undefined; batchId: string; codes: { id: string; code: string; tail: string }[] }
+  | { kind: 'invitations'; codes: { id: string; code: string; link: string | null }[] }
 
 function approvalCopy(approval: Approval) {
   if (approval.actionId === 'site_maintenance_update' || approval.actionId === 'system_domains_configuration_update'
@@ -58,7 +64,28 @@ function approvalCopy(approval: Approval) {
 ${approval.impact ?? ''}
 版本 ${approval.targetVersion ?? ''}
 ${JSON.stringify(approval.parameters ?? {})}`,
-      label: '批准操作',
+      confirm: '批准操作',
+  if (approval.targets) {
+    const targets = approval.targets.map(target => `${target.purpose === 'panel' ? '面板' : '订阅'}（${target.id}）`).join('、')
+    const remove = approval.actionId === 'system_domains_delete'
+    return {
+      title: remove ? '域名删除审批' : '主域更改审批',
+      body: `${approval.client} 请求${remove ? '删除域名绑定' : '配置主域'}，影响用途为 ${targets}。`,
+      confirm: remove ? '确认删除' : '确认更改',
+    }
+  }
+  if (approval.actionId === 'mail_broadcasts_create') {
+    return {
+      title: '邮件群发审批',
+      body: `${approval.client} 请求发送“${approval.subject ?? ''}”，预计投递 ${approval.count ?? 0} 个地址。`,
+      confirm: '确认群发',
+    }
+  }
+  if (approval.actionId === 'invitations_delete_permanent') {
+    return {
+      title: '永久删除邀请码',
+      body: `${approval.client} 请求永久删除已停用且未使用的邀请码（${approval.targetId ?? ''}）。`,
+      confirm: '确认永久删除',
     }
   }
   if (approval.actionId === 'plan_definitions_delete_permanent') {
@@ -228,10 +255,10 @@ export function AgentAccessSection() {
           })}>{copy.confirm}</Button>}
       </Section>
     })()}
-    {deliveryId && delivery && <Section title="兑换码交付">
-      <p>批次 {delivery.batchId}。这些兑换码只显示一次。</p>
+    {deliveryId && delivery && <Section title={delivery.kind === 'invitations' ? '邀请码交付' : '兑换码交付'}>
+      <p>{delivery.kind === 'invitations' ? '这些邀请链接只显示一次。' : `批次 ${delivery.batchId}。这些兑换码只显示一次。`}</p>
       <ul>
-        {delivery.codes.map(code => <li key={code.id}><code>{code.code}</code></li>)}
+        {delivery.codes.map(code => <li key={code.id}><code>{('link' in code && code.link) || code.code}</code></li>)}
       </ul>
     </Section>}
     {notice && <p role="status">{notice}</p>}
