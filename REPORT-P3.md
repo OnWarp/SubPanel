@@ -48,6 +48,14 @@
 - Playwright P2 与 P3 联跑 4 项通过。新增截图位于 [development/screenshots/subpanel-site-settings](development/screenshots/subpanel-site-settings/)。
 - `npm run check`、`npm run check:patterns` 和本地 `npm run build` 通过。检查无错误，保留仓库已有告警。
 - 首轮受影响单测 44 项通过。最终 MCP 专项复跑 17 项通过，覆盖实际 SDK 发现和维护审批。
-- 全量 Vitest 和 Playwright 在运行。Vitest 的工作树全程没有 `.dev.vars`。Playwright 全量使用相同代码快照的临时目录、独立的本地域名解析和 4187 端口。
+- 上轮已通过：独立全量 Playwright 日志中 `admin-frontend` 20 项通过；分片中 `admin-mobile-drawer` 2 项、`button-hover-mask` 3 项、`admin-list-actions` 2 项、`home-top-notices-split-stats` 7 项通过。
+- 上轮中断：Vitest 日志仅有 2 个完成文件的结果行，涉及 22 项，其中 2 项失败，缺少总汇总。Playwright 两分片均以 `Killed` 结束，分别进入第 7 个 spec（`modal-p0`）和第 6 个 spec（`mobile-nav`），没有分片汇总。01:48 有 Vite 配置变更触发重启。
+- 上轮可定位的失败：`design-system-pr3` 8 项及 `design-system-pr4` 14 项均因严格 API fixture 拒绝 GET `/api/public/site`。`a6b4896` 的 `src/app/site-brand.tsx` 已请求该接口，两个 fixture 在该基线也未声明它。从 `a6b4896` 启动的复跑各选一项，2 项均复现同类报错（`/tmp/p3-browser-baseline-4.log`）。P3 的两个严格 fixture 现补入 `DEFAULT_SITE_BRAND` 响应，继续拦截其他未声明的请求。其余失败待隔离复跑定性：Vitest 的 MCP SDK 发现 1 项、apps 非 HTTPS 拒绝 1 项（单项约 71 分钟）；Playwright 的 `me-polish` 4 项、`loading-timing` 2 项、`mine-edit-display-name` 2 项、`auth` 1 项、`admin-groups` 1 项和 `mobile-nav` 登录超时。
+- `a6b4896` 的 Vitest 对照 2 个文件、21 项通过，覆盖上轮报错的 SDK 发现和非 HTTPS URL 拒绝（`/tmp/p3-vitest-baseline.log`）。
+- P3 独立专项共 6 个测试文件、48 项通过，覆盖 MCP 发现和维护审批、apps URL 拒绝、站点域名、站点配置、迁移及管理员路由 inventory（`/tmp/p3-verify-affected.log`）。上轮两个 Vitest 失败均未在独立专项复现。
+- 暂存的 Playwright 配置在运行前禁用 Wrangler 调试监听并分开 Vite 依赖缓存，避免 9229 冲突和共享依赖缓存覆写。独立环境下 `admin-groups` 1 项、`loading-timing` 2 项及补齐 fixture 后的 `design-system-pr4` 14 项通过。
+- `auth` 的 `renders the authenticated shell without browser errors` 在 P3 和 `a6b4896` 均失败。页面已显示「用户管理」，但旧测试在 `.workspace-topbar` 内查找标题。基线证据见 `/tmp/p3-browser-baseline-auth.log`。
+- 本轮 `npm run check`、`npm run check:patterns`、`npm run build` 均退出 0，见 `/tmp/p3-verify-checks.log`。
+- 续跑使用没有 `.dev.vars` 的 P3 工作树执行 `npm test`，Playwright 用 4191/4192 两个独立快照和本地域名解析。两套全量测试总汇总待取得。
 
 未合并主干、未部署、未连接生产 D1。生产验收待协调员部署后执行。
