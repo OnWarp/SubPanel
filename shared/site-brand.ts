@@ -17,6 +17,8 @@ export function isSiteLocale(value: string): value is SiteLocale {
 export const BRAND_ASSET_FIELDS = ['logoAssetId', 'logoDarkAssetId', 'faviconAssetId'] as const
 export const BRAND_IMAGE_KINDS = ['logo', 'logoDark', 'favicon'] as const
 
+export const DEFAULT_MAINTENANCE_MESSAGE = '站点正在维护，请稍后再试。'
+
 export type PublicSiteConfig = {
   siteName: string
   siteShortName: string
@@ -30,6 +32,7 @@ export type PublicSiteConfig = {
   footerText: string
   defaultLocale: SiteLocale
   indexingEnabled: boolean
+  maintenanceMessage: string
   maintenanceEnabled: boolean
 }
 
@@ -46,5 +49,6 @@ export const DEFAULT_SITE_BRAND: PublicSiteConfig = {
   footerText: '',
   defaultLocale: DEFAULT_SITE_LOCALE,
   indexingEnabled: false,
+  maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE,
   maintenanceEnabled: false,
 }

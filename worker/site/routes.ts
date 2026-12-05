@@ -6,9 +6,11 @@ import { PublicSiteConfigService } from './public-config-service.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
-import { logAudit } from '../admin/audit.js'
+import { executeWebAction } from '../admin/actions/web.js'
+import { updateMaintenance, uploadSiteAsset } from './settings-admin-actions.js'
+import { maintenanceWebSchema, updateSiteSettings } from './admin-contract.js'
 import { readJson } from '../platform/http.js'
-import { parseIfMatch, SiteSettingsService, type SiteSettings } from './settings-service.js'
+import { parseIfMatch, SiteSettingsService } from './settings-service.js'
 
 const patchSchema = z.object({
   siteName: z.string().optional(),
@@ -21,6 +23,9 @@ const patchSchema = z.object({
   footerText: z.string().optional(),
   defaultLocale: z.string().optional(),
   indexingEnabled: z.boolean().optional(),
+  maintenanceEnabled: z.boolean().optional(),
+  maintenanceMessage: z.string().optional(),
+  confirmMaintenance: z.literal(true).optional(),
   siteShortName: z.string().optional(),
   siteDescription: z.string().optional(),
   primaryDomainId: z.string().optional(),
@@ -30,29 +35,6 @@ const patchSchema = z.object({
   version: z.number().int().nonnegative().optional(),
 }).strict()
 
-function auditView(settings: SiteSettings) {
-  return {
-    siteName: settings.siteName,
-    logoAssetId: settings.logoAssetId,
-    logoDarkAssetId: settings.logoDarkAssetId,
-    faviconAssetId: settings.faviconAssetId,
-    accentColor: settings.accentColor,
-    supportUrl: settings.supportUrl,
-    contactEmail: settings.contactEmail,
-    footerText: settings.footerText,
-    defaultLocale: settings.defaultLocale,
-    indexingEnabled: settings.indexingEnabled,
-    siteShortName: settings.siteShortName,
-    siteDescription: settings.siteDescription,
-    primaryDomainId: settings.primaryDomainId,
-    subscriptionDomainId: settings.subscriptionDomainId,
-    basePath: settings.basePath,
-    protocol: settings.protocol,
-    trustedProxies: settings.trustedProxies,
-    version: settings.version,
-  }
-}
-
 export const adminSiteSettingsRoutes = new Hono<AppEnv>()
 
 adminSiteSettingsRoutes.get('/site/settings', async (c) => {
@@ -61,25 +43,25 @@ adminSiteSettingsRoutes.get('/site/settings', async (c) => {
 })
 
 adminSiteSettingsRoutes.patch('/site/settings', async (c) => {
-  const patch = await readJson(c, patchSchema, 400)
-  const service = new SiteSettingsService(c.env.DB)
-  const { previous, settings } = await service.update(c.get('principal').id, patch, {
+  const { confirmMaintenance, ...patch } = await readJson(c, patchSchema, 400)
+  const settings = await updateSiteSettings(c.env.DB, c.get('principal').id, patch, {
     ifMatch: parseIfMatch(c.req.header('If-Match')),
     version: patch.version,
-  })
-  await logAudit(c.env.DB, c.get('principal').id, 'site.settings.update', 'site_settings', 'default', {
-    before: auditView(previous),
-    after: auditView(settings),
+    confirmMaintenance,
   })
   return c.json({ settings }, 200, { ETag: `"${settings.version}"` })
+})
+
+adminSiteSettingsRoutes.patch('/site/maintenance', async (c) => {
+  const result = await executeWebAction(c, updateMaintenance, await readJson(c, maintenanceWebSchema, 400))
+  return c.json(result)
 })
 
 adminSiteSettingsRoutes.post('/site/assets', async (c) => {
   const kind = z.enum(BRAND_IMAGE_KINDS).safeParse(c.req.query('kind'))
   if (!kind.success) throw apiError(400, 'VALIDATION_FAILED', '图片用途无效', { field: 'kind' })
-  const asset = await new AssetService(c.env.DB, c.env.DATA).upload(kind.data, c.req.raw.body)
-  await logAudit(c.env.DB, c.get('principal').id, 'site.asset.upload', 'site_asset', asset.id, { kind: kind.data })
-  return c.json({ asset }, 201)
+  const result = await executeWebAction(c, uploadSiteAsset, { kind: kind.data }, undefined, undefined, c.req.raw.body)
+  return c.json(result, 201)
 })
 
 export const publicSiteRoutes = new Hono<AppEnv>()
@@ -96,6 +78,8 @@ publicSiteRoutes.get('/public/site', async (c) => {
   const etag = `"${await sha256Base64Url(JSON.stringify(config))}"`
   c.header('ETag', etag)
   c.header('Cache-Control', 'public, max-age=0, s-maxage=15, must-revalidate')
+  // An edge hit must revalidate with D1 before serving site settings changed by any writer.
+  c.header('CDN-Cache-Control', 'no-cache')
   if (etagMatches(c.req.header('If-None-Match'), etag)) return c.body(null, 304)
   return c.json(config)
 })

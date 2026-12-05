@@ -6,8 +6,15 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 // https://vite.dev/config/
 const allowedHosts = process.env.SUBPANEL_ALLOWED_HOSTS?.split(',').map((host) => host.trim()).filter(Boolean)
 
-export default defineConfig({
-  plugins: [react(), cloudflare()],
+export default defineConfig(({ command }) => ({
+  plugins: [react(), cloudflare({
+    config(config) {
+      const patterns = config.assets?.run_worker_first
+      if (command === 'serve' && Array.isArray(patterns)) {
+        patterns.push('!/@vite/*', '!/@react-refresh', '!/@fs/*', '!/@id/*', '!/src/*', '!/shared/*', '!/node_modules/*')
+      }
+    },
+  })],
   // Local domain verification probes the customer hostname. Vite's dev server
   // rejects that Host unless it is listed. Production does not use this server.
   server: allowedHosts && allowedHosts.length > 0 ? { allowedHosts } : undefined,
@@ -19,4 +26,4 @@ export default defineConfig({
       if (filePath.endsWith('.woff2') || filePath.endsWith('.woff')) return false
     },
   },
-})
+}))

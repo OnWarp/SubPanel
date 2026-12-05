@@ -4754,6 +4754,161 @@
     }
   },
   {
+    "id": "site_assets_upload",
+    "title": "上传站点品牌图片",
+    "description": "上传经过净化的品牌图片，返回可在站点设置中引用的资源 ID",
+    "permission": "site_assets.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "logo",
+            "logoDark",
+            "favicon"
+          ]
+        },
+        "base64": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 2796204,
+          "format": "base64",
+          "contentEncoding": "base64",
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "asset": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mime": {
+              "type": "string"
+            },
+            "size": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "mime",
+            "size"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "asset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "site_maintenance_update",
+    "title": "更新维护模式",
+    "description": "开启维护需预览影响并在面板批准，随后携同一配置版本、参数和审批 ID 提交",
+    "permission": "site_settings.maintenance.write",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "maintenanceEnabled": {
+          "type": "boolean"
+        },
+        "maintenanceMessage": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "confirmMaintenance": {
+          "type": "boolean",
+          "const": true
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "dryRun": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "maintenanceEnabled",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "properties": {
+            "maintenanceEnabled": {
+              "type": "boolean"
+            },
+            "maintenanceMessage": {
+              "type": "string"
+            },
+            "version": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "maintenanceEnabled",
+            "maintenanceMessage",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "impact": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "subscriptions_list",
     "title": "列出订阅",
     "description": "列出订阅投影。委托结果中的令牌前缀固定掩码，网页保留原前缀",
@@ -4795,6 +4950,343 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {},
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "system_domains_check_create",
+    "title": "检测域名",
+    "description": "检查已登记域名的 DNS 状态并记录结果",
+    "permission": "domains.check",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "purpose",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "hostname": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "hostname"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_configuration_update",
+    "title": "更新域名配置",
+    "description": "切换面板及订阅主域名并保存启用列表。先返回影响预览，管理员在面板批准后提交",
+    "permission": "domains.configuration.write",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "enabledIds": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^dom_[A-Za-z0-9_-]+$"
+          }
+        },
+        "primaryDomainId": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "subscriptionDomainId": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "version",
+        "enabledIds",
+        "primaryDomainId",
+        "subscriptionDomainId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "panel": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hostname": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "subscription": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "hostname": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "version": {
+          "type": "number"
+        },
+        "primaryPanelDomainId": {
+          "type": "string"
+        },
+        "primarySubscriptionDomainId": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "impact": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "system_domains_platform_inventory_list",
+    "title": "平台域名清单",
+    "description": "读取平台已配置的域名",
+    "permission": "domains.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "hostnames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "available",
+        "hostnames"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_removal_ticket_create",
+    "title": "申请域名移除凭证",
+    "description": "经已验证的替代面板域名申请短期移除凭证",
+    "permission": "domains.removal_ticket",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "purpose",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_domains_retire_create",
+    "title": "停用域名",
+    "description": "停用域名及对应绑定。先返回影响预览，管理员在面板批准后提交",
+    "permission": "domains.retire",
+    "risk": "high",
+    "retry": "approval",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "subscription"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^dom_[A-Za-z0-9_-]+$"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "purpose",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "hostname": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "hostname"
+          ],
+          "additionalProperties": {}
+        },
+        "warning": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "approvalUrl": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "impact": {
+          "type": "string"
+        }
+      },
       "additionalProperties": {}
     }
   },

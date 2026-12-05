@@ -1,3 +1,4 @@
+import { planBatchAborted, requireInBatch } from '../plans/service.js'
 import { VERIFY_FAILURES } from './verification-contract.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { type AppDatabase, queryFirst } from '../db/db.js'
@@ -300,7 +301,7 @@ export class DomainService {
     return this.get(purpose, id)
   }
 
-  async retire(purpose: DomainKind, id: string): Promise<DomainBinding> {
+  async retire(purpose: DomainKind, id: string, guard: D1PreparedStatement[] = [], expected?: string): Promise<DomainBinding> {
     const row = await this.requireRow(purpose, id)
     const siblings = await this.db.prepare(`${BINDINGS} WHERE b.domain_id = ?`).bind(row.domainId).all<DomainRow>()
     for (const sibling of siblings.results) {
@@ -309,6 +310,11 @@ export class DomainService {
     }
     const now = new Date().toISOString()
     await this.changeGate([
+      ...guard,
+      ...(expected === undefined ? [] : [requireInBatch(this.db, `EXISTS (
+        SELECT 1 FROM domain_bindings b JOIN domains d ON d.id=b.domain_id
+        WHERE b.id=? AND b.purpose=? AND MAX(b.updated_at, d.updated_at)=?
+      )`, id, purpose, expected)]),
       this.db.prepare(`UPDATE domains SET retired_at = COALESCE(retired_at, ?), updated_at = ? WHERE id = ?`).bind(now, now, row.domainId),
       this.db.prepare(`UPDATE domain_bindings SET enabled = 0, updated_at = ? WHERE domain_id = ? AND is_primary = 0`).bind(now, row.domainId),
     ])
@@ -350,7 +356,7 @@ export class DomainService {
     return { ticket, expiresAt }
   }
 
-  async configure(actorId: string, input: DomainConfiguration): Promise<DomainConfigurationResult> {
+  async configure(actorId: string, input: DomainConfiguration, guard: D1PreparedStatement[] = []): Promise<DomainConfigurationResult> {
     const unique = [...new Set(input.enabledIds)]
     if (unique.length === 0 || unique.length > 50) throw apiError(400, 'VALIDATION_FAILED', '启用域名列表无效')
     if (!unique.includes(input.primaryDomainId) || !unique.includes(input.subscriptionDomainId)) {
@@ -408,21 +414,13 @@ export class DomainService {
           AND EXISTS (SELECT 1 FROM domain_bindings WHERE id = ? AND purpose = 'subscription' AND is_primary = 1 AND enabled = 1)`)
         .bind(input.primaryDomainId, input.subscriptionDomainId, actorId, now, input.version, input.primaryDomainId, input.subscriptionDomainId),
     ]
-    // A zero-row update still commits. The last statement violates the
-    // version check when the role rows were not both promoted, which aborts
-    // the batch and rolls the earlier writes back.
-    statements.push(this.db.prepare(`UPDATE site_settings SET version = 0
-      WHERE id = 'default' AND version = ?`).bind(input.version))
-    let results: D1Result[]
+    statements.push(requireInBatch(this.db, 'changes() = 1'), bumpGateRevision(this.db))
     try {
-      results = await this.db.batch(statements)
+      await this.db.batch([...guard, ...statements])
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      if (/check constraint failed: version/i.test(message)) throw conflict()
+      if (!guard.length && planBatchAborted(error)) throw conflict()
       throw error
     }
-    if (!results[5]?.meta.changes) throw conflict()
-    await bumpGateRevision(this.db).run()
     invalidateGateCache(this.db)
     const [panel, subscriptionRows] = await Promise.all([this.list('panel'), this.list('subscription')])
     const version = await queryFirst<{ version: number }>(this.db.prepare("SELECT version FROM site_settings WHERE id = 'default'"))

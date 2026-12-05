@@ -98,7 +98,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
       await page.getByRole('link', { name: '通知设置', exact: true }).click()
       await expect(page).toHaveURL('/me/notifications')
-      expect(await initialProfile!.evaluate(element => element.isConnected)).toBe(false)
+      await expect.poll(() => initialProfile!.evaluate(element => element.isConnected), { timeout: 5000 }).toBe(false)
       returning = true
       const revalidation = page.waitForRequest('**/api/account/profile')
       try {

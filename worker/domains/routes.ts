@@ -16,7 +16,9 @@ import {
 } from './domain-service.js'
 import { listEnabledPlatforms, listPlatformSettings, updatePlatformSettings } from './service.js'
 import { requestHost } from './host-gate.js'
-import { resolveAddresses } from './dns-txt.js'
+import { executeWebAction } from '../admin/actions/web.js'
+import { checkDomain, configureDomains, platformInventory, removalTicket, retireDomain } from './configuration-admin-actions.js'
+import { configurationSchema } from './admin-contract.js'
 import { platformDomainAdapter } from './platform-adapter.js'
 import { DOMAIN_VERIFY_PATH } from './verification-contract.js'
 import {
@@ -50,13 +52,6 @@ const patchDomainSchema = z.object({
   enabled: z.boolean().optional(),
   accessScope: z.enum(['panel', 'subscription', 'both']).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one field is required')
-
-const configurationSchema = z.object({
-  version: z.number().int().nonnegative(),
-  enabledIds: z.array(z.string().regex(/^dom_[A-Za-z0-9_-]+$/u)).min(1).max(50),
-  primaryDomainId: z.string().regex(/^dom_[A-Za-z0-9_-]+$/u),
-  subscriptionDomainId: z.string().regex(/^dom_[A-Za-z0-9_-]+$/u),
-}).strict()
 
 const challengeBodySchema = z.object({
   method: z.enum(['http', 'dns_txt', 'platform']).optional(),
@@ -117,26 +112,11 @@ adminDomainRoutes.get('/system/domains', async (c) => {
   })
 })
 
-adminDomainRoutes.get('/system/domains/platform-inventory', async (c) => {
-  const adapter = platformDomainAdapter(platformEnv(c.env))
-  return c.json({
-    available: adapter.available,
-    hostnames: adapter.available ? await adapter.listHostnames() : [],
-  })
-})
+adminDomainRoutes.get('/system/domains/platform-inventory', async (c) =>
+  c.json(await executeWebAction(c, platformInventory, {})))
 
-adminDomainRoutes.patch('/system/domains/configuration', async (c) => {
-  const input = await readJson(c, configurationSchema)
-  const result = await new DomainService(c.env.DB).configure(c.get('principal').id, input)
-  await logAudit(c.env.DB, c.get('principal').id, 'domain.configure', 'site_settings', 'default', {
-    version: result.version,
-    primaryPanelDomainId: result.primaryPanelDomainId,
-    primarySubscriptionDomainId: result.primarySubscriptionDomainId,
-    enabledIds: input.enabledIds,
-    warnings: result.warnings,
-  })
-  return c.json(result)
-})
+adminDomainRoutes.patch('/system/domains/configuration', async (c) =>
+  c.json(await executeWebAction(c, configureDomains, await readJson(c, configurationSchema))))
 
 adminDomainRoutes.post('/system/domains/:kind', async (c) => {
   const purpose = kindFromParam(c)
@@ -234,38 +214,14 @@ adminDomainRoutes.post('/system/domains/:kind/:id/verify', async (c) => {
   return c.json({ domain })
 })
 
-adminDomainRoutes.post('/system/domains/:kind/:id/check', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const before = await new DomainService(c.env.DB).get(purpose, id)
-  const domain = await new DomainService(c.env.DB).check(purpose, id, (hostname) => resolveAddresses(hostname))
-  await auditDomain(c, 'check', before, domain, { lastCheckResult: domain.lastCheckResult })
-  return c.json({ domain })
-})
+adminDomainRoutes.post('/system/domains/:kind/:id/check', async (c) =>
+  c.json(await executeWebAction(c, checkDomain, { purpose: kindFromParam(c), id: domainIdFromParam(c) })))
 
-adminDomainRoutes.post('/system/domains/:kind/:id/removal-ticket', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const { sessionKey } = await readCryptoMaterial(c.env.DATA, c.env)
-  const ticket = await new DomainService(c.env.DB).issueRemovalTicket(
-    sessionKey,
-    c.get('principal').id,
-    purpose,
-    id,
-    await requestHost(c),
-  )
-  return c.json(ticket, 200, { 'Cache-Control': 'no-store' })
-})
+adminDomainRoutes.post('/system/domains/:kind/:id/removal-ticket', async (c) =>
+  c.json(await executeWebAction(c, removalTicket, { purpose: kindFromParam(c), id: domainIdFromParam(c) })))
 
-adminDomainRoutes.post('/system/domains/:kind/:id/retire', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const service = new DomainService(c.env.DB)
-  const before = await service.get(purpose, id)
-  const domain = await service.retire(purpose, id)
-  await auditDomain(c, 'retire', before, domain)
-  return c.json({ domain, warning: purpose === 'subscription' ? 'SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE' : null })
-})
+adminDomainRoutes.post('/system/domains/:kind/:id/retire', async (c) =>
+  c.json(await executeWebAction(c, retireDomain, { purpose: kindFromParam(c), id: domainIdFromParam(c) })))
 
 adminDomainRoutes.post('/system/domains/:kind/:id/primary', async (c) => {
   const purpose = kindFromParam(c)

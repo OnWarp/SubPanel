@@ -185,7 +185,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByRole('link', { name: '用户管理' }).click()
     await expect(page).toHaveURL(/\/users$/)
     await expect(page).toHaveTitle('SubPanel')
-    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户管理' })).toBeVisible()
+    await expect(page.locator('.page-header').getByRole('heading', { name: '用户管理' })).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     expect(errors).toEqual([])
   })

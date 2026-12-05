@@ -10,10 +10,13 @@ const toolPageSize = 50
 const publicCodes = new Set([
   'VALIDATION_FAILED', 'OBJECT_NOT_FOUND', 'VERSION_CONFLICT', 'APPROVAL_EXPIRED',
   'IDEMPOTENCY_CONFLICT', 'RATE_LIMITED', 'FORBIDDEN', 'INVALID_CURSOR',
+  'ASSET_CLEANUP_IN_PROGRESS', 'FILE_TOO_LARGE', 'CHECK_BUSY', 'DOMAIN_RETIRED', 'LAST_DOMAIN_REQUIRED',
+  'NOT_FOUND', 'NOT_VERIFIED', 'PRIMARY_PROTECTED', 'REPLACEMENT_UNAVAILABLE', 'SCOPE_MISMATCH',
+  'SITE_SETTINGS_MISSING', 'USE_REPLACEMENT_HOST',
 ])
 
 function toolError(code: string, requestId: string) {
-  const result = { code, requestId, retryable: code === 'RATE_LIMITED' }
+  const result = { code, requestId, retryable: code === 'RATE_LIMITED' || code === 'CHECK_BUSY' }
   return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(result) }] }
 }
 

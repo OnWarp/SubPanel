@@ -529,6 +529,11 @@
       "action": "redeem_codes_update"
     },
     {
+      "endpoint": "PATCH /api/admin/site/maintenance",
+      "module": "站点设置",
+      "action": "site_maintenance_update"
+    },
+    {
       "endpoint": "PATCH /api/admin/site/settings",
       "module": "系统管理",
       "action": "site_settings_update"
@@ -1141,7 +1146,6 @@
     "shares_disable",
     "shares_list",
     "shares_revoke",
-    "site_assets_upload",
     "site_settings_list",
     "site_settings_update",
     "stats_list",
@@ -1149,15 +1153,10 @@
     "system_app_downloads_update",
     "system_domain_restriction_update",
     "system_domains_challenge_create",
-    "system_domains_check_create",
-    "system_domains_configuration_update",
     "system_domains_create",
     "system_domains_delete",
     "system_domains_list",
-    "system_domains_platform_inventory_list",
     "system_domains_primary_create",
-    "system_domains_removal_ticket_create",
-    "system_domains_retire_create",
     "system_domains_update",
     "system_domains_verify_create",
     "system_home_shortcuts_list",

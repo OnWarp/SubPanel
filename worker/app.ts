@@ -24,6 +24,7 @@ import { getUserHomeShortcuts } from './system/home-shortcuts.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
 import { adminDomainRoutes, domainProbeRoutes, publicSystemRoutes, userDomainRoutes } from './domains/routes.js'
+import { maintenanceGate } from './site/maintenance.js'
 import { PublicSiteConfigService } from './site/public-config-service.js'
 import { adminSiteSettingsRoutes, publicSiteRoutes } from './site/routes.js'
 import { unifiedAdminRoutes, unifiedPublicRoutes, unifiedUserRoutes } from './delivery/unified-routes.js'
@@ -53,6 +54,7 @@ async function subscriptionPrivacy(c: Context<AppEnv>, next: () => Promise<void>
 }
 app.use('*', hostGate)
 app.route('/', createMcpRoutes())
+app.use('*', maintenanceGate)
 
 app.get('/api/health', c => c.json({ ok: true }))
 

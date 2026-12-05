@@ -1,3 +1,5 @@
+import { brandedMailHtml } from '../admin/templates.js'
+import { PublicSiteConfigService } from '../site/public-config-service.js'
 import { type AppDatabase } from '../db/db.js'
 import { ACCOUNTS_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
@@ -79,8 +81,11 @@ export async function confirmEmailChange(
   ])
   if (!results[0].meta.changes) throw apiError(409, 'EMAIL_CHANGE_CONFLICT', '账户已更新，请重新登录')
   if (user.email) {
-    await sendMail({ to: user.email, subject: '账户邮箱已更换', text: '您的 SubPanel 账户邮箱已更换。如非本人操作，请联系管理员', html: '<p>您的 SubPanel 账户邮箱已更换。如非本人操作，请联系管理员</p>' })
-      .catch(() => console.warn(JSON.stringify({ event: 'email_change_notice_failed' })))
+    const previousEmail = user.email
+    await new PublicSiteConfigService(db).mailBrand().then((brand) => {
+      const text = `您的 ${brand.siteName} 账户邮箱已更换。如非本人操作，请联系管理员`
+      return sendMail({ to: previousEmail, subject: '账户邮箱已更换', text, html: brandedMailHtml(brand, text) })
+    }).catch(() => console.warn(JSON.stringify({ event: 'email_change_notice_failed' })))
   }
   const updated = await findUserById(db, user.id)
   if (!updated) throw new Error('Accounts snapshot is corrupt')

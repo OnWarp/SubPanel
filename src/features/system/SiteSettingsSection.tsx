@@ -35,7 +35,7 @@ const basicFields = [
 const assetLabels = ['Logo', '深色 Logo', 'Favicon']
 type AssetField = (typeof BRAND_ASSET_FIELDS)[number]
 type Values = Pick<PublicSiteConfig,
-  (typeof basicFields)[number][0] | 'accentColor' | 'defaultLocale' | 'indexingEnabled'
+  (typeof basicFields)[number][0] | 'accentColor' | 'defaultLocale' | 'indexingEnabled' | 'maintenanceEnabled' | 'maintenanceMessage'
 > & Record<AssetField, string | null>
 type Settings = Values & { version: number }
 type DraftFile = { file: File; url: string }
@@ -44,7 +44,7 @@ type DraftFiles = Partial<Record<AssetField, DraftFile>>
 const fields = {
   basic: basicFields.map(([key]) => key),
   brand: [...BRAND_ASSET_FIELDS, 'accentColor'],
-  advanced: ['defaultLocale', 'indexingEnabled'],
+  advanced: ['defaultLocale', 'indexingEnabled', 'maintenanceEnabled', 'maintenanceMessage'],
 } satisfies Record<string, (keyof Values)[]>
 
 function assetUrl(id: string | null) {
@@ -83,6 +83,7 @@ export function SiteSettingsSection() {
   const fileUrls = useRef<DraftFiles>({})
   const [error, setError] = useState('')
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null)
+  const [confirmMaintenance, setConfirmMaintenance] = useState(false)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
   const toast = useToast()
@@ -145,8 +146,16 @@ export function SiteSettingsSection() {
     setFieldError((current) => current?.field === field ? null : current)
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (active.id === 'advanced' && changed('maintenanceEnabled') && draft?.maintenanceEnabled) {
+      setConfirmMaintenance(true)
+    } else {
+      void save()
+    }
+  }
+
+  async function save(confirmed = false) {
     if (!draft || !saved || busy || active.id === 'domains') return
     const keys = fields[active.id].filter(changed)
     if (!keys.length) return
@@ -157,6 +166,7 @@ export function SiteSettingsSection() {
     try {
       const patch: Record<string, unknown> = {}
       for (const key of keys) patch[key] = draft[key]
+      if (confirmed) patch.confirmMaintenance = true
       for (const [index, field] of BRAND_ASSET_FIELDS.entries()) {
         const image = files[field]
         if (active.id !== 'brand' || !image) continue
@@ -218,7 +228,7 @@ export function SiteSettingsSection() {
       {conflict && <Button onClick={() => { void load(saved ?? undefined) }}>载入最新版本并保留草稿</Button>}
       {!draft && !error && <LoadingState label="正在加载站点设置" />}
       {draft && <div className="site-settings-grid" data-preview={active.id !== 'advanced'}>
-        <form className="sys-form" noValidate onSubmit={(event) => { void save(event) }}>
+        <form className="sys-form" noValidate onSubmit={submit}>
           <fieldset className="site-settings-fields" disabled={busy}>
             {active.id === 'basic' && basicFields.map(([field, label, type]) =>
               <FormField key={field} label={label} htmlFor={`site-field-${field}`} error={errorFor(field)}>
@@ -255,6 +265,13 @@ export function SiteSettingsSection() {
               <FormField label="允许搜索引擎索引公开页面" htmlFor="site-field-indexingEnabled" error={errorFor('indexingEnabled')}>
                 {(control) => <Checkbox {...control} checked={draft.indexingEnabled} onChange={(event) => update('indexingEnabled', event.currentTarget.checked)} />}
               </FormField>
+              <FormField label="维护模式" htmlFor="site-field-maintenanceEnabled" error={errorFor('maintenanceEnabled')}>
+                {(control) => <Checkbox {...control} checked={draft.maintenanceEnabled} onChange={(event) => update('maintenanceEnabled', event.currentTarget.checked)} />}
+              </FormField>
+              <FormField label="维护提示" htmlFor="site-field-maintenanceMessage" error={errorFor('maintenanceMessage')}>
+                {(control) => <Textarea {...control} value={draft.maintenanceMessage} onChange={(event) => update('maintenanceMessage', event.currentTarget.value)} />
+                }
+              </FormField>
             </>}
           </fieldset>
           <FormActions><Button type="submit" variant="primary" disabled={busy || conflict || !fields[active.id].some(changed)}>{busy ? '保存中' : '保存设置'}</Button></FormActions>
@@ -262,6 +279,10 @@ export function SiteSettingsSection() {
         {active.id !== 'advanced' && <SitePreview draft={draft} files={files} />}
       </div>}
     </Section>}
+    <ConfirmDialog open={confirmMaintenance} title="开启维护模式？"
+      description="用户页面和交互接口将暂时不可用。订阅下载和管理员入口仍可访问。"
+      confirmLabel="开启维护模式" danger onClose={() => setConfirmMaintenance(false)}
+      onConfirm={() => { setConfirmMaintenance(false); void save(true) }} />
     <ConfirmDialog open={blocker.state === 'blocked'} title="离开站点设置？" description="未保存的站点设置将丢失。"
       confirmLabel="放弃修改并离开" danger confirmDisabled={busy}
       onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />

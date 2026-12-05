@@ -1,4 +1,5 @@
-import { templateContent } from '../admin/templates.js'
+import { PublicSiteConfigService } from '../site/public-config-service.js'
+import { brandedMailHtml, templateContent } from '../admin/templates.js'
 import { env as workerEnv } from 'cloudflare:workers'
 import { readSettingMap } from '../db/module-switch.js'
 import { MAIL_SETTING_KEYS } from '../db/settings-repository.js'
@@ -198,13 +199,13 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;')
 }
 
-export function verificationEmailContent(message: EmailVerificationMessage): Omit<MailMessage, 'to'> {
+export function verificationEmailContent(message: EmailVerificationMessage, siteName = 'SubPanel'): Omit<MailMessage, 'to'> {
   const purpose = PURPOSE_LINES[message.purpose ?? 'bind_email']
   const greetingZh = message.username ? `${message.username}，你好` : '你好'
   const greetingEn = message.username ? `Hello, ${message.username}` : 'Hello'
   const text = [
-    `${greetingZh}，你的 SubPanel 验证码是 ${message.code}`,
-    `${greetingEn}, your SubPanel verification code is ${message.code}`,
+    `${greetingZh}，你的 ${siteName} 验证码是 ${message.code}`,
+    `${greetingEn}, your ${siteName} verification code is ${message.code}`,
     '',
     purpose.zh,
     purpose.en,
@@ -213,12 +214,12 @@ export function verificationEmailContent(message: EmailVerificationMessage): Omi
     'The code is valid for 10 minutes. Do not share it with anyone',
   ].join('\n')
   const html = [
-    `<p>${escapeHtml(greetingZh)}，你的 SubPanel 验证码是 <strong>${escapeHtml(message.code)}</strong></p>`,
-    `<p>${escapeHtml(greetingEn)}, your SubPanel verification code is <strong>${escapeHtml(message.code)}</strong></p>`,
+    `<p>${escapeHtml(greetingZh)}，你的 ${escapeHtml(siteName)} 验证码是 <strong>${escapeHtml(message.code)}</strong></p>`,
+    `<p>${escapeHtml(greetingEn)}, your ${escapeHtml(siteName)} verification code is <strong>${escapeHtml(message.code)}</strong></p>`,
     `<p>${purpose.zh}<br>${purpose.en}</p>`,
     '<p>验证码 10 分钟内有效，请勿告诉任何人<br>The code is valid for 10 minutes. Do not share it with anyone</p>',
   ].join('\n')
-  return { subject: 'SubPanel 验证码 / Verification code', text, html }
+  return { subject: `${siteName} 验证码 / Verification code`, text, html }
 }
 
 export async function sendEmailVerificationCode(message: EmailVerificationMessage): Promise<void> {
@@ -226,7 +227,7 @@ export async function sendEmailVerificationCode(message: EmailVerificationMessag
     await deliverer(message)
     return
   }
-  const fallback = verificationEmailContent(message)
+  const fallback = verificationEmailContent(message, '{{site_name}}')
   const content = await templateContent(workerEnv.DB, 'verification', { username: message.username ?? '你好', code: message.code, purpose: PURPOSE_LINES[message.purpose ?? 'bind_email'].zh }, { subject: fallback.subject, body: fallback.text })
   const result = await sendMail({ to: message.to, ...content })
   if (!result.ok) {
@@ -235,19 +236,18 @@ export async function sendEmailVerificationCode(message: EmailVerificationMessag
 }
 
 export async function sendTestEmail(to: string): Promise<MailSendResult> {
+  const brand = await new PublicSiteConfigService(workerEnv.DB).mailBrand()
+  const text = [
+    `这是一封来自 ${brand.siteName} 的测试邮件`,
+    `This is a test email from ${brand.siteName}`,
+    '',
+    '收到这封邮件说明邮件发送配置工作正常',
+    'Receiving this email means the mail configuration works',
+  ].join('\n')
   return sendMail({
     to,
-    subject: 'SubPanel 测试邮件 / Test email',
-    text: [
-      '这是一封来自 SubPanel 的测试邮件',
-      'This is a test email from SubPanel',
-      '',
-      '收到这封邮件说明邮件发送配置工作正常',
-      'Receiving this email means the mail configuration works',
-    ].join('\n'),
-    html: [
-      '<p>这是一封来自 SubPanel 的测试邮件<br>This is a test email from SubPanel</p>',
-      '<p>收到这封邮件说明邮件发送配置工作正常<br>Receiving this email means the mail configuration works</p>',
-    ].join('\n'),
+    subject: `${brand.siteName} 测试邮件 / Test email`,
+    text,
+    html: brandedMailHtml(brand, text),
   })
 }
