@@ -1,3 +1,7 @@
+import siteSettingsSql from '../../../migrations/0051_site_settings.sql?raw'
+import planMcpSql from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
+import siteAssetsSql from '../../../migrations/0054_site_assets.sql?raw'
+import maintenanceSql from '../../../migrations/0055_site_maintenance.sql?raw'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { env, exports } from 'cloudflare:workers'
@@ -450,4 +454,42 @@ it('preserves user account web responses and records one source-specific audit',
     { action: 'users_permissions_list', source: 'mcp', count: 1 },
     { action: 'users_permissions_list', source: 'web', count: 3 },
   ])
+})
+
+
+it('requires a separate administrator approval for the exact maintenance change', async () => {
+  for (const sql of [siteSettingsSql, planMcpSql, siteAssetsSql, maintenanceSql]) {
+    await db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
+  }
+  const action = 'site_maintenance_update'
+  const parameters = { version: 1, maintenanceEnabled: true, maintenanceMessage: '短时维护' }
+  const actor = await login()
+  const enabled = async () => (await db.prepare("SELECT maintenance_enabled AS enabled FROM site_settings WHERE id='default'")
+    .first<{ enabled: number }>())?.enabled
+
+  expect((await result(await call(action, parameters))).isError).toBe(true)
+  await db.prepare('UPDATE mcp_grants SET permissions=? WHERE id=?')
+    .bind(JSON.stringify([...permissions, 'site_settings.maintenance.write']), grant).run()
+  expect((await result(await call(action, { ...parameters, confirmMaintenance: true }))).isError).toBe(true)
+  const preview = (await result(await call(action, { ...parameters, dryRun: true }))).structuredContent!
+  const approvalId = preview.approvalId as string
+  expect(approvalId).toBeTruthy()
+  expect(await enabled()).toBe(0)
+  expect((await result(await call(action, { ...parameters, approvalId }))).isError).toBe(true)
+
+  const path = `/system/agent/approvals/${approvalId}`
+  const view = await adminApi(actor, path)
+  expect(view.status).toBe(200)
+  expect(await view.json()).toMatchObject({
+    actionId: action, targetVersion: '1', parameters: { maintenanceEnabled: true, maintenanceMessage: parameters.maintenanceMessage },
+  })
+  expect((await adminApi(actor, path, {})).status).toBe(200)
+  expect((await result(await call(action, { ...parameters, maintenanceMessage: '不同提示', approvalId }))).isError).toBe(true)
+  expect(await enabled()).toBe(0)
+  expect((await result(await call(action, { ...parameters, approvalId }))).structuredContent)
+    .toMatchObject({ settings: { maintenanceEnabled: true, version: 2 } })
+  expect(await enabled()).toBe(1)
+  expect((await result(await call(action, { ...parameters, approvalId }))).isError).toBe(true)
+  expect(await db.prepare("SELECT detail FROM audit_logs WHERE action='site.settings.update'").first())
+    .toMatchObject({ detail: expect.stringContaining('"source":"mcp"') })
 })

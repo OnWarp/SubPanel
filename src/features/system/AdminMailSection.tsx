@@ -70,7 +70,8 @@ export function AdminMailSection() {
        <Input id="mail-template-subject" required maxLength={500} value={draft.subject} disabled={busy}
          onChange={event => setDraft({ ...draft, subject: event.currentTarget.value })} />
      </FormField>
-     <FormField label="正文" htmlFor="mail-template-body" hintTip={draft.key === 'verification' ? '文本变量 {{username}}, {{code}}, {{purpose}}' : draft.key === 'expiry_reminder' ? '文本变量 {{username}}, {{plan}}, {{expires_at}}' : '文本变量 {{username}}, {{subject}}, {{body}}'}>
+     <FormField label="正文" htmlFor="mail-template-body"
+       hintTip={`文本变量 {{site_name}}, {{logo_url}}, {{username}}, ${draft.key === 'verification' ? '{{code}}, {{purpose}}' : draft.key === 'expiry_reminder' ? '{{plan}}, {{expires_at}}' : '{{subject}}, {{body}}'}`}>
        <Textarea id="mail-template-body" rows={10} required value={draft.body} disabled={busy}
          onChange={event => setDraft({ ...draft, body: event.currentTarget.value })} />
      </FormField>

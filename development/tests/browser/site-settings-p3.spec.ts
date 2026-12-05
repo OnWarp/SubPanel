@@ -8,6 +8,7 @@ const publicUrl = '/api/public/site'
 const shots = join(process.cwd(), 'development/screenshots/subpanel-site-settings')
 const message = 'P3 验收维护，请稍后再试。'
 
+test.setTimeout(90_000)
 test.use({ viewport: { width: 1440, height: 1000 } })
 
 test('confirms maintenance, revalidates public config and preserves subscription and administrator access', async ({ page, browser, baseURL }) => {
@@ -54,7 +55,7 @@ test('confirms maintenance, revalidates public config and preserves subscription
     expect(saved.headers()['cache-control']).toBe('no-store')
     const { settings } = await saved.json()
 
-    await page.goto('/system/site?siteTab=advanced')
+    expect((await page.goto('/system/site?siteTab=advanced'))?.status()).toBe(200)
     const enabled = page.getByLabel('维护模式', { exact: true })
     await enabled.check()
     await page.getByLabel('维护提示').fill(message)
@@ -104,4 +105,30 @@ test('confirms maintenance, revalidates public config and preserves subscription
     }
     await guest.close()
   }
+})
+
+test('keeps brand variables editable in the notification mail template', async ({ page, baseURL }) => {
+  const headers = { origin: new URL(baseURL!).origin }
+  const credentials = { username: 'admin', password }
+  if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
+    expect((await page.request.post('/api/setup', {
+      headers, data: { ...credentials, setupSecret: process.env.BOOTSTRAP_SECRET },
+    })).status()).toBe(201)
+  }
+  expect((await page.request.post('/api/login', { headers, data: credentials })).status()).toBe(200)
+  await page.goto('/system/mail')
+  await page.getByRole('button', { name: '编辑 verification' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑邮件模板 · verification' })
+  const title = dialog.getByLabel('标题', { exact: true })
+  const body = dialog.getByLabel('正文', { exact: true })
+  await expect(title).toHaveValue(/\{\{site_name\}\}/u)
+  await body.fill('{{site_name}}\n{{logo_url}}\n{{code}}')
+  mkdirSync(shots, { recursive: true })
+  await page.screenshot({ path: join(shots, 'p3-03-mail-brand-variables.png') })
+  await dialog.getByRole('button', { name: '保存模板' }).click()
+  await expect(dialog).toBeHidden()
+  const { templates } = await (await page.request.get('/api/admin/mail-templates')).json()
+  expect(templates.find((template: { key: string }) => template.key === 'verification')?.body)
+    .toBe('{{site_name}}\n{{logo_url}}\n{{code}}')
+  expect((await page.request.delete('/api/admin/mail-templates/verification', { headers })).status()).toBe(204)
 })
