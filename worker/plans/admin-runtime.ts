@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ActionContext } from '../admin/actions/registry.js'
 import { ApiError, apiError } from '../platform/api-error.js'
+import { decryptText, encryptedValueSchema, readCryptoMaterial } from '../platform/crypto.js'
 import { requireInBatch } from './service.js'
 
 export function planAudit(context: Pick<ActionContext, 'grantId' | 'requestId'>): Record<string, unknown> {
@@ -107,7 +108,7 @@ export function maskSubscriptionUrl(url: string | null) {
   return slash < 0 ? '••••••••' : `${url.slice(0, slash + 1)}••••••••`
 }
 
-export async function consumeSensitiveDelivery(db: D1Database, id: string, adminId: string) {
+export async function consumeSensitiveDelivery(db: D1Database, id: string, adminId: string, data?: KVNamespace) {
   const now = Date.now()
   const row = await db.prepare(`SELECT d.payload, d.expires_at, d.consumed_at FROM mcp_sensitive_deliveries d
     JOIN mcp_grants g ON g.id=d.grant_id WHERE d.id=? AND g.admin_id=?`).bind(id, adminId).first<{
@@ -115,10 +116,16 @@ export async function consumeSensitiveDelivery(db: D1Database, id: string, admin
     }>()
   if (!row) throw apiError(404, 'OBJECT_NOT_FOUND', '交付不存在')
   if (row.consumed_at !== null || row.expires_at <= now) throw apiError(409, 'APPROVAL_EXPIRED', '交付已失效')
-  const updated = await db.prepare(`UPDATE mcp_sensitive_deliveries SET consumed_at=?
-    WHERE id=? AND consumed_at IS NULL AND expires_at>?`).bind(now, id, now).run()
+  let payload = JSON.parse(row.payload) as unknown
+  if (data && payload && typeof payload === 'object' && 'encrypted' in payload) {
+    const material = await readCryptoMaterial(data)
+    payload = JSON.parse(await decryptText(encryptedValueSchema.parse(payload.encrypted), material.encryptionKey)) as unknown
+  }
+  const consumedAt = Date.now()
+  const updated = await db.prepare(`UPDATE mcp_sensitive_deliveries SET consumed_at=?, payload='null'
+    WHERE id=? AND consumed_at IS NULL AND expires_at>?`).bind(consumedAt, id, consumedAt).run()
   if (!updated.meta.changes) throw apiError(409, 'APPROVAL_EXPIRED', '交付已失效')
-  return JSON.parse(row.payload) as unknown
+  return payload
 }
 
 export async function activeGrant(db: D1Database, grantId: string, grantRevision: number) {

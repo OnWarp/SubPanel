@@ -20,7 +20,11 @@ import { setUserEmail } from '../../../worker/accounts/d1-repository'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
 import { putSetting } from '../../../worker/db/settings-repository'
 import { hashToken } from '../../../worker/platform/crypto'
-import { applyMigrations, baseInitMigration, emailVerificationPurposeMigration, emptyDatabase } from './d1'
+import { deliverMailJob, enqueueBroadcast } from '../../../worker/admin/mail-jobs'
+import { applyMigrations, baseInitMigration, emailVerificationPurposeMigration, emptyDatabase, splitSqlStatements } from './d1'
+import migration from '../../../migrations/0050_mcp_admin.sql?raw'
+import planTasks from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
+import { tokenDigest } from '../../../worker/mcp/oauth'
 import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-01-01T00:00:00.000Z'
@@ -406,3 +410,142 @@ describe('admin mail test endpoint', () => {
     await expect(response.json()).resolves.toEqual({ ok: false, provider: null, error: '邮件服务未配置' })
   })
 })
+
+it('uses one provider attempt and the delivery id when the reply is lost', async () => {
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, request: RequestInit) => {
+    expect(new Headers(request.headers).get('Idempotency-Key')).toBe('registered-delivery-1')
+    throw new Error('fixture connection closed after request')
+  })
+  vi.stubGlobal('fetch', transport)
+  const result = await sendMail({
+    to: 'recipient@example.com', subject: 'Test', text: 'Test', html: '<p>Test</p>',
+  }, 'registered-delivery-1')
+  expect(result).toMatchObject({ ok: false, provider: 'resend' })
+  expect(transport).toHaveBeenCalledTimes(1)
+})
+
+it('records uncertain broadcast delivery and never submits that item again', async () => {
+  await setupAdmin()
+  await env.DB.prepare("UPDATE users SET email='broadcast@example.com' WHERE id='usr_1'").run()
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, _request: RequestInit) => {
+    throw new Error('fixture upstream closed after submission')
+  })
+  vi.stubGlobal('fetch', transport)
+  const id = await enqueueBroadcast({
+    env, principal: { id: 'usr_1', username: 'admin', role: 'admin', sessionVersion: 0 },
+    requestId: 'broadcast-fixture', grantId: '', grantRevision: 0, userScope: 'all',
+  }, { subject: 'Test', body: 'Test', target: 'all' })
+
+  expect(transport).not.toHaveBeenCalled()
+  expect(await deliverMailJob(env.DB, id)).toMatchObject({ status: 'failed', failed: 1 })
+  expect(await env.DB.prepare('SELECT status FROM admin_mail_items WHERE job_id=?').bind(id).first('status'))
+    .toBe('needs_review')
+  expect(await deliverMailJob(env.DB, id)).toMatchObject({ status: 'failed', failed: 1 })
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(new Headers(transport.mock.calls[0][1].headers).get('Idempotency-Key')).toBe('broadcast-' + id + '-usr_1')
+})
+
+it('sends a test email through both entries with one source-specific audit and a masked tool result', async () => {
+  await setupAdmin()
+  const cookie = await login()
+  const { DB: db } = env
+  await db.batch(splitSqlStatements(migration).map(sql => db.prepare(sql)))
+  const token = 'a'.repeat(64)
+  const now = Date.now()
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT 'mail-test-grant', id, session_version, 'subpanel-sdk-local', ?, '["mail.test.send"]', '{"users":"all"}', ?, ?
+    FROM users WHERE role='admin'`).bind('http://127.0.0.1:49158/mcp', now + 300_000, now).run()
+  await db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'mail-test-grant','access',?)")
+    .bind(await tokenDigest(token), now + 300_000).run()
+
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, request: RequestInit) => {
+    expect(new Headers(request.headers).get('Idempotency-Key')).toEqual(expect.any(String))
+    return new Response(JSON.stringify({ id: 'resend-fixture' }), { status: 200 })
+  })
+  vi.stubGlobal('fetch', transport)
+
+  const email = 'test-recipient@example.com'
+  const web = await SELF.fetch(`${TEST_ORIGIN}/api/admin/mail/test`, jsonRequest({ email }, withCookie(cookie)))
+  expect(web.status).toBe(200)
+  expect(await web.json()).toEqual({ ok: true, provider: 'resend' })
+
+  const call = (args: Record<string, unknown>) => SELF.fetch('http://127.0.0.1:49158/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mail_test_create', arguments: args } }),
+  })
+  const args = { email, key: crypto.randomUUID() }
+  const first = await call(args)
+  expect(first.status).toBe(200)
+  const result = (await first.json<{ result: { structuredContent?: { id: string; status: string; ok: boolean; provider: string | null } } }>()).result
+  expect(result.structuredContent).toMatchObject({ status: 'sent', ok: true, provider: 'resend' })
+  const replay = (await (await call(args)).json<{ result: { structuredContent?: { id: string } } }>()).result
+  expect(replay.structuredContent?.id).toBe(result.structuredContent?.id)
+  expect(transport).toHaveBeenCalledTimes(2)
+
+  const audit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source FROM audit_logs
+    WHERE action='mail_test_create' ORDER BY source`).all()
+  expect(audit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  expect(JSON.stringify(result)).not.toContain(email)
+})
+
+it('sends a broadcast through both entries with one source-specific audit each', async () => {
+  await setupAdmin()
+  const cookie = await login()
+  const { DB: db } = env
+  await db.batch([migration, planTasks].flatMap(splitSqlStatements).map(sql => db.prepare(sql)))
+  const token = 'b'.repeat(64)
+  const now = Date.now()
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT 'mail-broadcast-grant', id, session_version, 'subpanel-sdk-local', ?, '["mail.broadcasts.send"]', '{"users":"all"}', ?, ?
+    FROM users WHERE role='admin'`).bind('http://127.0.0.1:49158/mcp', now + 300_000, now).run()
+  await db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'mail-broadcast-grant','access',?)")
+    .bind(await tokenDigest(token), now + 300_000).run()
+  await db.prepare("UPDATE users SET email='broadcast-recipient@example.com' WHERE id='usr_1'").run()
+
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async () => new Response(JSON.stringify({ id: 'resend-fixture' }), { status: 200 }))
+  vi.stubGlobal('fetch', transport)
+
+  const web = await SELF.fetch(`${TEST_ORIGIN}/api/admin/mail-broadcasts`,
+    jsonRequest({ subject: '网页群发', body: '网页正文', target: 'all' }, withCookie(cookie)))
+  expect(web.status).toBe(201)
+  expect(await web.json()).toMatchObject({ status: 'sent', total: 1, sent: 1, failed: 0 })
+
+  const call = (args: Record<string, unknown>) => SELF.fetch('http://127.0.0.1:49158/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mail_broadcasts_create', arguments: args } }),
+  })
+  const send = { subject: '委托群发', body: '委托正文', target: 'all' }
+  const offered = (await (await call(send)).json<{ result: { structuredContent?: { approvalId: string; count: number }; content?: { text: string }[] } }>()).result
+  expect(offered.structuredContent, JSON.stringify(offered.content)).toMatchObject({ count: 1 })
+  const approvalId = String(offered.structuredContent?.approvalId)
+  expect((await SELF.fetch(`${TEST_ORIGIN}/api/admin/system/agent/approvals/${approvalId}`,
+    withCookie(cookie))).status).toBe(200)
+  const approved = await SELF.fetch(`${TEST_ORIGIN}/api/admin/system/agent/approvals/${approvalId}`,
+    jsonRequest({}, { method: 'POST', headers: withCookie(cookie).headers }))
+  expect(approved.status).toBe(200)
+  const queued = (await (await call({ ...send, approvalId })).json<{ result: { structuredContent?: { status: string; total: number } } }>()).result
+  expect(queued.structuredContent).toMatchObject({ status: 'sending', total: 1 })
+
+  const audit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source FROM audit_logs
+    WHERE action='mail_broadcasts_create' ORDER BY source`).all()
+  expect(audit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+})
+

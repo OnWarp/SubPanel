@@ -19,6 +19,7 @@ import {
   type KbArticle,
   type KbArticleSummary,
   type KbCategory,
+  type KbTransaction,
 } from './repository.js'
 import type {
   CreateArticleInput,
@@ -76,9 +77,9 @@ export async function listKbCategories(env: KbEnv): Promise<KbCategory[]> {
   return listCategories(env.DB)
 }
 
-export async function createKbCategory(env: KbEnv, input: CreateCategoryInput): Promise<KbCategory> {
+export async function createKbCategory(env: KbEnv, input: CreateCategoryInput, tx?: KbTransaction): Promise<KbCategory> {
   await assertCategoryNameAvailable(env, input.name, null)
-  const id = await insertCategory(env.DB, { name: input.name, sort: input.sort ?? 0 }, nowIso())
+  const id = await insertCategory(env.DB, { name: input.name, sort: input.sort ?? 0 }, nowIso(), tx)
   return requireCategory(env, id)
 }
 
@@ -86,20 +87,21 @@ export async function updateKbCategory(
   env: KbEnv,
   id: number,
   input: UpdateCategoryInput,
+  tx?: KbTransaction,
 ): Promise<KbCategory> {
   const category = await requireCategory(env, id)
   const name = input.name ?? category.name
   await assertCategoryNameAvailable(env, name, id)
-  await updateCategoryFields(env.DB, id, { name, sort: input.sort ?? category.sort })
+  await updateCategoryFields(env.DB, id, { name, sort: input.sort ?? category.sort }, tx)
   return requireCategory(env, id)
 }
 
-export async function deleteKbCategory(env: KbEnv, id: number): Promise<void> {
+export async function deleteKbCategory(env: KbEnv, id: number, tx?: KbTransaction): Promise<void> {
   await requireCategory(env, id)
   if ((await countArticlesInCategory(env.DB, id)) > 0) {
     throw new KbError(409, 'KB_CATEGORY_IN_USE', '分类下还有文章，不能删除')
   }
-  if (!(await deleteCategoryById(env.DB, id))) {
+  if (!(await deleteCategoryById(env.DB, id, tx))) {
     throw new KbError(404, 'KB_CATEGORY_NOT_FOUND', '知识库分类不存在')
   }
 }
@@ -122,7 +124,7 @@ export async function readAdminArticle(env: KbEnv, id: number): Promise<KbArticl
   return requireArticle(env, id)
 }
 
-export async function createKbArticle(env: KbEnv, input: CreateArticleInput): Promise<KbArticle> {
+export async function createKbArticle(env: KbEnv, input: CreateArticleInput, tx?: KbTransaction): Promise<KbArticle> {
   await requireCategory(env, input.categoryId)
   const id = await insertArticle(env.DB, {
     categoryId: input.categoryId,
@@ -130,7 +132,7 @@ export async function createKbArticle(env: KbEnv, input: CreateArticleInput): Pr
     content: input.content,
     published: input.published ?? false,
     sort: input.sort ?? 0,
-  }, nowIso())
+  }, nowIso(), tx)
   return requireArticle(env, id)
 }
 
@@ -138,22 +140,25 @@ export async function updateKbArticle(
   env: KbEnv,
   id: number,
   input: UpdateArticleInput,
+  tx?: KbTransaction,
+  expectedVersion?: string,
 ): Promise<KbArticle> {
   const article = await requireArticle(env, id)
   const categoryId = input.categoryId ?? article.categoryId
   await requireCategory(env, categoryId)
-  await updateArticleFields(env.DB, id, {
+  const updated = await updateArticleFields(env.DB, id, {
     categoryId,
     title: input.title ?? article.title,
     content: input.content ?? article.content,
     published: input.published ?? article.published,
     sort: input.sort ?? article.sort,
-  }, nowIso())
+  }, nowIso(), tx, expectedVersion)
+  if (!updated) throw new KbError(409, 'VERSION_CONFLICT', '文章已更新，请刷新后重试')
   return requireArticle(env, id)
 }
 
-export async function deleteKbArticle(env: KbEnv, id: number): Promise<void> {
-  if (!(await deleteArticleById(env.DB, id))) {
+export async function deleteKbArticle(env: KbEnv, id: number, tx?: KbTransaction): Promise<void> {
+  if (!(await deleteArticleById(env.DB, id, tx))) {
     throw new KbError(404, 'KB_ARTICLE_NOT_FOUND', '知识库文章不存在')
   }
 }

@@ -6,8 +6,10 @@ import type { AppEnv } from '../app-env.js'
 import { resolveSessionUser, requireAuth } from '../accounts/auth.js'
 import { apiError } from '../platform/api-error.js'
 import { readJson } from '../platform/http.js'
+import { executeWebAction } from '../admin/actions/web.js'
+import { stagePasswordMaterial } from '../accounts/password-material.js'
 import { DomainService } from '../domains/domain-service.js'
-import { readShareSettings } from './repository.js'
+import { shareSettingsList, shareSettingsUpdate, sharesCreate, sharesDisable, sharesList, sharesRevoke } from './admin-actions.js'
 import {
   adminCreateShareSchema,
   adminShareQuerySchema,
@@ -18,19 +20,16 @@ import {
   verifyShareSchema,
 } from './schema.js'
 import {
-  adminChangeStatus,
   changeOwnStatus,
   createShare,
   revokeAllShares,
   exportShare,
-  listAdminShares,
   listOwnShares,
   readShareMeta,
   removeShare,
   resetShareToken,
   revealOriginalLink,
   ShareError,
-  updateSettings,
   updateShare,
   verifyShare,
 } from './service.js'
@@ -196,25 +195,18 @@ shareRoutes.get('/:token/export', async (c) => {
 export const adminShareRoutes = new Hono<AppEnv>()
 
 adminShareRoutes.post('/shares', async (c) => {
-  const { userId, subscriptionId, scope, ...options } = await readJson(c, adminCreateShareSchema)
-  const target = userId && scope ? { ownerUserId: userId, scope } : null
-  const legacy = subscriptionId ? await c.env.DB.prepare(`
-    SELECT r.user_id, p.id AS plan_id
-    FROM redemptions r JOIN redeem_codes c ON c.id=r.code_id
-    JOIN plan_definitions p ON p.id=c.plan_id
-    WHERE r.issued_subscription_id=?
-    GROUP BY r.user_id, p.id LIMIT 2
-  `).bind(subscriptionId).all<{ user_id: string; plan_id: string }>() : null
-  const matched = legacy?.results.length === 1 ? legacy.results[0] : null
-  const resolved = target ?? (matched ? {
-    ownerUserId: matched.user_id, scope: { type: 'template' as const, templateId: matched.plan_id },
-  } : null)
-  if (!resolved) throw apiError(404, 'SUBSCRIPTION_NOT_FOUND', '订阅不存在')
-  const result = await run(() => createShare(c.env, resolved.ownerUserId, {
-    ...options, scope: resolved.scope,
-  }, undefined, c.get('principal').role))
-  const linkBaseUrl = await new DomainService(c.env.DB).getOrigin('subscription')
-  return c.json({ ...result, linkBaseUrl }, 201)
+  const { password, ...options } = await readJson(c, adminCreateShareSchema)
+  const staged = password ? await stagePasswordMaterial(c.env, {
+    password,
+    userId: options.userId ?? `subscription:${options.subscriptionId ?? ''}`,
+    actionId: 'shares_create',
+  }) : undefined
+  let token = ''
+  const result = await executeWebAction(c, sharesCreate, {
+    ...options,
+    ...(staged ? { passwordRef: staged.passwordRef, passwordHash: staged.passwordHash } : {}),
+  }, async () => {}, value => { token = String(value) })
+  return c.json({ ...result, token }, 201)
 })
 
 adminShareRoutes.get('/shares', async (c) => {
@@ -224,29 +216,22 @@ adminShareRoutes.get('/shares', async (c) => {
     status: queryValue(c.req.query('status')),
   })
   if (!parsed.success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败', parsed.error.flatten())
-  const shares = await run(() => listAdminShares(c.env, parsed.data))
-  return c.json({ shares })
+  return c.json(await executeWebAction(c, sharesList, parsed.data))
 })
 
 adminShareRoutes.post('/shares/:id/disable', async (c) => {
   await readJson(c, emptySchema)
-  const share = await run(() => adminChangeStatus(c.env, requireShareId(c.req.param('id')), 'disabled', undefined, c.get('principal').id))
-  return c.json({ share })
+  return c.json(await executeWebAction(c, sharesDisable, { id: requireShareId(c.req.param('id')) }))
 })
 
 adminShareRoutes.post('/shares/:id/revoke', async (c) => {
   await readJson(c, emptySchema)
-  const share = await run(() => adminChangeStatus(c.env, requireShareId(c.req.param('id')), 'revoked', undefined, c.get('principal').id))
-  return c.json({ share })
+  return c.json(await executeWebAction(c, sharesRevoke, { id: requireShareId(c.req.param('id')) }))
 })
 
-adminShareRoutes.get('/share-settings', async (c) => {
-  const settings = await run(() => readShareSettings(c.env))
-  return c.json({ settings })
-})
+adminShareRoutes.get('/share-settings', async (c) => c.json(await executeWebAction(c, shareSettingsList, {})))
 
 adminShareRoutes.put('/share-settings', async (c) => {
   const input = await readJson(c, shareSettingsSchema)
-  const settings = await run(() => updateSettings(c.env, input))
-  return c.json({ settings })
+  return c.json(await executeWebAction(c, shareSettingsUpdate, input))
 })

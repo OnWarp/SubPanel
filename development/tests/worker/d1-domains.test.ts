@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
-import { encodeProof, verifyDomain, type DomainProof } from '../../../worker/domains/verification'
+import { encodeProof, issueDomainChallenge, verifyDomain, type DomainProof } from '../../../worker/domains/verification'
 import { DOMAIN_VERIFY_PATH, VERIFY_FAILURES } from '../../../worker/domains/verification-contract'
 import { signHmac } from '../../../worker/platform/crypto'
 import { env, exports } from 'cloudflare:workers'
@@ -423,10 +423,17 @@ describe('domain CRUD and verification rules', () => {
     const { body } = await createDomain('panel', host)
     const path = `${domainPath}/panel/${(body.domain as DomainBody).id}`
     const challenge = await issue(path)
-    const probes = await Promise.all(Array.from({ length: 61 }, () => fetchHost(host, probePath(challenge), { headers: { 'CF-Connecting-IP': '192.0.2.42' } })))
-    expect(probes.filter(response => response.status === 200)).toHaveLength(60)
-    expect(probes.filter(response => response.status === 404)).toHaveLength(1)
-    const proof = await probes.find(response => response.ok)!.json<DomainProof>()
+    const limitedIp = '192.0.2.42'
+    const windowStart = Math.floor(Date.now() / 60_000) * 60
+    // Keep the rejection deterministic even if the request crosses a minute boundary.
+    await env.DB.batch([windowStart, windowStart + 60].map(start => env.DB.prepare(
+      "INSERT INTO rate_limits (bucket, subject, window_start, count, expires_at) VALUES ('domain_probe', ?, ?, 60, ?)",
+    ).bind(limitedIp, start, start + 60)))
+    const limited = await fetchHost(host, probePath(challenge), { headers: { 'CF-Connecting-IP': limitedIp } })
+    expect(limited.status).toBe(404)
+    const freshProbe = await fetchHost(host, probePath(challenge), { headers: { 'CF-Connecting-IP': '192.0.2.43' } })
+    expect(freshProbe.status).toBe(200)
+    const proof = await freshProbe.json<DomainProof>()
     expect((await verify(path, { proof })).response.status).toBe(200)
     const attempts = await Promise.all(Array.from({ length: 10 }, () => verify(path, { proof })))
     expect(attempts.map(({ response }) => response.status).sort()).toEqual([...Array(9).fill(422), 429])
@@ -650,4 +657,39 @@ it('encodes the frozen HMAC vector byte for byte and matches Node crypto', async
   const nodeSignature = createHmac('sha256', key).update(encoded, 'utf8').digest('base64url')
   expect(nodeSignature).toBe('ctG28TMj03h6ssu32LokivG0zvvyhlP6PZ4TnEFLg74')
   expect(await signHmac(encodeProof(proof), key.toString('base64url'))).toBe(nodeSignature)
+})
+
+it('rolls back legacy domain mutations when their audit insert fails', async () => {
+  const db = env.DB
+  const domains = new DomainService(db)
+  const target = await domains.create('panel', { hostname: 'audit-rollback.example' })
+  const path = domainPath + '/panel/' + target.id
+  await db.prepare(`CREATE TRIGGER reject_domain_audit BEFORE INSERT ON audit_logs
+    WHEN NEW.target_id='${target.id}' AND NEW.action LIKE 'domain.%'
+    BEGIN SELECT RAISE(ABORT, 'audit fixture failure'); END`).run()
+  try {
+    expect((await adminJson(path, jsonRequest({ note: 'must roll back' }, { method: 'PATCH' }))).response.status).toBe(500)
+    expect(await domains.get('panel', target.id)).toMatchObject({ note: '' })
+    expect((await adminJson(path + '/challenge', jsonRequest({}))).response.status).toBe(500)
+    const row = await domains.requireRow('panel', target.id)
+    expect(await db.prepare('SELECT count(*) AS total FROM domain_verification_challenges WHERE domain_id=?')
+      .bind(row.domainId).first('total')).toBe(0)
+    expect((await adminJson(path, { method: 'DELETE', headers: { origin: TEST_ORIGIN } })).response.status).toBe(500)
+    expect(await domains.get('panel', target.id)).toMatchObject({ id: target.id })
+
+    const challenge = await issueDomainChallenge(db, 'panel', target.id)
+    const proof = await fetchHost(target.hostname, DOMAIN_VERIFY_PATH + '?challenge=' + challenge.nonce)
+    expect(proof.status).toBe(200)
+    expect((await adminJson(path + '/verify', jsonRequest({ proof: await proof.json() }))).response.status).toBe(500)
+    expect(await domains.get('panel', target.id)).toMatchObject({ verificationStatus: 'pending' })
+    expect(await db.prepare('SELECT consumed_at FROM domain_verification_challenges WHERE id=?')
+      .bind(challenge.challengeId).first()).toEqual({ consumed_at: null })
+
+    await db.prepare("UPDATE domains SET verification_status='verified', verified_at=? WHERE id=?").bind(SEED_NOW, row.domainId).run()
+    await domains.update('panel', target.id, { enabled: true })
+    expect((await adminJson(path + '/primary', jsonRequest({}))).response.status).toBe(500)
+    expect((await domains.getPrimary('panel'))?.id).toBe('dom_panel_primary')
+  } finally {
+    await db.prepare('DROP TRIGGER reject_domain_audit').run()
+  }
 })

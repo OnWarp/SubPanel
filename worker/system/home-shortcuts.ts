@@ -8,7 +8,8 @@ import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
 import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readJson } from '../platform/http.js'
+import type { ActionContext } from '../admin/actions/registry.js'
+import { activePlanGuard, planAudit } from '../plans/admin-runtime.js'
 
 const key = 'home_shortcuts'
 const schemaVersion = 1
@@ -24,7 +25,7 @@ const itemSchema = z.object({
   icon: z.enum(homeShortcutIconNames).optional(),
 }).strict()
 
-const inputSchema = z.object({
+export const homeShortcutsInput = z.object({
   expectedRevision: z.number().int().nonnegative(),
   items: z.array(itemSchema).max(maxItems),
 }).strict()
@@ -52,14 +53,13 @@ async function readConfiguration(db: D1Database) {
 async function adminView(db: D1Database, config: Awaited<ReturnType<typeof readConfiguration>>) {
   return {
     ...config,
-    defaultItems: defaultHomeShortcuts,
+    defaultItems: [...defaultHomeShortcuts],
     modules: { downloads: await getShowAppDownloads(db), knowledge: true },
   }
 }
 
-export async function getAdminHomeShortcuts(c: Context<AppEnv>) {
-  c.header('Cache-Control', 'private, no-store')
-  return c.json(await adminView(c.env.DB, await readConfiguration(c.env.DB)))
+export async function readAdminHomeShortcuts(db: D1Database) {
+  return adminView(db, await readConfiguration(db))
 }
 
 export async function getUserHomeShortcuts(c: Context<AppEnv>) {
@@ -78,15 +78,11 @@ export async function getUserHomeShortcuts(c: Context<AppEnv>) {
   return c.json({ schemaVersion: config.schemaVersion, revision: config.revision, items: visible })
 }
 
-export async function putAdminHomeShortcuts(c: Context<AppEnv>) {
-  c.header('Cache-Control', 'private, no-store')
-  const { expectedRevision, items } = await readJson(c, inputSchema, 400)
-
+export async function writeAdminHomeShortcuts(context: ActionContext, { expectedRevision, items }: z.infer<typeof homeShortcutsInput>) {
   if (!validateHomeShortcutItems(items)) {
     throw apiError(400, 'VALIDATION_FAILED', '快捷入口配置无效')
   }
-
-  const db = c.env.DB
+  const db = context.env.DB
   const before = await readConfiguration(db)
   const conflict = async () => {
     const current = await adminView(db, await readConfiguration(db))
@@ -96,7 +92,7 @@ export async function putAdminHomeShortcuts(c: Context<AppEnv>) {
     throw await conflict()
   }
 
-  const actor = c.get('principal').id
+  const actor = context.principal.id
   const now = new Date().toISOString()
   const revision = expectedRevision + 1
   const json = JSON.stringify(items)
@@ -106,12 +102,15 @@ export async function putAdminHomeShortcuts(c: Context<AppEnv>) {
     : db.prepare(`UPDATE home_shortcuts_settings SET items_json = ?, revision = ?, updated_at = ?, updated_by = ?
          WHERE key = ? AND revision = ? AND schema_version = ?`).bind(json, revision, now, actor, key, expectedRevision, schemaVersion)
 
-  const [result] = await db.batch([
+  const guard = activePlanGuard(context)
+  const results = await db.batch([
+    ...guard,
     write,
     auditStatement(db, actor, 'put.system.home-shortcuts', 'system', key, {
       before: { revision: before.revision }, after: { revision },
+      ...planAudit(context),
     }, now, true),
   ])
-  if (result.meta.changes !== 1) throw await conflict()
-  return c.json(await adminView(db, { schemaVersion, revision, items }))
+  if (results[guard.length].meta.changes !== 1) throw await conflict()
+  return adminView(db, { schemaVersion, revision, items })
 }

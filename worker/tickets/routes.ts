@@ -1,3 +1,5 @@
+import { noticesCreate, noticesDelete, noticesList, noticesUpdate, ticketsClose, ticketsDetail, ticketsList, ticketsReopen, ticketsReplies } from './admin-actions.js'
+import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -6,21 +8,12 @@ import { readJson } from '../platform/http.js'
 import { createNoticeSchema, createTicketSchema, replyTicketSchema, updateNoticeSchema } from './schema.js'
 import {
   TicketError,
-  closeTicketAsAdmin,
   closeTicketAsUser,
-  createNotice,
   createUserTicket,
-  deleteNotice,
-  listAllNotices,
-  listTicketQueue,
   listUserTickets,
   listVisibleNotices,
-  readAdminTicket,
   readUserTicket,
-  reopenTicketAsAdmin,
-  replyAsAdmin,
   replyAsUser,
-  updateNotice,
 } from './service.js'
 
 import { searchVisibleNotices } from './repository.js'
@@ -113,35 +106,30 @@ adminTicketRoutes.get('/tickets', async (c) => {
   const query = c.req.query()
   const status = parseStatus(query)
   const { page, pageSize } = parsePagination(query)
-  const result = await run(() => listTicketQueue(c.env, { status }, page, pageSize))
-  return c.json({ tickets: result.tickets, total: result.total, page, pageSize })
+  return c.json(await executeWebAction(c, ticketsList, { status, page, pageSize }))
 })
 
 adminTicketRoutes.get('/tickets/:id', async (c) => {
   const id = requireTicketId(c.req.param('id'))
-  const thread = await run(() => readAdminTicket(c.env, id))
-  return c.json(thread)
+  return c.json(await executeWebAction(c, ticketsDetail, { id }))
 })
 
 adminTicketRoutes.post('/tickets/:id/replies', async (c) => {
   const id = requireTicketId(c.req.param('id'))
   const input = await readJson(c, replyTicketSchema)
-  const result = await run(() => replyAsAdmin(c.env, c.get('principal').id, id, input.body))
-  return c.json(result)
+  return c.json(await executeWebAction(c, ticketsReplies, { id, body: input.body }))
 })
 
 adminTicketRoutes.post('/tickets/:id/close', async (c) => {
   const id = requireTicketId(c.req.param('id'))
   await readJson(c, emptySchema)
-  const ticket = await run(() => closeTicketAsAdmin(c.env, id))
-  return c.json({ ticket })
+  return c.json(await executeWebAction(c, ticketsClose, { id }))
 })
 
 adminTicketRoutes.post('/tickets/:id/reopen', async (c) => {
   const id = requireTicketId(c.req.param('id'))
   await readJson(c, emptySchema)
-  const ticket = await run(() => reopenTicketAsAdmin(c.env, id))
-  return c.json({ ticket })
+  return c.json(await executeWebAction(c, ticketsReopen, { id }))
 })
 
 export const noticeRoutes = new Hono<AppEnv>()
@@ -158,26 +146,20 @@ noticeRoutes.get('/', async (c) => {
 
 export const adminNoticeRoutes = new Hono<AppEnv>()
 
-adminNoticeRoutes.get('/notices', async (c) => {
-  const notices = await run(() => listAllNotices(c.env))
-  return c.json({ notices })
-})
+adminNoticeRoutes.get('/notices', async c =>
+  c.json(await executeWebAction(c, noticesList, {})))
 
-adminNoticeRoutes.post('/notices', async (c) => {
-  const input = await readJson(c, createNoticeSchema)
-  const notice = await run(() => createNotice(c.env, input))
-  return c.json({ notice }, 201)
-})
+adminNoticeRoutes.post('/notices', async c =>
+  c.json(await executeWebAction(c, noticesCreate, {
+    ...await readJson(c, createNoticeSchema), key: crypto.randomUUID(),
+  }), 201))
 
-adminNoticeRoutes.put('/notices/:id', async (c) => {
+adminNoticeRoutes.put('/notices/:id', async c => {
   const id = requireNoticeId(c.req.param('id'))
-  const input = await readJson(c, updateNoticeSchema)
-  const notice = await run(() => updateNotice(c.env, id, input))
-  return c.json({ notice })
+  return c.json(await executeWebAction(c, noticesUpdate, { ...await readJson(c, updateNoticeSchema), id }))
 })
 
-adminNoticeRoutes.delete('/notices/:id', async (c) => {
-  const id = requireNoticeId(c.req.param('id'))
-  await run(() => deleteNotice(c.env, id))
+adminNoticeRoutes.delete('/notices/:id', async c => {
+  await executeWebAction(c, noticesDelete, { id: requireNoticeId(c.req.param('id')) })
   return c.body(null, 204)
 })

@@ -1,3 +1,5 @@
+import { articlesCreate, articlesDelete, articlesDetail, articlesList, articlesUpdate, categoriesCreate, categoriesDelete, categoriesList, categoriesUpdate } from './admin-actions.js'
+import { executeWebAction } from '../admin/actions/web.js'
 import { requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
@@ -11,18 +13,9 @@ import {
 } from './schema.js'
 import {
   KbError,
-  createKbArticle,
-  createKbCategory,
-  deleteKbArticle,
-  deleteKbCategory,
-  listAdminArticles,
-  listKbCategories,
-  readAdminArticle,
   readUserKb,
   readUserKbArticle,
   searchUserKb,
-  updateKbArticle,
-  updateKbCategory,
 } from './service.js'
 
 const recordIdPattern = /^[1-9]\d*$/u
@@ -105,59 +98,40 @@ userKbRoutes.get('/articles/:id', async (c) => {
 
 export const adminKbRoutes = new Hono<AppEnv>()
 
-adminKbRoutes.get('/kb/categories', async (c) => {
-  const categories = await run(() => listKbCategories(c.env))
-  return c.json({ categories })
-})
+adminKbRoutes.get('/kb/categories', async c => c.json(await executeWebAction(c, categoriesList, {})))
 
-adminKbRoutes.post('/kb/categories', async (c) => {
-  const input = await readJson(c, createCategorySchema)
-  const category = await run(() => createKbCategory(c.env, input))
-  return c.json({ category }, 201)
-})
+adminKbRoutes.post('/kb/categories', async c =>
+  c.json(await executeWebAction(c, categoriesCreate, { ...await readJson(c, createCategorySchema), key: crypto.randomUUID() }), 201))
 
-adminKbRoutes.put('/kb/categories/:id', async (c) => {
+adminKbRoutes.put('/kb/categories/:id', async c => {
   const id = requireCategoryId(c.req.param('id'))
-  const input = await readJson(c, updateCategorySchema)
-  return c.json({ category: await run(() => updateKbCategory(c.env, id, input)) })
+  return c.json(await executeWebAction(c, categoriesUpdate, { ...await readJson(c, updateCategorySchema), id }))
 })
 
-adminKbRoutes.delete('/kb/categories/:id', async (c) => {
-  const id = requireCategoryId(c.req.param('id'))
-  await run(() => deleteKbCategory(c.env, id))
+adminKbRoutes.delete('/kb/categories/:id', async c => {
+  await executeWebAction(c, categoriesDelete, { id: requireCategoryId(c.req.param('id')) })
   return c.body(null, 204)
 })
 
-adminKbRoutes.get('/kb/articles', async (c) => {
+adminKbRoutes.get('/kb/articles', async c => {
   const query = c.req.query()
-  const filters = {
-    categoryId: parseCategoryFilter(query),
-    published: parsePublishedFilter(query),
-  }
-  const { page, pageSize } = parsePagination(query)
-  const result = await run(() => listAdminArticles(c.env, filters, page, pageSize))
-  return c.json({ articles: result.articles, total: result.total, page, pageSize })
+  return c.json(await executeWebAction(c, articlesList, {
+    categoryId: parseCategoryFilter(query), published: parsePublishedFilter(query), ...parsePagination(query),
+  }))
 })
 
-adminKbRoutes.get('/kb/articles/:id', async (c) => {
+adminKbRoutes.get('/kb/articles/:id', async c =>
+  c.json(await executeWebAction(c, articlesDetail, { id: requireArticleId(c.req.param('id')) })))
+
+adminKbRoutes.post('/kb/articles', async c =>
+  c.json(await executeWebAction(c, articlesCreate, { ...await readJson(c, createArticleSchema), key: crypto.randomUUID() }), 201))
+
+adminKbRoutes.put('/kb/articles/:id', async c => {
   const id = requireArticleId(c.req.param('id'))
-  return c.json({ article: await run(() => readAdminArticle(c.env, id)) })
+  return c.json(await executeWebAction(c, articlesUpdate, { ...await readJson(c, updateArticleSchema), id }))
 })
 
-adminKbRoutes.post('/kb/articles', async (c) => {
-  const input = await readJson(c, createArticleSchema)
-  const article = await run(() => createKbArticle(c.env, input))
-  return c.json({ article }, 201)
-})
-
-adminKbRoutes.put('/kb/articles/:id', async (c) => {
-  const id = requireArticleId(c.req.param('id'))
-  const input = await readJson(c, updateArticleSchema)
-  return c.json({ article: await run(() => updateKbArticle(c.env, id, input)) })
-})
-
-adminKbRoutes.delete('/kb/articles/:id', async (c) => {
-  const id = requireArticleId(c.req.param('id'))
-  await run(() => deleteKbArticle(c.env, id))
+adminKbRoutes.delete('/kb/articles/:id', async c => {
+  await executeWebAction(c, articlesDelete, { id: requireArticleId(c.req.param('id')) })
   return c.body(null, 204)
 })

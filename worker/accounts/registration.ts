@@ -52,21 +52,37 @@ export async function isEmailDomainAllowed(db: AppDatabase, emailNormalized: str
 
 const domainSchema = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
 
-export async function addEmailDomain(db: AppDatabase, rawDomain: string, now = new Date()): Promise<string> {
+export async function addEmailDomain(db: AppDatabase, rawDomain: string, now = new Date(),
+  before: (domain: string) => D1PreparedStatement[] = () => [],
+): Promise<string> {
   const domain = rawDomain.trim().toLowerCase()
   if (!domainSchema.test(domain)) throw apiError(400, 'INVALID_DOMAIN', '域名格式不正确')
   const existing = await queryFirst<{ domain: string }>(
     db.prepare('SELECT domain FROM allowed_email_domains WHERE domain = ?').bind(domain),
   )
   if (existing) throw apiError(409, 'DOMAIN_EXISTS', '该域名已在白名单中')
-  await db.prepare('INSERT INTO allowed_email_domains (domain, created_at) VALUES (?, ?)').bind(domain, now.toISOString()).run()
+  try {
+    await db.batch([...before(domain),
+      db.prepare('INSERT INTO allowed_email_domains (domain, created_at) VALUES (?, ?)').bind(domain, now.toISOString()),
+    ])
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('UNIQUE constraint failed: allowed_email_domains.domain')) {
+      throw apiError(409, 'DOMAIN_EXISTS', '该域名已在白名单中')
+    }
+    throw error
+  }
   return domain
 }
 
-export async function removeEmailDomain(db: AppDatabase, rawDomain: string): Promise<void> {
+export async function removeEmailDomain(db: AppDatabase, rawDomain: string, before: D1PreparedStatement[] = [],
+  after?: (domain: string) => D1PreparedStatement,
+): Promise<void> {
   const domain = rawDomain.trim().toLowerCase()
-  const result = await db.prepare('DELETE FROM allowed_email_domains WHERE domain = ?').bind(domain).run()
-  if (result.meta.changes === 0) throw apiError(404, 'DOMAIN_NOT_FOUND', '域名不存在')
+  const results = await db.batch([...before,
+    db.prepare('DELETE FROM allowed_email_domains WHERE domain = ?').bind(domain),
+    ...(after ? [after(domain)] : []),
+  ])
+  if (results[before.length].meta.changes === 0) throw apiError(404, 'DOMAIN_NOT_FOUND', '域名不存在')
 }
 
 export async function sendRegisterCode(

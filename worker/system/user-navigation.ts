@@ -1,21 +1,27 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
 import {
-  defaultUserMobileNavigation, isValidUserMobileNavigation, readUserMobileNavigation,
+  defaultUserMobileNavigation, isValidUserMobileNavigation, readUserMobileNavigation, userMobileDestinationIds,
 } from '../../shared/user-mobile-navigation.js'
 import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
 import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readJson } from '../platform/http.js'
+import type { ActionContext } from '../admin/actions/registry.js'
+import { activePlanGuard, planAudit } from '../plans/admin-runtime.js'
 
 const key = 'user_mobile_navigation'
 const schemaVersion = 1
 const defaults = { schemaVersion, revision: 0, items: defaultUserMobileNavigation }
-const inputSchema = z.object({
+const inputError = '请选择 2–5 个不同的有效入口，并将“我的”放在末位'
+export const userNavigationInput = z.object({
   expectedRevision: z.number().int().nonnegative(),
-  items: z.custom<readonly string[]>(isValidUserMobileNavigation, '请选择 2–5 个不同的有效入口，并将“我的”放在末位'),
+  items: z.array(z.enum(userMobileDestinationIds)).refine(isValidUserMobileNavigation, inputError),
 }).strict()
+
+export const userNavigationWebInput = userNavigationInput.extend({
+  items: z.custom<readonly string[]>(isValidUserMobileNavigation, inputError),
+})
 
 function parseItems(json: string): unknown {
   try {
@@ -40,11 +46,11 @@ async function readConfiguration(db: D1Database) {
 async function adminView(db: D1Database, config: Awaited<ReturnType<typeof readConfiguration>>) {
   // Knowledge access is per-user. Downloads also have a site-wide switch.
   const downloads = await getShowAppDownloads(db).catch(() => null)
-  return { ...config, defaultItems: defaultUserMobileNavigation, modules: { knowledge: true, downloads } }
+  return { ...config, defaultItems: [...defaultUserMobileNavigation], modules: { knowledge: true, downloads } }
 }
 
-export async function getAdminUserNavigation(c: Context<AppEnv>) {
-  return c.json(await adminView(c.env.DB, await readConfiguration(c.env.DB)))
+export async function readAdminUserNavigation(db: D1Database) {
+  return adminView(db, await readConfiguration(db))
 }
 
 export async function getUserNavigation(c: Context<AppEnv>) {
@@ -53,9 +59,8 @@ export async function getUserNavigation(c: Context<AppEnv>) {
   return c.json({ ...config, items: isValidUserMobileNavigation(items) ? items : defaultUserMobileNavigation })
 }
 
-export async function putAdminUserNavigation(c: Context<AppEnv>) {
-  const { expectedRevision, items } = await readJson(c, inputSchema, 400)
-  const db = c.env.DB
+export async function writeAdminUserNavigation(context: ActionContext, { expectedRevision, items }: z.infer<typeof userNavigationInput>) {
+  const db = context.env.DB
   const before = await readConfiguration(db)
   const conflict = async () => {
     const current = await adminView(db, await readConfiguration(db))
@@ -65,7 +70,7 @@ export async function putAdminUserNavigation(c: Context<AppEnv>) {
     throw await conflict()
   }
 
-  const actor = c.get('principal').id
+  const actor = context.principal.id
   const now = new Date().toISOString()
   const revision = expectedRevision + 1
   const json = JSON.stringify(items)
@@ -75,12 +80,15 @@ export async function putAdminUserNavigation(c: Context<AppEnv>) {
     : db.prepare(`UPDATE user_navigation_settings SET items_json = ?, revision = ?, updated_at = ?, updated_by = ?
          WHERE key = ? AND revision = ? AND schema_version = ?`).bind(json, revision, now, actor, key, expectedRevision, schemaVersion)
 
-  const [result] = await db.batch([
+  const guard = activePlanGuard(context)
+  const results = await db.batch([
+    ...guard,
     write,
     auditStatement(db, actor, 'put.system.user-navigation', 'system', key, {
       before: { items: before.items, revision: before.revision }, after: { items, revision },
+      ...planAudit(context),
     }, now, true),
   ])
-  if (result.meta.changes !== 1) throw await conflict()
-  return c.json(await adminView(db, { schemaVersion, revision, items }))
+  if (results[guard.length].meta.changes !== 1) throw await conflict()
+  return adminView(db, { schemaVersion, revision, items })
 }

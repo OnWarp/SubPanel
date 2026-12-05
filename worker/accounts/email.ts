@@ -1,5 +1,7 @@
+
 import { PublicSiteConfigService } from '../site/public-config-service.js'
 import { brandedMailHtml, templateContent } from '../admin/templates.js'
+import { mailReferenceKeys, resolveMailSecretReference } from './mail-secret-ref.js'
 import { env as workerEnv } from 'cloudflare:workers'
 import { readSettingMap } from '../db/module-switch.js'
 import { MAIL_SETTING_KEYS } from '../db/settings-repository.js'
@@ -61,7 +63,9 @@ function secretValue(value: string | undefined): string | undefined {
 
 async function mailSettings(): Promise<Map<string, unknown>> {
   try {
-    const keys = (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true' ? [MAIL_SETTING_KEYS.from] : Object.values(MAIL_SETTING_KEYS)
+    const optional = [MAIL_SETTING_KEYS.from, MAIL_SETTING_KEYS.provider, ...Object.values(mailReferenceKeys)]
+    const keys = (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true'
+      ? optional : [...Object.values(MAIL_SETTING_KEYS), ...Object.values(mailReferenceKeys)]
     return await readSettingMap(workerEnv.DB, keys)
   } catch {
     return new Map()
@@ -134,9 +138,20 @@ export async function resolveMailConfig(): Promise<ResolvedMailConfig | null> {
     return fromUsable ? { provider: 'smtp', from, smtp } : unusable('mail_from is missing or invalid')
   }
 
+  const provider = settingString(settings, MAIL_SETTING_KEYS.provider)
+  if (provider === 'resend' || provider === 'smtp') {
+    const reference = settings.get(mailReferenceKeys[provider])
+    if (reference !== undefined && reference !== null) {
+      const credential = resolveMailSecretReference(workerEnv, provider, reference)
+      if (!credential) return unusable('configured mail secret reference is unavailable')
+      if (!fromUsable) return unusable('mail_from is missing or invalid')
+      if (provider === 'resend') return { provider, apiKey: credential, from }
+      const smtp = parseSmtpUrl(credential)
+      return smtp ? { provider, smtp, from } : null
+    }
+  }
   if ((workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true') return null
 
-  const provider = settingString(settings, MAIL_SETTING_KEYS.provider)
   if (provider === 'resend') {
     const apiKey = settingString(settings, MAIL_SETTING_KEYS.resendApiKey)
     if (!apiKey) return unusable('mail_resend_api_key is missing')
@@ -151,19 +166,20 @@ export async function resolveMailConfig(): Promise<ResolvedMailConfig | null> {
   return null
 }
 
-async function sendViaResend(apiKey: string, from: string, message: MailMessage): Promise<void> {
+async function sendViaResend(apiKey: string, from: string, message: MailMessage, idempotencyKey?: string): Promise<void> {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       authorization: `Bearer ${apiKey}`,
       'content-type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     },
     body: JSON.stringify({ from, to: message.to, subject: message.subject, text: message.text, html: message.html }),
   })
   if (!response.ok) throw new Error(`Resend API responded with ${response.status}`)
 }
 
-export async function sendMail(message: MailMessage): Promise<MailSendResult> {
+export async function sendMail(message: MailMessage, deliveryId?: string): Promise<MailSendResult> {
   const config = await resolveMailConfig()
   if (!config) {
     console.warn(JSON.stringify({ event: 'mail_provider_unavailable' }))
@@ -171,9 +187,9 @@ export async function sendMail(message: MailMessage): Promise<MailSendResult> {
   }
   // One initial attempt plus at most one retry, then the failure is final.
   let lastError = 'unknown error'
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < (deliveryId ? 1 : 2); attempt += 1) {
     try {
-      if (config.provider === 'resend') await sendViaResend(config.apiKey, config.from, message)
+      if (config.provider === 'resend') await sendViaResend(config.apiKey, config.from, message, deliveryId)
       else await sendViaSmtp(config.smtp, { from: config.from, ...message })
       return { ok: true, provider: config.provider }
     } catch (error) {
@@ -235,7 +251,7 @@ export async function sendEmailVerificationCode(message: EmailVerificationMessag
   }
 }
 
-export async function sendTestEmail(to: string): Promise<MailSendResult> {
+export async function sendTestEmail(to: string, deliveryId?: string): Promise<MailSendResult> {
   const brand = await new PublicSiteConfigService(workerEnv.DB).mailBrand()
   const text = [
     `这是一封来自 ${brand.siteName} 的测试邮件`,
@@ -249,5 +265,5 @@ export async function sendTestEmail(to: string): Promise<MailSendResult> {
     subject: `${brand.siteName} 测试邮件 / Test email`,
     text,
     html: brandedMailHtml(brand, text),
-  })
+  }, deliveryId)
 }

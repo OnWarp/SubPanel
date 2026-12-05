@@ -1,6 +1,12 @@
 import { createFixtureAccount } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
+import approvalsMigration from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
+import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
+import { tokenDigest } from '../../../worker/mcp/oauth'
+import { app as workerApp } from '../../../worker/app'
+import { splitSqlStatements } from './d1'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 type Ticket = {
@@ -377,4 +383,243 @@ describe('notices', () => {
       'VALIDATION_FAILED',
     )
   })
+})
+
+it('separates delegated drafts from release and keeps application downloads behind permission checks', async () => {
+  const db = env.DB
+  await markModuleReady(db, ACCOUNTS_D1_READY_KEY)
+  await setupAdmin()
+  const cookie = await login()
+  await db.batch([mcpMigration, approvalsMigration].flatMap(splitSqlStatements).map(sql => db.prepare(sql)))
+  const now = Date.now()
+  const resource = 'http://127.0.0.1:49158/mcp'
+  const token = 'c'.repeat(64)
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT 'content-test', id, session_version, 'subpanel-sdk-local', ?, ?, '{"users":"all"}', ?, ? FROM users WHERE role='admin'`)
+    .bind(resource, JSON.stringify(['content.notices.create', 'content.notices.write', 'content.notices.delete', 'content.kb.write',
+      'content.kb.read', 'content.apps.read', 'content.apps.write',
+      'mail.templates.read', 'mail.templates.write', 'mail.settings.read', 'mail.settings.write',
+      'mail.broadcasts.read', 'mail.broadcasts.send', 'mail.test.send', 'audit.logs.read']), now + 300_000, now).run()
+  await db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'content-test','access',?)")
+    .bind(await tokenDigest(token), now + 300_000).run()
+
+  async function tool<T>(name: string, args: Record<string, unknown> = {}) {
+    const response = await workerApp.fetch(new Request(resource, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    }), { ...env, MCP_MAIL_RESEND_KEY_ROTATED: 'synthetic-resend-credential' })
+    expect(response.status).toBe(200)
+    return (await response.json<{ result: { structuredContent?: T; content: { text: string }[] } }>()).result
+  }
+
+  const create = { key: 'notice-1', title: '公告草稿', body: '待发布' }
+  const created = await tool<{ notice: Notice }>('notices_create', create)
+  expect(created.structuredContent?.notice.visible).toBe(false)
+  expect(await tool('notices_create', create)).toEqual(created)
+  expect(JSON.stringify(await tool('notices_create', { ...create, body: '变更' }))).toContain('IDEMPOTENCY_CONFLICT')
+  const id = created.structuredContent!.notice.id
+  const proposed = { id, visible: true }
+  const draft = await tool<{ preview: { version: string } }>('notices_update', { ...proposed, previewOnly: true })
+  expect(draft.structuredContent?.preview).toMatchObject({ before: 0, after: 1 })
+  const version = draft.structuredContent!.preview.version
+  expect(JSON.stringify(await tool('notices_update', { ...proposed, expectedVersion: version, title: '混合发布' })))
+    .toContain('VALIDATION_FAILED')
+  const released = await tool('notices_update', { ...proposed, expectedVersion: version })
+  expect(released.structuredContent).toMatchObject({ notice: { id, visible: true } })
+  expect(await (await call(cookie, 'GET', '/api/admin/notices')).json()).toMatchObject({ notices: [released.structuredContent && { id, visible: true }] })
+
+  const categoryInput = { name: '手册', key: 'category-1' }
+  const category = await tool<{ category: { id: number } }>('kb_categories_create', categoryInput)
+  expect(await tool('kb_categories_create', categoryInput)).toEqual(category)
+  const categoryId = category.structuredContent!.category.id
+  const articleInput = { categoryId, title: '文档', content: '正文', key: 'article-1' }
+  const article = await tool<{ article: { id: number; published: boolean } }>('kb_articles_create', articleInput)
+  expect(article.structuredContent?.article.published).toBe(false)
+  expect(await tool('kb_articles_create', articleInput)).toEqual(article)
+  const articleId = article.structuredContent!.article.id
+  const articlePreview = await tool<{ preview: { version: string } }>('kb_articles_update', { id: articleId, published: true, previewOnly: true })
+  expect(articlePreview.structuredContent?.preview).toMatchObject({ before: 0, after: 1 })
+  expect((await tool('kb_articles_update', { id: articleId, published: true, expectedVersion: articlePreview.structuredContent!.preview.version }))
+    .structuredContent).toMatchObject({ article: { id: articleId, published: true } })
+  expect(await (await call(cookie, 'GET', '/api/admin/kb/articles/' + articleId)).json())
+    .toEqual((await tool('kb_articles_detail', { id: articleId })).structuredContent)
+
+  const appInput = { key: 'app-1', name: '客户端', description: '', enabled: false, sortOrder: 0,
+    platforms: [{ platform: 'linux', downloadUrl: 'https://downloads.example/demo' }] }
+  const app = await tool<{ app: { id: string; platforms: { downloadPath: string }[] } }>('apps_create', appInput)
+  expect(await tool('apps_create', appInput)).toEqual(app)
+  expect(JSON.stringify(app)).not.toContain('downloads.example')
+  const { id: appId, platforms } = app.structuredContent!.app
+  const route = platforms[0].downloadPath
+  const download = (session: string) => exports.default.fetch(TEST_ORIGIN + route, withCookie(session, { redirect: 'manual' }))
+  expect((await download(cookie)).status).toBe(404)
+  const appPreview = await tool<{ preview: { revision: number } }>('apps_enabled', { id: appId, enabled: true, previewOnly: true })
+  expect(appPreview.structuredContent?.preview).toMatchObject({ before: 0, after: 1 })
+  expect((await tool('apps_enabled', { id: appId, enabled: true, expectedRevision: appPreview.structuredContent!.preview.revision }))
+    .structuredContent).toMatchObject({ app: { id: appId, enabled: true } })
+  expect((await download('')).status).toBe(401)
+  const allowed = await download(cookie)
+  expect(allowed.status).toBe(302)
+  expect(allowed.headers.get('location')).toBe('https://downloads.example/demo')
+  expect(allowed.headers.get('cache-control')).toContain('no-store')
+
+  const beforeDraftWrites = await db.prepare('SELECT coalesce(max(rowid),0) AS last FROM audit_logs').first<number>('last')
+  const categories = '/api/admin/kb/categories'
+  const categoryResponse = await call(cookie, 'POST', categories, { name: '网页临时分类' })
+  expect(categoryResponse.status).toBe(201)
+  const { category: temporaryCategory } = await categoryResponse.json<{ category: { id: number } }>()
+  const temporary = (await tool<{ category: { id: number } }>('kb_categories_create', { key: 'temporary-category', name: '委托临时分类' })).structuredContent!.category
+  expect(temporaryCategory).toMatchObject({ name: '网页临时分类' })
+  expect(temporary).toMatchObject({ name: '委托临时分类' })
+  const edit = { name: '已编辑临时分类' }
+  const edited = await call(cookie, 'PUT', categories + '/' + temporaryCategory.id, edit)
+  expect(edited.status).toBe(200)
+  expect(await edited.json()).toMatchObject({ category: edit })
+  const delegatedEdit = { name: '委托已编辑临时分类' }
+  expect((await tool('kb_categories_update', { ...delegatedEdit, id: temporary.id })).structuredContent).toMatchObject({ category: delegatedEdit })
+
+  const drafts = [
+    { path: '/api/admin/notices', name: 'notices', field: 'notice', input: { title: '用于删除的草稿', body: '测试正文' } },
+    { path: '/api/admin/kb/articles', name: 'kb_articles', field: 'article', input: { categoryId, title: '用于删除的文章', content: '测试正文' } },
+    { path: '/api/admin/apps', name: 'apps', field: 'app', input: { ...appInput, name: '用于删除的应用' } },
+  ]
+  for (const { path, name, field, input } of drafts) {
+    const webCreate = await call(cookie, 'POST', path, input)
+    expect(webCreate.status).toBe(201)
+    const webDraft = await webCreate.json<Record<string, { id: string | number }>>()
+    const draftInput = 'title' in input ? { ...input, title: '委托' + input.title } : { ...input, name: '委托' + input.name }
+    const mcpDraft = (await tool<Record<string, { id: string | number }>>(name + '_create', { ...draftInput, key: name + '-to-delete' })).structuredContent!
+    const webId = webDraft[field].id
+    const mcpId = mcpDraft[field].id
+    const expected = 'title' in input ? { title: input.title } : { name: input.name }
+    expect(webDraft).toMatchObject({ [field]: expected })
+    expect(mcpDraft).toMatchObject({ [field]: 'title' in draftInput ? { title: draftInput.title } : { name: draftInput.name } })
+
+    const { key: _draftKey, ...updateBase } = input as typeof input & { key?: string }
+    const update = 'title' in input ? { title: '更新后的草稿' } : { ...updateBase, name: '更新后的应用' }
+    const webUpdate = await call(cookie, 'PUT', path + '/' + webId, update)
+    expect(webUpdate.status).toBe(200)
+    const updatedFields = 'title' in update ? { title: update.title } : { name: update.name, enabled: false }
+    expect(await webUpdate.json()).toMatchObject({ [field]: { id: webId, ...updatedFields } })
+    expect((await tool(name + '_update', { ...update, id: mcpId })).structuredContent)
+      .toMatchObject({ [field]: { id: mcpId, ...updatedFields } })
+
+    if (name === 'apps') {
+      const webEnabled = await call(cookie, 'POST', path + '/' + webId + '/enabled', { enabled: true })
+      expect(webEnabled.status).toBe(200)
+      expect(await webEnabled.json()).toMatchObject({ app: { id: webId, enabled: true } })
+      const enabledAudits = await db.prepare(`SELECT target_id, json_extract(detail,'$.source') AS source
+        FROM audit_logs WHERE action='apps_enabled' AND target_id IN (?,?) ORDER BY source`).bind(appId, webId).all()
+      expect(enabledAudits.results).toEqual([{ target_id: appId, source: 'mcp' }, { target_id: webId, source: 'web' }])
+    }
+
+    const remove = await call(cookie, 'DELETE', path + '/' + webDraft[field].id)
+    expect(remove.status).toBe(204)
+    expect(await remove.text()).toBe('')
+    const delegatedRemove = await tool(name + '_delete', { id: mcpDraft[field].id })
+    expect(delegatedRemove.structuredContent, `${name}: ${JSON.stringify(delegatedRemove.content)}`).toEqual({ ok: true })
+  }
+  expect((await call(cookie, 'DELETE', categories + '/' + temporaryCategory.id)).status).toBe(204)
+  expect((await tool('kb_categories_delete', { id: temporary.id })).structuredContent).toEqual({ ok: true })
+  for (const action of [
+    'notices_create', 'notices_update', 'notices_delete',
+    'kb_articles_create', 'kb_articles_update', 'kb_articles_delete',
+    'apps_create', 'apps_update', 'apps_delete',
+    'kb_categories_create', 'kb_categories_delete', 'kb_categories_update',
+  ]) {
+    const writes = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+      FROM audit_logs WHERE action=? AND rowid>? ORDER BY source`).bind(action, beforeDraftWrites).all()
+    expect(writes.results, action).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  }
+
+  const templatePath = '/api/admin/mail-templates/verification'
+  const template = { subject: '新主题', body: '模板正文 {{code}}' }
+  const saved = await call(cookie, 'PUT', templatePath, template)
+  expect(saved.status).toBe(200)
+  expect((await tool('mail_templates_update', { key: 'verification', ...template })).structuredContent)
+    .toEqual(await saved.json())
+  const webTemplates = await call(cookie, 'GET', '/api/admin/mail-templates')
+  expect((await tool('mail_templates_list')).structuredContent).toEqual(await webTemplates.json())
+  expect((await call(cookie, 'DELETE', templatePath)).status).toBe(204)
+  expect((await tool('mail_templates_delete', { key: 'verification' })).structuredContent).toEqual({ ok: true })
+
+  const smtpUser = 'fixture-mail-user'
+  const password = 'synthetic-only-password'
+  const configured = await call(cookie, 'PUT', '/api/admin/system/mail', { smtpUser, smtpPassword: password })
+  expect(configured.status).toBe(200)
+  const settings = await tool('system_mail_list')
+  expect(settings.structuredContent).toMatchObject({ settings: { smtpUser: '••••••••', smtpPasswordSet: true } })
+  expect(JSON.stringify(settings)).not.toContain(password)
+  expect(JSON.stringify(settings)).not.toContain(smtpUser)
+  const webSettings = await call(cookie, 'GET', '/api/admin/system/mail')
+  const mailPayload = await webSettings.json()
+  expect(await configured.json()).toEqual(mailPayload)
+  expect(mailPayload).toMatchObject({ settings: { smtpUser, smtpPasswordSet: true } })
+
+  const resendApiKeyRef = 'MCP_MAIL_RESEND_KEY_ROTATED'
+  const updated = await tool('system_mail_update', { provider: 'resend', resendApiKeyRef })
+  expect(updated.structuredContent).toEqual({ ok: true })
+  expect(await db.prepare("SELECT value FROM system_settings WHERE key='mail_resend_api_key_ref'").first('value'))
+    .toBe(JSON.stringify(resendApiKeyRef))
+  const invalid = await tool('system_mail_update', { resendApiKeyRef: 'synthetic-resend-credential' })
+  expect(JSON.stringify(invalid)).toContain('VALIDATION_FAILED')
+  const mailAudits = await db.prepare(`SELECT detail FROM audit_logs WHERE action='system_mail_update'
+    ORDER BY json_extract(detail,'$.source')`).all<{ detail: string }>()
+  expect(mailAudits.results.map(row => JSON.parse(row.detail).source)).toEqual(['mcp', 'web'])
+  const exportedAudits = await tool('audit_logs_list', { action: 'system_mail_update' })
+  expect(exportedAudits.structuredContent).toMatchObject({ total: 2 })
+  for (const payload of [updated, invalid, mailAudits.results, exportedAudits, await tool('system_mail_list')]) {
+    expect(JSON.stringify(payload)).not.toContain('synthetic-resend-credential')
+    expect(JSON.stringify(payload)).not.toContain(password)
+  }
+
+  const body = '测试群发任务的正文'
+  await db.prepare(`INSERT INTO mail_broadcasts (id, subject, body, target, status, created_by, created_at)
+    VALUES ('read-fixture','测试',?,'all','sent','usr_1',?)`).bind(body, new Date().toISOString()).run()
+  const webHistory = await call(cookie, 'GET', '/api/admin/mail-broadcasts')
+  expect(await webHistory.json()).toMatchObject({ broadcasts: [{ id: 'read-fixture', body }] })
+  const history = await tool('mail_broadcasts_list')
+  expect(history.structuredContent).toMatchObject({ broadcasts: [{ id: 'read-fixture', status: 'sent' }] })
+  expect(JSON.stringify(history)).not.toContain(body)
+  const templateAudits = await db.prepare(`SELECT action,json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE action IN ('mail_templates_update','mail_templates_delete')
+    ORDER BY action, source`).all()
+  expect(templateAudits.results).toEqual([
+    { action: 'mail_templates_delete', source: 'mcp' }, { action: 'mail_templates_delete', source: 'web' },
+    { action: 'mail_templates_update', source: 'mcp' }, { action: 'mail_templates_update', source: 'web' },
+  ])
+
+
+  // Stage a synthetic recipient, but never run the network sender in this test.
+  await db.prepare("UPDATE users SET email='broadcast-recipient@example.com' WHERE id='usr_1'").run()
+  const send = { subject: '需要审批', body: '测试正文', target: 'all' }
+  const offer = (await tool<{ approvalId: string; count: number }>('mail_broadcasts_create', send)).structuredContent!
+  expect(offer.count).toBe(1)
+  const approvalUrl = '/api/admin/system/agent/approvals/' + offer.approvalId
+  expect(await (await call(cookie, 'GET', approvalUrl)).json())
+    .toMatchObject({ actionId: 'mail_broadcasts_create', subject: send.subject, count: 1 })
+  expect(JSON.stringify(await tool('mail_broadcasts_create', { ...send, approvalId: offer.approvalId })))
+    .toContain('APPROVAL_EXPIRED')
+  expect((await call(cookie, 'POST', approvalUrl, {})).status).toBe(200)
+  await db.prepare("UPDATE users SET email='changed-recipient@example.com' WHERE id='usr_1'").run()
+  expect(JSON.stringify(await tool('mail_broadcasts_create', { ...send, approvalId: offer.approvalId })))
+    .toContain('APPROVAL_EXPIRED')
+  const fresh = (await tool<{ approvalId: string }>('mail_broadcasts_create', send)).structuredContent!
+  expect((await call(cookie, 'POST', '/api/admin/system/agent/approvals/' + fresh.approvalId, {})).status).toBe(200)
+  const execution = { ...send, approvalId: fresh.approvalId }
+  const queued = await tool('mail_broadcasts_create', execution)
+  expect(queued.structuredContent).toMatchObject({ id: fresh.approvalId, status: 'sending', total: 1 })
+  expect(await tool('mail_broadcasts_create', execution)).toEqual(queued)
+  expect((await tool('mail_broadcasts_list', { jobId: fresh.approvalId })).structuredContent)
+    .toMatchObject({ items: [{ user_id: 'usr_1', status: 'pending' }] })
+  expect((await tool('mail_broadcasts_create', { cancelJobId: fresh.approvalId })).structuredContent)
+    .toMatchObject({ id: fresh.approvalId, failed: 1 })
+  expect((await tool('mail_broadcasts_list', { jobId: fresh.approvalId })).structuredContent)
+    .toMatchObject({ items: [{ user_id: 'usr_1', status: 'cancelled' }] })
+  expect(JSON.stringify(await tool('system_mail_update', { smtpUrlRef: 'MCP_MAIL_SMTP_URL_UNCONFIGURED' })))
+    .toContain('VALIDATION_FAILED')
+
 })

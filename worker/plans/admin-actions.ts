@@ -59,8 +59,15 @@ export const assignUserPlan = defineAdminAction({
   retry: 'idempotency_key',
   input: z.strictObject({ userId: z.string().min(1).max(512), key: z.uuid(), assignment: assignmentInput }),
   output: assignmentResult,
-  async handler({ env, principal, grantId, grantRevision, requestId, userScope, recordActivity }, { userId, key, assignment }) {
+  async handler({ env, principal, grantId, grantRevision, requestId, userScope, recordActivity, capture, webInput }, { userId, key, assignment }) {
     if (userScope !== 'all' && !userScope.includes(userId)) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
+    if (!grantId) {
+      const { planId, ...input } = assignment
+      const result = await assignPlan(env, typeof webInput === 'string' ? webInput : userId, planId, input, principal.id, undefined, recordActivity,
+        { auditDetail: { source: 'web', requestId }, statements: () => [] })
+      capture?.(result)
+      return publicAssignment(result.instance)
+    }
     if (assignment.idempotencyKey !== undefined) throw apiError(400, 'VALIDATION_FAILED', '请使用外层重试键')
     const { planId, ...input } = assignment
     const actionId = 'user_plan_assign'
@@ -122,12 +129,14 @@ export const previewPlanDefinition = defineAdminAction({
   retry: 'safe',
   input: z.strictObject({ planId: z.string() }),
   output: previewResult,
-  async handler({ env, userScope }, { planId }) {
+  async handler({ env, userScope, grantId, capture }, { planId }) {
     if (userScope !== 'all') throw apiError(403, 'FORBIDDEN', '操作未获授权')
     try {
-      return await previewSavedDefinition(env.DB, planId)
+      const result = await previewSavedDefinition(env.DB, planId)
+      if (!grantId) capture?.(result)
+      return result
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', error.message)
+      if (grantId && error instanceof ApiError && error.status === 404) throw apiError(404, 'OBJECT_NOT_FOUND', error.message)
       throw error
     }
   },

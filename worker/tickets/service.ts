@@ -62,7 +62,7 @@ async function requireOwnTicket(env: TicketsEnv, id: number, userId: string): Pr
   return ticket
 }
 
-async function requireNotice(env: TicketsEnv, id: number): Promise<Notice> {
+export async function requireNotice(env: TicketsEnv, id: number): Promise<Notice> {
   const notice = await getNoticeById(env.DB, id)
   if (!notice) throw new TicketError(404, 'NOTICE_NOT_FOUND', '公告不存在')
   return notice
@@ -180,7 +180,9 @@ export async function listAllNotices(env: TicketsEnv): Promise<Notice[]> {
   return listNotices(env.DB, { visibleOnly: false })
 }
 
-export async function createNotice(env: TicketsEnv, input: CreateNoticeInput): Promise<Notice> {
+export async function createNotice(env: TicketsEnv, input: CreateNoticeInput,
+  transaction?: Parameters<typeof insertNotice>[3],
+): Promise<Notice> {
   const now = nowIso()
   const id = await insertNotice(env.DB, {
     title: input.title,
@@ -188,7 +190,7 @@ export async function createNotice(env: TicketsEnv, input: CreateNoticeInput): P
     sortOrder: input.sortOrder ?? 0,
     visible: input.visible ?? true,
     publishedAt: input.publishedAt ?? now,
-  }, now)
+  }, now, transaction)
   return requireNotice(env, id)
 }
 
@@ -196,20 +198,22 @@ export async function updateNotice(
   env: TicketsEnv,
   id: number,
   input: UpdateNoticeInput,
+  transaction?: Parameters<typeof updateNoticeFields>[4],
 ): Promise<Notice> {
   const notice = await requireNotice(env, id)
-  await updateNoticeFields(env.DB, id, {
+  const updated = await updateNoticeFields(env.DB, id, {
     title: input.title ?? notice.title,
     body: input.body ?? notice.body,
     sortOrder: input.sortOrder ?? notice.sortOrder,
     visible: input.visible ?? notice.visible,
     publishedAt: input.publishedAt ?? notice.publishedAt,
-  }, nowIso())
+  }, nowIso(), transaction)
+  if (!updated) throw new TicketError(409, 'VERSION_CONFLICT', '公告已更新，请刷新后重试')
   return requireNotice(env, id)
 }
 
-export async function deleteNotice(env: TicketsEnv, id: number): Promise<void> {
-  if (!(await deleteNoticeById(env.DB, id))) {
+export async function deleteNotice(env: TicketsEnv, id: number, before?: D1PreparedStatement[], after?: D1PreparedStatement): Promise<void> {
+  if (!(await deleteNoticeById(env.DB, id, before, after))) {
     throw new TicketError(404, 'NOTICE_NOT_FOUND', '公告不存在')
   }
 }

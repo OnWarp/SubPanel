@@ -493,3 +493,35 @@ it('requires a separate administrator approval for the exact maintenance change'
   expect(await db.prepare("SELECT detail FROM audit_logs WHERE action='site.settings.update'").first())
     .toMatchObject({ detail: expect.stringContaining('"source":"mcp"') })
 })
+it('purges a recycled user immediately from the web entry and through approval from MCP', async () => {
+  const cookie = await login()
+  const deleteUser = (id: string) => exports.default.fetch(TEST_ORIGIN + '/api/admin/users/' + id,
+    withCookie(cookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }))
+  const webUser = await fixtureUser('purge-web')
+  expect((await deleteUser(webUser)).status).toBe(200)
+  const web = await exports.default.fetch(TEST_ORIGIN + '/api/admin/users/' + webUser + '/purge',
+    withCookie(cookie, jsonRequest({}, { method: 'POST', headers: { origin: TEST_ORIGIN } })))
+  expect(web.status).toBe(200)
+  expect(await web.json()).toEqual({ purged: true, userId: webUser })
+  expect(await db.prepare('SELECT 1 FROM users WHERE id=?').bind(webUser).first()).toBeNull()
+
+  const mcpUser = await fixtureUser('purge-mcp')
+  expect((await deleteUser(mcpUser)).status).toBe(200)
+  const preview = await result(await call('user_purge', { userId: mcpUser }))
+  expect(preview.structuredContent).toMatchObject({ state: 'approval_required', userId: mcpUser })
+  const approvalId = String(preview.structuredContent?.approvalId)
+  expect(await db.prepare('SELECT 1 FROM users WHERE id=?').bind(mcpUser).first()).not.toBeNull()
+  const approvalPath = TEST_ORIGIN + '/api/admin/system/agent/approvals/' + approvalId
+  expect((await exports.default.fetch(approvalPath, withCookie(cookie))).status).toBe(200)
+  expect((await exports.default.fetch(approvalPath,
+    withCookie(cookie, jsonRequest({}, { method: 'POST', headers: { origin: TEST_ORIGIN } })))).status).toBe(200)
+  const queued = await result(await call('user_purge', { userId: mcpUser, approvalId }))
+  expect(queued.structuredContent).toEqual({ state: 'queued', approvalId, userId: mcpUser })
+  expect(await db.prepare('SELECT 1 FROM users WHERE id=?').bind(mcpUser).first()).toBeNull()
+  expect((await result(await call('user_purge', { userId: mcpUser, approvalId }))).content?.[0].text)
+    .toContain('OBJECT_NOT_FOUND')
+
+  const audit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE action='user.purge' AND target_id=?`).bind(mcpUser).all()
+  expect(audit.results).toEqual([{ source: 'mcp' }])
+})

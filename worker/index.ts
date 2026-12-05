@@ -1,4 +1,5 @@
 import { AssetService } from './site/asset-service.js'
+import { processMailJobs } from './admin/mail-jobs.js'
 import { runMcpCleanup } from './mcp/cleanup.js'
 import { handleRefreshQueue } from './catalog/refresh-queue.js'
 import { deliverNotifications } from './notifications/delivery.js'
@@ -12,6 +13,7 @@ const worker = {
   fetch: app.fetch,
   queue: handleRefreshQueue,
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(processMailJobs(env.DB).catch(() => console.warn('admin_mail_dispatch_failed')))
     ctx.waitUntil(deliverNotifications(env).catch(() => console.warn('notification_dispatch_failed')))
     ctx.waitUntil(expireInvitations(env.DB).catch(() => console.warn('plan_membership_expiry_failed')))
     ctx.waitUntil(runAssignments(env).catch(() => console.warn('plan_assignment_runner_failed')))

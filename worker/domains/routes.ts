@@ -1,3 +1,7 @@
+import { domainPatch, proofSchema } from './admin-schemas.js'
+import { domainsList, domainsCreate, domainsUpdate, domainsDelete, domainsChallenge, domainsVerify, domainsPrimary, platformsList, platformsUpdate } from './admin-actions.js'
+import { domainRestrictionUpdate } from '../accounts/registration-actions.js'
+import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { z } from 'zod'
@@ -5,30 +9,14 @@ import type { AppEnv } from '../app-env.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { readJson } from '../platform/http.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
-import { logAudit } from '../admin/audit.js'
-import {
-  DomainService,
-  getDomainRestrictionEnabled,
-  putDomainRestrictionEnabled,
-  type AccessScope,
-  type DomainBinding,
-  type DomainKind,
-} from './domain-service.js'
-import { listEnabledPlatforms, listPlatformSettings, updatePlatformSettings } from './service.js'
+import { type DomainKind } from './domain-service.js'
+import { listEnabledPlatforms, validatePlatformEntries } from './service.js'
 import { requestHost } from './host-gate.js'
-import { executeWebAction } from '../admin/actions/web.js'
 import { checkDomain, configureDomains, platformInventory, removalTicket, retireDomain } from './configuration-admin-actions.js'
 import { configurationSchema } from './admin-contract.js'
 import { platformDomainAdapter } from './platform-adapter.js'
 import { DOMAIN_VERIFY_PATH } from './verification-contract.js'
-import {
-  allowDomainProbe,
-  createDomainProof,
-  getOrCreateInstanceId,
-  issueDomainChallenge,
-  verifyDomain,
-  type ChallengeMethod,
-} from './verification.js'
+import { allowDomainProbe, createDomainProof, getOrCreateInstanceId } from './verification.js'
 
 function kindFromParam(c: Context<AppEnv>): DomainKind {
   const kind = c.req.param('kind')
@@ -47,11 +35,10 @@ const createDomainSchema = z.object({
   note: z.string().max(200).optional(),
 }).strict()
 
-const patchDomainSchema = z.object({
-  note: z.string().max(200).optional(),
-  enabled: z.boolean().optional(),
+const patchDomainSchema = z.strictObject({
+  ...domainPatch.shape,
   accessScope: z.enum(['panel', 'subscription', 'both']).optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, 'At least one field is required')
+}).refine((value) => Object.keys(value).length > 0, 'At least one field is required')
 
 const challengeBodySchema = z.object({
   method: z.enum(['http', 'dns_txt', 'platform']).optional(),
@@ -85,31 +72,12 @@ const platformSettingsSchema = z.object({
 
 export const adminDomainRoutes = new Hono<AppEnv>()
 
-function auditDomain(c: Context<AppEnv>, action: string, before: DomainBinding | null, after: DomainBinding | null,
-  detail: Record<string, unknown> = {}) {
-  const domain = after ?? before!
-  return logAudit(c.env.DB, c.get('principal').id, `domain.${action}`, 'domain_binding', domain.id, {
-    purpose: domain.purpose, hostname: domain.hostname, before, after, ...detail,
-  })
-}
-
 adminDomainRoutes.get('/system/domains', async (c) => {
   const purpose = c.req.query('purpose')
-  const service = new DomainService(c.env.DB)
-  if (purpose !== undefined) {
-    if (purpose !== 'panel' && purpose !== 'subscription') throw apiError(400, 'REQUEST_INVALID', '域名用途无效')
-    return c.json({ domains: await service.list(purpose) })
+  if (purpose !== undefined && purpose !== 'panel' && purpose !== 'subscription') {
+    throw apiError(400, 'REQUEST_INVALID', '域名用途无效')
   }
-  const [panel, subscription, restrictionEnabled] = await Promise.all([
-    service.list('panel'), service.list('subscription'), getDomainRestrictionEnabled(c.env.DB),
-  ])
-  return c.json({
-    panel,
-    subscription,
-    primaryPanelDomainId: panel.find(domain => domain.isPrimary)?.id ?? null,
-    primarySubscriptionDomainId: subscription.find(domain => domain.isPrimary)?.id ?? null,
-    restrictionEnabled,
-  })
+  return c.json(await executeWebAction(c, domainsList, { purpose }))
 })
 
 adminDomainRoutes.get('/system/domains/platform-inventory', async (c) =>
@@ -122,78 +90,42 @@ adminDomainRoutes.post('/system/domains/:kind', async (c) => {
   const purpose = kindFromParam(c)
   const input = await readJson(c, createDomainSchema)
   if (typeof input.hostname !== 'string') throw apiError(400, 'INVALID_HOSTNAME', '域名格式无效')
-  const domain = await new DomainService(c.env.DB).create(purpose, { ...input, hostname: input.hostname })
-  await auditDomain(c, 'create', null, domain)
-  return c.json({ domain }, 201)
+  return c.json(await executeWebAction(c, domainsCreate, { ...input, purpose, key: crypto.randomUUID() }), 201)
 })
 
-adminDomainRoutes.patch('/system/domains/:kind/:id', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const input = await readJson(c, patchDomainSchema)
-  const service = new DomainService(c.env.DB)
-  const before = await service.get(purpose, id)
-  if (input.accessScope) await service.setAccessScope(purpose, id, input.accessScope as AccessScope)
-  const hasBindingPatch = input.note !== undefined || input.enabled !== undefined
-  const result = hasBindingPatch
-    ? await service.update(purpose, id, { note: input.note, enabled: input.enabled })
-    : { domain: await service.get(purpose, id), autoPrimary: false as const, warning: undefined }
-  await auditDomain(c, 'update', before, result.domain, { autoPrimary: result.autoPrimary, warning: result.warning })
-  return c.json(result)
+adminDomainRoutes.patch('/system/domains/:kind/:id', async c => {
+  const { accessScope, ...patch } = await readJson(c, patchDomainSchema)
+  return c.json(await executeWebAction(c, domainsUpdate, {
+    purpose: kindFromParam(c), id: domainIdFromParam(c), ...patch,
+  }, undefined, undefined, undefined, { accessScope }))
 })
 
-adminDomainRoutes.delete('/system/domains/:kind/:id', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const service = new DomainService(c.env.DB)
-  const before = await service.get(purpose, id)
+adminDomainRoutes.delete('/system/domains/:kind/:id', async c => {
   const ticket = wantsJson(c) ? (await readJson(c, removalBodySchema)).ticket : undefined
   const { sessionKey } = await readCryptoMaterial(c.env.DATA, c.env)
-  await service.delete(purpose, id, {
-    requestHost: await requestHost(c),
-    ticket,
-    adminId: c.get('principal').id,
-    sessionKey,
-  })
-  await auditDomain(c, 'delete', before, null)
+  await executeWebAction(c, domainsDelete, { purpose: kindFromParam(c), id: domainIdFromParam(c) },
+    undefined, undefined, undefined, { requestHost: await requestHost(c), ticket, adminId: c.get('principal').id, sessionKey })
   return c.body(null, 204)
 })
 
-adminDomainRoutes.post('/system/domains/:kind/:id/challenge', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const domain = await new DomainService(c.env.DB).get(purpose, id)
-  let method: ChallengeMethod = 'http'
-  if (wantsJson(c)) {
-    const body = await readJson(c, challengeBodySchema)
-    if (body.method) method = body.method
-  }
-  const challenge = await issueDomainChallenge(c.env.DB, purpose, id, method)
-  await auditDomain(c, 'challenge', domain, domain, { expiresAt: challenge.expiresAt, challengeId: challenge.challengeId })
-  return c.json({ challenge }, 200, { 'Cache-Control': 'no-store' })
+adminDomainRoutes.post('/system/domains/:kind/:id/challenge', async c => {
+  const { method } = wantsJson(c) ? await readJson(c, challengeBodySchema) : {}
+  return c.json(await executeWebAction(c, domainsChallenge, {
+    purpose: kindFromParam(c), id: domainIdFromParam(c), key: crypto.randomUUID(),
+  }, undefined, undefined, undefined, method), 200, { 'Cache-Control': 'no-store' })
 })
 
-const challengeIdSchema = z.uuid()
-const proofSchema = z.object({
-  version: z.literal(1),
-  hostname: z.string().min(1).max(253),
-  challengeId: challengeIdSchema,
-  expiresAt: z.iso.datetime(),
-  instanceId: z.string().min(1).max(128),
-  signature: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
-}).strict()
 const verifySchema = z.union([
   z.object({ proof: proofSchema }).strict(),
-  z.object({ challengeId: challengeIdSchema, reason: z.literal('PROBE_FAILED') }).strict(),
+  z.object({ challengeId: z.uuid(), reason: z.literal('PROBE_FAILED') }).strict(),
 ])
 const malformedProofSchema = z.object({
-  proof: z.object({ challengeId: challengeIdSchema }),
+  proof: z.object({ challengeId: z.uuid() }),
 })
 
 adminDomainRoutes.post('/system/domains/:kind/:id/verify', async (c) => {
   const purpose = kindFromParam(c)
   const id = domainIdFromParam(c)
-  const before = await new DomainService(c.env.DB).get(purpose, id)
   const raw = await readJson(c, z.unknown()).catch((error: unknown) => {
     if (error instanceof ApiError && error.code === 'INVALID_JSON') return null
     throw error
@@ -202,16 +134,9 @@ adminDomainRoutes.post('/system/domains/:kind/:id/verify', async (c) => {
   const malformed = malformedProofSchema.safeParse(raw)
   const input = parsed.success ? parsed.data : { challengeId: malformed.data?.proof.challengeId }
   const adapter = platformDomainAdapter(platformEnv(c.env))
-  const { domain, failure } = await verifyDomain(c.env, purpose, id, input, {
-    confirmPlatform: async (hostname) => {
-      if (!adapter.available) return false
-      const names = await adapter.listHostnames()
-      return names.includes(hostname.toLowerCase())
-    },
-  })
-  await auditDomain(c, 'verify', before, domain)
-  if (failure) throw apiError(422, 'VERIFY_FAILED', '域名验证失败', { reason: failure })
-  return c.json({ domain })
+  return c.json(await executeWebAction(c, domainsVerify, { purpose, id, ...input }, undefined, undefined, undefined, {
+    confirmPlatform: async (hostname: string) => adapter.available && (await adapter.listHostnames()).includes(hostname),
+  }))
 })
 
 adminDomainRoutes.post('/system/domains/:kind/:id/check', async (c) =>
@@ -223,35 +148,18 @@ adminDomainRoutes.post('/system/domains/:kind/:id/removal-ticket', async (c) =>
 adminDomainRoutes.post('/system/domains/:kind/:id/retire', async (c) =>
   c.json(await executeWebAction(c, retireDomain, { purpose: kindFromParam(c), id: domainIdFromParam(c) })))
 
-adminDomainRoutes.post('/system/domains/:kind/:id/primary', async (c) => {
-  const purpose = kindFromParam(c)
-  const id = domainIdFromParam(c)
-  const service = new DomainService(c.env.DB)
-  const [before, previousPrimary] = await Promise.all([service.get(purpose, id), service.getPrimary(purpose)])
-  const domain = await service.setPrimary(purpose, id)
-  await auditDomain(c, 'primary', before, domain, { previousPrimary })
-  return c.json({ domain, refreshList: true })
-})
+adminDomainRoutes.post('/system/domains/:kind/:id/primary', async c =>
+  c.json(await executeWebAction(c, domainsPrimary, { purpose: kindFromParam(c), id: domainIdFromParam(c) })))
 
-adminDomainRoutes.put('/system/domain-restriction', async (c) => {
-  const { enabled } = await readJson(c, restrictionSchema)
-  const before = await getDomainRestrictionEnabled(c.env.DB)
-  await putDomainRestrictionEnabled(c.env.DB, enabled)
-  await logAudit(c.env.DB, c.get('principal').id, 'domain.restriction', 'domain_restriction', null, {
-    before: { enabled: before }, after: { enabled },
-  })
-  return c.json({ enabled })
-})
+adminDomainRoutes.put('/system/domain-restriction', async c =>
+  c.json(await executeWebAction(c, domainRestrictionUpdate, await readJson(c, restrictionSchema))))
 
-adminDomainRoutes.get('/system/subscription-platforms', async (c) => {
-  const platforms = await listPlatformSettings(c.env.DB)
-  return c.json({ platforms })
-})
+adminDomainRoutes.get('/system/subscription-platforms', async c =>
+  c.json(await executeWebAction(c, platformsList, {})))
 
-adminDomainRoutes.put('/system/subscription-platforms', async (c) => {
-  const input = await readJson(c, platformSettingsSchema)
-  const platforms = await updatePlatformSettings(c.env.DB, input.platforms)
-  return c.json({ platforms })
+adminDomainRoutes.put('/system/subscription-platforms', async c => {
+  const { platforms } = await readJson(c, platformSettingsSchema)
+  return c.json(await executeWebAction(c, platformsUpdate, { platforms: validatePlatformEntries(platforms) }))
 })
 
 export const userDomainRoutes = new Hono<AppEnv>()

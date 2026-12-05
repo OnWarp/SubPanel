@@ -41,13 +41,19 @@ export async function readApps(env: DataEnv): Promise<AppsSnapshot> {
   return readAppsKv(env.DATA)
 }
 
+export type AppsWriteStatements = (next: AppsSnapshot) => D1PreparedStatement[]
+
 export async function writeApps(
   env: DataEnv,
   snapshot: AppsSnapshot,
   now = new Date().toISOString(),
+  statements?: AppsWriteStatements,
 ): Promise<AppsSnapshot> {
   const next = prepareAppsWrite(snapshot, now)
-  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) await persistAppsSnapshot(env.DB, next)
-  else await env.DATA.put(APPS_KEY, JSON.stringify(next))
+  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) await persistAppsSnapshot(env.DB, next, statements?.(next), statements ? snapshot.revision : undefined)
+  else {
+    await env.DATA.put(APPS_KEY, JSON.stringify(next))
+    if (statements) await env.DB.batch(statements(next))
+  }
   return next
 }

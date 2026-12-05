@@ -2,11 +2,19 @@ import { applyD1Migrations } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import registrationSql from '../../../migrations/0005_registration.sql?raw'
+import auditSql from '../../../migrations/0010_stage3_admin.sql?raw'
+import entitlementsSql from '../../../migrations/0008_entitlements.sql?raw'
+import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
+import tasksMigration from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
+import navMigration from '../../../migrations/0048_user_mobile_navigation.sql?raw'
+import shortcutsMigration from '../../../migrations/0049_home_shortcuts.sql?raw'
+import { tokenDigest } from '../../../worker/mcp/oauth'
+import { hashToken } from '../../../worker/platform/crypto'
 import { clearAccountsStorage } from '../../../worker/accounts/d1-repository'
 import { setEmailVerificationDeliverer } from '../../../worker/accounts/email'
 import { ACCOUNTS_D1_READY_KEY, deleteSettings, markModuleReady } from '../../../worker/db/module-switch'
 import { putRegistrationMode, REGISTRATION_MODE_KEY } from '../../../worker/db/settings-repository'
-import { domainBindingsMigration, domainsMigration, emailVerificationPurposeMigration, initMigration, siteDomainsP1Migration, softDeleteMigration, splitSqlStatements, userProfilesMigration } from './d1'
+import { domainBindingsMigration, domainsMigration, emailVerificationPurposeMigration, initMigration, platformRendererMigration, siteDomainsP1Migration, softDeleteMigration, splitSqlStatements, userProfilesMigration } from './d1'
 import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch(`${TEST_ORIGIN}${path}`, init)
@@ -22,7 +30,10 @@ beforeEach(async () => {
   await resetData()
   await applyD1Migrations(env.DB, [
     initMigration, emailVerificationPurposeMigration, softDeleteMigration, registrationMigration,
-    domainsMigration, domainBindingsMigration, siteDomainsP1Migration, userProfilesMigration,
+    domainsMigration,
+    { name: '0008_entitlements.sql', queries: splitSqlStatements(entitlementsSql) },
+    { name: '0010_stage3_admin.sql', queries: splitSqlStatements(auditSql) },
+    domainBindingsMigration, siteDomainsP1Migration, platformRendererMigration, userProfilesMigration,
   ])
   // Redemptions reference users and invite codes, so they go first.
   await env.DB.prepare('DELETE FROM invite_code_redemptions').run()
@@ -218,6 +229,7 @@ describe('email domain whitelist', () => {
 
     const added = await fetchApi('/api/admin/email-domains', withCookie(adminCookie, jsonRequest({ domain: 'Example.com' })))
     expect(added.status).toBe(201)
+    expect(await added.json()).toEqual({ domain: 'example.com' })
     const duplicate = await fetchApi('/api/admin/email-domains', withCookie(adminCookie, jsonRequest({ domain: 'example.com' })))
     expect(duplicate.status).toBe(409)
     const listed = await fetchApi('/api/admin/email-domains', withCookie(adminCookie))
@@ -237,6 +249,12 @@ describe('email domain whitelist', () => {
       withCookie(adminCookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }),
     )
     expect(missing.status).toBe(404)
+    const audits = await env.DB.prepare(`SELECT action, json_extract(detail, '$.source') AS source
+      FROM audit_logs WHERE target_id='example.com' ORDER BY action`).all()
+    expect(audits.results).toEqual([
+      { action: 'email_domains_create', source: 'web' },
+      { action: 'email_domains_delete', source: 'web' },
+    ])
   })
 
   it('rejects whitelist changes from non-admins', async () => {
@@ -527,4 +545,200 @@ describe('legacy invitation compatibility', () => {
     expect((await register({ username: 'another', password: PASSWORD, email: 'another@example.com', inviteCode: token })).status).toBe(409)
     expect((await fetchApi(`/api/invites/${token}`, jsonRequest({ password: PASSWORD }))).status).toBe(410)
   })
+})
+
+
+it('issues invitations through both entries with one audit and one-time panel delivery', async () => {
+  await setupAdmin()
+  const cookie = await login()
+  const web = await adminInvitations(cookie, { type: 'multi', maxUses: 2 })
+  expect(web.status).toBe(201)
+  const { invitations } = await web.json<{ invitations: { id: string; code: string; link: string }[] }>()
+  expect(invitations).toEqual([expect.objectContaining({ type: 'multi', maxUses: 2, expiresAt: null })])
+  expect(invitations[0].link).toContain(invitations[0].code)
+
+  const db = env.DB
+  for (const migration of [mcpMigration, tasksMigration, navMigration, shortcutsMigration]) {
+    await db.batch(splitSqlStatements(migration).map(sql => db.prepare(sql)))
+  }
+  const now = Date.now()
+  const grant = 'registration-test'
+  const bearer = 'a'.repeat(64)
+  const resource = 'http://127.0.0.1:49158/mcp'
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT ?, id, session_version, 'subpanel-sdk-local', ?, ?, '{"users":"all"}', ?, ? FROM users WHERE role='admin'`)
+    .bind(grant, resource, JSON.stringify(['invitations.create', 'invitations.create_24h',
+      'invitations.disable', 'invitations.delete_permanent', 'registration.email_domains.create',
+      'registration.email_domains.delete', 'registration.mode.write', 'registration.domain_restriction.write', 'domains.read', 'site_settings.read', 'content.app_downloads.read', 'content.app_downloads.write',
+      'content.user_navigation.read', 'content.user_navigation.write', 'content.home_shortcuts.read',
+      'content.home_shortcuts.write', 'content.subscription_platforms.read', 'content.subscription_platforms.write']), now + 300_000, now).run()
+  await db.prepare('INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,?,?,?)')
+    .bind(await tokenDigest(bearer), grant, 'access', now + 300_000).run()
+
+  async function call<T>(name: string, args: Record<string, unknown>) {
+    const response = await exports.default.fetch(resource, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name, arguments: args } }),
+    })
+    expect(response.status).toBe(200)
+    return (await response.json<{ result: { structuredContent?: T; content: { text: string }[] } }>()).result
+  }
+
+  const issue = (maxUses: number) => call<{
+    deliveryId: string; invitations: { id: string; type: string; maxUses: number }[]
+  }>('invitations_create', { key: 'issue-1', type: 'multi', maxUses })
+  const [first, retry] = await Promise.all([issue(2), issue(2)])
+  expect(retry).toEqual(first)
+  const result = first.structuredContent!
+  expect(result.invitations).toEqual([expect.objectContaining({ type: 'multi', maxUses: 2 })])
+  expect(JSON.stringify(await issue(3))).toContain('IDEMPOTENCY_CONFLICT')
+
+  const path = '/api/admin/plan-deliveries/' + result.deliveryId
+  const storedPayload = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?')
+    .bind(result.deliveryId).first<string>('payload')
+  expect(JSON.parse(storedPayload!)).toMatchObject({ encrypted: { algorithm: 'AES-GCM' } })
+  const delivery = await fetchApi(path, withCookie(cookie))
+  expect(delivery.status).toBe(200)
+  const { codes } = await delivery.json<{ codes: { id: string; code: string; link: string }[] }>()
+  expect(codes[0].id).toBe(result.invitations[0].id)
+  expect(codes[0].link).toContain(codes[0].code)
+  expect(storedPayload).not.toContain(codes[0].code)
+  expect(JSON.stringify(first)).not.toContain(codes[0].code)
+  expect(await db.prepare('SELECT token_hash FROM invite_codes WHERE id=?').bind(codes[0].id).first('token_hash'))
+    .toBe(await hashToken(codes[0].code))
+  expect(await countRows('invite_codes')).toBe(2)
+  expect((await fetchApi(path, withCookie(cookie))).status).toBe(409)
+  expect(await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?')
+    .bind(result.deliveryId).first('payload')).toBe('null')
+
+  const audits = await db.prepare("SELECT detail FROM audit_logs WHERE action='invitations_create' AND target_id IN (?, ?)")
+    .bind(invitations[0].id, result.invitations[0].id).all<{ detail: string }>()
+  expect(audits.results.map(row => JSON.parse(row.detail).source).sort()).toEqual(['mcp', 'web'])
+  expect(JSON.stringify(audits.results)).not.toContain(codes[0].code)
+  expect(JSON.stringify(audits.results)).not.toContain(invitations[0].code)
+
+  const admin = (path: string, method: string, body: unknown = {}) => fetchApi('/api/admin' + path,
+    withCookie(cookie, method === 'DELETE' || method === 'GET'
+      ? { method, headers: { origin: TEST_ORIGIN } } : jsonRequest(body, { method })))
+  const compare = async (path: string, method: string, action: string,
+    webInput: unknown, toolInput: Record<string, unknown>, expected: Record<string, unknown>, status = 200) => {
+    const webResult = await admin(path, method, webInput)
+    expect(webResult.status).toBe(status)
+    if (status !== 204) expect(await webResult.json()).toEqual(expected)
+    const result = await call(action, toolInput)
+    expect(result.structuredContent).toEqual(status === 204 ? { ok: true } : expected)
+  }
+
+  await compare('/system/registration', 'PUT', 'system_registration_update', { mode: 'invite' }, { mode: 'invite' }, { mode: 'invite' })
+  await compare('/system/domain-restriction', 'PUT', 'system_domain_restriction_update', { enabled: false }, { enabled: false }, { enabled: false })
+  const addDomain = await admin('/email-domains', 'POST', { domain: 'web-registration.example' })
+  expect(addDomain.status).toBe(201)
+  expect(await addDomain.json()).toEqual({ domain: 'web-registration.example' })
+  expect((await call('email_domains_create', { domain: 'agent-registration.example', key: 'domain-1' })).structuredContent)
+    .toEqual({ domain: 'agent-registration.example' })
+  await compare('/email-domains/web-registration.example', 'DELETE', 'email_domains_delete',
+    undefined, { domain: 'agent-registration.example' }, {}, 204)
+
+  const legacy = await admin('/invites', 'POST')
+  expect(legacy.status).toBe(201)
+  const { invite } = await legacy.json<{ invite: { id: string; code: string; maxUses: number; type: string } }>()
+  const compat = (await call<{ invitations: { id: string; type: string; maxUses: number }[] }>(
+    'invites_create', { key: 'compat-1' })).structuredContent!
+  expect(compat.invitations[0]).toMatchObject({ type: invite.type, maxUses: invite.maxUses })
+  await compare('/invites/' + invite.id, 'DELETE', 'invites_delete', undefined, { id: compat.invitations[0].id }, {}, 204)
+
+  const webId = invitations[0].id
+  const mcpId = codes[0].id
+  await compare('/invitations/' + webId, 'DELETE', 'invitations_delete', undefined, { id: mcpId }, {}, 204)
+  const purge = 'invitations_delete_permanent'
+  expect(JSON.stringify(await call(purge, { id: mcpId, confirmed: true }))).toContain('VALIDATION_FAILED')
+  const preview = (await call<{ approvalId: string }>(purge, { id: mcpId })).structuredContent!
+  expect(preview).toMatchObject({ state: 'approval_required', id: mcpId, approvalUrl: expect.stringContaining(preview.approvalId) })
+  const approvalPath = '/system/agent/approvals/' + preview.approvalId
+  expect(JSON.stringify(await call(purge, { id: mcpId, approvalId: preview.approvalId }))).toContain('APPROVAL_EXPIRED')
+  const view = await admin(approvalPath, 'GET')
+  expect(view.status).toBe(200)
+  expect(await view.json()).toMatchObject({ actionId: purge, targetId: mcpId })
+  expect((await admin(approvalPath, 'POST')).status).toBe(200)
+  expect(JSON.stringify(await call(purge, { id: webId, approvalId: preview.approvalId }))).toContain('APPROVAL_EXPIRED')
+  await db.prepare('UPDATE invite_codes SET max_uses=3 WHERE id=?').bind(mcpId).run()
+  expect(JSON.stringify(await call(purge, { id: mcpId, approvalId: preview.approvalId }))).toContain('APPROVAL_EXPIRED')
+  const fresh = (await call<{ approvalId: string }>(purge, { id: mcpId })).structuredContent!
+  expect((await admin('/system/agent/approvals/' + fresh.approvalId, 'POST')).status).toBe(200)
+  expect((await admin('/invitations/' + webId + '/delete', 'POST')).status).toBe(204)
+  expect((await call(purge, { id: mcpId, approvalId: fresh.approvalId })).structuredContent).toEqual({ state: 'deleted', id: mcpId })
+  expect(JSON.stringify(await call(purge, { id: mcpId, approvalId: fresh.approvalId }))).toContain('APPROVAL_EXPIRED')
+  expect(await db.prepare('SELECT count(*) AS count FROM invite_codes WHERE id IN (?, ?)').bind(webId, mcpId).first('count')).toBe(0)
+  const writes = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source, count(*) AS count
+    FROM audit_logs WHERE rowid > (SELECT min(rowid) FROM audit_logs WHERE action='invitations_create' AND target_id=?)
+    AND action IN ('invitations_delete_permanent','invitations_delete','invites_delete','invites_create',
+      'email_domains_create','email_domains_delete','system_registration_update','domain.restriction')
+    GROUP BY action, source ORDER BY action, source`).bind(webId).all<{ action: string; source: string; count: number }>()
+  expect(writes.results).toHaveLength(16)
+  for (const row of writes.results) {
+    expect(row.count).toBe(1)
+    expect(['web', 'mcp']).toContain(row.source)
+  }
+
+
+  await compare('/system/app-downloads', 'PUT', 'system_app_downloads_update',
+    { enabled: false }, { enabled: false }, { enabled: false })
+  const downloadsAudit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+    FROM audit_logs WHERE action='put.system.app-downloads' ORDER BY source`).all()
+  expect(downloadsAudit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+
+  for (const [path, tool, items] of [
+    ['/system/user-navigation', 'system_user_navigation_update', ['home', 'me']],
+    ['/system/home-shortcuts', 'system_home_shortcuts_update', []],
+  ] as const) {
+    const first = await admin(path, 'PUT', { expectedRevision: 0, items })
+    expect(first.status).toBe(200)
+    const web = await first.json<{ revision: number }>()
+    expect(web).toMatchObject({ revision: 1, items })
+    const delegated = await call(tool, { expectedRevision: 1, items })
+    expect(delegated.structuredContent).toEqual({ ...web, revision: 2 })
+    expect((await (await admin(path, 'GET')).json())).toEqual(delegated.structuredContent)
+    expect((await call(tool, { expectedRevision: 1, items })).structuredContent).toBeUndefined()
+  }
+  const platforms = { platforms: [{ platform: 'auto', displayName: '自动', enabled: true, sortOrder: 0, renderer: 'auto' }] }
+  await compare('/system/subscription-platforms', 'PUT', 'system_subscription_platforms_update',
+    platforms, platforms, platforms)
+  for (const setting of ['user-navigation', 'home-shortcuts', 'subscription-platforms']) {
+    const audits = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
+      FROM audit_logs WHERE action=? ORDER BY source`).bind('put.system.' + setting).all()
+    expect(audits.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  }
+
+  for (const [path, name, input] of [
+    ['/system/domains', 'system_domains_list', {}],
+    ['/system/domains?purpose=panel', 'system_domains_list', { purpose: 'panel' }],
+    ['/site/settings', 'site_settings_list', {}],
+    ['/system/app-downloads', 'system_app_downloads_list', {}],
+    ['/system/home-shortcuts', 'system_home_shortcuts_list', {}],
+    ['/system/user-navigation', 'system_user_navigation_list', {}],
+    ['/system/subscription-platforms', 'system_subscription_platforms_list', {}],
+  ] as const) {
+    const webResult = await admin(path, 'GET')
+    expect(webResult.status).toBe(200)
+    const webBody = await webResult.json<{ settings?: Record<string, unknown> }>()
+    const delegated = (await call(name, input)).structuredContent
+    if (name === 'site_settings_list') {
+      const { logoAssetId, logoDarkAssetId, faviconAssetId, accentColor, supportUrl, contactEmail,
+        footerText, defaultLocale, indexingEnabled, trustedProxies, ...mcpSettings } = webBody.settings!
+      expect({ logoAssetId, logoDarkAssetId, faviconAssetId, accentColor, supportUrl, contactEmail,
+        footerText, defaultLocale, indexingEnabled, trustedProxies }).toEqual({
+        logoAssetId: null, logoDarkAssetId: null, faviconAssetId: null, accentColor: '', supportUrl: '', contactEmail: '',
+        footerText: '', defaultLocale: 'zh-CN', indexingEnabled: false, trustedProxies: [],
+      })
+      expect(delegated).toEqual({ settings: mcpSettings })
+      expect(webResult.headers.get('etag')).toBe(JSON.stringify(String(mcpSettings.version)))
+    } else {
+      expect(delegated).toEqual(webBody)
+    }
+  }
+
 })

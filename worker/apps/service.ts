@@ -1,5 +1,6 @@
+import { apiError } from '../platform/api-error.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { readApps, writeApps } from './repository.js'
+import { readApps, writeApps, type AppsWriteStatements } from './repository.js'
 import {
   cleanOptionalUrl,
   platformRank,
@@ -29,9 +30,9 @@ async function readOrThrow(env: DataEnv): Promise<AppsSnapshot> {
   }
 }
 
-async function save(env: DataEnv, snapshot: AppsSnapshot, now: string): Promise<AppsSnapshot> {
+async function save(env: DataEnv, snapshot: AppsSnapshot, now: string, statements?: AppsWriteStatements): Promise<AppsSnapshot> {
   try {
-    return await writeApps(env, snapshot, now)
+    return await writeApps(env, snapshot, now, statements)
   } catch (error) {
     if (error instanceof Error && error.message === 'Apps snapshot is too large') throw new AppsError('APPS_SNAPSHOT_TOO_LARGE')
     if (error instanceof Error && error.message === 'Apps snapshot validation failed') throw new AppsError('APPS_STATE_INVALID')
@@ -69,7 +70,7 @@ export async function readAppsState(env: DataEnv): Promise<AppsSnapshot> {
   return readOrThrow(env)
 }
 
-export async function createApp(env: DataEnv, input: AppWrite, now = new Date().toISOString()): Promise<{ app: App, platforms: Platform[] }> {
+export async function createApp(env: DataEnv, input: AppWrite, now = new Date().toISOString(), statements?: AppsWriteStatements): Promise<{ app: App, platforms: Platform[] }> {
   const snapshot = await readOrThrow(env)
   const app: App = {
     id: `app_${snapshot.nextAppId}`,
@@ -92,15 +93,16 @@ export async function createApp(env: DataEnv, input: AppWrite, now = new Date().
     nextPlatformId,
     apps: [...snapshot.apps, app],
     platforms: [...snapshot.platforms, ...platforms],
-  }, now)
+  }, now, statements)
   const created = saved.apps.find((item) => item.id === app.id)
   if (!created) throw new AppsError('APPS_STATE_INVALID')
   return { app: created, platforms: saved.platforms.filter((item) => item.appId === app.id) }
 }
 
-export async function updateApp(env: DataEnv, id: string, input: AppWrite, now = new Date().toISOString()): Promise<{ app: App, platforms: Platform[] }> {
+export async function updateApp(env: DataEnv, id: string, input: AppWrite, now = new Date().toISOString(), statements?: AppsWriteStatements, draftOnly = false): Promise<{ app: App, platforms: Platform[] }> {
   const snapshot = await readOrThrow(env)
   const current = requireApp(snapshot, id)
+  if (draftOnly && (current.enabled || input.enabled)) throw apiError(409, 'VERSION_CONFLICT', '请先撤回应用，再修改草稿')
   const updated: App = {
     id: current.id,
     name: input.name,
@@ -126,31 +128,33 @@ export async function updateApp(env: DataEnv, id: string, input: AppWrite, now =
     nextPlatformId,
     apps: snapshot.apps.map((item) => item.id === id ? updated : item),
     platforms: [...snapshot.platforms.filter((item) => item.appId !== id), ...platforms],
-  }, now)
+  }, now, statements)
   const stored = saved.apps.find((item) => item.id === id)
   if (!stored) throw new AppsError('APPS_STATE_INVALID')
   return { app: stored, platforms: saved.platforms.filter((item) => item.appId === id) }
 }
 
-export async function setAppEnabled(env: DataEnv, id: string, enabled: boolean, now = new Date().toISOString()): Promise<App> {
+export async function setAppEnabled(env: DataEnv, id: string, enabled: boolean, now = new Date().toISOString(), statements?: AppsWriteStatements, expectedRevision?: number): Promise<App> {
   const snapshot = await readOrThrow(env)
+  if (expectedRevision !== undefined && snapshot.revision !== expectedRevision) throw apiError(409, 'VERSION_CONFLICT', '应用目录已变更，请重新预览')
   const current = requireApp(snapshot, id)
   const updated: App = { ...current, enabled, updatedAt: now }
   const saved = await save(env, {
     ...snapshot,
     apps: snapshot.apps.map((item) => item.id === id ? updated : item),
-  }, now)
+  }, now, statements)
   const stored = saved.apps.find((item) => item.id === id)
   if (!stored) throw new AppsError('APPS_STATE_INVALID')
   return stored
 }
 
-export async function deleteApp(env: DataEnv, id: string, now = new Date().toISOString()): Promise<void> {
+export async function deleteApp(env: DataEnv, id: string, now = new Date().toISOString(), statements?: AppsWriteStatements, draftOnly = false): Promise<void> {
   const snapshot = await readOrThrow(env)
+  if (draftOnly && requireApp(snapshot, id).enabled) throw apiError(409, 'VERSION_CONFLICT', '请先撤回应用')
   requireApp(snapshot, id)
   await save(env, {
     ...snapshot,
     apps: snapshot.apps.filter((item) => item.id !== id),
     platforms: snapshot.platforms.filter((item) => item.appId !== id),
-  }, now)
+  }, now, statements)
 }

@@ -3,7 +3,7 @@ import { type AppDatabase, queryFirst } from '../db/db.js'
 import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { randomToken, readCryptoMaterial, signHmac, verifyHmac } from '../platform/crypto.js'
-import { bumpGateRevision, DomainService, invalidateGateCache, normalizeHostname, type DomainKind } from './domain-service.js'
+import { bumpGateRevision, DomainService, invalidateGateCache, normalizeHostname, type DomainBinding, type DomainKind } from './domain-service.js'
 import { nonceFromTxt, resolveTxt, txtRecordName, txtRecordValue } from './dns-txt.js'
 
 export type ChallengeMethod = 'http' | 'dns_txt' | 'platform'
@@ -36,24 +36,29 @@ export async function issueDomainChallenge(
   purpose: DomainKind,
   id: string,
   method: ChallengeMethod = 'http',
+  guard: D1PreparedStatement[] = [],
+  issuance?: { id?: string; nonce?: string; statements: (result: { challengeId: string; expiresAt: string }) => D1PreparedStatement[] },
 ) {
   const { domainId, hostname } = await new DomainService(db).requireRow(purpose, id)
   if (normalizeHostname(hostname) !== hostname) throw apiError(400, 'INVALID_HOSTNAME', '域名格式无效')
-  const nonce = randomToken()
+  const nonce = issuance?.nonce ?? randomToken()
   const hash = await hashToken(nonce)
-  const challengeId = crypto.randomUUID()
+  const challengeId = issuance?.id ?? crypto.randomUUID()
   const time = Date.now()
   const now = new Date(time).toISOString()
   const expiresAt = new Date(time + CHALLENGE_MS).toISOString()
-  const [, issued] = await db.batch([
+  const before = [...guard, ...(issuance ? issuance.statements({ challengeId, expiresAt }) : [])]
+  const results = await db.batch([
+    ...before,
     db.prepare(`UPDATE domain_verification_challenges SET consumed_at = ? WHERE domain_id = ? AND consumed_at IS NULL
       AND EXISTS (SELECT 1 FROM domain_bindings WHERE id = ?)`).bind(now, domainId, id),
     db.prepare(`INSERT INTO domain_verification_challenges
       (id, domain_id, challenge_hash, expires_at, created_at, method)
       SELECT ?, domain_id, ?, ?, ?, ? FROM domain_bindings WHERE id = ?`)
       .bind(challengeId, hash, expiresAt, now, method, id),
+    ...(issuance ? [db.prepare("INSERT INTO system_settings(key,value,updated_at) SELECT 'domain_challenge_conflict',NULL,'' WHERE changes()<>1")] : []),
   ])
-  if (!issued.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '域名配置已更改，请刷新后重试')
+  if (!results[before.length + 1].meta.changes) throw apiError(409, 'VERSION_CONFLICT', '域名配置已更改，请刷新后重试')
   return {
     nonce,
     expiresAt,
@@ -186,15 +191,22 @@ export async function verifyDomain(
   id: string,
   input: VerificationInput,
   options: VerifyDomainOptions = {},
+  guard: D1PreparedStatement[] = [],
+  audit?: (after: DomainBinding, conditional: boolean) => D1PreparedStatement,
 ) {
   const { DB: db } = env
   const service = new DomainService(db)
   const { domainId, hostname } = await service.requireRow(purpose, id)
+  const before = audit ? await service.get(purpose, id) : undefined
   await reserveAttempt(db, id, Date.now())
   const challengeId = input.proof?.challengeId ?? input.challengeId
   const challenge = challengeId ? await queryFirst<StoredChallenge>(db.prepare(`SELECT id, expires_at, created_at, consumed_at, method, challenge_hash
     FROM domain_verification_challenges WHERE domain_id = ? AND id = ?`).bind(domainId, challengeId)) : null
-  const rejected = async (failure: VerifyFailure) => ({ domain: await service.get(purpose, id), failure })
+  const rejected = async (failure: VerifyFailure) => {
+    const domain = await service.get(purpose, id)
+    if (audit) await db.batch([...guard, audit(domain, false)])
+    return { domain, failure }
+  }
   if (!challengeId) return rejected('PROOF_INVALID')
   if (!challenge || challenge.consumed_at || !isHttpChallenge(challenge)) return rejected('CHALLENGE_INVALID')
 
@@ -210,7 +222,8 @@ export async function verifyDomain(
   const eligible = `id = ? AND consumed_at IS NULL
     AND EXISTS (SELECT 1 FROM domain_bindings WHERE id = ? AND domain_id = ?)`
   const eligibilityArgs = [challenge.id, id, domainId]
-  const [, consumed] = await db.batch([
+  const results = await db.batch([
+    ...guard,
     db.prepare(`UPDATE domains SET verification_status = ?, verified_at = COALESCE(?, verified_at),
       last_checked_at = ?, last_error_code = ?, last_check_result = ?,
       verification_method = CASE WHEN ? = 1 THEN ? ELSE verification_method END, updated_at = ?
@@ -228,9 +241,14 @@ export async function verifyDomain(
         ...eligibilityArgs,
       ),
     db.prepare(`UPDATE domain_verification_challenges SET consumed_at = ? WHERE ${eligible}`).bind(now, ...eligibilityArgs),
+    ...(audit && before ? [audit({
+      ...before, health: failure ? 'failed' : 'verified', verificationStatus: failure ? 'failed' : 'verified',
+      verifiedAt: failure ? before.verifiedAt : now, lastCheckAt: now, lastCheckError: failure,
+      updatedAt: now > before.updatedAt ? now : before.updatedAt,
+    }, true)] : []),
     bumpGateRevision(db),
   ])
-  if (!consumed.meta.changes) return rejected('CHALLENGE_INVALID')
+  if (!results[guard.length + 1].meta.changes) return rejected('CHALLENGE_INVALID')
   invalidateGateCache(db)
   return { domain: await service.get(purpose, id), failure }
 }

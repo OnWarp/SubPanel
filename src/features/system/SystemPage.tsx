@@ -1,5 +1,6 @@
 import { SiteSettingsSection } from './SiteSettingsSection'
 import { AgentAccessSection } from './AgentAccessSection'
+import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
 import { UserNavigationSection } from './UserNavigationSection'
 import { HomeShortcutsSection } from './HomeShortcutsSection'
@@ -512,7 +513,7 @@ export function SystemPage() {
         {active === 'user-settings' ? <UserSettingsSection /> : null}
         {active === 'user-navigation' ? <UserNavigationSection /> : null}
         {active === 'home-shortcuts' ? <HomeShortcutsSection /> : null}
-        {active === 'agent' ? <AgentAccessSection /> : null}
+        {active === 'agent' ? <><AgentAccessSection /><PasswordEntrySection /></> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </SettingsPage>

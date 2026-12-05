@@ -12,6 +12,7 @@ export function executeWebAction(
   checkVersion: ActionExecutionPolicy['checkVersion'] = async () => {},
   capture?: (value: unknown) => void,
   uploadBody?: ReadableStream<Uint8Array> | null,
+  webInput?: unknown,
 ) {
   return action.execute(input, {
     loadIdentity: async () => {
@@ -27,6 +28,7 @@ export function executeWebAction(
         capture,
         requestHost: () => requestHost(c),
         uploadBody,
+        webInput,
       } : null
     },
     // The existing session model grants every registered permission to administrators.

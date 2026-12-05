@@ -101,7 +101,7 @@ function invalid(message: string): DomainError {
   return domainError(400, 'PLATFORM_INVALID', message)
 }
 
-function validatePlatformEntries(input: unknown): PlatformSetting[] {
+export function validatePlatformEntries(input: unknown): PlatformSetting[] {
   if (!Array.isArray(input)) throw invalid('platforms 字段必须为数组')
   const seen = new Set<string>()
   return input.map((entry, index) => {
@@ -161,6 +161,7 @@ export async function updatePlatformSettings(
   db: AppDatabase,
   input: unknown,
   now = new Date().toISOString(),
+  before: D1PreparedStatement[] = [],
 ): Promise<PlatformSetting[]> {
   const entries = validatePlatformEntries(input)
   const statements = [
@@ -174,7 +175,7 @@ export async function updatePlatformSettings(
         .bind(entry.platform, entry.displayName, entry.enabled ? 1 : 0, entry.sortOrder, entry.renderer, now),
     ),
   ]
-  await db.batch(statements)
+  await db.batch([...before, ...statements])
   invalidatePlatformRendererCache()
   return listPlatformSettings(db)
 }

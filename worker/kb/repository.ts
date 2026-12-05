@@ -96,16 +96,24 @@ export async function countArticlesInCategory(db: AppDatabase, categoryId: numbe
   return Number(row?.count ?? 0)
 }
 
+export type KbTransaction = { before?: D1PreparedStatement[]; after?: D1PreparedStatement[] }
+
+async function write<T>(db: AppDatabase, statement: D1PreparedStatement, tx: KbTransaction = {}) {
+  const before = tx.before ?? []
+  const results = await db.batch<T>([...before, statement, ...(tx.after ?? [])])
+  return results[before.length]
+}
+
 export async function insertCategory(
   db: AppDatabase,
   fields: { name: string, sort: number },
   now: string,
+  transaction?: KbTransaction,
 ): Promise<number> {
-  const inserted = await queryFirst<{ id: number }>(
-    db.prepare(
+  const statement = db.prepare(
       'INSERT INTO kb_categories (name, sort, created_at) VALUES (?, ?, ?) RETURNING id',
-    ).bind(fields.name, fields.sort, now),
-  )
+    ).bind(fields.name, fields.sort, now)
+  const inserted = (await write<{ id: number }>(db, statement, transaction)).results[0]
   if (!inserted) throw new Error('Category insert did not return an id')
   return inserted.id
 }
@@ -114,16 +122,15 @@ export async function updateCategoryFields(
   db: AppDatabase,
   id: number,
   fields: { name: string, sort: number },
+  transaction?: KbTransaction,
 ): Promise<void> {
-  await db
-    .prepare('UPDATE kb_categories SET name = ?, sort = ? WHERE id = ?')
-    .bind(fields.name, fields.sort, id)
-    .run()
+  await write(db, db.prepare('UPDATE kb_categories SET name=?, sort=? WHERE id=?')
+    .bind(fields.name, fields.sort, id), transaction)
 }
 
-export async function deleteCategoryById(db: AppDatabase, id: number): Promise<boolean> {
-  const result = await db.prepare('DELETE FROM kb_categories WHERE id = ?').bind(id).run()
-  return (result.meta.changes ?? 0) > 0
+export async function deleteCategoryById(db: AppDatabase, id: number, transaction?: KbTransaction): Promise<boolean> {
+  const result = await write(db, db.prepare('DELETE FROM kb_categories WHERE id=?').bind(id), transaction)
+  return result.meta.changes === 1
 }
 
 export async function listArticles(
@@ -197,9 +204,9 @@ export async function insertArticle(
     sort: number
   },
   now: string,
+  transaction?: KbTransaction,
 ): Promise<number> {
-  const inserted = await queryFirst<{ id: number }>(
-    db.prepare(
+  const statement = db.prepare(
       `INSERT INTO kb_articles (category_id, title, content, published, sort, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
@@ -211,8 +218,8 @@ export async function insertArticle(
       fields.sort,
       now,
       now,
-    ),
-  )
+    )
+  const inserted = (await write<{ id: number }>(db, statement, transaction)).results[0]
   if (!inserted) throw new Error('Article insert did not return an id')
   return inserted.id
 }
@@ -228,12 +235,14 @@ export async function updateArticleFields(
     sort: number
   },
   now: string,
-): Promise<void> {
-  await db
+  transaction?: KbTransaction,
+  expectedVersion?: string,
+): Promise<boolean> {
+  const statement = db
     .prepare(
       `UPDATE kb_articles
        SET category_id = ?, title = ?, content = ?, published = ?, sort = ?, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ? AND (? IS NULL OR updated_at=?)`,
     )
     .bind(
       fields.categoryId,
@@ -242,13 +251,13 @@ export async function updateArticleFields(
       fields.published ? 1 : 0,
       fields.sort,
       now,
-      id,
+      id, expectedVersion ?? null, expectedVersion ?? null,
     )
-    .run()
+  return (await write(db, statement, transaction)).meta.changes === 1
 }
 
-export async function deleteArticleById(db: AppDatabase, id: number): Promise<boolean> {
-  const result = await db.prepare('DELETE FROM kb_articles WHERE id = ?').bind(id).run()
+export async function deleteArticleById(db: AppDatabase, id: number, transaction?: KbTransaction): Promise<boolean> {
+  const result = await write(db, db.prepare('DELETE FROM kb_articles WHERE id = ?').bind(id), transaction)
   return (result.meta.changes ?? 0) > 0
 }
 
