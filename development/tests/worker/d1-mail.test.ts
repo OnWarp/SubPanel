@@ -21,7 +21,9 @@ import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/modul
 import { putSetting } from '../../../worker/db/settings-repository'
 import { hashToken } from '../../../worker/platform/crypto'
 import { deliverMailJob, enqueueBroadcast } from '../../../worker/admin/mail-jobs'
-import { applyMigrations, baseInitMigration, emailVerificationPurposeMigration, emptyDatabase } from './d1'
+import { applyMigrations, baseInitMigration, emailVerificationPurposeMigration, emptyDatabase, splitSqlStatements } from './d1'
+import migration from '../../../migrations/0050_mcp_admin.sql?raw'
+import { tokenDigest } from '../../../worker/mcp/oauth'
 import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const NOW = '2026-01-01T00:00:00.000Z'
@@ -447,3 +449,53 @@ it('records uncertain broadcast delivery and never submits that item again', asy
   expect(transport).toHaveBeenCalledTimes(1)
   expect(new Headers(transport.mock.calls[0][1].headers).get('Idempotency-Key')).toBe('broadcast-' + id + '-usr_1')
 })
+
+it('sends a test email through both entries with one source-specific audit and a masked tool result', async () => {
+  await setupAdmin()
+  const cookie = await login()
+  const { DB: db } = env
+  await db.batch(splitSqlStatements(migration).map(sql => db.prepare(sql)))
+  const token = 'a'.repeat(64)
+  const now = Date.now()
+  await db.prepare("INSERT INTO system_settings(key,value,updated_at) VALUES ('mcp_enabled','true',?)")
+    .bind(new Date(now).toISOString()).run()
+  await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
+    SELECT 'mail-test-grant', id, session_version, 'subpanel-sdk-local', ?, '["mail.test.send"]', '{"users":"all"}', ?, ?
+    FROM users WHERE role='admin'`).bind('http://127.0.0.1:49158/mcp', now + 300_000, now).run()
+  await db.prepare("INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,'mail-test-grant','access',?)")
+    .bind(await tokenDigest(token), now + 300_000).run()
+
+  const mutable = env as unknown as Record<string, unknown>
+  mutable.RESEND_API_KEY = 're_fixture_only'
+  mutable.MAIL_FROM = 'noreply@example.com'
+  const transport = vi.fn(async (_url: string, request: RequestInit) => {
+    expect(new Headers(request.headers).get('Idempotency-Key')).toEqual(expect.any(String))
+    return new Response(JSON.stringify({ id: 'resend-fixture' }), { status: 200 })
+  })
+  vi.stubGlobal('fetch', transport)
+
+  const email = 'test-recipient@example.com'
+  const web = await SELF.fetch(`${TEST_ORIGIN}/api/admin/mail/test`, jsonRequest({ email }, withCookie(cookie)))
+  expect(web.status).toBe(200)
+  expect(await web.json()).toEqual({ ok: true, provider: 'resend' })
+
+  const call = (args: Record<string, unknown>) => SELF.fetch('http://127.0.0.1:49158/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'mail_test_create', arguments: args } }),
+  })
+  const args = { email, key: crypto.randomUUID() }
+  const first = await call(args)
+  expect(first.status).toBe(200)
+  const result = (await first.json<{ result: { structuredContent?: { id: string; status: string; ok: boolean; provider: string | null } } }>()).result
+  expect(result.structuredContent).toMatchObject({ status: 'sent', ok: true, provider: 'resend' })
+  const replay = (await (await call(args)).json<{ result: { structuredContent?: { id: string } } }>()).result
+  expect(replay.structuredContent?.id).toBe(result.structuredContent?.id)
+  expect(transport).toHaveBeenCalledTimes(2)
+
+  const audit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source FROM audit_logs
+    WHERE action='mail_test_create' ORDER BY source`).all()
+  expect(audit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  expect(JSON.stringify(result)).not.toContain(email)
+})
+

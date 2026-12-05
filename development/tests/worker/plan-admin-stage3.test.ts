@@ -28,6 +28,7 @@ const permissions = [
   'users.template_bindings.private_template', 'users.template_bindings.update',
   'users.template_bindings.replace', 'users.template_bindings.delete',
   'plan_assignments.create', 'plan_assignments.cancel',
+  'user_plans.members.remove',
 ]
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
@@ -192,9 +193,14 @@ it('creates and manages private template bindings through both entries', async (
   await db.prepare(`INSERT INTO system_settings(key,value,updated_at)
     VALUES ('unified_subscription_ready','true',?) ON CONFLICT(key) DO UPDATE SET value='true'`)
     .bind(new Date().toISOString()).run()
+  const groupResponse = await adminApi(cookie, '/catalog/groups', {
+    name: 'Private binding group', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
+  })
+  expect(groupResponse.status).toBe(201)
+  const { group } = await groupResponse.json<{ group: { id: string } }>()
   const config = {
     duration: { value: 30, unit: 'day' }, quotaBytes: null, resetPolicy: 'none',
-    limits: { speedLimitMbps: 0 }, groupIds: [], nodeIds: [],
+    limits: { speedLimitMbps: 0 }, groupIds: [group.id], nodeIds: [],
   }
   for (const source of ['web', 'mcp']) {
     const account = await createFixtureAccount(`binding-${source}`, password)
@@ -387,6 +393,52 @@ it('queues batch revoke from the panel and from a confirmed approval', async () 
   expect(body).toEqual({ taskId: expect.any(String), state: 'queued', count: 1 })
   expect(JSON.stringify(body)).not.toContain('approval')
   expect(await definitionAudits(body.taskId)).toEqual([{ action: 'plan.instance.batch_revoke', source: 'web' }])
+})
+
+it('removes plan members through both entries with one audit per source', async () => {
+  const cookie = await login()
+  const ownerId = (await (await createFixtureAccount('member-owner', password)).json<{ user: { id: string } }>()).user.id
+  const memberId = (await (await createFixtureAccount('member-guest', password)).json<{ user: { id: string } }>()).user.id
+  const plan = await createPlan(cookie, 'Member removal plan')
+  const assigned = await adminApi(cookie, '/users/' + ownerId + '/plans', { planId: plan.id, durationMode: 'permanent' })
+  expect(assigned.status).toBe(201)
+  const { instance } = await assigned.json<{ instance: { id: string } }>()
+  const reason = '成员不再需要共享'
+  async function activeMembership() {
+    const id = crypto.randomUUID()
+    const now = Date.now()
+    await db.prepare(`INSERT INTO p5_subscription_memberships
+      (id,instance_id,owner_user_id,member_user_id,status,invited_at,invite_expires_at,accepted_at,ended_at,version)
+      VALUES (?,?,?,?,'active',?,?,?,NULL,1)`)
+      .bind(id, instance.id, ownerId, memberId, now, now + 86_400_000, now).run()
+    return id
+  }
+
+  const webMember = await activeMembership()
+  const webKey = crypto.randomUUID()
+  const web = await adminApi(cookie, `/user-plans/${instance.id}/members/${webMember}`,
+    { reason, idempotencyKey: webKey }, 'DELETE')
+  expect(web.status).toBe(200)
+  const webBody = await web.json<Record<string, unknown>>()
+  expect(webBody).toMatchObject({ membershipId: webMember, instanceId: instance.id, status: 'removed', version: 2 })
+
+  const mcpMember = await activeMembership()
+  const mcp = await tool('user_plans_members_delete', {
+    instanceId: instance.id, membershipId: mcpMember, reason, key: crypto.randomUUID(),
+  })
+  expect(mcp.structuredContent).toEqual({ ...webBody, membershipId: mcpMember })
+  const replay = await tool('user_plans_members_delete', {
+    instanceId: instance.id, membershipId: mcpMember, reason, key: crypto.randomUUID(),
+  })
+  expect(replay.structuredContent).toEqual(mcp.structuredContent)
+
+  const sources = await db.prepare(`SELECT json_extract(detail,'$.source') AS source FROM audit_logs
+    WHERE action='plan.membership.admin_remove' AND target_id IN (?,?) ORDER BY source`).bind(webMember, mcpMember).all()
+  expect(sources.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
+  const evidence = await db.prepare(`SELECT detail FROM audit_logs WHERE action='plan.membership.admin_remove' AND target_id=?`)
+    .bind(mcpMember).all<{ detail: string }>()
+  expect(JSON.parse(evidence.results[0].detail)).toMatchObject({ source: 'mcp', reasonProvided: true })
+  expect(JSON.stringify(evidence.results)).not.toContain(reason)
 })
 
 it('submits and cancels batch assignments through both entries', async () => {

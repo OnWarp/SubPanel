@@ -498,7 +498,8 @@ it('separates delegated drafts from release and keeps application downloads behi
     expect(webDraft).toMatchObject({ [field]: expected })
     expect(mcpDraft).toMatchObject({ [field]: 'title' in draftInput ? { title: draftInput.title } : { name: draftInput.name } })
 
-    const update = 'title' in input ? { title: '更新后的草稿' } : { ...input, name: '更新后的应用' }
+    const { key: _draftKey, ...updateBase } = input as typeof input & { key?: string }
+    const update = 'title' in input ? { title: '更新后的草稿' } : { ...updateBase, name: '更新后的应用' }
     const webUpdate = await call(cookie, 'PUT', path + '/' + webId, update)
     expect(webUpdate.status).toBe(200)
     const updatedFields = 'title' in update ? { title: update.title } : { name: update.name, enabled: false }
