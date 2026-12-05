@@ -3,7 +3,7 @@ import { defineAdminAction, type ActionContext } from '../admin/actions/registry
 import { logAudit } from '../admin/audit.js'
 import { apiError } from '../platform/api-error.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
-import { siteApproval, siteApprovalResult } from '../site/admin-approval.js'
+import { commitSiteApproval, siteApproval, siteApprovalResult } from '../site/admin-approval.js'
 import { configurationSchema, domainTarget, domainView } from './admin-contract.js'
 import { resolveAddresses } from './dns-txt.js'
 import { DomainService } from './domain-service.js'
@@ -51,10 +51,10 @@ export const configureDomains = defineAdminAction({
   }),
   async handler(context, { approvalId, ...input }) {
     const domains = service(context)
-    const preview = await siteApproval(context, 'system_domains_configuration_update', String(input.version), input,
+    const approval = await siteApproval(context, 'system_domains_configuration_update', String(input.version), input,
       '变更主域名及域名准入列表，部分用户或订阅客户端可能需要更换入口。', approvalId)
-    if (preview) return preview
-    const result = await domains.configure(context.principal.id, input)
+    if (approval.preview) return approval.preview
+    const result = await commitSiteApproval(() => domains.configure(context.principal.id, input, approval.statements))
     await audit(context, 'domain.configure', 'site_settings', 'default', {
       version: result.version, primaryPanelDomainId: result.primaryPanelDomainId,
       primarySubscriptionDomainId: result.primarySubscriptionDomainId, enabledIds: input.enabledIds, warnings: result.warnings,
@@ -114,10 +114,11 @@ export const retireDomain = defineAdminAction({
   async handler(context, { purpose, id, approvalId }) {
     const domains = service(context)
     const before = await domains.get(purpose, id)
-    const preview = await siteApproval(context, 'system_domains_retire_create', before.updatedAt,
+    const approval = await siteApproval(context, 'system_domains_retire_create', before.updatedAt,
       { purpose, id, hostname: before.hostname }, '停用此域名下的所有访问绑定。', approvalId)
-    if (preview) return preview
-    const domain = await domains.retire(purpose, id)
+    if (approval.preview) return approval.preview
+    const domain = await commitSiteApproval(() =>
+      domains.retire(purpose, id, approval.statements, context.grantId ? before.updatedAt : undefined))
     await audit(context, 'domain.retire', 'domain_binding', id, { purpose, hostname: domain.hostname, before, after: domain })
     return { domain, warning: purpose === 'subscription' ? 'SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE' : null }
   },

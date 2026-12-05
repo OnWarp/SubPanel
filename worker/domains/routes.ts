@@ -17,7 +17,7 @@ import {
 import { listEnabledPlatforms, listPlatformSettings, updatePlatformSettings } from './service.js'
 import { requestHost } from './host-gate.js'
 import { executeWebAction } from '../admin/actions/web.js'
-import { checkDomain, configureDomains, platformInventory, removalTicket, retireDomain } from './admin-actions.js'
+import { checkDomain, configureDomains, platformInventory, removalTicket, retireDomain } from './configuration-admin-actions.js'
 import { configurationSchema } from './admin-contract.js'
 import { platformDomainAdapter } from './platform-adapter.js'
 import { DOMAIN_VERIFY_PATH } from './verification-contract.js'

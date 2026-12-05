@@ -26,8 +26,11 @@ const hooks = registerHooks({
 try {
   const sources = readdirSync(worker, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
-    .map(entry => new URL(`${entry.name}/admin-actions.ts`, worker))
-    .filter(source => existsSync(source))
+    .flatMap(entry => {
+      const directory = new URL(`${entry.name}/`, worker)
+      return readdirSync(directory).filter(name => /^(?:[a-z-]+-)?admin-actions\.ts$/u.test(name))
+        .map(name => new URL(name, directory))
+    })
     .sort((left, right) => left.href.localeCompare(right.href))
   const actions = (await Promise.all(sources.map(source => import(source.href))))
     .flatMap(module => Object.values(module))

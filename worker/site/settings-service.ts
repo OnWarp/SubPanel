@@ -5,6 +5,7 @@ import { normalizeAccent } from './color.js'
 import { apiError } from '../platform/api-error.js'
 import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { queryFirst, type AppDatabase } from '../db/db.js'
+import { planBatchAborted, requireInBatch } from '../plans/service.js'
 import { isIpAddress } from '../domains/probe-guard.js'
 
 export type SiteProtocol = 'http' | 'https'
@@ -355,6 +356,8 @@ export class SiteSettingsService {
     actorId: string,
     patch: SiteSettingsPatch,
     precondition: { ifMatch?: number; version?: number; confirmMaintenance?: boolean },
+    guard: D1PreparedStatement[] = [],
+    audit?: (previous: SiteSettings, settings: SiteSettings) => D1PreparedStatement,
   ): Promise<{ previous: SiteSettings; settings: SiteSettings }> {
     const row = await readSiteSettingsRow(this.db)
     if (!row) throw apiError(409, 'SITE_SETTINGS_MISSING', '站点配置尚未迁移')
@@ -432,7 +435,7 @@ export class SiteSettingsService {
     }
 
     const now = new Date().toISOString()
-    const statements = []
+    const statements = [...guard]
     const assetIds = BRAND_ASSET_FIELDS.map((field) => next[field])
     const panelChanged = next.primaryDomainId !== current.primaryDomainId
     const subscriptionChanged = next.subscriptionDomainId !== current.subscriptionDomainId
@@ -494,16 +497,21 @@ export class SiteSettingsService {
       subscriptionChanged ? 1 : 0,
       next.subscriptionDomainId,
     ))
-    const updateIndex = statements.length - 1
+    const settings = { ...next, version: expected + 1, updatedBy: actorId, updatedAt: now }
+    statements.push(requireInBatch(this.db, 'changes() = 1'))
     if (BRAND_ASSET_FIELDS.some((field) => current[field] !== next[field])) {
       statements.push(this.db.prepare(`UPDATE site_assets SET retain_until = ?
-        WHERE changes() = 1 AND id IN (?, ?, ?) AND NOT EXISTS (
+        WHERE id IN (?, ?, ?) AND NOT EXISTS (
           SELECT 1 FROM site_settings WHERE site_assets.id IN (logo_asset_id, logo_dark_asset_id, favicon_asset_id)
         )`).bind(assetRetentionDeadline(), current.logoAssetId, current.logoDarkAssetId, current.faviconAssetId))
     }
-    const results = await this.db.batch(statements)
-    if (!results[updateIndex]?.meta.changes) throw versionConflict(usedIfMatch)
-    const settings = { ...next, version: expected + 1, updatedBy: actorId, updatedAt: now }
+    if (audit) statements.push(audit(current, settings))
+    try {
+      await this.db.batch(statements)
+    } catch (error) {
+      if (!guard.length && planBatchAborted(error)) throw versionConflict(usedIfMatch)
+      throw error
+    }
     return { previous: current, settings }
   }
 }

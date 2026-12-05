@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { logAudit } from '../admin/audit.js'
+import { auditStatement } from '../admin/audit.js'
 import { SiteSettingsService, type SiteSettings, type SiteSettingsPatch } from './settings-service.js'
 
 export const maintenanceFields = {
@@ -42,10 +42,11 @@ export async function updateSiteSettings(
   db: D1Database, actor: string, patch: SiteSettingsPatch,
   precondition: Parameters<SiteSettingsService['update']>[2],
   auditDetail: Record<string, unknown> = {},
+  guard: D1PreparedStatement[] = [],
 ) {
-  const { previous, settings } = await new SiteSettingsService(db).update(actor, patch, precondition)
-  await logAudit(db, actor, 'site.settings.update', 'site_settings', 'default', {
-    before: auditView(previous), after: auditView(settings), ...auditDetail,
-  })
+  const { settings } = await new SiteSettingsService(db).update(actor, patch, precondition, guard, (previous, next) =>
+    auditStatement(db, actor, 'site.settings.update', 'site_settings', 'default', {
+      before: auditView(previous), after: auditView(next), ...auditDetail,
+    }))
   return settings
 }
