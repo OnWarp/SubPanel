@@ -21,7 +21,7 @@ const put = (cookie: string, expectedRevision: number, changes: Record<string, u
   request(cookie, jsonRequest({ expectedRevision, changes }, { method: 'PUT' }))
 const writableKeys = userSettingDefinitions.filter(definition => definition.writable).map(definition => definition.key)
 
-type Field = { value: unknown; source: string }
+type Field = { value: unknown; source: string; detail?: Record<string, unknown> }
 type Document = { schemaVersion: number; revision: number; fields: Record<string, Field> }
 
 let admin: string
@@ -194,6 +194,22 @@ it('writes the existing download switch through the same batch', async () => {
   expect((await put(admin, 0, { show_app_downloads: false })).status).toBe(200)
   expect(await getShowAppDownloads(env.DB)).toBe(false)
   expect((await document()).fields.show_app_downloads).toEqual({ value: false, source: 'stored' })
+})
+
+it('reflects navigation and shortcuts saved through their own services', async () => {
+  const publish = (apiPath: string, body: unknown) =>
+    exports.default.fetch(TEST_ORIGIN + apiPath, withCookie(admin, jsonRequest(body, { method: 'PUT' })))
+  expect((await publish('/api/admin/system/user-navigation', { expectedRevision: 0, items: ['tickets', 'subscriptions', 'me'] })).status).toBe(200)
+  expect((await publish('/api/admin/system/home-shortcuts', {
+    expectedRevision: 0,
+    items: [{ id: 'nodes', type: 'internal', enabled: true, target: 'nodes' }],
+  })).status).toBe(200)
+  // One storage: the unified document reads the same rows the dedicated services wrote.
+  const body = await document()
+  expect(body.fields.user_mobile_navigation).toMatchObject({ value: ['tickets', 'subscriptions', 'me'], source: 'stored' })
+  expect(body.fields.user_mobile_navigation.detail).toMatchObject({ revision: 1, schemaVersion: 1 })
+  expect(body.fields.home_shortcuts).toMatchObject({ value: [{ id: 'nodes', type: 'internal', enabled: true, target: 'nodes' }], source: 'stored' })
+  expect(body.fields.home_shortcuts.detail).toMatchObject({ revision: 1, schemaVersion: 1 })
 })
 
 it('uses navigation defaults when the table is missing', async () => {

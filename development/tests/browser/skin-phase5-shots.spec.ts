@@ -15,7 +15,7 @@ const routes = {
   admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/plans', '/delivery/shares',
     '/delivery/redemptions', '/users', '/users/recycle-bin', '/invites', '/delivery/tickets', '/delivery/tickets/1', '/operations/notices',
     '/kb/manage', '/catalog/apps', '/system/registration', '/system/mail', '/system/notifications',
-    '/system/distribution', '/system/user-navigation', '/system/status', '/activity-events', '/audit-logs', '/account'],
+    '/system/distribution', '/system/user-settings', '/system/status', '/activity-events', '/audit-logs', '/account'],
   public: ['/login', '/register', '/setup', '/invite/example', `/s/${shareToken}`],
 } as const
 
@@ -70,6 +70,11 @@ const fixtures: Record<string, unknown> = {
   '/api/admin/activity-events': { events: [{ id: 'event-1', type: 'subscription.fetch', outcome: 'returned', occurred_at: Date.parse(stamp),
     trace_id: 'trace-example', subject_username: 'user', details: { subscriptionType: 'aggregate' } }], nextCursor: null },
   '/api/admin/system/registration': { mode: 'closed' },
+  '/api/admin/system/user-settings': { schemaVersion: 1, revision: 0, fields: {} },
+  '/api/admin/system/user-navigation': { schemaVersion: 1, revision: 0, items: ['home', 'subscriptions', 'nodes', 'me'],
+    defaultItems: ['home', 'subscriptions', 'nodes', 'me'], modules: { knowledge: true, downloads: true } },
+  '/api/admin/system/home-shortcuts': { schemaVersion: 1, revision: 0, items: defaultHomeShortcuts.map(item => ({ ...item })),
+    defaultItems: defaultHomeShortcuts.map(item => ({ ...item })), modules: { knowledge: true, downloads: true } },
   '/api/admin/email-domains': { domains: [] },
   '/api/admin/apps': { apps: [] },
   '/api/admin/tickets': { ...emptyList, tickets: [] },

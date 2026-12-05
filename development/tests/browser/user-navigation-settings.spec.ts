@@ -34,19 +34,22 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   await page.getByRole('button', { name: '打开管理菜单' }).click()
   await page.getByRole('dialog').getByRole('link', { name: '系统设置' }).click()
   await page.getByRole('link', { name: '用户导航', exact: true }).click()
-  await expect(page).toHaveURL(/\/system\/user-navigation$/)
-  const save = page.getByRole('button', { name: '保存', exact: true })
-  const preview = page.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')
+  // The legacy entry redirects to the navigation section of the unified page.
+  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+  const editor = page.locator('#user-settings-navigation')
+  const save = editor.getByRole('button', { name: '保存', exact: true })
+  const preview = editor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')
   await expect(preview).toHaveText(labels)
   await expect(save).toBeDisabled()
 
   const stale = await page.context().newPage()
   await stale.goto('/system/user-navigation')
-  await stale.getByRole('button', { name: '移除节点' }).click()
-  await page.getByRole('button', { name: '移除首页' }).click()
-  await page.getByRole('button', { name: '移除节点' }).click()
-  await page.getByRole('button', { name: '添加工单' }).click()
-  await page.getByRole('button', { name: '上移工单' }).click()
+  await expect(stale).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+  await stale.locator('#user-settings-navigation').getByRole('button', { name: '移除节点' }).click()
+  await editor.getByRole('button', { name: '移除首页' }).click()
+  await editor.getByRole('button', { name: '移除节点' }).click()
+  await editor.getByRole('button', { name: '添加工单' }).click()
+  await editor.getByRole('button', { name: '上移工单' }).click()
   await expect(preview).toHaveText(['工单', '订阅', '我的'])
   expect(await (await page.request.get(adminPath)).json()).toMatchObject({ items: defaults })
   const saved = page.waitForResponse(response => response.url().endsWith(adminPath) && response.request().method() === 'PUT')
@@ -54,12 +57,13 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   expect((await saved).status()).toBe(200)
 
   const rejected = stale.waitForResponse(response => response.url().endsWith(adminPath) && response.request().method() === 'PUT')
-  await stale.getByRole('button', { name: '保存', exact: true }).click()
+  await stale.locator('#user-settings-navigation').getByRole('button', { name: '保存', exact: true }).click()
   expect((await rejected).status()).toBe(409)
   await expect(stale.getByText(/最新顺序.*工单、订阅、我的/)).toBeVisible()
-  await expect(stale.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['首页', '订阅', '我的'])
-  await stale.getByRole('button', { name: '重新载入' }).click()
-  await expect(stale.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['工单', '订阅', '我的'])
+  const staleEditor = stale.locator('#user-settings-navigation')
+  await expect(staleEditor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['首页', '订阅', '我的'])
+  await staleEditor.getByRole('button', { name: '重新载入' }).click()
+  await expect(staleEditor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['工单', '订阅', '我的'])
 
   expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).ok()).toBe(true)
   const invite = await page.request.post('/api/admin/invites', { headers, data: {} })
@@ -94,7 +98,7 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
     await memberContext.close()
   }
 
-  await page.getByRole('button', { name: '恢复默认' }).click()
+  await editor.getByRole('button', { name: '恢复默认' }).click()
   await expect(preview).toHaveText(labels)
   const current = await (await page.request.get(adminPath)).json()
   expect(current.items).toEqual(published)
@@ -122,6 +126,13 @@ test('protects newer configurations, restores damaged settings and warns before 
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/bootstrap') return route.fulfill({ json: { initialized: true, user: admin } })
+    if (path === '/api/admin/system/user-settings') {
+      // The unified page shell: empty fields render every control at its default.
+      return route.fulfill({ json: { schemaVersion: 1, revision: 0, fields: {} } })
+    }
+    if (path === '/api/admin/system/home-shortcuts') {
+      return route.fulfill({ json: { schemaVersion: 1, revision: 0, items: [], defaultItems: [], modules } })
+    }
     if (path === adminPath) {
       if (route.request().method() === 'PUT') {
         expect(route.request().postDataJSON()).toEqual({ expectedRevision: 2, items: defaults })
@@ -132,27 +143,29 @@ test('protects newer configurations, restores damaged settings and warns before 
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto('/system/user-navigation')
+  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+  const editor = page.locator('#user-settings-navigation')
   await expect(page.getByText(/当前仅可查看/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
+  await expect(editor.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
 
   config = { schemaVersion: 1, revision: 2, items: null }
   await page.reload()
-  const save = page.getByRole('button', { name: '保存', exact: true })
+  const save = editor.getByRole('button', { name: '保存', exact: true })
   await expect(save).toBeDisabled()
-  await page.getByRole('button', { name: '恢复默认' }).click()
-  await expect(page.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
+  await editor.getByRole('button', { name: '恢复默认' }).click()
+  await expect(editor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
   await save.click()
   await expect(page.getByText('用户移动端底栏已保存')).toBeVisible()
 
   config = { schemaVersion: 1, revision: 4, items: ['downloads', 'home', 'me'] }
   await page.reload()
   await expect(page.getByText('模块停用，用户暂不可见')).toBeVisible()
-  await page.getByRole('button', { name: '恢复默认' }).click()
+  await editor.getByRole('button', { name: '恢复默认' }).click()
   await page.getByRole('link', { name: '注册设置' }).click()
   const dialog = page.getByRole('dialog', { name: '离开用户导航设置？' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '继续编辑' }).click()
-  await expect(page.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
+  await expect(editor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
 })
 
 test('starts from defaults when navigation is unavailable and checks capabilities for each account', async ({ page }) => {

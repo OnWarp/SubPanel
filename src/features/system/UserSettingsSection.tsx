@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useBeforeUnload, useBlocker } from 'react-router-dom'
-import { userDestinationMap } from '../../app/user-destinations'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useBeforeUnload, useBlocker, useLocation } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Controls'
@@ -22,10 +21,14 @@ import {
   type UserSettingsDocument,
   type UserSettingsSectionId,
 } from '../../../shared/user-settings-registry'
+import { HomeShortcutsEditor } from './HomeShortcutsSection'
+import { UserNavigationEditor } from './UserNavigationSection'
 import './user-settings.css'
 
 const path = '/api/admin/system/user-settings'
 const groups = ['primary', 'shared', 'related'] as const
+/** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */
+const editorKeys = new Set(['user_mobile_navigation', 'home_shortcuts'])
 
 type ConflictItem = {
   key: string
@@ -62,17 +65,6 @@ function displayValue(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function destinationLabel(id: unknown): string {
-  if (typeof id === 'string' && Object.hasOwn(userDestinationMap, id)) return userDestinationMap[id as keyof typeof userDestinationMap].label
-  return typeof id === 'string' ? id : '无法识别的入口'
-}
-
-function listed(field: UserSettingFieldState | undefined): unknown[] {
-  const stored = field?.detail?.stored
-  if (field?.source === 'invalid' && Array.isArray(stored)) return stored
-  return Array.isArray(field?.value) ? field.value : []
-}
-
 function summarize(definition: UserSettingDefinition, value: unknown): string {
   if (definition.key === 'subscription_primary_domain') {
     const domain = value as { hostname?: string | null; origin?: string | null }
@@ -84,12 +76,12 @@ function summarize(definition: UserSettingDefinition, value: unknown): string {
   }
   if (definition.key === 'share_settings') {
     const share = value as { enabled?: boolean; createAllowed?: boolean; maxSharesPerSubscription?: number; maxActiveSharesPerUser?: number; maxValidityDays?: number }
-    return `分享${share.enabled ? '已开启' : '已关闭'}，创建分享${share.createAllowed ? '允许' : '关闭'}。每订阅最多 ${share.maxSharesPerSubscription ?? 0} 条，每用户有效分享最多 ${share.maxActiveSharesPerUser ?? 0} 条，最长 ${share.maxValidityDays ?? 0} 天。与套餐兑换无关。`
+    return `分享${share?.enabled ? '已开启' : '已关闭'}，创建分享${share?.createAllowed ? '允许' : '关闭'}。每订阅最多 ${share?.maxSharesPerSubscription ?? 0} 条，每用户有效分享最多 ${share?.maxActiveSharesPerUser ?? 0} 条，最长 ${share?.maxValidityDays ?? 0} 天。与套餐兑换无关。`
   }
   if (definition.key === 'notifications_enabled') return value === true ? '已开启（管理端 Telegram）' : '关闭（管理端 Telegram，不是用户邮件）'
   if (definition.key === 'notification_targets' || definition.key === 'notification_rules') {
     const count = value as { total?: number; enabled?: number }
-    return `已启用 ${count.enabled ?? 0} / ${count.total ?? 0}`
+    return `已启用 ${count?.enabled ?? 0} / ${count?.total ?? 0}`
   }
   if (value && typeof value === 'object' && 'present' in value) return value.present ? '已配置' : '未配置'
   return displayValue(value)
@@ -129,7 +121,10 @@ export function UserSettingsSection() {
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const [sectionId, setSectionId] = useState<UserSettingsSectionId>('navigation')
+  const location = useLocation()
+  // Legacy entries redirect here with a section hash.
+  const [sectionId, setSectionId] = useState<UserSettingsSectionId>(() =>
+    userSettingsSections.find(item => item.anchor === location.hash.slice(1))?.id ?? 'navigation')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -144,10 +139,29 @@ export function UserSettingsSection() {
     return () => controller.abort()
   }, [attempt])
 
+  // Legacy entries redirect here with a section hash; the target partition
+  // only renders after the document loads, so reveal it once then.
+  const revealedAnchor = useRef(false)
+  useEffect(() => {
+    if (!snapshot || revealedAnchor.current) return
+    const target = document.getElementById(location.hash.slice(1))
+    if (!target) return
+    revealedAnchor.current = true
+    const reveal = () => target.scrollIntoView({ block: 'start' })
+    reveal()
+    requestAnimationFrame(reveal)
+  }, [snapshot, location.hash])
+
   const dirty = snapshot ? changedKeys(snapshot, draft) : []
-  const blocker = useBlocker(dirty.length > 0 || pending)
+  // React Router only consults one blocker per router, so the unified page
+  // owns it for its scalar draft and both embedded editors.
+  const [editorGuards, setEditorGuards] = useState({ navigation: false, home: false })
+  const navigationGuard = useCallback((guarded: boolean) => setEditorGuards(current => ({ ...current, navigation: guarded })), [])
+  const homeGuard = useCallback((guarded: boolean) => setEditorGuards(current => ({ ...current, home: guarded })), [])
+  const hasDraft = dirty.length > 0 || pending || editorGuards.navigation || editorGuards.home
+  const blocker = useBlocker(hasDraft)
   useBeforeUnload(event => {
-    if (dirty.length > 0 || pending) {
+    if (hasDraft) {
       event.preventDefault()
       event.returnValue = ''
     }
@@ -281,8 +295,9 @@ export function UserSettingsSection() {
     </section> : null}
     {userSettingsSections.map(section => <div key={section.id} id={section.anchor} className="user-settings-partition">
       <SettingsSection title={section.label}>
+        {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
         {groups.map(group => {
-          const definitions = userSettingDefinitions.filter(definition => definition.section === section.id && definition.group === group)
+          const definitions = userSettingDefinitions.filter(definition => definition.section === section.id && definition.group === group && !editorKeys.has(definition.key))
           if (definitions.length === 0) return null
           const links = definitions.filter(definition => definition.linkPlacement === 'group' && definition.manageHref && definition.manageLabel)
             .filter((definition, index, list) => list.findIndex(item => item.manageHref === definition.manageHref && item.manageLabel === definition.manageLabel) === index)
@@ -295,6 +310,7 @@ export function UserSettingsSection() {
             </SettingsActionBar> : null}
           </div>
         })}
+        {section.id === 'home' ? <HomeShortcutsEditor onGuardChange={homeGuard} /> : null}
       </SettingsSection>
     </div>)}
     {dirty.length > 0 ? <SettingsActionBar sticky>
@@ -302,8 +318,10 @@ export function UserSettingsSection() {
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>
       <Button variant="primary" type="button" loading={pending} onClick={() => void save()}>保存更改</Button>
     </SettingsActionBar> : null}
-    <SettingsConfirmation open={blocker.state === 'blocked'} title="离开用户端设置？"
-      description="未保存的修改将丢失" cancelLabel="继续编辑" confirmLabel="离开"
+    <SettingsConfirmation open={blocker.state === 'blocked'}
+      title={editorGuards.navigation ? '离开用户导航设置？' : editorGuards.home ? '离开首页快捷入口设置？' : '离开用户端设置？'}
+      description={editorGuards.navigation || editorGuards.home ? '未保存的草稿将丢失' : '未保存的修改将丢失'}
+      cancelLabel="继续编辑" confirmLabel="离开"
       onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
   </div>
 }
@@ -347,7 +365,7 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
         </label>)}
       </div>}
     </FormField> : null}
-    {definition.control.type === 'readonly_list' ? <ReadonlyList definition={definition} field={field} nodesClosed={draft['user_settings.nodes.page_enabled'] === false} /> : null}
+    {definition.control.type === 'readonly_list' ? <ReadonlyList definition={definition} field={field} /> : null}
     {definition.control.type === 'readonly_status' ? <FormField label={definition.label} hint={definition.description}>
       {() => <p>{summarize(definition, field?.value)}</p>}
     </FormField> : null}
@@ -360,30 +378,12 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
   </div>
 }
 
-function ReadonlyList({ definition, field, nodesClosed }: { definition: UserSettingDefinition; field: UserSettingFieldState | undefined; nodesClosed: boolean }) {
-  if (definition.key === 'subscription_platforms') {
-    const text = platformText(field?.value)
-    return <div>
-      <h3>{definition.label}</h3>
-      <p>{definition.description}</p>
-      <p>启用：{text.enabled}</p>
-      <p>停用：{text.disabled}</p>
-    </div>
-  }
-  const items = listed(field)
+function ReadonlyList({ definition, field }: { definition: UserSettingDefinition; field: UserSettingFieldState | undefined }) {
+  const text = platformText(field?.value)
   return <div>
     <h3>{definition.label}</h3>
-    {definition.description ? <p className="user-settings-meta">{definition.description}</p> : null}
-    <ol className="user-settings-readonly">
-      {items.map((item, index) => {
-        if (typeof item === 'string') return <li key={`${item}-${index}`}><span>{destinationLabel(item)}</span></li>
-        const record = item as { id?: string; label?: string; target?: string; enabled?: boolean }
-        const title = record.label || destinationLabel(record.target) || record.id || '未命名'
-        return <li key={record.id ?? `${title}-${index}`}><span>{title}</span><span>{record.enabled === false ? '停用' : '启用'}</span></li>
-      })}
-    </ol>
-    {items.length === 0 ? <p>当前没有条目。</p> : null}
-    {definition.key === 'user_mobile_navigation' && nodesClosed ? <p className="user-settings-note">节点页已关闭。底栏中的节点项会保留，重新启用节点页后恢复显示。</p> : null}
-    {field?.source === 'default' ? <p className="user-settings-meta">未单独配置，当前为默认。</p> : null}
+    <p>{definition.description}</p>
+    <p>启用：{text.enabled}</p>
+    <p>停用：{text.disabled}</p>
   </div>
 }

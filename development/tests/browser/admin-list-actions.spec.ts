@@ -34,8 +34,13 @@ const pages: Array<{
   { path: '/catalog/apps', title: '客户端下载', tabs: '运营管理导航', actions: ['查看用户端', '添加客户端'], filter: filters },
   { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
-  ...['registration', 'mail', 'notifications', 'distribution', 'user-navigation', 'status', 'home-shortcuts']
-    .map(section => ({ path: '/system/' + section, title: '系统设置', tabs: '系统设置导航' })),
+  ...[
+    ['registration', undefined], ['mail', undefined], ['notifications', undefined], ['distribution', undefined],
+    // Stage 2: the legacy entries redirect into the unified user-settings page.
+    ['user-navigation', '/system/user-settings#user-settings-navigation'],
+    ['status', undefined],
+    ['home-shortcuts', '/system/user-settings#user-settings-home'],
+  ].map(([section, destination]) => ({ path: '/system/' + section, destination, title: '系统设置', tabs: '系统设置导航' })),
 ]
 
 async function position(locator: Locator) {

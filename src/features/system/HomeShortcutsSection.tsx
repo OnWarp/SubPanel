@@ -1,11 +1,10 @@
 import { ArrowDown, ArrowUp, X, ExternalLink } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { homeShortcutDestinationIds, type HomeShortcutDestinationId, type HomeShortcutItem, type HomeShortcutIconName, homeShortcutIconNames, defaultHomeShortcuts, getHomeShortcutIcon, validateHomeShortcutItems } from '../../../shared/home-shortcuts'
 import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
-import { SettingsActionBar, SettingsConfirmation, SettingsIconButton, SettingsSection } from '../../ui/SettingsActionBar'
+import { SettingsActionBar, SettingsIconButton } from '../../ui/SettingsActionBar'
 import './home-shortcuts.css'
 
 const path = '/api/admin/system/home-shortcuts'
@@ -54,7 +53,7 @@ function displayItem(item: HomeShortcutItem, modules: { knowledge: boolean; down
   return { label: item.label, icon: item.icon ?? 'external-link', disabled: false }
 }
 
-export function HomeShortcutsSection() {
+export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty: boolean) => void } = {}) {
   const addHeadingId = useId()
   const validationId = useId()
   const [base, setBase] = useState<Configuration>()
@@ -82,13 +81,11 @@ export function HomeShortcutsSection() {
 
   const canRestore = base?.schemaVersion === 1
   const dirty = canRestore && !sameItems(base.items, draft)
-  const blocker = useBlocker(dirty || pending)
-  useBeforeUnload(event => {
-    if (dirty || pending) {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-  })
+  // The unified page owns the single router blocker (React Router only
+  // consults one); this editor only reports its guard state.
+  useEffect(() => {
+    onGuardChange?.(dirty || pending)
+  }, [dirty, pending, onGuardChange])
 
   function edit(items: HomeShortcutItem[]) {
     setDraft(items)
@@ -164,8 +161,11 @@ export function HomeShortcutsSection() {
     setAttempt(previous => previous + 1)
   } : undefined
 
-  return <SettingsSection title="首页快捷入口" error={error} onRetry={retry}
-    status={pending ? '正在保存首页快捷入口' : status || (!base && !error ? '正在加载首页快捷入口' : '')}>
+  const statusText = pending ? '正在保存首页快捷入口' : status || (!base && !error ? '正在加载首页快捷入口' : '')
+  return <div className="user-settings-editor-block">
+    {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
+    {statusText ? <p role="status">{statusText}</p> : null}
+    {retry ? <SettingsActionBar><Button type="button" onClick={retry}>重试</Button></SettingsActionBar> : null}
     {readOnly && <p role="status">{base?.schemaVersion === 1 && !latest
       ? '无法读取已保存的顺序，可以恢复默认并保存'
       : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
@@ -283,12 +283,9 @@ export function HomeShortcutsSection() {
         </div>
       </div>}
     </div>}
-    {base && canRestore && (!readOnly || !latest) && <SettingsActionBar sticky>
+    {base && canRestore && (!readOnly || !latest) && <SettingsActionBar>
       <Button variant="primary" type="button" loading={pending} disabled={!dirty || !!latest || !!validationError} onClick={() => void save()}>保存</Button>
       <Button type="button" disabled={pending} onClick={() => edit(base.defaultItems ?? [...defaultHomeShortcuts])}>恢复默认</Button>
     </SettingsActionBar>}
-    <SettingsConfirmation open={blocker.state === 'blocked'} title="离开首页快捷入口设置？"
-      description="未保存的草稿将丢失" cancelLabel="继续编辑" confirmLabel="离开"
-      onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
-  </SettingsSection>
+  </div>
 }
