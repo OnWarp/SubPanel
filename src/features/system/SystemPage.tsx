@@ -2,8 +2,6 @@ import { SiteSettingsSection } from './SiteSettingsSection'
 import { AgentAccessSection } from './AgentAccessSection'
 import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
-import { UserNavigationSection } from './UserNavigationSection'
-import { HomeShortcutsSection } from './HomeShortcutsSection'
 import { UserSettingsSection } from './UserSettingsSection'
 import { NotificationSection } from './NotificationSection'
 import { Input, FormSelect } from '../../ui/Controls'
@@ -485,14 +483,24 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'user-navigation', 'home-shortcuts', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
   const location = useLocation()
   const query = new URLSearchParams(location.search)
   const legacy = query.get('section') ?? query.get('tab') ?? location.hash.slice(1)
-  const aliases: Record<string, string> = { 'admin-mail': 'mail', share: 'distribution', domain: 'distribution', 'app-downloads': '/catalog/apps', notices: '/operations/notices', templates: '/delivery/templates' }
+  const aliases: Record<string, string> = {
+    'admin-mail': 'mail',
+    share: 'distribution',
+    domain: 'distribution',
+    'app-downloads': '/catalog/apps',
+    notices: '/operations/notices',
+    templates: '/delivery/templates',
+    // Stage 2: the navigation and shortcuts editors live in the unified page.
+    'user-navigation': '/system/user-settings#user-settings-navigation',
+    'home-shortcuts': '/system/user-settings#user-settings-home',
+  }
   const requested = section ?? legacy ?? 'registration'
   const active = aliases[requested] ?? requested
   if (!section || active !== requested || !SECTIONS.includes(active)) {
@@ -511,8 +519,6 @@ export function SystemPage() {
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
         {active === 'notifications' ? <NotificationSection /> : null}
         {active === 'user-settings' ? <UserSettingsSection /> : null}
-        {active === 'user-navigation' ? <UserNavigationSection /> : null}
-        {active === 'home-shortcuts' ? <HomeShortcutsSection /> : null}
         {active === 'agent' ? <><AgentAccessSection /><PasswordEntrySection /></> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>

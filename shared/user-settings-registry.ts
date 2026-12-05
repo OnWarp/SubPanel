@@ -112,10 +112,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     writable: false,
     added: false,
     scope: 'site',
-    manageHref: '/system/user-navigation',
-    manageLabel: '在旧页编辑底栏',
-    linkPlacement: 'inline',
-    stageNote: '第 2 阶段接线',
   },
   {
     key: 'user_settings.home.show_notices',
@@ -161,10 +157,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     writable: false,
     added: false,
     scope: 'site',
-    manageHref: '/system/home-shortcuts',
-    manageLabel: '在旧页编辑快捷入口',
-    linkPlacement: 'inline',
-    stageNote: '第 2 阶段接线',
   },
   {
     key: 'user_settings.subscriptions.page_enabled',
@@ -600,7 +592,7 @@ export function prepareUserSettingsUpdate(current: Record<string, unknown>, patc
       continue
     }
     if (!definition.writable) {
-      pushError(fieldErrors, key, '该设置当前只读，请到原页面修改（第 2 阶段接线）')
+      pushError(fieldErrors, key, '该设置当前只读，请在用户端设置页对应分区的编辑器中修改')
       continue
     }
     if (!sameSettingValue(checked.value, current[key])) changes[key] = checked.value

@@ -6,6 +6,13 @@ const adminPath = '/api/admin/system/user-settings'
 const password = 'correct horse battery staple'
 const shots = join(process.cwd(), 'development', 'screenshots', 'user-settings')
 
+async function login(page: Page, username: string, secret: string) {
+  await page.goto('/login')
+  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('密码', { exact: true }).fill(secret)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+}
+
 async function signIn(page: Page, baseURL: string) {
   const headers = { origin: new URL(baseURL).origin }
   if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
@@ -13,10 +20,7 @@ async function signIn(page: Page, baseURL: string) {
       headers, data: { username: 'admin', password, setupSecret: process.env.BOOTSTRAP_SECRET },
     })).status()).toBe(201)
   }
-  await page.goto('/login')
-  await page.getByLabel('用户名', { exact: true }).fill('admin')
-  await page.getByLabel('密码', { exact: true }).fill(password)
-  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await login(page, 'admin', password)
   await expect(page).toHaveURL(/\/dashboard$/)
 }
 
@@ -37,12 +41,16 @@ test('renders the five sections on desktop and phone', async ({ page, baseURL })
   await expect(page.getByRole('heading', { name: '公共功能', level: 3 })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '用户端设置分区' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: '分区' })).toBeHidden()
-  await expect(page.locator('[data-setting-key="user_mobile_navigation"] li')).toHaveText(['首页', '订阅', '节点', '我的'])
-  await expect(page.locator('[data-setting-key="home_shortcuts"]')).toContainText('节点')
-  await expect(page.locator('[data-setting-key="home_shortcuts"]')).toContainText('下载')
-  await expect(page.getByText('第 2 阶段接线')).toHaveCount(2)
-  await expect(page.getByRole('link', { name: '在旧页编辑底栏' })).toHaveAttribute('href', '/system/user-navigation')
-  await expect(page.getByRole('link', { name: '在旧页编辑快捷入口' })).toHaveAttribute('href', '/system/home-shortcuts')
+  const navigation = page.locator('#user-settings-navigation')
+  const home = page.locator('#user-settings-home')
+  await expect(navigation.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['首页', '订阅', '节点', '我的'])
+  await expect(navigation.getByRole('button', { name: '添加工单' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: '移除节点' })).toBeVisible()
+  await expect(home.getByRole('heading', { name: '当前快捷入口' })).toBeVisible()
+  await expect(home.getByRole('button', { name: '添加外部链接' })).toBeVisible()
+  await expect(page.getByText('第 2 阶段接线')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '在旧页编辑底栏' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '在旧页编辑快捷入口' })).toHaveCount(0)
   await expect(page.locator('[data-setting-key="user_settings.subscriptions.page_enabled"]').getByRole('switch')).toBeChecked()
   await expect(page.locator('[data-setting-key="user_settings.user_mail_enabled"]').getByRole('switch')).not.toBeChecked()
   await expect(page.getByText('Mihomo')).toBeVisible()
@@ -53,7 +61,7 @@ test('renders the five sections on desktop and phone', async ({ page, baseURL })
   const picker = page.getByRole('combobox', { name: '分区' })
   await expect(picker).toBeVisible()
   await picker.click()
-  await page.getByRole('option', { name: '节点' }).click()
+  await page.getByRole('listbox', { name: '分区' }).getByRole('option', { name: '节点' }).click()
   await expect(page.getByRole('heading', { name: '节点', level: 2 })).toBeInViewport()
   await page.screenshot({ path: join(shots, 'mobile-390.png'), fullPage: true })
 })
@@ -123,4 +131,104 @@ test('shows a revision conflict and reapplies the pending edit', async ({ page, 
   expect(after.revision).toBe(before.revision + 2)
   expect(after.fields[summaryKey].value).toBe(!before.fields[summaryKey].value)
   expect(after.fields[noticesKey].value).toBe(!noticesBefore)
+})
+
+test('redirects the legacy entries to the unified sections', async ({ page, baseURL }) => {
+  test.setTimeout(60_000)
+  await signIn(page, baseURL!)
+  await page.goto('/system/user-navigation')
+  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+  await expect(page.getByText(/当前版本/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: '导航', level: 2 })).toBeInViewport()
+  await expect(page.locator('#user-settings-navigation').getByRole('navigation', { name: '底栏预览' })).toBeVisible()
+
+  await page.goto('/system/home-shortcuts')
+  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-home$/)
+  await expect(page.getByRole('heading', { name: '首页', level: 2 })).toBeInViewport()
+  await expect(page.locator('#user-settings-home').getByRole('button', { name: '添加外部链接' })).toBeVisible()
+})
+
+test('saves the dock editor and restores defaults from the unified page', async ({ page, baseURL }) => {
+  test.setTimeout(60_000)
+  await signIn(page, baseURL!)
+  const headers = { origin: new URL(baseURL!).origin }
+  const navigationApi = '/api/admin/system/user-navigation'
+  const defaults = ['home', 'subscriptions', 'nodes', 'me']
+  const read = async () => (await page.request.get(navigationApi)).json() as Promise<{ revision: number; items: string[] }>
+  let current = await read()
+  if (JSON.stringify(current.items) !== JSON.stringify(defaults)) {
+    expect((await page.request.put(navigationApi, { headers, data: { expectedRevision: current.revision, items: defaults } })).ok()).toBe(true)
+    current = await read()
+  }
+  await openSettings(page)
+  const editor = page.locator('#user-settings-navigation')
+  const save = editor.getByRole('button', { name: '保存', exact: true })
+  await expect(save).toBeDisabled()
+  await editor.getByRole('button', { name: '移除节点' }).click()
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: '用户移动端底栏已保存' })).toBeVisible()
+  expect((await read()).items).toEqual(['home', 'subscriptions', 'me'])
+  await editor.getByRole('button', { name: '恢复默认' }).click()
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: '用户移动端底栏已保存' })).toBeVisible()
+  expect((await read()).items).toEqual(defaults)
+})
+
+test('keeps the home shortcut into nodes when the dock hides the nodes entry', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000)
+  await signIn(page, baseURL!)
+  const headers = { origin: new URL(baseURL!).origin }
+  const navigationApi = '/api/admin/system/user-navigation'
+  const shortcutsApi = '/api/admin/system/home-shortcuts'
+  const navBefore = await (await page.request.get(navigationApi)).json() as { revision: number; items: string[] }
+  const shortcutsBefore = await (await page.request.get(shortcutsApi)).json() as { revision: number; items: unknown[] }
+  const nodesOnly = [{ id: 'nodes', type: 'internal', enabled: true, target: 'nodes' }]
+  expect((await page.request.put(navigationApi, {
+    headers, data: { expectedRevision: navBefore.revision, items: ['home', 'subscriptions', 'me'] },
+  })).ok()).toBe(true)
+  expect((await page.request.put(shortcutsApi, {
+    headers, data: { expectedRevision: shortcutsBefore.revision, items: nodesOnly },
+  })).ok()).toBe(true)
+
+  expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).ok()).toBe(true)
+  const invitations = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
+  expect(invitations.ok()).toBe(true)
+  const inviteCode = (await invitations.json()).invitations[0].code as string
+  const username = `stage2-nodes-${Date.now().toString(36)}`
+  const userPassword = 'stage2 nodes user password'
+
+  const userPage = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } })
+  try {
+    // Register through the user's own context: the response signs the new
+    // user in, and the admin page must keep its own session.
+    expect((await userPage.request.post('/api/register', {
+      headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+    })).status()).toBe(201)
+    await userPage.context().clearCookies()
+    await login(userPage, username, userPassword)
+    await expect(userPage).toHaveURL(/\/home$/)
+    const dock = userPage.getByRole('navigation', { name: '快捷导航', exact: true })
+    await expect(dock.getByRole('link')).toHaveText(['首页', '订阅', '我的'])
+    // The dock hides the nodes entry, but the home shortcut still enters the nodes page.
+    const shortcutsSection = userPage.getByRole('region', { name: '快捷入口' })
+    await expect(shortcutsSection).toBeVisible()
+    await userPage.getByRole('link', { name: '节点', exact: true }).click()
+    await expect(userPage).toHaveURL(/\/nodes$/)
+
+    const disabled = [{ id: 'nodes', type: 'internal', enabled: false, target: 'nodes' }]
+    const shortcutsNow = await (await page.request.get(shortcutsApi)).json() as { revision: number }
+    expect((await page.request.put(shortcutsApi, {
+      headers, data: { expectedRevision: shortcutsNow.revision, items: disabled },
+    })).ok()).toBe(true)
+    await userPage.goto('/home')
+    await expect(userPage.getByRole('heading', { name: '首页', level: 1 })).toBeVisible()
+    // No visible shortcut collapses the whole section.
+    await expect(userPage.getByRole('region', { name: '快捷入口' })).toHaveCount(0)
+  } finally {
+    await userPage.close()
+    const navNow = await (await page.request.get(navigationApi)).json() as { revision: number }
+    await page.request.put(navigationApi, { headers, data: { expectedRevision: navNow.revision, items: navBefore.items } })
+    const shortcutsNow = await (await page.request.get(shortcutsApi)).json() as { revision: number }
+    await page.request.put(shortcutsApi, { headers, data: { expectedRevision: shortcutsNow.revision, items: shortcutsBefore.items } })
+  }
 })
