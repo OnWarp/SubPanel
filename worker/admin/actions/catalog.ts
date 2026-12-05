@@ -19,7 +19,6 @@ import { buildAdminActionRegistry } from './registry.js'
 
 export const adminActionRegistry = buildAdminActionRegistry([
   ...Object.values(accountActions),
-  ...Object.values(accountActions),
   ...Object.values(domainConfigurationActions),
   ...Object.values(siteSettingsActions),
   ...Object.values(shareActions),

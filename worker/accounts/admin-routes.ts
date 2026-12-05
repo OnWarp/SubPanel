@@ -26,14 +26,14 @@ export const adminAccountRoutes = new Hono<AppEnv>()
 
 adminAccountRoutes.get('/users', async c => {
   let body: unknown
-  await executeWebAction(c, searchUsers, {}, undefined, value => { body = value }, c.req.query())
+  await executeWebAction(c, searchUsers, {}, undefined, value => { body = value }, undefined, c.req.query())
   return c.json(body)
 })
 
 adminAccountRoutes.get('/users/:id', async c => {
   let body: unknown
   const userId = c.req.param('id')
-  await executeWebAction(c, readUserDetail, { userId: userId.slice(0, 512) }, undefined, value => { body = value }, userId)
+  await executeWebAction(c, readUserDetail, { userId: userId.slice(0, 512) }, undefined, value => { body = value }, undefined, userId)
   return c.json(body)
 })
 

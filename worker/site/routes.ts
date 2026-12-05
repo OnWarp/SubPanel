@@ -51,7 +51,7 @@ adminSiteSettingsRoutes.patch('/site/settings', async (c) => {
   let settings
   const result = await executeWebAction(c, siteSettingsUpdate,
     { ...sitePatchSchema.strip().parse(patch), ifMatch: parseIfMatch(c.req.header('If-Match')) },
-    undefined, value => { settings = value }, patch)
+    undefined, value => { settings = value }, undefined, patch)
   const { version } = result.settings as { version: number }
   return c.json({ settings }, 200, { ETag: `"${version}"` })
 })

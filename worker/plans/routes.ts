@@ -167,7 +167,7 @@ adminPhase3Routes.post('/users/:id/plans', async c => {
   let result: { replayed: boolean } | undefined
   await executeWebAction(c, assignUserPlan, {
     userId: userId.slice(0, 512), key: assignment.idempotencyKey ?? crypto.randomUUID(), assignment,
-  }, undefined, value => { result = value as { replayed: boolean } }, userId)
+  }, undefined, value => { result = value as { replayed: boolean } }, undefined, userId)
   return c.json(result, result?.replayed ? 200 : 201)
 })
 const batchPage = z.object({

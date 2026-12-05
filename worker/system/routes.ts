@@ -83,7 +83,7 @@ adminSystemRoutes.get('/system/mail', async c =>
 adminSystemRoutes.put('/system/mail', async (c) => {
   const patch = await readJson(c, mailSettingsPatchSchema)
   let body: unknown
-  await executeWebAction(c, mailSettingsUpdate, {}, undefined, value => { body = value }, patch)
+  await executeWebAction(c, mailSettingsUpdate, {}, undefined, value => { body = value }, undefined, patch)
   return c.json(body)
 })
 

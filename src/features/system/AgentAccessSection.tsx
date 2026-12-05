@@ -65,6 +65,8 @@ ${approval.impact ?? ''}
 版本 ${approval.targetVersion ?? ''}
 ${JSON.stringify(approval.parameters ?? {})}`,
       confirm: '批准操作',
+    }
+  }
   if (approval.targets) {
     const targets = approval.targets.map(target => `${target.purpose === 'panel' ? '面板' : '订阅'}（${target.id}）`).join('、')
     const remove = approval.actionId === 'system_domains_delete'

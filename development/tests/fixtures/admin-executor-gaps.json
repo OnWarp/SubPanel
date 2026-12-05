@@ -1,9 +1,5 @@
 {
   "gaps": [
-    "GET /api/admin/system/domains/platform-inventory",
-    "PATCH /api/admin/system/domains/configuration",
-    "POST /api/admin/site/assets",
-    "POST /api/admin/system/domains/:kind/:id/removal-ticket",
     "POST /api/admin/users/:id/purge"
   ],
   "unresolved": []
