@@ -21,6 +21,9 @@ const patchSchema = z.object({
   footerText: z.string().optional(),
   defaultLocale: z.string().optional(),
   indexingEnabled: z.boolean().optional(),
+  maintenanceEnabled: z.boolean().optional(),
+  maintenanceMessage: z.string().optional(),
+  confirmMaintenance: z.literal(true).optional(),
   siteShortName: z.string().optional(),
   siteDescription: z.string().optional(),
   primaryDomainId: z.string().optional(),
@@ -42,6 +45,8 @@ function auditView(settings: SiteSettings) {
     footerText: settings.footerText,
     defaultLocale: settings.defaultLocale,
     indexingEnabled: settings.indexingEnabled,
+    maintenanceEnabled: settings.maintenanceEnabled,
+    maintenanceMessage: settings.maintenanceMessage,
     siteShortName: settings.siteShortName,
     siteDescription: settings.siteDescription,
     primaryDomainId: settings.primaryDomainId,
@@ -61,11 +66,12 @@ adminSiteSettingsRoutes.get('/site/settings', async (c) => {
 })
 
 adminSiteSettingsRoutes.patch('/site/settings', async (c) => {
-  const patch = await readJson(c, patchSchema, 400)
+  const { confirmMaintenance, ...patch } = await readJson(c, patchSchema, 400)
   const service = new SiteSettingsService(c.env.DB)
   const { previous, settings } = await service.update(c.get('principal').id, patch, {
     ifMatch: parseIfMatch(c.req.header('If-Match')),
     version: patch.version,
+    confirmMaintenance,
   })
   await logAudit(c.env.DB, c.get('principal').id, 'site.settings.update', 'site_settings', 'default', {
     before: auditView(previous),

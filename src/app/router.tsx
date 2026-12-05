@@ -1,3 +1,4 @@
+import { useSiteBrand } from './site-brand'
 import { LoadingScreen } from '../ui/LoadingState'
 import { ActivityPage } from '../features/activity/ActivityPage'
 import { RedeemCodesPage } from '../features/plans/RedeemCodesPage'
@@ -55,8 +56,16 @@ function RootRedirect() {
 export function AppRouter() {
   const location = useLocation()
   const { initialized, loading, user, bootstrapError, retryBootstrap } = useSession()
+  const { maintenanceEnabled, maintenanceMessage } = useSiteBrand()
   const onPublicShare = /^\/s\/[^/]+$/u.test(location.pathname)
   if (!onPublicShare && loading) return <LoadingScreen />
+  if (!onPublicShare && maintenanceEnabled && user?.role !== 'admin'
+    && !(location.pathname === '/login' && !user)) {
+    return <main className="phase-shell"><section className="auth-panel">
+      <div className="auth-heading"><h1>站点维护</h1><p role="status">{maintenanceMessage}</p></div>
+      {!user && <a href="/login">管理员登录</a>}
+    </section></main>
+  }
   if (!onPublicShare && bootstrapError) {
     return (
       <main className="phase-shell">

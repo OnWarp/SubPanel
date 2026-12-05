@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BRAND_ASSET_FIELDS, DEFAULT_SITE_BRAND, isSiteLocale, type PublicSiteConfig } from '../../shared/site-brand.js'
+import { BRAND_ASSET_FIELDS, DEFAULT_MAINTENANCE_MESSAGE, DEFAULT_SITE_BRAND, isSiteLocale, type PublicSiteConfig } from '../../shared/site-brand.js'
 import { ASSET_ID, assetRetentionDeadline, FAVICON_MAX_BYTES, LOGO_MAX_BYTES } from './asset-contract.js'
 import { normalizeAccent } from './color.js'
 import { apiError } from '../platform/api-error.js'
@@ -11,7 +11,7 @@ export type SiteProtocol = 'http' | 'https'
 export type SiteSettingsSource = 'site_settings' | 'legacy'
 
 type BrandSettings = Pick<PublicSiteConfig,
-  'accentColor' | 'supportUrl' | 'contactEmail' | 'footerText' | 'defaultLocale' | 'indexingEnabled'
+  'accentColor' | 'supportUrl' | 'contactEmail' | 'footerText' | 'defaultLocale' | 'indexingEnabled' | 'maintenanceEnabled' | 'maintenanceMessage'
 > & Record<(typeof BRAND_ASSET_FIELDS)[number], string | null>
 
 const DEFAULT_BRAND_SETTINGS: BrandSettings = {
@@ -24,6 +24,8 @@ const DEFAULT_BRAND_SETTINGS: BrandSettings = {
   footerText: DEFAULT_SITE_BRAND.footerText,
   defaultLocale: DEFAULT_SITE_BRAND.defaultLocale,
   indexingEnabled: DEFAULT_SITE_BRAND.indexingEnabled,
+  maintenanceEnabled: false,
+  maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE,
 }
 
 export type SiteSettings = BrandSettings & {
@@ -61,6 +63,8 @@ type StoredRow = {
   contact_email?: string
   footer_text?: string
   default_locale?: string
+  maintenance_enabled?: number
+  maintenance_message?: string
   indexing_enabled?: number
   siteName: string
   siteShortName: string
@@ -210,6 +214,11 @@ export async function readSiteSettingsRow(db: AppDatabase): Promise<StoredRow | 
   }
 }
 
+export async function activeMaintenanceMessage(db: AppDatabase): Promise<string | null> {
+  const row = await readSiteSettingsRow(db)
+  return row?.maintenance_enabled === 1 ? row.maintenance_message ?? DEFAULT_MAINTENANCE_MESSAGE : null
+}
+
 function toView(row: StoredRow): SiteSettings {
   return {
     logoAssetId: row.logo_asset_id ?? null,
@@ -221,6 +230,8 @@ function toView(row: StoredRow): SiteSettings {
     footerText: row.footer_text ?? '',
     defaultLocale: row.default_locale && isSiteLocale(row.default_locale) ? row.default_locale : DEFAULT_BRAND_SETTINGS.defaultLocale,
     indexingEnabled: row.indexing_enabled === 1,
+    maintenanceEnabled: row.maintenance_enabled === 1,
+    maintenanceMessage: row.maintenance_message ?? DEFAULT_MAINTENANCE_MESSAGE,
     siteName: row.siteName,
     siteShortName: row.siteShortName,
     siteDescription: row.siteDescription,
@@ -339,7 +350,7 @@ export class SiteSettingsService {
   async update(
     actorId: string,
     patch: SiteSettingsPatch,
-    precondition: { ifMatch?: number; version?: number },
+    precondition: { ifMatch?: number; version?: number; confirmMaintenance?: boolean },
   ): Promise<{ previous: SiteSettings; settings: SiteSettings }> {
     const row = await readSiteSettingsRow(this.db)
     if (!row) throw apiError(409, 'SITE_SETTINGS_MISSING', '站点配置尚未迁移')
@@ -356,8 +367,12 @@ export class SiteSettingsService {
     const usedIfMatch = ifMatch !== undefined
     if (current.version !== expected) throw versionConflict(usedIfMatch)
 
-    const fields = [...BRAND_ASSET_FIELDS, 'accentColor', 'supportUrl', 'contactEmail', 'footerText', 'defaultLocale', 'indexingEnabled', 'siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath', 'trustedProxies'] as const
+    const fields = [...BRAND_ASSET_FIELDS, 'accentColor', 'supportUrl', 'contactEmail', 'footerText', 'defaultLocale', 'indexingEnabled', 'maintenanceEnabled', 'maintenanceMessage', 'siteName', 'siteShortName', 'siteDescription', 'primaryDomainId', 'subscriptionDomainId', 'basePath', 'trustedProxies'] as const
     if (!fields.some((field) => patch[field] !== undefined)) throw invalid('body', '至少修改一个字段')
+
+    if (patch.maintenanceEnabled === true && !current.maintenanceEnabled && !precondition.confirmMaintenance) {
+      throw apiError(400, 'MAINTENANCE_CONFIRMATION_REQUIRED', '开启维护模式需要确认影响')
+    }
 
     const next: SiteSettings = { ...current }
     for (const field of BRAND_ASSET_FIELDS) {
@@ -392,6 +407,11 @@ export class SiteSettingsService {
       next.defaultLocale = patch.defaultLocale
     }
     if (patch.indexingEnabled !== undefined) next.indexingEnabled = patch.indexingEnabled
+
+    if (patch.maintenanceEnabled !== undefined) next.maintenanceEnabled = patch.maintenanceEnabled
+    if (patch.maintenanceMessage !== undefined) {
+      next.maintenanceMessage = textField(patch.maintenanceMessage, 'maintenanceMessage', 500, true)
+    }
 
     if (patch.trustedProxies !== undefined) next.trustedProxies = parseTrustedProxyList(patch.trustedProxies)
     if (patch.siteName !== undefined) next.siteName = textField(patch.siteName, 'siteName', 64, true)
@@ -433,6 +453,7 @@ export class SiteSettingsService {
         primary_domain_id = ?, subscription_domain_id = ?, base_path = ?, trusted_proxies = ?,
         logo_asset_id = ?, logo_dark_asset_id = ?, favicon_asset_id = ?, accent_color = ?,
         support_url = ?, contact_email = ?, footer_text = ?, default_locale = ?, indexing_enabled = ?,
+        maintenance_enabled = ?, maintenance_message = ?,
         version = version + 1, updated_by = ?, updated_at = ?
       WHERE id = 'default' AND version = ?
         AND ${ASSETS_AVAILABLE}
@@ -458,6 +479,8 @@ export class SiteSettingsService {
       next.footerText,
       next.defaultLocale,
       Number(next.indexingEnabled),
+      Number(next.maintenanceEnabled),
+      next.maintenanceMessage,
       actorId,
       now,
       expected,

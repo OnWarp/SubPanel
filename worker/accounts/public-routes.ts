@@ -1,3 +1,5 @@
+import { activeMaintenanceMessage } from '../site/settings-service.js'
+import { maintenanceResponse } from '../site/maintenance.js'
 import { recordActivity } from '../activity/events.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -128,6 +130,11 @@ publicAccountRoutes.post('/login', async (c) => {
     throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   }
   if (!user) throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
+
+  if (user.role !== 'admin') {
+    const message = await activeMaintenanceMessage(c.env.DB)
+    if (message !== null) return maintenanceResponse(c, message)
+  }
 
   await clearLoginFailures(c.env.DB, identifierKey)
   const material = await readCryptoMaterial(c.env.DATA)

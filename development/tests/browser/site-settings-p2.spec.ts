@@ -118,7 +118,7 @@ test('publishes versioned images across the admin, auth and user views with dark
   const tag = firstConfig.headers().etag
   expect(Object.keys(before).sort()).toEqual([
     'accentColor', 'contactEmail', 'defaultLocale', 'faviconUrl', 'footerText', 'indexingEnabled', 'logoDarkUrl',
-    'logoUrl', 'maintenanceEnabled', 'siteDescription', 'siteName', 'siteShortName', 'supportUrl',
+    'logoUrl', 'maintenanceEnabled', 'maintenanceMessage', 'siteDescription', 'siteName', 'siteShortName', 'supportUrl',
   ])
   expect((await page.request.get(publicUrl, { headers: { 'if-none-match': tag } })).status()).toBe(304)
   await logoField(page).setInputFiles(image(BLUE_PNG))

@@ -1,3 +1,4 @@
+import maintenanceSql from '../../../migrations/0055_site_maintenance.sql?raw'
 import { AssetService } from '../../../worker/site/asset-service'
 import { DEFAULT_SITE_BRAND } from '../../../shared/site-brand'
 import { sanitizeBrandImage } from '../../../worker/site/image-codec'
@@ -28,6 +29,7 @@ const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch
 async function applySiteMigration() {
   await db.batch(splitSqlStatements(migrationSql).map((sql) => db.prepare(sql)))
   await db.batch(splitSqlStatements(siteAssetsSql).map((sql) => db.prepare(sql)))
+  await db.batch(splitSqlStatements(maintenanceSql).map((sql) => db.prepare(sql)))
 }
 
 beforeEach(async () => {

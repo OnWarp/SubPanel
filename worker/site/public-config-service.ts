@@ -25,7 +25,8 @@ export class PublicSiteConfigService {
       footerText: settings.footerText,
       defaultLocale: settings.defaultLocale,
       indexingEnabled: settings.indexingEnabled,
-      maintenanceEnabled: false,
+      maintenanceEnabled: settings.maintenanceEnabled,
+      maintenanceMessage: settings.maintenanceMessage,
     }
   }
 

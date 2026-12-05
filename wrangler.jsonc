@@ -5,27 +5,7 @@
   "compatibility_date": "2026-07-23",
   "assets": {
     "binding": "ASSETS",
-    "run_worker_first": [
-      "/",
-      "/login",
-      "/login/",
-      "/register",
-      "/register/",
-      "/robots.txt",
-      "/home",
-      "/home/",
-      "/api/*",
-      "/mcp",
-      "/oauth/*",
-      "/.well-known/oauth-authorization-server",
-      "/.well-known/oauth-protected-resource/mcp",
-      "/sub",
-      "/sub/*",
-      "/s",
-      "/s/*",
-      "/.well-known/subpanel-verify",
-      "/.well-known/subpanel-verify/*"
-    ],
+    "run_worker_first": ["/*", "!/assets/*", "!/logo.png", "!/theme-init.js", "!/favicon.svg", "!/icons.svg"],
     "not_found_handling": "single-page-application"
   },
   "vars": {
