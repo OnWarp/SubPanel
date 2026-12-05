@@ -21,9 +21,9 @@ export const uploadSiteAsset = defineAdminAction({
   }),
   output: z.object({ asset: z.object({ id: z.string(), url: z.string().nullable(), mime: z.string(), size: z.number() }) }),
   async handler(context, { kind, base64 }) {
+    if (context.userScope !== 'all') throw apiError(403, 'FORBIDDEN', '需要全局权限')
     const { AssetService } = await import('./asset-service.js')
     const { kindLimit } = await import('./image-codec.js')
-    if (context.userScope !== 'all') throw apiError(403, 'FORBIDDEN', '需要全局权限')
     let body = context.uploadBody ?? null
     if (base64 !== undefined) {
       if (base64.length > Math.ceil(kindLimit(kind) / 3) * 4) {
@@ -54,7 +54,7 @@ export const updateMaintenance = defineAdminAction({
     dryRun: z.literal(true).optional(),
   }),
   output: z.object({
-    settings: z.looseObject({ maintenanceEnabled: z.boolean(), maintenanceMessage: z.string(), version: z.number() }).optional(),
+    settings: z.object({ maintenanceEnabled: z.boolean(), maintenanceMessage: z.string(), version: z.number() }).optional(),
     ...siteApprovalResult.partial().shape,
   }),
   async handler(context, { confirmMaintenance, approvalId, version, dryRun, ...patch }) {

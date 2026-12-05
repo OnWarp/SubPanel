@@ -4888,7 +4888,7 @@
             "maintenanceMessage",
             "version"
           ],
-          "additionalProperties": {}
+          "additionalProperties": false
         },
         "approvalId": {
           "type": "string",
