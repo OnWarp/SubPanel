@@ -245,3 +245,56 @@ it('publishes a display-only projection and revalidates it when image references
   expect((await fetchApi(asset.url)).status).toBe(404)
   expect((await fetchApi(replacement.url)).status).toBe(200)
 })
+
+it('requires confirmation, publishes maintenance atomically and exempts recovery paths', async () => {
+  const admin = await login()
+  await createFixtureAccount('member', 'correct horse battery staple')
+  const member = await login('member', 'correct horse battery staple')
+  const publicBefore = await fetchApi('/api/public/site')
+  const oldTag = publicBefore.headers.get('etag')!
+  const version = (await new SiteSettingsService(db).get()).version
+  const change = {
+    version, maintenanceEnabled: true, maintenanceMessage: '升级中，稍后再试',
+  }
+  const patch = (body: object, cookie = admin) =>
+    fetchApi('/api/admin/site/settings', jsonRequest(body, { method: 'PATCH', headers: { cookie } }))
+  expect((await patch(change)).status).toBe(400)
+  expect((await patch({ ...change, confirmMaintenance: true }, member)).status).toBe(403)
+  expect((await patch({ ...change, confirmMaintenance: true, maintenanceMessage: '维'.repeat(501) })).status).toBe(400)
+  expect((await patch({ ...change, confirmMaintenance: true })).status).toBe(200)
+  expect((await patch({ ...change, confirmMaintenance: true })).status).toBe(409)
+  const publicAfter = await fetchApi('/api/public/site', { headers: { 'if-none-match': oldTag } })
+  expect(publicAfter.status).toBe(200)
+  expect(publicAfter.headers.get('cdn-cache-control')).toBe('no-cache')
+  expect(await publicAfter.json()).toMatchObject({ maintenanceEnabled: true, maintenanceMessage: change.maintenanceMessage })
+  const blocked = await fetchApi('/api/account/subscription-platforms', withCookie(member))
+  expect(blocked.status).toBe(503)
+  expect(blocked.headers.get('retry-after')).toBe('60')
+  expect(await blocked.json()).toMatchObject({ error: { code: 'MAINTENANCE_MODE', message: change.maintenanceMessage } })
+  const document = await fetchApi('/home', { headers: { accept: 'text/html' } })
+  expect(document.status).toBe(503)
+  expect(await document.text()).toContain(change.maintenanceMessage)
+  expect((await fetchApi('/api/health')).status).toBe(200)
+  expect((await fetchApi('/api/admin/site/settings', withCookie(admin))).status).toBe(200)
+  expect(await login()).toBeTruthy()
+  expect((await fetchApi('/sub/nonexistent')).status).not.toBe(503)
+  expect((await patch({ version: version + 1, maintenanceEnabled: false })).status).toBe(200)
+  expect((await fetchApi('/api/account/subscription-platforms', withCookie(member))).status).toBe(200)
+})
+
+it('renders mail using the site name, configured absolute logo URL and escaped content', async () => {
+  const { templateContent } = await import('../../../worker/admin/templates')
+  const asset = await new AssetService(db, env.DATA).upload('logo', new Blob([
+    Uint8Array.from(atob(BLUE_PNG), (character) => character.charCodeAt(0)),
+  ]).stream())
+  const admin = await login()
+  const response = await fetchApi('/api/admin/site/settings', jsonRequest({
+    siteName: 'North & South', version: 1, logoAssetId: asset.id,
+  }, { method: 'PATCH', headers: { cookie: admin } }))
+  expect(response.status).toBe(200)
+  const content = await templateContent(db, 'verification', { username: '<user>', code: '123456', purpose: '注册' })
+  expect(content.subject).toContain('North & South')
+  expect(content.html).toContain('North &amp; South')
+  expect(content.html).toContain('src="https://sub.warp.dpdns.org' + asset.url + '"')
+  expect(content.html).toContain('&lt;user&gt;')
+})

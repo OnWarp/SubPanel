@@ -30,6 +30,8 @@ type State = { enabled: boolean; address: string | null; connections: Connection
 type Approval = {
   id: string
   actionId?: string
+  targetVersion?: string
+  parameters?: Record<string, unknown>
   userId?: string
   username?: string
   planId?: string
@@ -48,6 +50,17 @@ type Approval = {
 type Delivery = { batchId: string; codes: { id: string; code: string; tail: string }[] }
 
 function approvalCopy(approval: Approval) {
+  if (approval.actionId === 'site_maintenance_update' || approval.actionId === 'system_domains_configuration_update'
+    || approval.actionId === 'system_domains_retire_create') {
+    return {
+      title: '确认站点管理操作',
+      body: `${approval.client} 请求执行站点管理操作。
+${approval.impact ?? ''}
+版本 ${approval.targetVersion ?? ''}
+${JSON.stringify(approval.parameters ?? {})}`,
+      label: '批准操作',
+    }
+  }
   if (approval.actionId === 'plan_definitions_delete_permanent') {
     return {
       title: '删除套餐审批',

@@ -1,3 +1,4 @@
+import { requestHost } from '../../domains/host-gate.js'
 import type { Context } from 'hono'
 import { activityRecorder } from '../../activity/events.js'
 import type { AppEnv } from '../../app-env.js'
@@ -10,6 +11,7 @@ export function executeWebAction(
   input: unknown,
   checkVersion: ActionExecutionPolicy['checkVersion'] = async () => {},
   capture?: (value: unknown) => void,
+  uploadBody?: ReadableStream<Uint8Array> | null,
 ) {
   return action.execute(input, {
     loadIdentity: async () => {
@@ -23,6 +25,8 @@ export function executeWebAction(
         recordActivity: activityRecorder(c),
         userScope: 'all',
         capture,
+        requestHost: () => requestHost(c),
+        uploadBody,
       } : null
     },
     // The existing session model grants every registered permission to administrators.

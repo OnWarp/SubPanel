@@ -1,3 +1,6 @@
+import { requestHost } from '../domains/host-gate.js'
+import { siteApprovalActions } from '../site/admin-approval.js'
+import { LOGO_MAX_BYTES } from '../site/asset-contract.js'
 import { clientMatchesIssuer, registeredClients } from './clients.js'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -23,7 +26,7 @@ const permissionsSchema = z.array(z.string())
 export function createMcpRoutes(registrations: readonly McpClient[] = clients) {
   const routes = new Hono<AppEnv>()
   routes.route('/', createOAuthRoutes(registrations, registry))
-  routes.use('/mcp', bodyLimit({ maxSize: 32_768 }))
+  routes.use('/mcp', bodyLimit({ maxSize: Math.ceil(LOGO_MAX_BYTES / 3) * 4 + 32_768 }))
   routes.on(['POST', 'GET', 'DELETE'], '/mcp', async c => {
     c.header('Cache-Control', 'no-store')
     const issuer = mcpIssuer(c)
@@ -51,7 +54,7 @@ export function createMcpRoutes(registrations: readonly McpClient[] = clients) {
           const latest = await loadGrant()
           if (!latest || latest.id !== grant.id || latest.revision !== grant.revision) return null
           const principal = await activeAdmin(c.env, latest, resource)
-          return principal ? { env: c.env, principal, grantId: latest.id, grantRevision: latest.revision, recordActivity: activityRecorder(c), requestId, userScope: readScope(latest.resource_scope) } : null
+          return principal ? { env: c.env, principal, grantId: latest.id, grantRevision: latest.revision, recordActivity: activityRecorder(c), requestId, requestHost: () => requestHost(c), userScope: readScope(latest.resource_scope) } : null
         },
         allows: async (_, action) => currentPermissions.includes(action.permission),
         checkVersion: async (_, action) => {
@@ -144,6 +147,13 @@ mcpManagementRoutes.get('/system/agent/approvals/:id', async c => {
       id: string; actionId: string; targetId: string; targetVersion: string; expiresAt: number; approvedAt: number | null; client: string
     }>()
   if (!view) throw apiError(404, 'OBJECT_NOT_FOUND', '审批不存在')
+  if (siteApprovalActions.has(kind.actionId)) {
+    const row = await db.prepare('SELECT snapshot_json FROM mcp_approvals WHERE id=?')
+      .bind(approvalId).first<{ snapshot_json: string | null }>()
+    if (!row?.snapshot_json) throw apiError(404, 'OBJECT_NOT_FOUND', '审批不存在')
+    const { parameters, impact } = JSON.parse(row.snapshot_json) as { parameters: unknown; impact: string }
+    return c.json({ ...view, parameters, impact })
+  }
   if (kind.actionId === 'plan_definitions_delete_permanent') {
     const plan = await db.prepare('SELECT name FROM plan_definitions WHERE id=? AND version=?')
       .bind(view.targetId, Number(view.targetVersion)).first<{ name: string }>()
@@ -192,6 +202,16 @@ mcpManagementRoutes.post('/system/agent/approvals/:id', async c => {
   const grantStillValid = `EXISTS (SELECT 1 FROM mcp_grants g WHERE g.id=mcp_approvals.grant_id AND g.admin_id=? AND g.session_version=?
     AND g.revision=mcp_approvals.grant_revision AND g.revoked_at IS NULL AND g.paused_at IS NULL AND g.expires_at>?)
     AND EXISTS (SELECT 1 FROM system_settings WHERE key='mcp_enabled' AND value='true')`
+  if (siteApprovalActions.has(kind.actionId)) {
+    const result = await db.prepare(`UPDATE mcp_approvals SET approved_at=?,approved_by=?
+      WHERE id=? AND action_id=? AND approved_at IS NULL AND consumed_at IS NULL AND expires_at>?
+      AND ${grantStillValid}
+      AND (action_id='system_domains_retire_create' OR EXISTS (
+        SELECT 1 FROM site_settings WHERE id='default' AND CAST(version AS TEXT)=target_version
+      ))`).bind(now, actor.id, approvalId, kind.actionId, now, actor.id, actor.sessionVersion, now).run()
+    if (!result.meta.changes) throw apiError(409, 'APPROVAL_EXPIRED', '审批已失效，请重新预览')
+    return c.json({ ok: true })
+  }
   if (kind.actionId === 'plan_definitions_delete_permanent') {
     const current = await db.prepare(`SELECT target_id, target_version, expires_at, approved_at, consumed_at FROM mcp_approvals WHERE id=?`)
       .bind(approvalId).first<{ target_id: string; target_version: string; expires_at: number; approved_at: number | null; consumed_at: number | null }>()

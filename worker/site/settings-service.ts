@@ -168,6 +168,10 @@ function textField(value: string, field: string, max: number, required: boolean)
   return trimmed
 }
 
+export function validateMaintenanceMessage(value: string): string {
+  return textField(value, 'maintenanceMessage', 500, true)
+}
+
 export function parseIfMatch(value: string | undefined): number | undefined {
   if (value === undefined) return undefined
   const match = /^(?:W\/)?"(0|[1-9]\d*)"$/u.exec(value.trim())
@@ -410,7 +414,7 @@ export class SiteSettingsService {
 
     if (patch.maintenanceEnabled !== undefined) next.maintenanceEnabled = patch.maintenanceEnabled
     if (patch.maintenanceMessage !== undefined) {
-      next.maintenanceMessage = textField(patch.maintenanceMessage, 'maintenanceMessage', 500, true)
+      next.maintenanceMessage = validateMaintenanceMessage(patch.maintenanceMessage)
     }
 
     if (patch.trustedProxies !== undefined) next.trustedProxies = parseTrustedProxyList(patch.trustedProxies)

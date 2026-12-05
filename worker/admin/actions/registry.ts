@@ -15,6 +15,8 @@ export type ActionContext = {
   recordActivity?: ActivityRecorder
   userScope: 'all' | readonly string[]
   // Web-only sink for values that must stay out of the tool result.
+  requestHost?: () => Promise<string>
+  uploadBody?: ReadableStream<Uint8Array> | null
   capture?: (value: unknown) => void
 }
 
