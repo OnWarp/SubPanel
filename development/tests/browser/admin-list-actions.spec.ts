@@ -81,6 +81,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await test.step(entry.path, async () => {
         await page.goto(entry.path)
         await expect(page).toHaveURL(new URL(entry.destination ?? entry.path, baseURL).href)
+        // 阶段②：旧入口跳到统一页的 hash 分区，文档加载完成后会自动滚到目标分区。
+        // 等统一文档就绪（“当前版本”出现）、定位滚动落定，再回顶部量布局。
+        const sectionHash = (entry.destination ?? '').split('#')[1]
+        if (sectionHash) {
+          await expect(page.getByText(/当前版本/)).toBeVisible()
+          await expect(page.locator(`#${sectionHash}`)).toBeInViewport()
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          // The app scrolls an inner container, so reset every scrolled
+          // ancestor of the target partition instead of the window only.
+          await page.evaluate((id) => {
+            let element = document.getElementById(id)
+            while (element) {
+              element = element.parentElement
+              if (element && element.scrollTop > 0) element.scrollTop = 0
+            }
+            window.scrollTo(0, 0)
+          }, sectionHash)
+        }
         const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
         const tabs = await position(page.getByRole('navigation', { name: entry.tabs, exact: true }))
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
