@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { DEFAULT_SITE_BRAND } from '../../../shared/site-brand'
 
 const user = { id: 'pattern-admin', username: 'pattern-admin', role: 'admin', enabled: true }
 
@@ -6,6 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => {
     switch (new URL(route.request().url()).pathname) {
       case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user } })
+      case '/api/public/site': return route.fulfill({ json: DEFAULT_SITE_BRAND })
       case '/api/account/profile': return route.fulfill({ json: { user, avatar: { url: '' }, session: null } })
       default: throw new Error(`Unexpected example request: ${route.request().url()}`)
     }

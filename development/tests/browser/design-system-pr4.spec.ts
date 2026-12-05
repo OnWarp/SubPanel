@@ -7,6 +7,7 @@
 // browser specs do (see development/playwright.config.ts):
 //   SUBPANEL_EXTERNAL_SERVER=1 npx playwright test --config development/playwright.config.ts design-system-pr4
 import { expect, test, type Page } from '@playwright/test'
+import { DEFAULT_SITE_BRAND } from '../../../shared/site-brand'
 
 const user = { id: 'pattern-user', username: 'pattern-user', role: 'user', enabled: true }
 const profile = { user, avatar: { url: '' }, session: null }
@@ -21,6 +22,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin
   const endpoints = new Map<string, object>([
     ['/api/bootstrap', { initialized: true, user }],
+    ['/api/public/site', DEFAULT_SITE_BRAND],
     ['/api/account/profile', profile],
     ['/api/user/navigation', { schemaVersion: 1, revision: 7, items: ['home', 'subscriptions', 'nodes', 'me'] }],
     // The shell checks download visibility on mount (useDownloadsEnabled).
