@@ -1,15 +1,19 @@
 import { z } from 'zod'
+import type { Context } from 'hono'
 import { defaultHomeShortcuts, validateHomeShortcutItems } from '../../shared/home-shortcuts.js'
 import { defaultUserMobileNavigation, isValidUserMobileNavigation } from '../../shared/user-mobile-navigation.js'
 import {
   USER_SETTINGS_REVISION_KEY,
   defaultShareSettingsSummary,
+  effectiveUserSettings,
   prepareUserSettingsUpdate,
   userSettingDefinitions,
+  type UserEffectiveSettings,
   type UserSettingDefinition,
   type UserSettingFieldState,
   type UserSettingsDocument,
 } from '../../shared/user-settings-registry.js'
+import type { AppEnv } from '../app-env.js'
 import { auditStatement } from '../admin/audit.js'
 import { decodeSettingJson, getShareSettings } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
@@ -261,6 +265,45 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
   const fields: Record<string, UserSettingFieldState> = {}
   for (const definition of userSettingDefinitions) fields[definition.key] = await readField(db, definition, raw)
   return { schemaVersion: 1, revision: readRevision(raw.get(USER_SETTINGS_REVISION_KEY) ?? null), fields }
+}
+
+/** Public, render-only view of the user-side settings (plan §4.3). Signed-in users only. */
+export async function readUserEffectiveSettings(db: D1Database): Promise<UserEffectiveSettings> {
+  const document = await readUserSettingsDocument(db)
+  const values = Object.fromEntries(Object.entries(document.fields).map(([key, field]) => [key, field.value]))
+  return effectiveUserSettings(values, document.revision)
+}
+
+export async function getUserEffectiveSettings(c: Context<AppEnv>) {
+  return c.json(await readUserEffectiveSettings(c.env.DB))
+}
+
+const pageEnabledLabels: Record<string, string> = {
+  'user_settings.subscriptions.page_enabled': '订阅页',
+  'user_settings.nodes.page_enabled': '节点页',
+}
+
+/** Cheap single-key read for request gates; a missing table, row or invalid value means enabled (the default). */
+export async function readUserPageEnabled(db: D1Database, key: string): Promise<boolean> {
+  try {
+    const raw = await db.prepare('SELECT value FROM system_settings WHERE key = ?').bind(key)
+      .first<{ value: string }>()
+    if (!raw) return true
+    try {
+      return decodeSettingJson(raw.value) !== false
+    } catch {
+      return true
+    }
+  } catch {
+    return true
+  }
+}
+
+/** §6: a closed user page refuses authenticated reads while public subscription links keep working. */
+export async function requireUserPageEnabled(db: D1Database, key: string): Promise<void> {
+  if (!await readUserPageEnabled(db, key)) {
+    throw apiError(403, 'USER_PAGE_DISABLED', `${pageEnabledLabels[key] ?? '该页面'}已被管理员关闭`)
+  }
 }
 
 function revisionStatement(db: D1Database, next: number, expected: number, token: string) {

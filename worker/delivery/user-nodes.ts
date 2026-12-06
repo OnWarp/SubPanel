@@ -6,6 +6,7 @@ import { subscriptionRowStatus } from './expiry.js'
 import { readArtifactCatalog } from './artifacts.js'
 import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { requireUnifiedSubscription } from './user-access.js'
+import { requireUserPageEnabled } from '../system/user-settings.js'
 import { selectedNodes } from './compiler.js'
 import { planMetadata } from './plans.js'
 
@@ -143,6 +144,7 @@ const hasUserNodeParams = (query: Record<string, string | undefined>): boolean =
 export const userNodeRoutes = new Hono<AppEnv>()
 
 userNodeRoutes.get('/', async (c) => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled')
   await requireUnifiedSubscription(c.env.DB, true)
   const userId = c.get('principal').id
   const now = Date.now()

@@ -5,6 +5,7 @@ import { useDownloadsEnabled } from '../features/apps/downloads-visibility'
 import { useKnowledgeAccess } from '../features/kb/kb-visibility'
 import { api } from './api'
 import { resolveUserNavigation } from './user-destinations'
+import { useUserEffectiveSettings } from './user-effective-settings'
 
 type UserNavigation = ReturnType<typeof resolveUserNavigation>
 export const UserNavigationContext = createContext<UserNavigation['directory']>([])
@@ -61,5 +62,11 @@ export function useUserNavigation(userId: string | undefined, path: string, isMo
   const downloadsSession = needsDirectory || (isMobile && items?.includes('downloads')) ? (userId ?? null) : null
   const { access } = useKnowledgeAccess(knowledgeSession)
   const downloads = useDownloadsEnabled(downloadsSession)
-  return resolveUserNavigation(items, { downloads, knowledge: !!access && 'categories' in access }, isMobile)
+  const { settings: effective } = useUserEffectiveSettings(userId)
+  return resolveUserNavigation(items, {
+    downloads,
+    knowledge: !!access && 'categories' in access,
+    nodes: effective?.nodes.pageEnabled !== false,
+    subscriptions: effective?.subscriptions.pageEnabled !== false,
+  }, isMobile)
 }

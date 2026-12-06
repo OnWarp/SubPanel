@@ -33,6 +33,7 @@ import { allowSubscriptionFetch } from './public-rate-limit.js'
 import { clientIdSchema } from './schema.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
 import { accountAvailable, readUserAccess, requireUnifiedSubscription, subscriptionNotFound } from './user-access.js'
+import { requireUserPageEnabled } from '../system/user-settings.js'
 
 const resetInput = z.strictObject({ expectedRevision: z.number().int().positive() })
 const removeInput = resetInput.extend({ requestId: z.string().min(1).max(128) })
@@ -55,6 +56,7 @@ export const unifiedUserRoutes = new Hono<AppEnv>()
 unifiedUserRoutes.use('*', requireAuth, (c, next) => privateResponse(c, next, true, true))
 
 unifiedUserRoutes.get('/', async c => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.subscriptions.page_enabled')
   const userId = c.get('principal').id
   const [summary, enabledFormats, shareSettings] = await Promise.all([
     readPlanSubscriptionSummary(c.env, userId), listEnabledPlatforms(c.env.DB), readShareSettings(c.env),
@@ -71,6 +73,7 @@ unifiedUserRoutes.get('/', async c => {
 })
 
 unifiedUserRoutes.get('/presentation', async c => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.subscriptions.page_enabled')
   const { DB } = c.env
   const userId = c.get('principal').id
   const [ownsInstances, platforms, shares] = await Promise.all([
@@ -85,6 +88,7 @@ unifiedUserRoutes.get('/presentation', async c => {
 })
 
 unifiedUserRoutes.get('/node-browser', async c => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled')
   const query = parseNodeBrowserQuery(c.req.query())
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
@@ -93,6 +97,7 @@ unifiedUserRoutes.get('/node-browser', async c => {
 })
 
 unifiedUserRoutes.get('/nodes', async c => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled')
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
   const { nodes } = await resolveForApi(c.env.DB, user, null, Date.now())

@@ -109,9 +109,9 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
 
 const order: Record<MyPlanStatus, number> = { active: 0, pending: 1, paused: 2, plan_disabled: 3, expired: 4 }
 
-function PackageRow({ item, duplicate, focused, platforms, domainConfigured, feedback }: {
+function PackageRow({ item, duplicate, focused, platforms, domainConfigured, feedback, showLink }: {
   item: Package; duplicate: boolean; focused: boolean
-  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean; feedback: CopyFeedback
+  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean; feedback: CopyFeedback; showLink: boolean
 }) {
   const activationBlocked = item.activationStatus === 'pending' || item.activationStatus === 'activationExpired'
   const detail = `/me/plans/${encodeURIComponent(item.instanceId)}`
@@ -130,8 +130,8 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
     {item.status === 'active' && item.nodeCount === 0 && <p>套餐有效，暂无可用节点</p>}
     {!activationBlocked && !item.copyable && <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>}
     <div className="stage2-package-actions">
-      <LinkActions maskedLink={item.subscriptionUrl} instanceId={item.instanceId} canImport={item.status === 'active' && item.nodeCount > 0}
-        platforms={platforms} disabled={!domainConfigured || !item.copyable} {...feedback} />
+      {showLink && <LinkActions maskedLink={item.subscriptionUrl} instanceId={item.instanceId} canImport={item.status === 'active' && item.nodeCount > 0}
+        platforms={platforms} disabled={!domainConfigured || !item.copyable} {...feedback} />}
       <details open={focused || undefined}>
         <summary>订阅详情</summary>
         <TrafficLedger {...item} />
@@ -143,9 +143,11 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
   </li>
 }
 
-export function PackageSubscriptions({ presentation, management }: {
+export function PackageSubscriptions({ presentation, management, showAggregate = true, showPerPlan = true }: {
   presentation: SubscriptionPresentation
   management: (refresh: () => void, issued: boolean, available: boolean) => ReactNode
+  showAggregate?: boolean
+  showPerPlan?: boolean
 }) {
   const [params] = useSearchParams()
   const [result, setResult] = useState<PackagesResponse>()
@@ -186,12 +188,12 @@ export function PackageSubscriptions({ presentation, management }: {
   const expired = packages.filter(item => item.status === 'expired')
   const aggregate = result?.aggregate
   const row = (item: Package) => <PackageRow key={item.instanceId} item={item} duplicate={(names.get(item.name) ?? 0) > 1}
-    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} />
+    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} showLink={showPerPlan} />
 
   return <ListPage title="我的订阅">
     <div className="page-stack upd-page upd-subs stage2-subscriptions">
       {error ? <ErrorState message="加载订阅失败" onRetry={reload} /> : !result || !aggregate ? <LoadingState label="正在加载订阅" /> : <>
-        <section className="content-section" aria-labelledby="aggregate-subscription">
+        {showAggregate && <section className="content-section" aria-labelledby="aggregate-subscription">
           <div className="subscription-aggregate-heading">
             <h2 id="aggregate-subscription">聚合订阅</h2>
             <HintTip text="包含当前账号所有可用订阅的节点" />
@@ -205,7 +207,7 @@ export function PackageSubscriptions({ presentation, management }: {
             disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} {...feedback(null)}>
             {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
           </LinkActions>
-        </section>
+        </section>}
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">
           <h2 id="my-subscription-packages">我的套餐</h2>
           {packages.length === 0 && <p>暂无套餐订阅</p>}

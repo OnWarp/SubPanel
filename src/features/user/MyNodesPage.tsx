@@ -6,6 +6,8 @@ import { Network } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, peekApi, watchApi, ApiClientError } from '../../app/api'
+import { useSession } from '../../app/session'
+import { useUserEffectiveSettings } from '../../app/user-effective-settings'
 import { FormSelect } from '../../ui/Controls'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -308,8 +310,8 @@ function InstanceRows({ path }: { path: string }) {
     next={value => setCursors([...cursors, value])} />
 }
 
-function UnifiedNodeBrowser({ view, query, protocol, selected, onChange }: {
-  view: 'all' | 'subscriptions'; query: string; protocol: string; selected: string | null
+function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onChange }: {
+  view: 'all' | 'subscriptions'; query: string; protocol: string; selected: string | null; allowSwitch: boolean
   onChange: (changes: Record<string, string | null>, replace?: boolean) => void
 }) {
   const filterKey = JSON.stringify([query, protocol])
@@ -332,12 +334,13 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, onChange }: {
   const opened = selected ?? (groups.length === 1 ? groups[0].id : null)
   return <NodesPageFrame total={data?.total}>
     <div className="node-toolbar upd-filters">
-      <FormSelect aria-label="节点视图" value={view} onChange={event => onChange({
-        view: event.target.value === 'all' ? null : event.target.value, instance: null,
+      {allowSwitch && <FormSelect aria-label="节点视图" value={view} onChange={event => onChange({
+        // Keep "all" explicit in the URL: with a 按订阅 default, a bare /nodes must not override a user's switch.
+        view: event.target.value, instance: null,
       })}>
         <option value="all">全部节点</option>
         <option value="subscriptions">按订阅</option>
-      </FormSelect>
+      </FormSelect>}
       <SearchInput label="搜索节点名称" placeholder="搜索节点名称" value={query}
         onChange={value => onChange({ q: value || null }, true)} />
       <details className="upd-more-filters" open={protocol ? true : undefined}>
@@ -374,12 +377,20 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, onChange }: {
 }
 
 export function MyNodesPage() {
+  const { user } = useSession()
+  const { settings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
+  const defaultView = settings?.nodes.defaultView === 'subscriptions' ? 'subscriptions' : 'all'
+  const allowSwitch = settings?.nodes.allowViewSwitch !== false
   const [params, setParams] = useSearchParams()
-  const view = params.get('view') === 'subscriptions' ? 'subscriptions' : 'all'
+  const viewParam = params.get('view')
+  // Without the switch permission the configured default view always wins.
+  const view = !allowSwitch ? defaultView
+    : viewParam === 'subscriptions' || viewParam === 'all' ? viewParam
+      : defaultView
   const query = params.get('q') ?? ''
   const protocol = params.get('protocol') ?? ''
   const selected = params.get('instance')
-  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected}
+  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected} allowSwitch={allowSwitch}
     onChange={(changes, replace) => {
       const next = new URLSearchParams(params)
       for (const [name, value] of Object.entries(changes)) {
