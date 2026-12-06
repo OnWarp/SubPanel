@@ -33,8 +33,8 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   }
   await page.getByRole('button', { name: '打开管理菜单' }).click()
   await page.getByRole('dialog').getByRole('link', { name: '系统设置' }).click()
-  await page.getByRole('link', { name: '用户导航', exact: true }).click()
   // The legacy entry redirects to the navigation section of the unified page.
+  await page.goto('/system/user-navigation')
   await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
   const editor = page.locator('#user-settings-navigation')
   const save = editor.getByRole('button', { name: '保存', exact: true })
