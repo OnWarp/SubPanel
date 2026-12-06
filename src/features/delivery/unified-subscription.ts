@@ -23,6 +23,8 @@ export type UnifiedSubscription = {
   /** 'plans' once the user holds plan instances; 'templates' is the earlier model. */
   source?: 'plans' | 'templates'
   status: keyof typeof subscriptionStatus
+  /** 聚合订阅展示名（品牌名.用户名）。 */
+  name?: string | null
   expiresAt: string | null
   lastExpiredAt: string | null
   permanent: boolean

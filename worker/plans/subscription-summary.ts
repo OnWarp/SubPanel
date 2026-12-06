@@ -2,6 +2,7 @@ import { readTrafficLedgers, type TrafficLedger } from './traffic-grants.js'
 import { activationView, type ActivationFields } from './activation-state.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
+import { readSiteName, subscriptionDisplayName } from '../delivery/subscription-naming.js'
 import { DomainService } from '../domains/domain-service.js'
 import { EntitlementNotFound, EntitlementResolver, readPlanUser, type PlanUser } from './entitlements.js'
 import { readPlanSummary, type MyPlanStatus, type PlanBucket } from './me.js'
@@ -34,6 +35,7 @@ export type PlanSubscriptionPackage = ReturnType<typeof activationView> & {
 
 export type PlanSubscriptionSummary = {
   status: 'active' | 'expired' | 'pending' | 'disabled' | 'none'
+  name: string
   expiresAt: string | null
   lastExpiredAt: string | null
   nextExpiryAt: string | null
@@ -72,7 +74,7 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
   const { DB: db } = env
   const user = await readPlanUser(db, userId)
   if (user === null || user.enabled !== 1 || user.deleted_at !== null) throw subscriptionNotFound()
-  const [summary, nodes, rows, origin] = await Promise.all([
+  const [summary, nodes, rows, origin, siteName] = await Promise.all([
     readPlanSummary(db, userId, now),
     aggregateNodes(db, user, now),
     db.prepare(`SELECT i.id, i.plan_id, i.starts_at, i.expires_at, p.name AS plan_name, a.deadline_at, a.activated_at,
@@ -85,6 +87,7 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
       .all<ActivationFields & { id: string; plan_id: string; starts_at: number; expires_at: number | null; plan_name: string;
         node_group_count: number; display_status: MyPlanStatus }>(),
     new DomainService(db).getOrigin('subscription'),
+    readSiteName(db),
   ])
   let subscriptionUrl: string | null = null
   const onlyActivationGated = rows.results.length > 0 && rows.results.every(row => row.deadline_at != null && row.activated_at == null)
@@ -105,7 +108,7 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     ...ledgers.get(row.id),
     instanceId: row.id,
     planId: row.plan_id,
-    name: row.plan_name,
+    name: subscriptionDisplayName(row.plan_name, user.username),
     status: row.display_status,
     bucket: bucketOf(row.display_status),
     startsAt: row.starts_at,
@@ -116,6 +119,8 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
   }))
   return {
     status: summary.accessStatus,
+    // 聚合订阅展示名 = 品牌名.用户名。
+    name: subscriptionDisplayName(siteName, user.username),
     expiresAt: iso(summary.validUntil),
     lastExpiredAt: iso(summary.lastExpiredAt),
     nextExpiryAt: iso(summary.nextExpiryAt),

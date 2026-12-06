@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { apiError } from '../platform/api-error.js'
+import { subscriptionDisplayName } from '../delivery/subscription-naming.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import type { EntitlementResolver } from './entitlements.js'
 
@@ -31,8 +32,9 @@ const compareKey = ([name, id]: [string, string], [otherName, otherId]: [string,
   compare(name, otherName) || compare(id, otherId)
 
 export function projectNodeBrowser({ effectivePlans, nodes, nodeIdsByInstance }: Entitlement,
-  { view, instance, q, protocol, after, limit }: ReturnType<typeof parseNodeBrowserQuery>) {
-  const plans = effectivePlans.map(plan => ({ id: plan.instance_id, name: plan.id }))
+  { view, instance, q, protocol, after, limit }: ReturnType<typeof parseNodeBrowserQuery>, username = '') {
+  // 节点页的订阅展示名同样按 套餐名称.用户名 规则显示。
+  const plans = effectivePlans.map(plan => ({ id: plan.instance_id, name: subscriptionDisplayName(plan.id, username) }))
     .sort((a, b) => compareKey([a.name, a.id], [b.name, b.id]))
   if (instance && !plans.some(plan => plan.id === instance)) throw subscriptionNotFound()
   const needle = q.toLowerCase()

@@ -195,7 +195,7 @@ test.describe.serial('stage 3 user-side wiring', () => {
       await userPage.goto('/nodes?view=all')
       await expect(userPage.getByRole('combobox', { name: '节点视图' })).toHaveCount(0)
       await expect(userPage.locator('.stage2-node-groups')).toBeVisible()
-      await expect(userPage.getByText(/Stage3 plan · 1 个节点/)).toBeVisible()
+      await expect(userPage.getByText(/Stage3 plan\.stage3-view-user · 1 个节点/)).toBeVisible()
 
       await changeSettings(page, headers, { 'user_settings.nodes.allow_view_switch': true })
       await userPage.goto('/nodes')
