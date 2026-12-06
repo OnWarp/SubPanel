@@ -72,6 +72,12 @@
 
 - 个人中心＋公共功能（阶段④）、旧入口迁移与回滚快照（阶段⑤）——按简报不在本阶段。
 - MCP 未接入 user-settings，按简报跳过。
-- `POST /api/user/subscription/reset-token` 在订阅页关闭时未拦截（§6 只要求「接口拒绝读取」；页面关闭后无 UI 可触发，公开链接不受影响）。
+
+## 五、阶段③补丁：订阅页关闭时拦截 reset-token（BRIEF-STAGE3-FIX）
+
+- 改动：`worker/delivery/unified-routes.ts` 的 `unifiedUserRoutes.post('/reset-token', ...)` 处理函数首行增加 `await requireUserPageEnabled(c.env.DB, 'user_settings.subscriptions.page_enabled')`，与同文件 `GET /`、`GET /presentation` 的挂法一致；关闭时抛 `403 USER_PAGE_DISABLED`。
+- 依据（方案原文 `SubPanel-user-settings.md`）：§4.3 用户端操作接口复用同一策略判断——reset-token 是订阅页操作（入口在 `MySubscriptionsPage.tsx` 重置订阅确认框），须受 `user_settings.subscriptions.page_enabled` 门禁；§1 保留「订阅地址的正常使用」——页面关闭后直接调接口轮换 token 会让旧订阅地址失效，门禁必须在服务端做。不动 `/api/shares/*`、公开 `/s/:token`、`/sub/:token`。
+- 单测：`development/tests/worker/user-effective-settings.test.ts` 新增 3 例——关闭订阅页后 POST reset-token 返回 403 USER_PAGE_DISABLED；订阅页开启时行为不变（已分配套餐下 200 `{ok:true}`）；关闭节点页不影响 reset-token（200）。
+- 验证数字：`npm run check` 0 errors（84 warnings 存量）；`npm run check:patterns` 通过；受影响单测文件 8 passed（5 存量 + 3 新增）；全量 `npm test` **110 files passed，850 passed + 1 skipped (851)**（847 + 3 新增，与执行会话基数一致）；Playwright `user-settings-stage3.spec.ts` 重跑 **4 passed (13.8s)**（手动起 vite dev，`SUBPANEL_EXTERNAL_SERVER=1`，端口 4180，避开 4173）。check 与 vitest 均在无 `.dev.vars` 的工作树跑，验证后 `.dev.vars` 已删除。
 
 DONE-STAGE3

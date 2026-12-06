@@ -105,6 +105,7 @@ unifiedUserRoutes.get('/nodes', async c => {
 })
 
 unifiedUserRoutes.post('/reset-token', async c => {
+  await requireUserPageEnabled(c.env.DB, 'user_settings.subscriptions.page_enabled')
   const user = c.get('principal').id
   const access = await readUserAccess(c.env.DB, { userId: user })
   if (!accountAvailable(access) || (access.revision === null && !await ownsPlanInstances(c.env.DB, user))) {

@@ -114,3 +114,38 @@ describe('subscriptions page interception', () => {
     expect(shortcuts.items.some(item => item.target === 'subscriptions')).toBe(false)
   })
 })
+
+describe('reset-token page interception (stage3 patch)', () => {
+  const resetToken = () => call('/api/user/subscription/reset-token', user, jsonRequest({}))
+  const assignPlan = async () => {
+    const plan = await call('/api/admin/plan-definitions', admin,
+      jsonRequest({ name: 'Reset-token plan', nodeGroupIds: [], durationSeconds: 3600 }))
+    expect(plan.status).toBe(201)
+    const planId = (await plan.json<{ plan: { id: string } }>()).plan.id
+    const assigned = await call(`/api/admin/users/${userId}/plans`, admin,
+      jsonRequest({ planId, durationMode: 'inherit' }))
+    expect(assigned.status).toBe(201)
+  }
+
+  it('refuses reset-token with 403 USER_PAGE_DISABLED while the subscriptions page is closed', async () => {
+    expect((await put(admin, 0, { [subsPage]: false })).status).toBe(200)
+    const response = await resetToken()
+    expect(response.status).toBe(403)
+    expect(await errorCode(response)).toBe('USER_PAGE_DISABLED')
+  })
+
+  it('keeps reset-token working while the subscriptions page is open', async () => {
+    await assignPlan()
+    const response = await resetToken()
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+  })
+
+  it('is not gated by the nodes page', async () => {
+    await assignPlan()
+    expect((await put(admin, 0, { [nodesPage]: false })).status).toBe(200)
+    const response = await resetToken()
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+  })
+})
