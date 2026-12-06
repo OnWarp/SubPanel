@@ -7,7 +7,8 @@ import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
 import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readUserPageEnabled } from './user-settings.js'
+import { readUserPageEnabled, readUserSettingsDocument } from './user-settings.js'
+import { snapshotStatement } from './user-settings-snapshot-store.js'
 import type { ActionContext } from '../admin/actions/registry.js'
 import { activePlanGuard, planAudit } from '../plans/admin-runtime.js'
 
@@ -86,6 +87,15 @@ export async function writeAdminUserNavigation(context: ActionContext, { expecte
          WHERE key = ? AND revision = ? AND schema_version = ?`).bind(json, revision, now, actor, key, expectedRevision, schemaVersion)
 
   const guard = activePlanGuard(context)
+  // plan §5: snapshot the unified document (with the new items) in the same batch.
+  const documentBefore = await readUserSettingsDocument(db)
+  const snapshotDocument = {
+    ...documentBefore,
+    fields: {
+      ...documentBefore.fields,
+      user_mobile_navigation: { value: items, source: 'stored' as const, detail: { revision, schemaVersion, stored: items } },
+    },
+  }
   const results = await db.batch([
     ...guard,
     write,
@@ -93,6 +103,10 @@ export async function writeAdminUserNavigation(context: ActionContext, { expecte
       before: { items: before.items, revision: before.revision }, after: { items, revision },
       ...planAudit(context),
     }, now, true),
+    snapshotStatement(db, snapshotDocument, 'user-navigation', actor, now, {
+      where: `SELECT 1 FROM user_navigation_settings WHERE key = ? AND revision = ?`,
+      binds: [key, revision],
+    }),
   ])
   if (results[guard.length].meta.changes !== 1) throw await conflict()
   return adminView(db, { schemaVersion, revision, items })

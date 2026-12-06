@@ -1,4 +1,4 @@
-import { appDownloadsList, appDownloadsUpdate, homeShortcutsList, homeShortcutsUpdate, userNavigationList, userNavigationUpdate, mailSettingsList, mailSettingsUpdate, userSettingsList, userSettingsUpdate } from './admin-actions.js'
+import { appDownloadsList, appDownloadsUpdate, homeShortcutsList, homeShortcutsUpdate, userNavigationList, userNavigationUpdate, mailSettingsList, mailSettingsUpdate, userSettingsList, userSettingsUpdate, userSettingsSnapshotsList, userSettingsSnapshotDetail, userSettingsRollback } from './admin-actions.js'
 import { registrationList, registrationUpdate } from '../accounts/registration-actions.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
@@ -15,7 +15,7 @@ import { readSystemStatus } from './status.js'
 
 import { userNavigationWebInput } from './user-navigation.js'
 import { homeShortcutsInput } from './home-shortcuts.js'
-import { userSettingsInput } from './user-settings.js'
+import { userSettingsInput, userSettingsRollbackInput } from './user-settings.js'
 import { passwordActionIds, stagePasswordMaterial } from '../accounts/password-material.js'
 
 export const adminSystemRoutes = new Hono<AppEnv>()
@@ -36,6 +36,17 @@ adminSystemRoutes.get('/system/user-settings', async c =>
   c.json(await executeWebAction(c, userSettingsList, {})))
 adminSystemRoutes.put('/system/user-settings', async c =>
   c.json(await executeWebAction(c, userSettingsUpdate, await readJson(c, userSettingsInput, 400))))
+
+// Stage 5 (plan §5): verification-period snapshots and version rollback.
+adminSystemRoutes.get('/system/user-settings/snapshots', async c =>
+  c.json(await executeWebAction(c, userSettingsSnapshotsList, {}), 200, { 'Cache-Control': 'private, no-store' }))
+adminSystemRoutes.get('/system/user-settings/snapshots/:id', async c => {
+  const id = Number(c.req.param('id'))
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(await executeWebAction(c, userSettingsSnapshotDetail, { id }))
+})
+adminSystemRoutes.post('/system/user-settings/rollback', async c =>
+  c.json(await executeWebAction(c, userSettingsRollback, await readJson(c, userSettingsRollbackInput, 400))))
 
 const passwordMaterialBody = z.strictObject({
   userId: z.string().min(1).max(512),

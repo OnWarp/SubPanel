@@ -432,6 +432,16 @@
       "action": "system_user_settings_list"
     },
     {
+      "endpoint": "GET /api/admin/system/user-settings/snapshots",
+      "module": "系统管理",
+      "action": "system_user_settings_snapshots_list"
+    },
+    {
+      "endpoint": "GET /api/admin/system/user-settings/snapshots/:id",
+      "module": "系统管理",
+      "action": "system_user_settings_snapshot_detail"
+    },
+    {
       "endpoint": "GET /api/admin/tickets",
       "module": "系统管理",
       "action": "tickets_list"
@@ -815,6 +825,11 @@
       "action": null,
       "reason": "local-ui",
       "detail": "面板一次性录入密码，明文换成短时引用，不进入 Agent 工具"
+    },
+    {
+      "endpoint": "POST /api/admin/system/user-settings/rollback",
+      "module": "系统管理",
+      "action": "system_user_settings_rollback"
     },
     {
       "endpoint": "POST /api/admin/system/domains/:kind",

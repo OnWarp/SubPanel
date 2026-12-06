@@ -1,5 +1,6 @@
 import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
 import userMailSql from '../../../migrations/0059_user_mail.sql?raw'
+import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_snapshots.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -126,6 +127,7 @@ export const D1_TABLES = [
   'user_mail_preferences',
   'user_permission_overrides',
   'user_permission_versions',
+  'user_settings_snapshots',
   'user_subscription_access',
   'user_subscription_reminders',
   'user_subscription_shares',
@@ -421,6 +423,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
       ...(compileJobCreationAuditSql.match(triggerPattern) ?? []),
     ] },
     { name: '0059_user_mail.sql', queries: splitSqlStatements(userMailSql) },
+    { name: '0060_user_settings_snapshots.sql', queries: splitSqlStatements(userSettingsSnapshotsSql) },
   ])
 }
 

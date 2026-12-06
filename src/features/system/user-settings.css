@@ -56,6 +56,30 @@
   padding-inline-start: var(--space-4);
 }
 
+/* Stage 5: version snapshots and rollback (plan §5). */
+.user-settings-snapshots {
+  border-top: 1px solid var(--color-border);
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-3);
+}
+
+.user-settings-snapshot-list {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.user-settings-snapshot-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 @media (width < 768px) {
   .user-settings-anchors {
     display: none;
