@@ -30,6 +30,13 @@ const groups = ['primary', 'shared', 'related'] as const
 /** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */
 const editorKeys = new Set(['user_mobile_navigation', 'home_shortcuts'])
 
+type SnapshotRow = { id: number; revision: number; source: string; created_at: string; created_by: string }
+const snapshotSourceLabels: Record<string, string> = {
+  'user-settings': '整页保存',
+  'user-navigation': '底栏保存',
+  'home-shortcuts': '快捷入口保存',
+}
+
 type ConflictItem = {
   key: string
   label: string
@@ -121,10 +128,17 @@ export function UserSettingsSection() {
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [snapshots, setSnapshots] = useState<SnapshotRow[]>()
   const location = useLocation()
   // Legacy entries redirect here with a section hash.
   const [sectionId, setSectionId] = useState<UserSettingsSectionId>(() =>
     userSettingsSections.find(item => item.anchor === location.hash.slice(1))?.id ?? 'navigation')
+
+  const loadSnapshots = useCallback(() => {
+    void api<{ snapshots: SnapshotRow[] }>(`${path}/snapshots`).then(result => {
+      setSnapshots(result.snapshots)
+    }).catch(() => setSnapshots([]))
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -136,8 +150,9 @@ export function UserSettingsSection() {
     }).catch(() => {
       if (!controller.signal.aborted) setError('加载用户端设置失败，请重试')
     })
+    loadSnapshots()
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, loadSnapshots])
 
   // Legacy entries redirect here with a section hash; the target partition
   // only renders after the document loads, so reveal it once then.
@@ -237,6 +252,33 @@ export function UserSettingsSection() {
     }
   }
 
+  // plan §5: restore a snapshotted version as a new revision (never rewinds the
+  // version counter, so later admin changes stay recorded in the audit trail).
+  async function rollback(snapshotId: number) {
+    if (!snapshot || pending) return
+    setPending(true)
+    setStatus('')
+    setError('')
+    try {
+      const document = await api<UserSettingsDocument>(`${path}/rollback`, {
+        method: 'POST',
+        body: jsonBody({ expectedRevision: snapshot.revision, snapshotId }),
+      })
+      adopt(document, `已回滚到版本 ${document.revision}`)
+      loadSnapshots()
+    } catch (cause) {
+      if (cause instanceof ApiClientError && cause.status === 409) {
+        const current = conflictDocument(cause)
+        if (current) setConflict(current)
+        setError('配置已更新，请查看冲突项后再回滚')
+      } else {
+        setError(cause instanceof ApiClientError ? cause.message : '回滚失败')
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
   function jump(id: string) {
     const section = userSettingsSections.find(item => item.id === id)
     if (!section) return
@@ -313,6 +355,20 @@ export function UserSettingsSection() {
         {section.id === 'home' ? <HomeShortcutsEditor onGuardChange={homeGuard} /> : null}
       </SettingsSection>
     </div>)}
+    <section className="user-settings-snapshots" aria-label="版本快照">
+      <h2>版本快照</h2>
+      <p className="user-settings-meta">验证期内每次保存都会保留配置快照。回滚按版本恢复为一个新版本，不会覆盖上线后的管理员修改。</p>
+      {snapshots === undefined ? <p className="user-settings-meta">正在加载快照…</p> : null}
+      {snapshots && snapshots.length === 0 ? <p className="user-settings-meta">暂无快照</p> : null}
+      {snapshots && snapshots.length > 0 ? <ul className="user-settings-snapshot-list">
+        {snapshots.map(row => (
+          <li key={row.id}>
+            <span>版本 {row.revision} · {snapshotSourceLabels[row.source] ?? row.source} · {row.created_at} · {row.created_by}</span>
+            <Button type="button" variant="ghost" disabled={pending} onClick={() => void rollback(row.id)}>回滚到此版本</Button>
+          </li>
+        ))}
+      </ul> : null}
+    </section>
     {dirty.length > 0 ? <SettingsActionBar sticky>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>

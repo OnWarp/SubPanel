@@ -3,7 +3,8 @@ import { mailReferenceKeys, resolveMailSecretReference, resendKeyReference, smtp
 import { upsertSettingStatement } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 import { mailProviderSchema, mailSettingsPatchSchema, readPublicMailSettings, updateMailSettings } from './mail-settings.js'
-import { readUserSettingsDocument, userSettingsInput, writeUserSettings } from './user-settings.js'
+import { diffUserSettingsDocuments, readUserSettingsDocument, rollbackUserSettings, userSettingsInput, userSettingsRollbackInput, writeUserSettings } from './user-settings.js'
+import { listSnapshots, parseSnapshotDocument, readSnapshot } from './user-settings-snapshot-store.js'
 import { readAdminUserNavigation, userNavigationInput, writeAdminUserNavigation } from './user-navigation.js'
 import { homeShortcutsInput, readAdminHomeShortcuts, writeAdminHomeShortcuts } from './home-shortcuts.js'
 import { defineAdminAction } from '../admin/actions/registry.js'
@@ -165,5 +166,61 @@ export const userSettingsUpdate = defineAdminAction({
   async handler(context, input) {
     requireGlobalScope(context.userScope)
     return writeUserSettings(context.env.DB, context.principal.id, input, planAudit(context))
+  },
+})
+
+const snapshotRowSchema = z.strictObject({
+  id: z.number().int().positive(),
+  revision: z.number().int().nonnegative(),
+  source: z.enum(['user-settings', 'user-navigation', 'home-shortcuts']),
+  document_json: z.string(),
+  created_at: z.string(),
+  created_by: z.string(),
+})
+
+export const userSettingsSnapshotsList = defineAdminAction({
+  id: 'system_user_settings_snapshots_list', title: '查看用户端设置快照',
+  description: '读取验证期保留的配置快照列表（方案§5 回滚快照），最新在前',
+  permission: 'system.user_settings.read', risk: 'read', retry: 'safe',
+  input: z.strictObject({}), output: z.strictObject({ snapshots: z.array(snapshotRowSchema) }),
+  async handler(context) {
+    requireGlobalScope(context.userScope)
+    const snapshots = await listSnapshots(context.env.DB)
+    return { snapshots }
+  },
+})
+
+export const userSettingsSnapshotDetail = defineAdminAction({
+  id: 'system_user_settings_snapshot_detail', title: '对比用户端设置快照',
+  description: '读取某个版本快照并与当前文档逐字段对比（方案§5 迁移后对比同一用户升级前后的呈现）',
+  permission: 'system.user_settings.read', risk: 'read', retry: 'safe',
+  input: z.strictObject({ id: z.number().int().positive() }),
+  output: z.strictObject({
+    snapshot: snapshotRowSchema.extend({ document: userSettingsDocument }),
+    current: userSettingsDocument,
+    diff: z.array(z.strictObject({
+      key: z.string(), label: z.string(), section: z.string(),
+      snapshotValue: z.unknown(), currentValue: z.unknown(),
+    })),
+  }),
+  async handler(context, input) {
+    requireGlobalScope(context.userScope)
+    const db = context.env.DB
+    const row = await readSnapshot(db, input.id)
+    const document = row ? parseSnapshotDocument(row) : null
+    if (!row || !document) throw apiError(404, 'SNAPSHOT_NOT_FOUND', '未找到该版本快照')
+    const current = await readUserSettingsDocument(db)
+    return { snapshot: { ...row, document }, current, diff: diffUserSettingsDocuments(document, current) }
+  },
+})
+
+export const userSettingsRollback = defineAdminAction({
+  id: 'system_user_settings_rollback', title: '按版本回滚用户端设置',
+  description: '把某个快照版本的配置作为新版本恢复（方案§5）。版本号只向前推进并记录审计，不会覆盖上线后的管理员修改',
+  permission: 'system.user_settings.write', risk: 'write', retry: 'safe',
+  input: userSettingsRollbackInput, output: userSettingsDocument,
+  async handler(context, input) {
+    requireGlobalScope(context.userScope)
+    return rollbackUserSettings(context.env.DB, context.principal.id, input, planAudit(context))
   },
 })

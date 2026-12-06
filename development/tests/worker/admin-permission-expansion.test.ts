@@ -89,6 +89,9 @@ const expanded = [
   ['system_user_navigation_list', 'content.user_navigation.read', 'read', 'safe'],
   ['system_user_navigation_update', 'content.user_navigation.write', 'write', 'safe'],
   ['system_user_settings_list', 'system.user_settings.read', 'read', 'safe'],
+  ['system_user_settings_rollback', 'system.user_settings.write', 'write', 'safe'],
+  ['system_user_settings_snapshot_detail', 'system.user_settings.read', 'read', 'safe'],
+  ['system_user_settings_snapshots_list', 'system.user_settings.read', 'read', 'safe'],
   ['system_user_settings_update', 'system.user_settings.write', 'write', 'safe'],
   ['tickets_close', 'tickets.close', 'write', 'safe'],
   ['tickets_detail', 'tickets.read', 'read', 'safe'],
@@ -101,7 +104,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(95)
+    expect(expanded).toHaveLength(98)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

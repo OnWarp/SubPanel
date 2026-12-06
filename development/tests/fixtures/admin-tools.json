@@ -12349,6 +12349,337 @@
     }
   },
   {
+    "id": "system_user_settings_rollback",
+    "title": "按版本回滚用户端设置",
+    "description": "把某个快照版本的配置作为新版本恢复（方案§5）。版本号只向前推进并记录审计，不会覆盖上线后的管理员修改",
+    "permission": "system.user_settings.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshotId": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "snapshotId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "revision": {
+          "type": "number"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "value": {},
+              "source": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "stored",
+                  "invalid"
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "source"
+            ],
+            "additionalProperties": {}
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "fields"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "id": "system_user_settings_snapshot_detail",
+    "title": "对比用户端设置快照",
+    "description": "读取某个版本快照并与当前文档逐字段对比（方案§5 迁移后对比同一用户升级前后的呈现）",
+    "permission": "system.user_settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "user-settings",
+                "user-navigation",
+                "home-shortcuts"
+              ]
+            },
+            "document_json": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "created_by": {
+              "type": "string"
+            },
+            "document": {
+              "type": "object",
+              "properties": {
+                "schemaVersion": {
+                  "type": "number",
+                  "const": 1
+                },
+                "revision": {
+                  "type": "number"
+                },
+                "fields": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "value": {},
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "default",
+                          "stored",
+                          "invalid"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "source"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "schemaVersion",
+                "revision",
+                "fields"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "id",
+            "revision",
+            "source",
+            "document_json",
+            "created_at",
+            "created_by",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "current": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "revision": {
+              "type": "number"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "value": {},
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "default",
+                      "stored",
+                      "invalid"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "source"
+                ],
+                "additionalProperties": {}
+              }
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "revision",
+            "fields"
+          ],
+          "additionalProperties": {}
+        },
+        "diff": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string"
+              },
+              "snapshotValue": {},
+              "currentValue": {}
+            },
+            "required": [
+              "key",
+              "label",
+              "section",
+              "snapshotValue",
+              "currentValue"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "snapshot",
+        "current",
+        "diff"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "system_user_settings_snapshots_list",
+    "title": "查看用户端设置快照",
+    "description": "读取验证期保留的配置快照列表（方案§5 回滚快照），最新在前",
+    "permission": "system.user_settings.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "user-settings",
+                  "user-navigation",
+                  "home-shortcuts"
+                ]
+              },
+              "document_json": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "source",
+              "document_json",
+              "created_at",
+              "created_by"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "snapshots"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "system_user_settings_update",
     "title": "更新用户端设置",
     "description": "按当前版本更新用户端设置。版本已被他人更新时返回冲突和当前文档",

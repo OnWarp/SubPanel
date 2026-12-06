@@ -7,12 +7,14 @@ import {
   defaultShareSettingsSummary,
   effectiveUserSettings,
   prepareUserSettingsUpdate,
+  sameSettingValue,
   userSettingDefinitions,
   type UserEffectiveSettings,
   type UserSettingDefinition,
   type UserSettingFieldState,
   type UserSettingsDocument,
 } from '../../shared/user-settings-registry.js'
+import { parseSnapshotDocument, readSnapshot, snapshotStatement, type SnapshotSource } from './user-settings-snapshot-store.js'
 import type { AppEnv } from '../app-env.js'
 import { auditStatement } from '../admin/audit.js'
 import { decodeSettingJson, getShareSettings } from '../db/settings-repository.js'
@@ -21,6 +23,11 @@ import { apiError } from '../platform/api-error.js'
 export const userSettingsInput = z.strictObject({
   expectedRevision: z.number().int().nonnegative(),
   changes: z.record(z.string(), z.unknown()),
+})
+
+export const userSettingsRollbackInput = z.strictObject({
+  expectedRevision: z.number().int().nonnegative(),
+  snapshotId: z.number().int().positive(),
 })
 
 function missingTable(cause: unknown, table: string): boolean {
@@ -386,6 +393,148 @@ async function conflict(db: D1Database) {
   })
 }
 
+/** In-memory after-state used for the snapshot row written in the same batch. */
+function documentWithChanges(
+  before: UserSettingsDocument,
+  changes: Record<string, unknown>,
+  revision: number,
+  extraFields: Record<string, UserSettingFieldState> = {},
+): UserSettingsDocument {
+  const fields: Record<string, UserSettingFieldState> = { ...before.fields, ...extraFields }
+  for (const [key, value] of Object.entries(changes)) {
+    fields[key] = { value, source: 'stored' }
+  }
+  return { schemaVersion: 1, revision, fields }
+}
+
+/** Field-level diff between two documents, labeled from the registry (plan §5 迁移后对比). */
+export function diffUserSettingsDocuments(target: UserSettingsDocument, current: UserSettingsDocument) {
+  return userSettingDefinitions.flatMap(definition => {
+    const targetValue = target.fields[definition.key]?.value
+    const currentValue = current.fields[definition.key]?.value
+    if (sameSettingValue(targetValue, currentValue)) return []
+    return [{
+      key: definition.key,
+      label: definition.label,
+      section: definition.section,
+      snapshotValue: targetValue,
+      currentValue,
+    }]
+  })
+}
+
+function restoreListStatement(
+  db: D1Database,
+  table: 'user_navigation_settings' | 'home_shortcuts_settings',
+  key: string,
+  items: unknown,
+  expectedRevision: number,
+  now: string,
+  actor: string,
+) {
+  const schemaVersion = 1
+  const revision = expectedRevision + 1
+  const json = JSON.stringify(items)
+  if (expectedRevision === 0) {
+    return db.prepare(`
+      INSERT INTO ${table} (key, schema_version, items_json, revision, updated_at, updated_by)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(key) DO NOTHING
+    `).bind(key, schemaVersion, json, revision, now, actor)
+  }
+  return db.prepare(`
+    UPDATE ${table} SET items_json = ?, revision = ?, updated_at = ?, updated_by = ?
+    WHERE key = ? AND revision = ? AND schema_version = ?
+  `).bind(json, revision, now, actor, key, expectedRevision, schemaVersion)
+}
+
+/**
+ * plan §5 回滚快照: restore a snapshotted version as a NEW revision. The revision
+ * counter only moves forward and every step is audited, so post-launch admin
+ * changes are never overwritten in place — the rollback itself is the newest
+ * version and the snapshot history stays intact.
+ */
+export async function rollbackUserSettings(
+  db: D1Database,
+  actor: string,
+  input: z.infer<typeof userSettingsRollbackInput>,
+  auditDetail: Record<string, unknown> = {},
+) {
+  const before = await readUserSettingsDocument(db)
+  if (before.revision !== input.expectedRevision) throw await conflict(db)
+  const row = await readSnapshot(db, input.snapshotId)
+  const target = row ? parseSnapshotDocument(row) : null
+  if (!row || !target) throw apiError(404, 'SNAPSHOT_NOT_FOUND', '未找到该版本快照')
+
+  const current = Object.fromEntries(Object.entries(before.fields).map(([key, field]) => [key, field.value]))
+  const targetValues = Object.fromEntries(Object.entries(target.fields).map(([key, field]) => [key, field.value]))
+  const changes: Record<string, unknown> = {}
+  for (const definition of userSettingDefinitions) {
+    if (!definition.writable) continue
+    if (!sameSettingValue(current[definition.key], targetValues[definition.key])) {
+      changes[definition.key] = targetValues[definition.key]
+    }
+  }
+  const listRestores = ([
+    { field: 'user_mobile_navigation', table: 'user_navigation_settings', key: 'user_mobile_navigation' },
+    { field: 'home_shortcuts', table: 'home_shortcuts_settings', key: 'home_shortcuts' },
+  ] as const).filter(entry => !sameSettingValue(current[entry.field], targetValues[entry.field]))
+
+  if (Object.keys(changes).length === 0 && listRestores.length === 0) return before
+
+  const prepared = prepareUserSettingsUpdate(current, changes)
+  if (!prepared.ok) {
+    throw apiError(400, 'VALIDATION_FAILED', prepared.message, { fieldErrors: prepared.fieldErrors })
+  }
+
+  const now = new Date().toISOString()
+  const token = `${now}#${crypto.randomUUID()}`
+  const next = input.expectedRevision + 1
+  const beforeFields: Record<string, unknown> = {}
+  const afterFields: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(prepared.changes)) {
+    beforeFields[key] = current[key]
+    afterFields[key] = value
+  }
+  const extraFields: Record<string, UserSettingFieldState> = {}
+  const restoreStatements = listRestores.map(entry => {
+    const storedRevision = Number(before.fields[entry.field]?.detail?.revision ?? 0)
+    extraFields[entry.field] = {
+      value: targetValues[entry.field],
+      source: 'stored',
+      detail: { revision: storedRevision + 1, schemaVersion: 1 },
+    }
+    beforeFields[entry.field] = current[entry.field]
+    afterFields[entry.field] = targetValues[entry.field]
+    return restoreListStatement(db, entry.table, entry.key, targetValues[entry.field], storedRevision, now, actor)
+  })
+  const afterDocument = documentWithChanges(before, prepared.changes, next, extraFields)
+  const statements = [
+    revisionStatement(db, next, input.expectedRevision, token),
+    auditStatement(db, actor, 'put.system.user-settings.rollback', 'system', 'user_settings', {
+      before: { revision: input.expectedRevision, fields: beforeFields },
+      after: { revision: next, fields: afterFields },
+      rollback: { snapshotId: row.id, snapshotRevision: row.revision, source: row.source as SnapshotSource },
+      ...auditDetail,
+    }, now, true),
+    // settingsStatement needs at least one change row; a list-only rollback skips it.
+    ...(Object.keys(prepared.changes).length > 0 ? [settingsStatement(db, prepared.changes, next, token, now)] : []),
+    ...restoreStatements,
+    snapshotStatement(db, afterDocument, 'user-settings', actor, now, {
+      where: 'SELECT 1 FROM system_settings WHERE key = ? AND value = ?',
+      binds: [USER_SETTINGS_REVISION_KEY, JSON.stringify(next)],
+    }),
+  ]
+  const results = await db.batch(statements)
+  if (!results[0] || results[0].meta.changes !== 1) throw await conflict(db)
+  const restoreStart = 2 + (Object.keys(prepared.changes).length > 0 ? 1 : 0)
+  for (let index = 0; index < restoreStatements.length; index++) {
+    const result = results[restoreStart + index]
+    if (!result || result.meta.changes !== 1) throw await conflict(db)
+  }
+  return readUserSettingsDocument(db)
+}
+
 export async function writeUserSettings(
   db: D1Database,
   actor: string,
@@ -418,6 +567,11 @@ export async function writeUserSettings(
       ...auditDetail,
     }, now, true),
     settingsStatement(db, prepared.changes, next, token, now),
+    // plan §5: keep a verification-period snapshot of every saved version.
+    snapshotStatement(db, documentWithChanges(before, prepared.changes, next), 'user-settings', actor, now, {
+      where: 'SELECT 1 FROM system_settings WHERE key = ? AND value = ?',
+      binds: [USER_SETTINGS_REVISION_KEY, JSON.stringify(next)],
+    }),
   ])
   if (!revisionResult || revisionResult.meta.changes !== 1) throw await conflict(db)
   return readUserSettingsDocument(db)
