@@ -510,8 +510,8 @@
 
 .upd-sub-package {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -543,7 +543,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.upd-sub-package .button {
+/* Compact orange text-link style is only for route links (查看套餐/查看节点).
+   Real buttons (复制/导入) use the shared Button styles, same as the aggregate card. */
+.upd-sub-package a.button {
   justify-self: start;
   min-height: 36px;
   padding-inline: 0;
@@ -593,7 +595,6 @@
   display: grid;
   justify-content: stretch;
   gap: var(--space-2);
-  margin-block-start: var(--space-1);
 }
 
 .stage2-subscriptions .upd-import-actions .form-message { flex-basis: 100%; }

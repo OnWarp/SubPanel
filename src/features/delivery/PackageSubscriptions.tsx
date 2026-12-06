@@ -96,7 +96,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
     {maskedLink && <div className="del-link-line"><code className="del-link-text">{maskedLink}</code>{copy}</div>}
     <div className="upd-import-actions">
       {!maskedLink && copy}
-      {canImport && platforms.length > 0 && <Button variant={instanceId === null ? 'primary' : 'secondary'} disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
+      {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
       {children}
     </div>
     <StatusMessage tone={copied ? 'success' : 'warning'}>{message ?? (copied ? '链接已复制' : '')}</StatusMessage>

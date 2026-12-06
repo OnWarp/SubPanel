@@ -124,7 +124,7 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
       ]} />
       {!summary.hasAvailableNodes && <p role="status">{summary.status === 'expired' ? '订阅已过期，可兑换或联系管理员续期' : '暂无可用节点'}</p>}
       <div className="upd-import-actions">
-        {entries.length > 0 && summary.hasAvailableNodes && <Button variant="primary" onClick={() => open('import')}>导入客户端</Button>}
+        {entries.length > 0 && summary.hasAvailableNodes && <Button variant="secondary" onClick={() => open('import')}>导入客户端</Button>}
       </div>
       <SubscriptionManagement canReset={Boolean(link)} shareEnabled={summary.shareEnabled} available={summary.hasAvailableNodes}
         onReset={() => { setRetiredLink(link); reload() }} />
