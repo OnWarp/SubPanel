@@ -8,6 +8,7 @@ import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { requireUnifiedSubscription } from './user-access.js'
 import { requireUserPageEnabled } from '../system/user-settings.js'
 import { selectedNodes } from './compiler.js'
+import { subscriptionDisplayName } from './subscription-naming.js'
 import { planMetadata } from './plans.js'
 
 export type UserNodeRef = {
@@ -150,6 +151,8 @@ userNodeRoutes.get('/', async (c) => {
   const now = Date.now()
   const db = c.env.DB
   const [catalog, user] = await Promise.all([readArtifactCatalog(c.env), readPlanUser(db, userId)])
+  // paths 仅在用户可用时非空，username 为空时订阅名退回套餐名称。
+  const username = user?.username ?? ''
   const paths = planUserEnabled(user) ? (await db.prepare(`SELECT i.id, p.name, p.remark, g.id AS group_id
     FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
     LEFT JOIN plan_node_groups pg ON pg.plan_id=p.id
@@ -174,7 +177,8 @@ userNodeRoutes.get('/', async (c) => {
   }
   const seen = new Set<string>()
   for (const path of paths) {
-    const subscription = { id: path.id, name: path.name }
+    // 节点页的订阅引用按 套餐名称.用户名 规则显示。
+    const subscription = { id: path.id, name: subscriptionDisplayName(path.name, username) }
     const group = path.group_id ? groups.get(path.group_id) : undefined
     if (group) {
       for (const node of resolveGroupNodes(catalog, group.id)) {

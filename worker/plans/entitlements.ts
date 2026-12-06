@@ -6,11 +6,11 @@ import { selectedNodes } from '../delivery/compiler.js'
 import { subscriptionWindowStatus } from '../delivery/expiry.js'
 import type { UserPlanRow } from './repository.js'
 
-export type PlanUser = { id: string; enabled: number; deleted_at: string | null }
+export type PlanUser = { id: string; username: string; enabled: number; deleted_at: string | null }
 export type PlanInstance = UserPlanRow & ActivationFields & { name: string; plan_enabled: number }
 
 export function readPlanUser(db: D1Database, id: string) {
-  return db.prepare('SELECT id, enabled, deleted_at FROM users WHERE id=?').bind(id).first<PlanUser>()
+  return db.prepare('SELECT id, username, enabled, deleted_at FROM users WHERE id=?').bind(id).first<PlanUser>()
 }
 
 export function planUserEnabled(user: PlanUser | null): user is PlanUser {

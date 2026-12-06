@@ -167,7 +167,7 @@ describe('GET /api/user/nodes', () => {
 
     expect(names(aliceNodes)).toEqual(['共用节点'])
     expect(aliceNodes[0]?.protocol).toBe('shadowsocks')
-    expect(refNames(aliceNodes[0]?.subscriptions ?? [])).toEqual(['爱丽丝订阅'])
+    expect(refNames(aliceNodes[0]?.subscriptions ?? [])).toEqual(['爱丽丝订阅.alice'])
     expect(refNames(aliceNodes[0]?.groups ?? [])).toEqual(['共用分组'])
     expect(JSON.stringify(aliceNodes)).not.toContain('鲍勃订阅')
     expect(JSON.stringify(aliceNodes)).not.toContain('鲍勃专属')
@@ -227,7 +227,7 @@ describe('GET /api/user/nodes', () => {
 
     const nodes = await listNodes(user.cookie)
     expect(names(nodes)).toEqual(['留存节点'])
-    expect(refNames(nodes[0]?.subscriptions ?? [])).toEqual(['有效订阅'])
+    expect(refNames(nodes[0]?.subscriptions ?? [])).toEqual(['有效订阅.expiry-user'])
     expect(JSON.stringify(nodes)).not.toContain('过期订阅')
     expect(JSON.stringify(nodes)).not.toContain('未生效订阅')
     expect(JSON.stringify(nodes)).not.toContain('过期节点')
@@ -252,9 +252,9 @@ describe('GET /api/user/nodes', () => {
     const sharedNode = nodes.find((node) => node.name === '共用节点')
     expect(nodes.filter((node) => node.id === shared!.id)).toHaveLength(1)
     expect(refNames(eastNode?.groups ?? [])).toEqual(['东部分组'])
-    expect(refNames(eastNode?.subscriptions ?? [])).toEqual(['东线订阅'])
+    expect(refNames(eastNode?.subscriptions ?? [])).toEqual(['东线订阅.merge-user'])
     expect(refNames(sharedNode?.groups ?? [])).toEqual(['东部分组', '汇合分组'])
-    expect(refNames(sharedNode?.subscriptions ?? [])).toEqual(['东线订阅', '汇合订阅'])
+    expect(refNames(sharedNode?.subscriptions ?? [])).toEqual(['东线订阅.merge-user', '汇合订阅.merge-user'])
     expect(JSON.stringify(nodes)).not.toContain('shared-a.example')
     expect(JSON.stringify(nodes)).not.toContain('east.example')
   })
@@ -326,7 +326,7 @@ describe('GET /api/user/nodes pagination', () => {
     expect(first.page).toBe(1)
     expect(first.pageSize).toBe(2)
     expect(first.nodes).toHaveLength(2)
-    expect(first.subscriptionOptions.map((item) => item.name).sort()).toEqual(['主订阅', '副订阅'])
+    expect(first.subscriptionOptions.map((item) => item.name).sort()).toEqual(['主订阅.page-user', '副订阅.page-user'])
     expect(first.groupOptions.map((item) => item.name).sort()).toEqual(['主分组', '副分组'])
 
     const second = await listPagedNodes(user.cookie, 'page=2&pageSize=2')

@@ -26,7 +26,7 @@ type MaskedLink = { subscriptionUrl: string | null; issued: boolean; copyable: b
 type Package = Omit<PlanSubscriptionPackage, 'status' | 'permanent' | 'bucket'> & MaskedLink & { status: MyPlanStatus }
 type PackagesResponse = {
   plans: PlanSummary
-  aggregate: MaskedLink & { activationRequired: boolean; domainConfigured: boolean; activeCount: number }
+  aggregate: MaskedLink & { name?: string | null; activationRequired: boolean; domainConfigured: boolean; activeCount: number }
   packages: Package[]
 }
 
@@ -202,6 +202,7 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
             <h2 id="aggregate-subscription">聚合订阅</h2>
             <HintTip text="包含当前账号所有可用订阅的节点" />
           </div>
+          {aggregate.name && <p className="del-aggregate-name"><strong>{aggregate.name}</strong></p>}
           <p>{aggregate.activeCount} 份有效订阅 · {aggregate.nodeCount} 个去重节点</p>
           {aggregate.activationRequired ? <StatusMessage tone="warning">请先在套餐详情中激活套餐</StatusMessage>
             : !aggregate.domainConfigured ? <StatusMessage tone="warning">未配置订阅主域，请联系管理员</StatusMessage>

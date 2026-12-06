@@ -33,6 +33,7 @@ import { allowSubscriptionFetch, allowSubscriptionFetchBatch, subscriptionFetchA
 import { clientIdSchema } from './schema.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
 import { accountAvailable, readUserAccess, readUserAccessStatement, requireUnifiedSubscription, subscriptionNotFound, type UserAccess } from './user-access.js'
+import { subscriptionDownloadName } from './subscription-naming.js'
 import { requireUserPageEnabled } from '../system/user-settings.js'
 
 const resetInput = z.strictObject({ expectedRevision: z.number().int().positive() })
@@ -93,7 +94,7 @@ unifiedUserRoutes.get('/node-browser', async c => {
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
   const entitlement = await resolveForApi(c.env.DB, user, null, Date.now(), true)
-  return c.json(projectNodeBrowser(entitlement, query))
+  return c.json(projectNodeBrowser(entitlement, query, user.username))
 })
 
 unifiedUserRoutes.get('/nodes', async c => {
@@ -292,6 +293,8 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     event.details.expiresAt = instance.expires_at
     if (instance.status === 'revoked') throw subscriptionNotFound()
   }
+  // 下发文件名按订阅名称规则生成：聚合订阅 = 品牌名.用户名，单个订阅 = 套餐名称.用户名。
+  const downloadName = await subscriptionDownloadName(db, user.username, instance?.name ?? null)
   const key = `user:${member?.memberId ?? userId}`
   // Batch the rate-limit write with the access read: one D1 round trip instead
   // of a write round trip plus a read round trip on every subscription fetch.
@@ -325,7 +328,7 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     c.header('Cache-Control', 'private, no-store')
     c.header('Referrer-Policy', 'no-referrer')
     c.header('Content-Type', artifact.contentType)
-    c.header('Content-Disposition', `attachment; filename="${artifact.fileName.replaceAll('"', '')}"`)
+    c.header('Content-Disposition', `attachment; filename="${downloadName}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`)
     c.header('x-subscription-client', client)
     event.outputFormat = artifact.client
     event.details.nodeCount = artifact.outputNodes

@@ -350,7 +350,7 @@ it('switches the unified subscription summary to the plan model once the user ow
   }>()
   expect(body).toMatchObject({
     source: 'plans', status: 'active', permanent: false, nodeCount: 1, hasAvailableNodes: true,
-    packages: [{ instanceId: row.instance.id, name: '订阅套餐', bucket: 'active', nodeCount: 1 }],
+    packages: [{ instanceId: row.instance.id, name: '订阅套餐.member', bucket: 'active', nodeCount: 1 }],
   })
   expect(Date.parse(body.expiresAt)).toBe(row.instance.expires_at)
   // The nodes endpoint follows the same source selection.

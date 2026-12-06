@@ -29,6 +29,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { requireAuth } from '../accounts/auth.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
+import { readSiteName, subscriptionDisplayName } from '../delivery/subscription-naming.js'
 import { DomainService } from '../domains/domain-service.js'
 import { readJson } from '../platform/http.js'
 import { apiError } from '../platform/api-error.js'
@@ -348,11 +349,11 @@ userPhase3Routes.get('/subscriptions', async c => {
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
   const now = Date.now()
-  const [instances, { nodes, nodeCounts, effectivePlans }, summary, origin, tokens, groupCounts] = await Promise.all([
+  const [instances, { nodes, nodeCounts, effectivePlans }, summary, origin, tokens, groupCounts, siteName] = await Promise.all([
     listInstances(c.env.DB, { userId: user.id }, page, now),
     resolveForApi(c.env.DB, user, null, now, accountView), readPlanSummary(c.env.DB, user.id, now),
     new DomainService(c.env.DB).getOrigin('subscription'), listActiveTokens(c.env.DB, user.id),
-    planNodeGroupCounts(c.env.DB, user.id),
+    planNodeGroupCounts(c.env.DB, user.id), readSiteName(c.env.DB),
   ])
   const links = new Map(tokens.map(token => [token.user_plan_id, token.token_ciphertext !== null]))
   const masked = origin ? `${origin}/s/••••••••` : null
@@ -364,6 +365,8 @@ userPhase3Routes.get('/subscriptions', async c => {
   return c.json({
     plans: summary,
     aggregate: {
+      // 聚合订阅展示名 = 品牌名.用户名；单个订阅展示名 = 套餐名称.用户名。
+      name: subscriptionDisplayName(siteName, user.username),
       subscriptionUrl: aggregateMasked,
       ...(accountView ? { activationRequired: aggregateGated, domainConfigured: origin !== null, activeCount: effectivePlans.length } : {}),
       issued: !aggregateGated && links.has(null),
@@ -374,7 +377,7 @@ userPhase3Routes.get('/subscriptions', async c => {
     packages: packages.map(row => ({
       instanceId: row.id,
       planId: row.plan_id,
-      name: row.name,
+      name: subscriptionDisplayName(row.name, user.username),
       status: instanceDisplayStatus(row, now),
       startsAt: row.starts_at,
       expiresAt: row.expires_at,

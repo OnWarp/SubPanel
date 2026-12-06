@@ -231,7 +231,7 @@ it('aligns the overview, list, nodes and delivery for two overlapping owned inst
   expect(await credentials()).toEqual(before)
   const { raw: aggregate } = await changeToken(env, actor, null, actor, 'copy')
   const seeded = await credentials()
-  const expectCopy = async (instanceId: string | null, raw: string, names: string[]) => {
+  const expectCopy = async (instanceId: string | null, raw: string, names: string[], downloadName: string) => {
     const response = await copy(instanceId)
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
@@ -239,7 +239,11 @@ it('aligns the overview, list, nodes and delivery for two overlapping owned inst
     const url = new URL(subscriptionUrl)
     expect(url.origin).toBe('https://stage1.test')
     expect(url.pathname === `/s/${raw}`).toBe(true)
-    expect((await nodeNames(await call(`${url.pathname}/clash`))).sort()).toEqual(names)
+    const artifact = await call(`${url.pathname}/clash`)
+    // 下发文件名：聚合订阅 = 品牌名.用户名，单个订阅 = 套餐名称.用户名。
+    expect(artifact.headers.get('content-disposition'))
+      .toBe(`attachment; filename="${downloadName}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`)
+    expect((await nodeNames(artifact)).sort()).toEqual(names)
   }
   const expectSummary = async (active: number, names: string[]) => {
     const overview = await get('/api/me/overview')
@@ -249,9 +253,9 @@ it('aligns the overview, list, nodes and delivery for two overlapping owned inst
     expect((await nodes.json<{ nodes: { name: string }[] }>()).nodes.map(node => node.name).sort()).toEqual(names)
   }
   await expectSummary(2, ['N1', 'N2', 'N3'])
-  await expectCopy(null, aggregate, ['N1', 'N2', 'N3'])
-  await expectCopy(a.instance.id, a.token!, ['N1', 'N2'])
-  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'])
+  await expectCopy(null, aggregate, ['N1', 'N2', 'N3'], 'SubPanel.admin')
+  await expectCopy(a.instance.id, a.token!, ['N1', 'N2'], 'Test plan.admin')
+  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'], 'Test plan.admin')
   const memberCookie = await login('member', 'a synthetic test password')
   expect((await copy(a.instance.id, memberCookie)).status).toBe(404)
   expect(await (await get('/api/me/subscriptions', memberCookie)).json()).toMatchObject({
@@ -260,9 +264,9 @@ it('aligns the overview, list, nodes and delivery for two overlapping owned inst
   expect((await nodeNames(await call(oldPath))).sort()).toEqual(['N1', 'N2'])
   await mutateInstance(db, a.instance.id, { action: 'patch', expiresAt: now }, actor)
   await expectSummary(1, ['N2', 'N3'])
-  await expectCopy(null, aggregate, ['N2', 'N3'])
-  await expectCopy(a.instance.id, a.token!, [])
-  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'])
+  await expectCopy(null, aggregate, ['N2', 'N3'], 'SubPanel.admin')
+  await expectCopy(a.instance.id, a.token!, [], 'Test plan.admin')
+  await expectCopy(b.instance.id, b.token!, ['N2', 'N3'], 'Test plan.admin')
   expect(await nodeNames(await call(oldPath))).toEqual([])
   expect(await credentials()).toEqual(seeded)
 })

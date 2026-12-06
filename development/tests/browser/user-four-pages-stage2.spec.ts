@@ -83,8 +83,9 @@ test('copies each subscription scope and browses the same owned nodes before and
     await expect(page.getByText('另 1 份')).toBeVisible()
     await page.getByLabel('节点视图').click()
     await page.getByRole('option', { name: '按订阅', exact: true }).click()
-    const groupA = page.getByRole('button', { name: 'Stage 2 A · 2 个节点' })
-    const groupB = page.getByRole('button', { name: 'Stage 2 B · 2 个节点' })
+    // 节点页按订阅分组展示 套餐名称.用户名。
+    const groupA = page.getByRole('button', { name: 'Stage 2 A.stage2-browser-user · 2 个节点' })
+    const groupB = page.getByRole('button', { name: 'Stage 2 B.stage2-browser-user · 2 个节点' })
     await expect(groupA).toHaveAttribute('aria-expanded', 'false')
     await expect(groupB).toHaveAttribute('aria-expanded', 'false')
     for (const [group, names] of [[groupA, ['N1', 'N2']], [groupB, ['N2', 'N3']]] as const) {
