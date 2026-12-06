@@ -32,9 +32,9 @@ export const legacyUserEntries: readonly LegacyUserEntry[] = [
   {
     id: 'user-navigation',
     label: '移动端底栏（用户导航）',
-    oldEntry: '/system/user-navigation（系统设置 →「用户导航」页签；书签与 ?section=user-navigation 别名）',
+    oldEntry: '/system/user-navigation（已移除「用户导航」页签；仅保留路由跳转与 ?section=user-navigation 别名，老书签不断链）',
     storage: 'user_navigation_settings 表，key = user_mobile_navigation（schema_version + revision + items_json）',
-    referencingPages: ['/system/user-navigation 页签（已重定向）', '系统设置 → 用户端设置 → 导航分区的底栏编辑器'],
+    referencingPages: ['/system/user-navigation（路由已重定向，页签已移除）', '系统设置 → 用户端设置 → 导航分区的底栏编辑器'],
     serverConsumers: [
       'GET/PUT /api/admin/system/user-navigation（system_user_navigation_list/update）',
       'GET /api/user/navigation（getUserNavigation）',
@@ -43,7 +43,7 @@ export const legacyUserEntries: readonly LegacyUserEntry[] = [
     missingBehavior: '默认底栏 home、subscriptions、nodes、me（defaultUserMobileNavigation），revision 0',
     targetSection: 'navigation',
     targetHref: '/system/user-settings#user-settings-navigation',
-    note: '已保留原键原表；旧页签与旧地址均跳转到导航分区（SystemPage 别名 + UserSettingsSection 锚点滚动）。显式勾选与自定义顺序原样保留。',
+    note: '已保留原键原表；合并入口后系统设置页签移除「用户导航」，旧地址仅经 SystemPage 别名跳转到导航分区（UserSettingsSection 锚点滚动）。显式勾选与自定义顺序原样保留。管理端入口只剩 用户端设置 → 导航分区；编辑器仍走原接口 GET/PUT /api/admin/system/user-navigation。',
   },
   {
     id: 'home-shortcuts',
