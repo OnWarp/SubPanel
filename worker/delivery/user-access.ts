@@ -8,9 +8,16 @@ export const subscriptionNotFound = () => apiError(404, 'SUBSCRIPTION_NOT_FOUND'
 export const bindingConflict = () => apiError(409, 'BINDING_CONFLICT', '授权已更新，请刷新后重试')
 
 export async function requireUnifiedSubscription(db: D1Database, publicAccess = false) {
-  if (!await isModuleReady(db, userSubscriptionReady) ||
-    (publicAccess && !await isModuleReady(db, userSubscriptionPublicReady))) throw subscriptionNotFound()
-  if (!await isModuleReady(db, ACCOUNTS_D1_READY_KEY) || !await isModuleReady(db, CATALOG_D1_READY_KEY)) {
+  // The readiness flags are independent rows; read them concurrently instead
+  // of paying one sequential D1 round trip per flag on every guarded request.
+  const [unifiedReady, publicReady, accountsReady, catalogReady] = await Promise.all([
+    isModuleReady(db, userSubscriptionReady),
+    isModuleReady(db, userSubscriptionPublicReady),
+    isModuleReady(db, ACCOUNTS_D1_READY_KEY),
+    isModuleReady(db, CATALOG_D1_READY_KEY),
+  ])
+  if (!unifiedReady || (publicAccess && !publicReady)) throw subscriptionNotFound()
+  if (!accountsReady || !catalogReady) {
     throw apiError(503, 'UNIFIED_SUBSCRIPTION_UNAVAILABLE', '统一订阅暂不可用')
   }
 }
@@ -26,7 +33,7 @@ export type UserAccess = {
   deleted_at: string | null
 }
 
-export function readUserAccess(db: D1Database, identity: { userId: string } | { tokenHash: string }) {
+export function readUserAccessStatement(db: D1Database, identity: { userId: string } | { tokenHash: string }) {
   return db.prepare(`SELECT u.id AS user_id, u.enabled AS account_enabled, u.deleted_at,
     t.token_digest AS token_hash, t.token_ciphertext AS encrypted_token, NULL AS default_client,
     CASE WHEN t.id IS NOT NULL THEN (SELECT count(*) FROM subscription_tokens h
@@ -38,7 +45,11 @@ export function readUserAccess(db: D1Database, identity: { userId: string } | { 
     FROM users u LEFT JOIN subscription_tokens t
       ON t.user_id=u.id AND t.scope='aggregate' AND t.revoked_at IS NULL
     WHERE ${'userId' in identity ? 'u.id' : 't.token_digest'}=?2`)
-    .bind(Date.now(), 'userId' in identity ? identity.userId : identity.tokenHash).first<UserAccess>()
+    .bind(Date.now(), 'userId' in identity ? identity.userId : identity.tokenHash)
+}
+
+export function readUserAccess(db: D1Database, identity: { userId: string } | { tokenHash: string }) {
+  return readUserAccessStatement(db, identity).first<UserAccess>()
 }
 
 export function accountAvailable(access: UserAccess | null): access is UserAccess {

@@ -29,10 +29,10 @@ import { bindingInput, replaceInput } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
 import { entitlementTemplateRoutes } from './entitlement-template-routes.js'
 import { templateInputSchema } from './entitlement-templates.js'
-import { allowSubscriptionFetch } from './public-rate-limit.js'
+import { allowSubscriptionFetch, allowSubscriptionFetchBatch, subscriptionFetchAllowed, subscriptionFetchStatement } from './public-rate-limit.js'
 import { clientIdSchema } from './schema.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
-import { accountAvailable, readUserAccess, requireUnifiedSubscription, subscriptionNotFound } from './user-access.js'
+import { accountAvailable, readUserAccess, readUserAccessStatement, requireUnifiedSubscription, subscriptionNotFound, type UserAccess } from './user-access.js'
 import { requireUserPageEnabled } from '../system/user-settings.js'
 
 const resetInput = z.strictObject({ expectedRevision: z.number().int().positive() })
@@ -240,10 +240,15 @@ async function limitPublicFetch(c: Context<AppEnv>, next: () => Promise<void>) {
   c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
   const address = c.req.header('CF-Connecting-IP') ?? 'no-edge-address'
-  if (!await allowSubscriptionFetch(c.env.DB, 'address', address, undefined, 'unified_subscription')) throw publicRateLimited(c)
   const configured = Number(c.env.PUBLIC_FETCH_GLOBAL_LIMIT)
   const globalLimit = Number.isSafeInteger(configured) && configured > 0 ? configured : 2400
-  if (!await allowSubscriptionFetch(c.env.DB, 'global', 'all', globalLimit, 'unified_subscription')) throw publicRateLimited(c)
+  // One batched write round trip for both scopes: D1 serializes writes, so
+  // paying per-scope round trips here queued every public fetch behind them.
+  const [addressAllowed, globalAllowed] = await allowSubscriptionFetchBatch(c.env.DB, [
+    { scope: 'address', subject: address },
+    { scope: 'global', subject: 'all', override: globalLimit },
+  ], 'unified_subscription')
+  if (!addressAllowed || !globalAllowed) throw publicRateLimited(c)
   await next()
 }
 
@@ -276,9 +281,11 @@ function etagMatches(c: Context<AppEnv>, etag: string) {
 async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: string | null,
   event: Extract<ActivityEvent, { type: 'subscription.fetch' }>, member?: { memberId: string; digest: string }) {
   const db = c.env.DB
-  const user = await readPlanUser(db, userId)
+  const [user, instance] = await Promise.all([
+    readPlanUser(db, userId),
+    instanceId === null ? Promise.resolve(null) : readOwnedInstance(db, instanceId, userId, true),
+  ])
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const instance = instanceId === null ? null : await readOwnedInstance(db, instanceId, userId, true)
   if (instanceId !== null && !instance) throw subscriptionNotFound()
   if (instance) {
     event.details.planName = instance.name
@@ -286,13 +293,20 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
     if (instance.status === 'revoked') throw subscriptionNotFound()
   }
   const key = `user:${member?.memberId ?? userId}`
-  if (!await allowSubscriptionFetch(db, 'subscription', key, undefined, 'unified_subscription')) {
+  // Batch the rate-limit write with the access read: one D1 round trip instead
+  // of a write round trip plus a read round trip on every subscription fetch.
+  const subscriptionCheck = { scope: 'subscription' as const, subject: key }
+  const [limitResult, accessResult] = await db.batch([
+    await subscriptionFetchStatement(db, subscriptionCheck, 'unified_subscription'),
+    readUserAccessStatement(db, { userId }),
+  ])
+  if (!subscriptionFetchAllowed(limitResult, subscriptionCheck)) {
     event.details.reason = 'rate_limited'
     throw publicRateLimited(c)
   }
   const now = Date.now()
   const expired = instance && instanceDisplayStatus(instance, now) === 'expired'
-  const access = await readUserAccess(db, { userId })
+  const access = (accessResult.results[0] ?? null) as UserAccess | null
   const client = await publicClient(c, access?.default_client)
   event.details.requestedFormat = client
   let status = 500
@@ -389,9 +403,17 @@ unifiedPublicRoutes.get('/s/:token/:client?', async c => {
     throw subscriptionNotFound()
   }
   const tokenHash = await hashToken(raw)
-  const tokenAllowed = await allowSubscriptionFetch(c.env.DB, 'subscription', `token:${tokenHash}`, undefined, 'unified_subscription')
-  const planStorage = await planStorageAvailable(c.env.DB)
-  const planToken = planStorage ? await readPlanToken(c.env.DB, tokenHash) : null
+  // One round trip for the token rate-limit write plus the token lookup reads;
+  // D1 serializes writes, so separate calls queued this hot path behind them.
+  const tokenCheck = { scope: 'subscription' as const, subject: `token:${tokenHash}` }
+  const [tokenResult, storageResult, planTokenResult] = await c.env.DB.batch([
+    await subscriptionFetchStatement(c.env.DB, tokenCheck, 'unified_subscription'),
+    c.env.DB.prepare("SELECT 1 AS present FROM sqlite_schema WHERE type='table' AND name='subscription_tokens'"),
+    c.env.DB.prepare('SELECT * FROM subscription_tokens WHERE token_digest=?').bind(tokenHash),
+  ])
+  const tokenAllowed = subscriptionFetchAllowed(tokenResult, tokenCheck)
+  const planStorage = (storageResult.results[0] as { present: number } | undefined)?.present
+  const planToken = planStorage ? (planTokenResult.results[0] ?? null) as Awaited<ReturnType<typeof readPlanToken>> : null
   if (planToken) {
     const instanceId = planToken.scope === 'package' ? planToken.user_plan_id : null
     return trackSubscription(c, planToken.user_id, instanceId, undefined, async event => {
