@@ -28,7 +28,7 @@ const connection = z.strictObject({
 
 export const agentConnectionsList = defineAdminAction({
   id: 'agent_connections_list', title: '查看 Agent 连接',
-  description: '读取 Agent 接入开关、服务地址和连接。扩大授权或重新启用已关闭的接入必须由管理员在面板完成，不能由委托自行签发',
+  description: '读取 MCP 开关、服务地址和连接。扩大授权或重新启用已关闭的接入必须由管理员在面板完成，不能由委托自行签发',
   permission: agentConnectionReadPermission, risk: 'read', retry: 'safe',
   input: z.strictObject({
     limit: z.number().int().min(1).max(100).optional(),
@@ -57,7 +57,7 @@ const serviceResult = z.strictObject({
 })
 
 export const agentServiceUpdate = defineAdminAction({
-  id: 'agent_service_update', title: '设置 Agent 接入开关',
+  id: 'agent_service_update', title: '设置 MCP 开关',
   description: '关闭接入前返回受影响的连接和任务数量，并要求面板确认。委托不能重新打开已关闭的接入，也不能签发新授权',
   permission: agentServicePermission, risk: 'high', retry: 'approval',
   input: z.strictObject({

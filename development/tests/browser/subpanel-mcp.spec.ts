@@ -117,7 +117,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   })
 
   await page.goto('/system/agent')
-  const toggle = page.getByRole('switch', { name: '启用 Agent 接入' })
+  const toggle = page.getByRole('switch', { name: '启用 MCP' })
   await expect(toggle).toBeEnabled()
   if (!await toggle.isChecked()) await toggle.click()
   await expect(toggle).toBeChecked()

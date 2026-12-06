@@ -157,7 +157,7 @@ export function AgentAccessSection() {
   const refresh = useCallback(async () => setState(await api<State>(path)), [])
 
   useEffect(() => {
-    void refresh().catch(() => setNotice('无法加载 Agent 接入设置'))
+    void refresh().catch(() => setNotice('无法加载 MCP 设置'))
   }, [refresh])
 
   useEffect(() => {
@@ -227,8 +227,8 @@ export function AgentAccessSection() {
       <DetailList items={connectionDetails(detail)} />
       <RowActions actions={actions(detail).slice(1)} />
     </Section> : <>
-      <Section title="Agent 接入">
-        <Switch label="启用 Agent 接入" checked={state?.enabled ?? false} disabled={busy || !state}
+      <Section title="MCP">
+        <Switch label="启用 MCP" checked={state?.enabled ?? false} disabled={busy || !state}
           onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} />
         <p>服务地址 <code>{state?.address ?? '等待配置'}</code></p>
         <Button type="button" disabled={!state?.address} onClick={() => {
