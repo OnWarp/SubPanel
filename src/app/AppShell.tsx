@@ -161,6 +161,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
   // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
+  const isUserHome = Boolean(matchPath('/home', location.pathname))
+  // 移动端首页顶栏展示品牌而非标题（mobile-home-topbar 标记供 CSS 使用）。
+  const mobileHomeTopbar = !isAdmin && isMobile && isUserHome
 
   const hasAdminDrawer = isAdmin && isMobile
   const drawerId = useId()
@@ -195,7 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed && !hasAdminDrawer ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
+    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${sidebarCollapsed && !hasAdminDrawer ? ' sidebar-collapsed' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${mobileHomeTopbar ? ' mobile-home-topbar' : ''}`}>
       {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
@@ -212,7 +215,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
         )}
-        {isAdmin ? <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} /> : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!matchPath('/home', location.pathname)} />}
+        {isAdmin ? <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} /> : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">

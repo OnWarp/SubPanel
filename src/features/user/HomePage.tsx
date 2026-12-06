@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem } from '../../../shared/home-shortcuts'
 import { api, peekSessionApi, type UserSummary } from '../../app/api'
 import { useSession } from '../../app/session'
+import { useMobileViewport } from '../../app/layout'
 import { userDestinationMap } from '../../app/user-destinations'
 import { Button } from '../../ui/Button'
 import { InlineMessage } from '../../ui/InlineMessage'
@@ -180,7 +181,9 @@ function AccountHome({ user }: { user: UserSummary }) {
 
 export function HomePage() {
   const { user } = useSession()
-  return <ListPage title="首页" header={{ actions: <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
+  const isMobile = useMobileViewport()
+  // 首页订阅摘要大卡已是订阅入口：顶栏「打开订阅」只在桌面端渲染。
+  return <ListPage title="首页" header={{ actions: isMobile ? undefined : <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
     <div className="page-stack nav-home upd-page upd-home">
       {user ? <AccountHome key={`${user.role}:${user.id}`} user={user} /> : <LoadingState label="正在加载摘要" />}
     </div>
