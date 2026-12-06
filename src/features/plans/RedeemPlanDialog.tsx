@@ -32,6 +32,7 @@ const redeemErrors: Record<string, string> = {
   PLAN_NOT_ASSIGNABLE: '该套餐当前不可兑换',
   CONFLICT: '这次请求与之前的兑换冲突，请刷新后重试',
   REDEMPTION_RATE_LIMITED: '操作过于频繁，请稍后再试',
+  REDEEM_DISABLED: '套餐兑换已被管理员关闭，请稍后再试',
   INVALID_INPUT: '请输入有效的兑换码',
   FORBIDDEN: '无法为其他账号兑换',
 }

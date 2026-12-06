@@ -370,7 +370,7 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     section: 'mine',
     group: 'shared',
     label: '允许兑换套餐',
-    description: '全站策略。关闭后拒绝用户兑换请求，且不消耗兑换次数（请求门闩在后续阶段生效）。',
+    description: '全站策略。关闭后拒绝用户兑换请求（预览同样拒绝），且不消耗兑换次数；个人中心与首页的兑换入口同步隐藏。重新允许后按原规则继续校验。',
     verb: allowAction,
     control: { type: 'switch' },
     defaultValue: true,
@@ -404,7 +404,7 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     section: 'mine',
     group: 'shared',
     label: '允许用户接收通知邮件',
-    description: '当前没有用户邮件发送路径，默认关闭即现状。注册验证码和密码重置不走此开关。',
+    description: '通知邮件总开关。投递还要求该项在「允许的通知项」中且用户未在偏好页关闭；发送前会重新判断。注册验证码和密码重置等身份验证邮件不走此开关。',
     verb: allowAction,
     control: { type: 'switch' },
     defaultValue: false,
@@ -421,7 +421,7 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     section: 'mine',
     group: 'shared',
     label: '允许的通知项',
-    description: '管理员允许投递给用户的通知。关闭总开关后，已选项目保留。',
+    description: '管理员允许投递给用户的通知项。关闭的项从用户偏好页隐藏，用户已保存的选择保留；重新允许后恢复显示。关闭总开关后，已选项目保留。',
     verb: allowAction,
     control: { type: 'multi_select', options: userMailItemOptions },
     defaultValue: [],
@@ -549,10 +549,25 @@ export type UserEffectiveSettings = {
     defaultView: 'all' | 'subscriptions'
     allowViewSwitch: boolean
   }
+  mine: {
+    showSubscriptionSummary: boolean
+    showRedeemEntry: boolean
+    showAppDownloadEntry: boolean
+    showNotificationPrefsEntry: boolean
+    redeemAllowed: boolean
+    appDownloadsEnabled: boolean
+    userMailEnabled: boolean
+    userMailItems: readonly string[]
+  }
 }
 
 export function effectiveUserSettings(values: Record<string, unknown>, revision: number): UserEffectiveSettings {
   const defaultView = values['user_settings.nodes.default_view'] === 'subscriptions' ? 'subscriptions' : 'all'
+  const redeemAllowed = values['user_settings.redeem_allowed'] !== false
+  const appDownloadsEnabled = values['show_app_downloads'] !== false
+  const userMailItems = Array.isArray(values['user_settings.user_mail_items'])
+    ? (values['user_settings.user_mail_items'] as unknown[]).filter((item): item is string => typeof item === 'string')
+    : []
   return {
     revision,
     subscriptions: {
@@ -564,6 +579,16 @@ export function effectiveUserSettings(values: Record<string, unknown>, revision:
       pageEnabled: values['user_settings.nodes.page_enabled'] === true,
       defaultView,
       allowViewSwitch: values['user_settings.nodes.allow_view_switch'] === true,
+    },
+    mine: {
+      showSubscriptionSummary: values['user_settings.mine.show_subscription_summary'] === true,
+      showRedeemEntry: values['user_settings.mine.show_redeem_entry'] === true && redeemAllowed,
+      showAppDownloadEntry: values['user_settings.mine.show_app_download_entry'] === true && appDownloadsEnabled,
+      showNotificationPrefsEntry: values['user_settings.mine.show_notification_prefs_entry'] === true,
+      redeemAllowed,
+      appDownloadsEnabled,
+      userMailEnabled: values['user_settings.user_mail_enabled'] === true,
+      userMailItems,
     },
   }
 }

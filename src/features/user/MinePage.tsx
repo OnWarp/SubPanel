@@ -16,6 +16,8 @@ import { Switch } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
+import { useUserEffectiveSettings } from '../../app/user-effective-settings'
+import { MailPreferences } from './mail-preferences'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
 } from '../plans/my-plan-model'
@@ -50,6 +52,7 @@ function NotificationSettings() {
     <Switch label="到期提醒" checked={reminder} onChange={updateReminder} />
     <p className="profile-hint">仅在此浏览器生效，到期前 7 天在首页提醒</p>
     {preferenceError ? <p role="alert">{preferenceError}</p> : null}
+    <MailPreferences />
   </section>
 }
 
@@ -166,7 +169,7 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
   </section>
 }
 
-function PlanOverviewCard({ overview, now }: { overview: PlanOverview; now: number }) {
+function PlanOverviewCard({ overview, now, showRedeem }: { overview: PlanOverview; now: number; showRedeem: boolean }) {
   const { plans, nodeCount } = overview
   const heading = plans.accessStatus === 'active'
     ? plans.hasPermanentActivePlan ? '订阅有效期' : '订阅有效期至'
@@ -183,7 +186,7 @@ function PlanOverviewCard({ overview, now }: { overview: PlanOverview; now: numb
       <p className={`upd-mine-date ${tone}`}><strong>{bigValue}</strong>{plans.total > 0 && <span className={`upd-mine-status ${tone}`}>{status}</span>}</p>
       {soon ? <p className="upd-mine-hint">{soon}</p> : null}
       <p className="upd-mine-hint">{nodeCount} 个可用节点</p>
-      {plans.total === 0 && <Link to="/subscriptions">去兑换套餐</Link>}
+      {plans.total === 0 && showRedeem && <Link to="/subscriptions">去兑换套餐</Link>}
     </div>
     <MyPlansRow plans={plans} />
   </section>
@@ -236,9 +239,19 @@ export function MinePage() {
 function MineContent() {
   const directory = useUserDirectory()
   const { state, reload } = usePlanOverview()
+  const { user } = useSession()
+  const { settings } = useUserEffectiveSettings(user?.id)
+  // Effective mine settings (plan §2): a missing or failed fetch keeps the
+  // default-on presentation; an explicit admin close only hides the entry.
+  const showSummary = settings?.mine.showSubscriptionSummary !== false
+  const showRedeem = settings?.mine.showRedeemEntry !== false
+  const showDownloadsEntry = settings?.mine.showAppDownloadEntry !== false
+  const showNotificationEntry = settings?.mine.showNotificationPrefsEntry !== false
+  const entries = directory.filter(({ id }) => showDownloadsEntry || id !== 'downloads')
+  const settingsNav = mineSettings.filter(({ path }) => showNotificationEntry || path !== 'notifications')
   return <MineFrame title="个人中心">
     {state.kind !== 'loading' && <ProfileHeader overview={state.kind === 'ready' ? state.data : undefined} />}
-    {state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} />
+    {showSummary ? (state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} showRedeem={showRedeem} />
       : state.kind === 'error' ? (
         <section className="upd-mine-overview" aria-label="套餐概览">
           <div className="upd-mine-overview-top">
@@ -246,11 +259,11 @@ function MineContent() {
           </div>
           <MyPlansRow />
         </section>
-      ) : <OverviewSkeleton />}
+      ) : <OverviewSkeleton />) : null}
     <section aria-labelledby="mine-directory-title">
       <h2 id="mine-directory-title">常用功能</h2>
       <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">
-        {directory.map(({ id, to, label, icon: Icon }) => (
+        {entries.map(({ id, to, label, icon: Icon }) => (
           <Link key={id} to={to}>
             <Icon size={19} aria-hidden="true" />
             <span>{label}</span>
@@ -260,7 +273,7 @@ function MineContent() {
       </nav>
     </section>
     <nav className="upd-mine-menu" aria-label="设置">
-      {mineSettings.map(({ path, label, icon: Icon }) => (
+      {settingsNav.map(({ path, label, icon: Icon }) => (
         <Link key={path} to={`/me/${path}`}>
           <Icon size={19} aria-hidden="true" />
           <span>{label}</span>

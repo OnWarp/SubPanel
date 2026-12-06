@@ -29,3 +29,10 @@ export function useUserEffectiveSettings(userId: string | undefined): EffectiveS
 export function userPageEnabled(settings: UserEffectiveSettings | undefined, page: 'subscriptions' | 'nodes'): boolean {
   return settings?.[page].pageEnabled !== false
 }
+
+// Site-wide redemption policy (plan §2 public features). Missing settings keep
+// the entry visible; the server still rejects the request when disabled.
+export function useRedeemAllowed(userId: string | undefined): boolean {
+  const { settings } = useUserEffectiveSettings(userId)
+  return settings?.mine.redeemAllowed !== false
+}

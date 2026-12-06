@@ -306,6 +306,32 @@ export async function requireUserPageEnabled(db: D1Database, key: string): Promi
   }
 }
 
+/** Site-wide redemption switch; a missing table, row or invalid value means allowed (the default). */
+export async function readRedeemAllowed(db: D1Database): Promise<boolean> {
+  try {
+    const raw = await db.prepare('SELECT value FROM system_settings WHERE key = ?')
+      .bind('user_settings.redeem_allowed').first<{ value: string }>()
+    if (!raw) return true
+    try {
+      return decodeSettingJson(raw.value) !== false
+    } catch {
+      return true
+    }
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Site-wide redemption gate (plan §2 public features). Callers run it before
+ * the redemption rate limiter so a disabled period consumes no attempt counts.
+ */
+export async function requireRedeemAllowed(db: D1Database): Promise<void> {
+  if (!await readRedeemAllowed(db)) {
+    throw apiError(403, 'REDEEM_DISABLED', '套餐兑换已被管理员关闭，请稍后再试')
+  }
+}
+
 function revisionStatement(db: D1Database, next: number, expected: number, token: string) {
   const nextJson = JSON.stringify(next)
   const expectedJson = JSON.stringify(expected)
@@ -327,13 +353,18 @@ function revisionStatement(db: D1Database, next: number, expected: number, token
 }
 
 function settingsStatement(db: D1Database, changes: Record<string, unknown>, next: number, token: string, now: string) {
-  const entries = Object.entries(changes)
-  const selects = entries.map(() => 'SELECT ? AS key, ? AS value, ? AS updated_at').join(' UNION ALL ')
+  // One json_each-driven statement instead of a UNION ALL per key: the runtime
+  // SQLite caps compound SELECT terms, which broke saves touching 6+ keys.
+  // The value is stored double-encoded (JSON string of the JSON value), and
+  // json_extract returns the inner text, matching the previous bind behaviour.
+  const items = JSON.stringify(Object.entries(changes).map(([key, value]) => ({
+    key, value: JSON.stringify(value), updated_at: now,
+  })))
   const nextJson = JSON.stringify(next)
   const sql = `
     INSERT INTO system_settings (key, value, updated_at)
-    SELECT incoming.key, incoming.value, incoming.updated_at
-    FROM (${selects}) AS incoming
+    SELECT json_extract(json_each.value, '$.key'), json_extract(json_each.value, '$.value'), json_extract(json_each.value, '$.updated_at')
+    FROM json_each(?)
     WHERE (SELECT value FROM system_settings WHERE key = ?) = ?
       AND (SELECT updated_at FROM system_settings WHERE key = ?) = ?
     ON CONFLICT(key) DO UPDATE SET
@@ -342,13 +373,9 @@ function settingsStatement(db: D1Database, changes: Record<string, unknown>, nex
     WHERE (SELECT value FROM system_settings WHERE key = ?) = ?
       AND (SELECT updated_at FROM system_settings WHERE key = ?) = ?
   `
-  const binds: unknown[] = []
-  for (const [key, value] of entries) binds.push(key, JSON.stringify(value), now)
-  binds.push(
+  return db.prepare(sql).bind(items,
     USER_SETTINGS_REVISION_KEY, nextJson, USER_SETTINGS_REVISION_KEY, token,
-    USER_SETTINGS_REVISION_KEY, nextJson, USER_SETTINGS_REVISION_KEY, token,
-  )
-  return db.prepare(sql).bind(...binds)
+    USER_SETTINGS_REVISION_KEY, nextJson, USER_SETTINGS_REVISION_KEY, token)
 }
 
 async function conflict(db: D1Database) {

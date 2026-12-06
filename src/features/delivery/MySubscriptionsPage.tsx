@@ -25,7 +25,7 @@ import { PackageSubscriptions } from './PackageSubscriptions'
 import { SubscriptionImports } from './SubscriptionImports'
 import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, useSubscriptionPresentation, type UnifiedSubscription } from './unified-subscription'
 import { useSession } from '../../app/session'
-import { useUserEffectiveSettings } from '../../app/user-effective-settings'
+import { useUserEffectiveSettings, useRedeemAllowed } from '../../app/user-effective-settings'
 
 const PAGE_SIZE = 20
 
@@ -81,6 +81,8 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
   const link = summary.subscriptionUrl === retiredLink ? null : summary.subscriptionUrl
   const close = () => setDialog(null)
   const open = setDialog
+  const { user } = useSession()
+  const redeemAllowed = useRedeemAllowed(user?.id)
 
   // Plans can be several instances; `?subscription=` names the one the user
   // opened from the detail page. The aggregate link stays the copy target.
@@ -144,7 +146,7 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
       {pageCount > 1 && <Pagination compact={false} page={currentPage} pageCount={pageCount} onPageChange={page => setPagination({ page, focusedId, focusedPage })} />}
     </section> : null}
     <div className="upd-import-actions">
-      <Button variant={entries.length > 0 && summary.hasAvailableNodes ? 'secondary' : 'primary'} onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
+      {redeemAllowed ? <Button variant={entries.length > 0 && summary.hasAvailableNodes ? 'secondary' : 'primary'} onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button> : null}
     </div>
     <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
       {dialog === 'import' && <SubscriptionImports entries={entries} />}
