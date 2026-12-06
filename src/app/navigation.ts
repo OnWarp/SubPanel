@@ -51,7 +51,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/system/distribution', label: '订阅分发' },
       { to: '/system/user-settings', label: '用户端设置' },
       { to: '/system/user-navigation', label: '用户导航' },
-      { to: '/system/agent', label: 'Agent 接入' },
+      { to: '/system/agent', label: 'MCP' },
       { to: '/system/status', label: '运行状态' },
       { to: '/audit-logs', label: '审计日志' },
     ] },
