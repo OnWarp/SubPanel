@@ -9,7 +9,7 @@ export function ListPage({ title, navigation, actions, header, className, childr
   title: string
   navigation?: ReactNode
   actions?: ReactNode
-  header?: Pick<ComponentProps<typeof PageHeader>, 'actions' | 'id' | 'placement' | 'status'>
+  header?: Pick<ComponentProps<typeof PageHeader>, 'actions' | 'id' | 'placement' | 'status' | 'leading'>
   className?: string
   children: ReactNode
 }) {

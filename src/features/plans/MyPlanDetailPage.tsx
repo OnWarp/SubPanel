@@ -7,6 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { copyToClipboard } from '../../app/clipboard'
 import { api, jsonBody } from '../../app/api'
 import { RedeemPlanDialog } from './RedeemPlanDialog'
+import { Button } from '../../ui/Button'
 import { useSession } from '../../app/session'
 import { useRedeemAllowed } from '../../app/user-effective-settings'
 import { ErrorState } from '../../ui/ErrorState'
@@ -69,7 +70,7 @@ export function MyPlanDetailPage() {
   const blocked = plan ? importBlockedReason(plan) : null
 
   return <DetailPage title={plan?.name ?? '套餐详情'} className="upd-page upd-plans"
-    actions={redeemAllowed ? <button className="button secondary" type="button" onClick={() => setRedeemOpen(true)}>兑换套餐</button> : undefined}
+    actions={redeemAllowed ? <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button> : undefined}
     back={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>}
     status={!error && plan?.instanceId === instanceId && <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{planStatusLabel(plan.status)}</span>}>
     {error ? <ErrorState message={error} onRetry={() => setRevision(value => value + 1)} />

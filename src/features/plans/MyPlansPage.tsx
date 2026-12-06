@@ -7,8 +7,7 @@ import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
 import {
   PLAN_PAGE_SIZE, formatPlanDate, formatPlanTime, isExpiringSoon, planStatusLabel, planStatusTone,
   type PlanFilter, type PlanListItem, type PlanListResponse, type PlanSummary,
@@ -65,14 +64,16 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
 }
 
 function PlansFrame({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return <PageContainer width="list">
+  return <ListPage title="我的套餐"
+    header={{
+      placement: 'inline',
+      leading: <Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>,
+      actions,
+    }}>
     <div className="page-stack upd-page upd-plans">
-      <PageHeader title="我的套餐" placement="inline"
-        leading={<Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>}
-        actions={actions} />
       {children}
     </div>
-  </PageContainer>
+  </ListPage>
 }
 
 export function MyPlansPage() {
