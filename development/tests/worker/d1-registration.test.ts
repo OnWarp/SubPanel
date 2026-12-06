@@ -8,6 +8,7 @@ import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
 import tasksMigration from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
 import navMigration from '../../../migrations/0048_user_mobile_navigation.sql?raw'
 import shortcutsMigration from '../../../migrations/0049_home_shortcuts.sql?raw'
+import snapshotsMigration from '../../../migrations/0059_user_settings_snapshots.sql?raw'
 import { tokenDigest } from '../../../worker/mcp/oauth'
 import { hashToken } from '../../../worker/platform/crypto'
 import { clearAccountsStorage } from '../../../worker/accounts/d1-repository'
@@ -558,7 +559,7 @@ it('issues invitations through both entries with one audit and one-time panel de
   expect(invitations[0].link).toContain(invitations[0].code)
 
   const db = env.DB
-  for (const migration of [mcpMigration, tasksMigration, navMigration, shortcutsMigration]) {
+  for (const migration of [mcpMigration, tasksMigration, navMigration, shortcutsMigration, snapshotsMigration]) {
     await db.batch(splitSqlStatements(migration).map(sql => db.prepare(sql)))
   }
   const now = Date.now()

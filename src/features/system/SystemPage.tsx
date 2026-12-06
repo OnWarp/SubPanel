@@ -503,6 +503,9 @@ export function SystemPage() {
   }
   const requested = section ?? legacy ?? 'registration'
   const active = aliases[requested] ?? requested
+  // Stage 5: legacy query aliases on the unified page itself jump to the section hash.
+  const aliasedTarget = section === 'user-settings' && legacy ? aliases[legacy] : undefined
+  if (aliasedTarget?.startsWith('/system/user-settings#')) return <Navigate replace to={aliasedTarget} />
   if (!section || active !== requested || !SECTIONS.includes(active)) {
     query.delete('section'); query.delete('tab')
     const search = query.size ? `?${query}` : ''
