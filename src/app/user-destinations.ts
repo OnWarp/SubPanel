@@ -20,11 +20,20 @@ export const userDestinationMap = {
 
 const destinations: UserDestination[] = userMobileDestinationIds.map(id => ({ id, ...userDestinationMap[id] }))
 
-export type UserNavigationCapabilities = { knowledge: boolean; downloads: boolean }
+export type UserNavigationCapabilities = {
+  knowledge: boolean
+  downloads: boolean
+  /** Page switches are optional; a missing flag means the page is enabled. */
+  nodes?: boolean
+  subscriptions?: boolean
+}
 
 export function resolveUserNavigation(configuration: unknown, capabilities: UserNavigationCapabilities, isMobile = false) {
   const available = destinations.filter(({ id }) =>
-    id === 'knowledge' || id === 'downloads' ? capabilities[id] : true)
+    id === 'knowledge' || id === 'downloads' ? capabilities[id]
+      : id === 'nodes' ? capabilities.nodes !== false
+        : id === 'subscriptions' ? capabilities.subscriptions !== false
+          : true)
   const byId = new Map(available.map(destination => [destination.id, destination]))
   const dock = readUserMobileNavigation(configuration).flatMap(id => {
     const destination = byId.get(id)

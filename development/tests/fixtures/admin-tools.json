@@ -11149,11 +11149,19 @@
                 "boolean",
                 "null"
               ]
+            },
+            "nodes": {
+              "type": "boolean"
+            },
+            "subscriptions": {
+              "type": "boolean"
             }
           },
           "required": [
             "knowledge",
-            "downloads"
+            "downloads",
+            "nodes",
+            "subscriptions"
           ],
           "additionalProperties": false
         }
@@ -11269,11 +11277,19 @@
                 "boolean",
                 "null"
               ]
+            },
+            "nodes": {
+              "type": "boolean"
+            },
+            "subscriptions": {
+              "type": "boolean"
             }
           },
           "required": [
             "knowledge",
-            "downloads"
+            "downloads",
+            "nodes",
+            "subscriptions"
           ],
           "additionalProperties": false
         }
@@ -12155,11 +12171,19 @@
                 "boolean",
                 "null"
               ]
+            },
+            "nodes": {
+              "type": "boolean"
+            },
+            "subscriptions": {
+              "type": "boolean"
             }
           },
           "required": [
             "knowledge",
-            "downloads"
+            "downloads",
+            "nodes",
+            "subscriptions"
           ],
           "additionalProperties": false
         }
@@ -12239,11 +12263,19 @@
                 "boolean",
                 "null"
               ]
+            },
+            "nodes": {
+              "type": "boolean"
+            },
+            "subscriptions": {
+              "type": "boolean"
             }
           },
           "required": [
             "knowledge",
-            "downloads"
+            "downloads",
+            "nodes",
+            "subscriptions"
           ],
           "additionalProperties": false
         }

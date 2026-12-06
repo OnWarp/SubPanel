@@ -20,6 +20,7 @@ import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
 import { readCronStatus } from './operations/cron.js'
 import { getUserNavigation } from './system/user-navigation.js'
+import { getUserEffectiveSettings } from './system/user-settings.js'
 import { getUserHomeShortcuts } from './system/home-shortcuts.js'
 import { adminSystemRoutes } from './system/routes.js'
 import { hostGate } from './domains/host-gate.js'
@@ -77,6 +78,7 @@ app.use('/api/subscriptions/*', requireAuth)
 app.use('/api/user/subscriptions', requireAuth)
 app.use('/api/user/subscriptions/*', requireAuth)
 app.get('/api/user/navigation', requireAuth, getUserNavigation)
+app.get('/api/user/settings', requireAuth, getUserEffectiveSettings)
 app.get('/api/me/home-shortcuts', requireAuth, getUserHomeShortcuts)
 app.use('/api/user/nodes', requireAuth)
 app.use('/api/user/nodes/*', requireAuth)

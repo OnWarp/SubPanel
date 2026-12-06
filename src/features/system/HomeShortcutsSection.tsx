@@ -14,7 +14,7 @@ type Configuration = {
   revision: number
   items: unknown
   defaultItems: HomeShortcutItem[]
-  modules: { knowledge: boolean; downloads: boolean | null }
+  modules: { knowledge: boolean; downloads: boolean | null; nodes?: boolean; subscriptions?: boolean }
 }
 
 function supported(config: Configuration): config is Configuration & { items: HomeShortcutItem[] } {
@@ -43,11 +43,13 @@ function destinationInfo(id: HomeShortcutDestinationId) {
   return map[id]
 }
 
-function displayItem(item: HomeShortcutItem, modules: { knowledge: boolean; downloads: boolean | null }) {
+function displayItem(item: HomeShortcutItem, modules: { knowledge: boolean; downloads: boolean | null; nodes?: boolean; subscriptions?: boolean }) {
   if (item.type === 'internal') {
     const info = destinationInfo(item.target as HomeShortcutDestinationId)
     const disabled = (item.target === 'downloads' && modules.downloads === false)
       || (item.target === 'knowledge' && modules.knowledge === false)
+      || (item.target === 'nodes' && modules.nodes === false)
+      || (item.target === 'subscriptions' && modules.subscriptions === false)
     return { label: item.label ?? info.label, icon: info.icon, disabled }
   }
   return { label: item.label, icon: item.icon ?? 'external-link', disabled: false }

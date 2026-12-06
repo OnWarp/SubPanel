@@ -24,6 +24,8 @@ import { CLIENT_LABELS } from './platforms'
 import { PackageSubscriptions } from './PackageSubscriptions'
 import { SubscriptionImports } from './SubscriptionImports'
 import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, useSubscriptionPresentation, type UnifiedSubscription } from './unified-subscription'
+import { useSession } from '../../app/session'
+import { useUserEffectiveSettings } from '../../app/user-effective-settings'
 
 const PAGE_SIZE = 20
 
@@ -72,7 +74,7 @@ function SubscriptionManagement({ canReset, shareEnabled, available, onReset, in
   </>
 }
 
-function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubscription; reload: () => void; onRedeemed: () => void }) {
+function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: UnifiedSubscription; reload: () => void; onRedeemed: () => void; showLink: boolean }) {
   const [params] = useSearchParams()
   const [dialog, setDialog] = useState<'import' | 'redeem' | null>(null)
   const [retiredLink, setRetiredLink] = useState<string | null>(null)
@@ -96,7 +98,7 @@ function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubsc
   const visiblePackages = packages.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   const expiry = summary.expiresAt ?? summary.lastExpiredAt
-  const entries = link ? summary.importPlatforms.map(({ platform, displayName }) => ({
+  const entries = link && showLink ? summary.importPlatforms.map(({ platform, displayName }) => ({
     client: platform, label: displayName || CLIENT_LABELS[platform] || platform, link: subscriptionFormatLink(link, platform),
   })) : []
   const maskedLink = link ? `${new URL(link).origin}/s/••••••••` : ''
@@ -105,7 +107,7 @@ function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubsc
     <section className="content-section" aria-label="订阅详情">
       <div className="subscription-link-section">
         <h2>{packages.length > 0 ? '聚合订阅' : '订阅链接'}</h2>
-        {link ? <div className="del-link-line"><p className="del-link-text">{maskedLink}</p><CopyButton value={link} /></div>
+        {link && showLink ? <div className="del-link-line"><p className="del-link-text">{maskedLink}</p><CopyButton value={link} /></div>
           : <p>订阅链接暂不可用</p>}
       </div>
       <DetailList items={[
@@ -152,22 +154,27 @@ function UnifiedDetails({ summary, reload, onRedeemed }: { summary: UnifiedSubsc
   </ListPage>
 }
 
-function PreviousSubscriptionsPage({ onRedeemed }: { onRedeemed: () => void }) {
+function PreviousSubscriptionsPage({ onRedeemed, showLink }: { onRedeemed: () => void; showLink: boolean }) {
   const { state, reload } = useUnifiedSubscription()
   if (state.kind === 'legacy') return <PageContainer width="list"><LegacySubscriptionsPage /></PageContainer>
-  if (state.kind === 'ready') return <UnifiedDetails summary={state.summary} reload={reload} onRedeemed={onRedeemed} />
+  if (state.kind === 'ready') return <UnifiedDetails summary={state.summary} reload={reload} onRedeemed={onRedeemed} showLink={showLink} />
   return <ListPage title="我的订阅">
     {state.kind === 'loading' ? <LoadingState label="正在加载订阅" /> : <ErrorState message={state.message} onRetry={reload} />}
   </ListPage>
 }
 
 export function MySubscriptionsPage() {
+  const { user } = useSession()
+  const { settings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
+  // At least one link display stays enabled while the page is open (registry validation).
+  const showAggregate = settings?.subscriptions.showAggregate !== false
+  const showPerPlan = settings?.subscriptions.showPerPlan !== false
   const { state, reload } = useSubscriptionPresentation()
   if (state.kind === 'legacy') return <PageContainer width="list"><LegacySubscriptionsPage /></PageContainer>
   if (state.kind === 'ready') {
     const { presentation } = state
-    if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} />
-    return <PackageSubscriptions presentation={presentation}
+    if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} showLink={showAggregate || showPerPlan} />
+    return <PackageSubscriptions presentation={presentation} showAggregate={showAggregate} showPerPlan={showPerPlan}
       management={(refresh, issued, available) => <SubscriptionManagement inline canReset={issued}
         shareEnabled={presentation.shareEnabled} available={available} onReset={refresh} />} />
   }

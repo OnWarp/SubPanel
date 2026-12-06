@@ -41,6 +41,11 @@ import { MinePage, MineSettingsPage } from '../features/user/MinePage'
 import { MyNodesPage } from '../features/user/MyNodesPage'
 import { AppShell } from './AppShell'
 import { useSession } from './session'
+import { GateEmptyState } from '../ui/GateEmptyState'
+import { ListPage } from '../ui/patterns/ListPage'
+import { Button } from '../ui/Button'
+import { Network, Rss } from 'lucide-react'
+import { useUserEffectiveSettings } from './user-effective-settings'
 
 const PatternExamples = import.meta.env.DEV ? lazy(() => import('../ui/patterns/__examples__/PatternExamples')) : null
 
@@ -51,6 +56,24 @@ function RootRedirect() {
   const home = user?.role === 'admin' ? '/dashboard' : '/home'
   const signedOut = initialized ? '/login' : '/setup'
   return <Navigate to={user ? home : signedOut} replace />
+}
+
+// §6: a page the admin disabled offers a way back home on direct visits,
+// while its API already refuses reads (USER_PAGE_DISABLED).
+function UserPageGate({ page, title, children }: { page: 'subscriptions' | 'nodes'; title: string; children: ReactNode }) {
+  const { user } = useSession()
+  const { settings, failed } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
+  if (!failed && !settings) return <LoadingScreen />
+  if (settings && settings[page].pageEnabled === false) {
+    return <ListPage title={title}>
+      <GateEmptyState
+        icon={page === 'nodes' ? <Network size={48} /> : <Rss size={48} />}
+        message={`该页面已被管理员关闭`}
+        action={<Button as="link" variant="primary" to="/home">返回首页</Button>}
+      />
+    </ListPage>
+  }
+  return <>{children}</>
 }
 
 export function AppRouter() {
@@ -122,9 +145,9 @@ export function AppRouter() {
         <Route path="plans/:instanceId" element={<MyPlanDetailPage />} />
         <Route path=":section" element={<MineSettingsPage />} />
       </Route>
-      <Route path="/subscriptions" element={user?.role === 'user' ? shell(<MySubscriptionsPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/subscriptions" element={user?.role === 'user' ? shell(<UserPageGate page="subscriptions" title="我的订阅"><MySubscriptionsPage /></UserPageGate>) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/entitlements" element={user?.role === 'user' ? <Navigate to="/subscriptions" replace /> : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/nodes" element={user?.role === 'user' ? shell(<MyNodesPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/nodes" element={user?.role === 'user' ? shell(<UserPageGate page="nodes" title="我的节点"><MyNodesPage /></UserPageGate>) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/notices" element={user?.role === 'user' ? shell(<NoticesPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/kb" element={user?.role === 'user' ? shell(<KbAccess>{(categories) => <KbPage categories={categories} />}</KbAccess>) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/kb/:id" element={user?.role === 'user' ? shell(<KbAccess key={location.pathname}>{() => <KbArticlePage />}</KbAccess>) : <Navigate to={user ? home : signedOut} replace />} />

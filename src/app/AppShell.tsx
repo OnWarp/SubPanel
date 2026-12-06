@@ -13,6 +13,7 @@ import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, sidebarCollapsedKey, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
+import { useUserEffectiveSettings, userPageEnabled } from './user-effective-settings'
 import { UserMobileDock } from './UserMobileDock'
 
 const adminLayoutOptions = [
@@ -151,9 +152,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
   const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
+  const { settings: effectiveSettings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
+  // A closed user page loses its desktop sidebar entry too (§6: navigation disappears together).
+  const visibleUserSidebar = userSidebar.filter(({ to }) =>
+    to === '/nodes' ? userPageEnabled(effectiveSettings, 'nodes')
+      : to === '/subscriptions' ? userPageEnabled(effectiveSettings, 'subscriptions')
+        : true)
   // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
   // Only one visible navigation link should expose the current page to assistive technology.
-  const desktopCurrent = userSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
+  const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
 
   const hasAdminDrawer = isAdmin && isMobile
   const drawerId = useId()
@@ -198,7 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AdminNavigation activeDomain={adminDomain} layout="sidebar" collapsed={sidebarCollapsed} />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
-            {userSidebar.map(({ to, label, icon: Icon }) => (
+            {visibleUserSidebar.map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} title={label} className={navigationActive(location.pathname, to) ? 'active' : undefined} aria-current={!isMobile && desktopCurrent === to ? 'page' : undefined}>
                 <Icon aria-hidden="true" size={17} /><span>{label}</span>
               </Link>

@@ -104,7 +104,7 @@ export function validateHomeShortcutItems(items: unknown): items is HomeShortcut
 
 export function filterVisibleShortcuts(
   items: readonly HomeShortcutItem[],
-  capabilities: { downloads: boolean; knowledge: boolean },
+  capabilities: { downloads: boolean; knowledge: boolean; nodes?: boolean; subscriptions?: boolean },
 ): HomeShortcutItem[] {
   return items
     .filter(item => item.enabled)
@@ -112,6 +112,10 @@ export function filterVisibleShortcuts(
       if (item.type !== 'internal') return true
       if (item.target === 'downloads') return capabilities.downloads
       if (item.target === 'knowledge') return capabilities.knowledge
+      // Page switches are optional so existing callers stay source-compatible;
+      // a missing flag means the page is enabled.
+      if (item.target === 'nodes') return capabilities.nodes !== false
+      if (item.target === 'subscriptions') return capabilities.subscriptions !== false
       return true
     })
 }

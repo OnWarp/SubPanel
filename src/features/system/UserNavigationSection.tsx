@@ -17,7 +17,7 @@ type Configuration = {
   revision: number
   items: unknown
   defaultItems: UserMobileDestinationId[]
-  modules: { knowledge: boolean; downloads: boolean | null }
+  modules: { knowledge: boolean; downloads: boolean | null; nodes?: boolean; subscriptions?: boolean }
 }
 
 function supported(config: Configuration): config is Configuration & { items: UserMobileDestinationId[] } {
@@ -113,7 +113,12 @@ export function UserNavigationEditor({ onGuardChange }: { onGuardChange?: (dirty
   const readOnly = !!base && (!supported(base) || (!!latest && !supported(latest)))
   const canEdit = !!base && !readOnly && !pending
   const available = configurableUserMobileDestinations.filter(id => !draft.includes(id))
-  const preview = resolveUserNavigation(draft, { knowledge: modules?.knowledge === true, downloads: modules?.downloads === true })
+  const preview = resolveUserNavigation(draft, {
+    knowledge: modules?.knowledge === true,
+    downloads: modules?.downloads === true,
+    nodes: modules?.nodes !== false,
+    subscriptions: modules?.subscriptions !== false,
+  })
 
   const validationError = !readOnly && draft.length < minUserMobileItems ? '请至少添加一个入口' : ''
   const retry = !base && error ? () => {
@@ -149,6 +154,8 @@ export function UserNavigationEditor({ onGuardChange }: { onGuardChange?: (dirty
               <span className="user-navigation-name"><Icon aria-hidden="true" size={18} />{label}</span>
               {(id === 'knowledge' || id === 'downloads') && modules?.[id] === false &&
                 <small>模块停用，用户暂不可见</small>}
+              {(id === 'nodes' || id === 'subscriptions') && modules?.[id] === false &&
+                <small>页面已关闭，用户暂不可见</small>}
               {id === 'me' ? <small>固定末位</small> : <SettingsActionBar>
                 <SettingsIconButton aria-label={`上移${label}`} disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={16} /></SettingsIconButton>
                 <SettingsIconButton aria-label={`下移${label}`} disabled={!canEdit || index >= draft.length - 2} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={16} /></SettingsIconButton>

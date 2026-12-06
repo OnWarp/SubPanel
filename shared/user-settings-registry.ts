@@ -268,7 +268,7 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     section: 'nodes',
     group: 'primary',
     label: '启用节点页',
-    description: '关闭后保留默认视图和是否允许切换。用户端拦截在后续阶段生效。',
+    description: '关闭后保留默认视图和是否允许切换。关闭时导航与快捷入口同步隐藏，直达页面提供返回首页入口，用户节点接口拒绝读取，订阅客户端仍可更新。',
     verb: enablePage,
     control: { type: 'switch' },
     defaultValue: true,
@@ -534,6 +534,38 @@ export function subscriptionLinksMissing(values: Record<string, unknown>): boole
   return values['user_settings.subscriptions.page_enabled'] === true
     && values['user_settings.subscriptions.show_aggregate'] !== true
     && values['user_settings.subscriptions.show_per_plan'] !== true
+}
+
+/** User-facing effective configuration: only the fields the user pages render (plan §4.3). */
+export type UserEffectiveSettings = {
+  revision: number
+  subscriptions: {
+    pageEnabled: boolean
+    showAggregate: boolean
+    showPerPlan: boolean
+  }
+  nodes: {
+    pageEnabled: boolean
+    defaultView: 'all' | 'subscriptions'
+    allowViewSwitch: boolean
+  }
+}
+
+export function effectiveUserSettings(values: Record<string, unknown>, revision: number): UserEffectiveSettings {
+  const defaultView = values['user_settings.nodes.default_view'] === 'subscriptions' ? 'subscriptions' : 'all'
+  return {
+    revision,
+    subscriptions: {
+      pageEnabled: values['user_settings.subscriptions.page_enabled'] === true,
+      showAggregate: values['user_settings.subscriptions.show_aggregate'] === true,
+      showPerPlan: values['user_settings.subscriptions.show_per_plan'] === true,
+    },
+    nodes: {
+      pageEnabled: values['user_settings.nodes.page_enabled'] === true,
+      defaultView,
+      allowViewSwitch: values['user_settings.nodes.allow_view_switch'] === true,
+    },
+  }
 }
 
 export function sameSettingValue(left: unknown, right: unknown): boolean {

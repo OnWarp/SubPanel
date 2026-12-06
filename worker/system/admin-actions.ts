@@ -43,7 +43,10 @@ export const appDownloadsUpdate = defineAdminAction({
 
 const navigationResult = z.strictObject({
   schemaVersion: z.number(), revision: z.number(), items: z.unknown(), defaultItems: z.array(z.unknown()),
-  modules: z.strictObject({ knowledge: z.boolean(), downloads: z.boolean().nullable() }),
+  modules: z.strictObject({
+    knowledge: z.boolean(), downloads: z.boolean().nullable(),
+    nodes: z.boolean(), subscriptions: z.boolean(),
+  }),
 })
 
 export const userNavigationList = defineAdminAction({
