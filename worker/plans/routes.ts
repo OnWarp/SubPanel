@@ -18,6 +18,9 @@ import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLin
 import { assignmentPage, assignmentPreview, assignmentSubmit, runAssignments } from './assignments.js'
 import { createInput, definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, pagination, versionInput } from './admin-input.js'
 import { limitPlanRequest } from './redeem-limits.js'
+import { requireRedeemAllowed } from '../system/user-settings.js'
+import { readUserMailView, saveUserMailOptOut } from '../notifications/user-mail.js'
+import { userMailItemOptions } from '../../shared/user-settings-registry.js'
 import { activateInstance } from './activation.js'
 import { activationView, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { readTrafficLedgers } from './traffic-grants.js'
@@ -408,6 +411,7 @@ async function redeemPayload(c: Context<AppEnv>, grant: RedeemedGrant) {
 }
 
 async function redeemHandler(c: Context<AppEnv>) {
+  await requireRedeemAllowed(c.env.DB)
   const body = await readJson(c, redeemBody, 422, { includeValidationDetails: false })
   const principal = c.get('principal')
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
@@ -424,10 +428,33 @@ async function redeemHandler(c: Context<AppEnv>) {
 userPhase3Routes.post('/redeem', redeemHandler)
 userPhase3Routes.post('/plans/redeem', redeemHandler)
 userPhase3Routes.post('/plans/redeem/preview', async c => {
+  await requireRedeemAllowed(c.env.DB)
   const body = await readJson(c, redeemPreviewBody)
   const principal = c.get('principal')
   return c.json(await previewPlanRedeem(c.env, principal.id, body.code,
     c.req.header('cf-connecting-ip'), principal.sessionVersion, body.targetInstanceId))
+})
+
+// User notification mail preferences (plan §3): the page only lists
+// admin-allowed items and keeps the user's stored choice for closed items.
+const mailOptOutBody = z.strictObject({
+  optOut: z.array(z.enum(userMailItemOptions.map(option => option.value) as [string, ...string[]])).max(userMailItemOptions.length),
+})
+
+userPhase3Routes.get('/mail-preferences', async c =>
+  c.json(await readUserMailView(c.env.DB, c.get('principal').id)))
+
+userPhase3Routes.put('/mail-preferences', async c => {
+  const body = await readJson(c, mailOptOutBody)
+  try {
+    await saveUserMailOptOut(c.env.DB, c.get('principal').id, body.optOut)
+  } catch (error) {
+    if (error instanceof Error && error.message === 'UNKNOWN_MAIL_ITEM') {
+      throw apiError(400, 'VALIDATION_FAILED', '通知项不在管理员允许的清单内')
+    }
+    throw error
+  }
+  return c.json(await readUserMailView(c.env.DB, c.get('principal').id))
 })
 
 userPhase3Routes.post('/subscriptions/copy', async c => {

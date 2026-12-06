@@ -520,3 +520,38 @@ it('keeps traffic through early renewal and pause, and closes traffic on an expi
   expect(await db.prepare('SELECT closed_at FROM p5_traffic_grants WHERE instance_id=?')
     .bind(target).first<number>('closed_at')).toBe(early.expires_at)
 })
+
+it('refuses user redemption while the site switch is closed, consuming no limits, then resumes (stage4)', async () => {
+  const definition = await plan()
+  const code = await issue(definition.id, { maxUses: 1 })
+  const setRedeemAllowed = (value: boolean) =>
+    db.prepare(`INSERT INTO system_settings (key, value, updated_at) VALUES ('user_settings.redeem_allowed', ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+      .bind(JSON.stringify(value), new Date().toISOString()).run()
+  const rateCount = async () => Number((await db.prepare(
+    `SELECT count(*) AS count FROM rate_limits WHERE bucket LIKE 'plan_redeem%'`).first<number>('count')) ?? 0)
+  // Issuing the code consumes the generation bucket; that is the baseline.
+  const baseline = await rateCount()
+
+  await setRedeemAllowed(false)
+  const preview = await call('/api/me/plans/redeem/preview', member.cookie, { code: code.code })
+  expect(preview.status).toBe(403)
+  expect(await (preview.json() as Promise<{ error: { code: string } }>)).toMatchObject({ error: { code: 'REDEEM_DISABLED' } })
+  const blocked = await call('/api/me/redeem', member.cookie, { code: code.code, idempotencyKey: crypto.randomUUID() })
+  expect(blocked.status).toBe(403)
+  expect(await (blocked.json() as Promise<{ error: { code: string } }>)).toMatchObject({ error: { code: 'REDEEM_DISABLED' } })
+
+  // The disabled period neither consumed the code nor touched the attempt limiter.
+  expect(await counts(code.id)).toEqual({ used: 0, plans: 0, redemptions: 0, tokens: 0 })
+  expect(await rateCount()).toBe(baseline)
+  expect(await db.prepare(`SELECT count(*) AS count FROM rate_limits WHERE bucket LIKE 'plan_redeem_user'`)
+    .first<number>('count')).toBe(0)
+
+  // Re-allowing resumes the original validation and the code still redeems.
+  await setRedeemAllowed(true)
+  const resumed = await call('/api/me/plans/redeem/preview', member.cookie, { code: code.code })
+  expect(resumed.status).toBe(200)
+  const done = await call('/api/me/redeem', member.cookie, { code: code.code, idempotencyKey: crypto.randomUUID() })
+  expect(done.status).toBe(201)
+  expect(await counts(code.id)).toEqual({ used: 1, plans: 1, redemptions: 1, tokens: 1 })
+})

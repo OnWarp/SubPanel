@@ -10,6 +10,14 @@ const nodesView = 'user_settings.nodes.default_view'
 const nodesSwitch = 'user_settings.nodes.allow_view_switch'
 const subsPage = 'user_settings.subscriptions.page_enabled'
 const subsPerPlan = 'user_settings.subscriptions.show_per_plan'
+const mineSummary = 'user_settings.mine.show_subscription_summary'
+const mineRedeemEntry = 'user_settings.mine.show_redeem_entry'
+const mineDownloadEntry = 'user_settings.mine.show_app_download_entry'
+const mineNotifyEntry = 'user_settings.mine.show_notification_prefs_entry'
+const redeemAllowed = 'user_settings.redeem_allowed'
+const showDownloads = 'show_app_downloads'
+const mailEnabled = 'user_settings.user_mail_enabled'
+const mailItems = 'user_settings.user_mail_items'
 
 const call = (path: string, cookie = '', init?: RequestInit) =>
   exports.default.fetch(TEST_ORIGIN + path, withCookie(cookie, init))
@@ -40,6 +48,47 @@ describe('GET /api/user/settings', () => {
       revision: 0,
       subscriptions: { pageEnabled: true, showAggregate: true, showPerPlan: true },
       nodes: { pageEnabled: true, defaultView: 'all', allowViewSwitch: true },
+      mine: {
+        showSubscriptionSummary: true,
+        showRedeemEntry: true,
+        showAppDownloadEntry: true,
+        showNotificationPrefsEntry: true,
+        redeemAllowed: true,
+        appDownloadsEnabled: true,
+        userMailEnabled: false,
+        userMailItems: [],
+      },
+    })
+  })
+
+  it('reflects the mine section switches and the shared public policies', async () => {
+    expect((await put(admin, 0, {
+      [mineSummary]: false, [mineRedeemEntry]: true, [mineDownloadEntry]: false,
+      [mineNotifyEntry]: false, [redeemAllowed]: false, [showDownloads]: false,
+      [mailEnabled]: true, [mailItems]: ['user_plan.redeemed', 'user_plan.expiring'],
+    })).status).toBe(200)
+    const body = await (await call(settingsPath, user)).json() as {
+      mine: {
+        showSubscriptionSummary: boolean
+        showRedeemEntry: boolean
+        showAppDownloadEntry: boolean
+        showNotificationPrefsEntry: boolean
+        redeemAllowed: boolean
+        appDownloadsEnabled: boolean
+        userMailEnabled: boolean
+        userMailItems: string[]
+      }
+    }
+    expect(body.mine).toEqual({
+      showSubscriptionSummary: false,
+      // The site-wide redeem closure hides the entry even with the mine switch on.
+      showRedeemEntry: false,
+      showAppDownloadEntry: false,
+      showNotificationPrefsEntry: false,
+      redeemAllowed: false,
+      appDownloadsEnabled: false,
+      userMailEnabled: true,
+      userMailItems: ['user_plan.expiring', 'user_plan.redeemed'],
     })
   })
 
@@ -112,6 +161,49 @@ describe('subscriptions page interception', () => {
     expect((await call('/api/user/nodes', user)).status).toBe(200)
     const shortcuts = await (await call('/api/me/home-shortcuts', user)).json() as { items: Array<{ target: string }> }
     expect(shortcuts.items.some(item => item.target === 'subscriptions')).toBe(false)
+  })
+})
+
+describe('user mail preferences (stage4)', () => {
+  const prefsPath = '/api/me/mail-preferences'
+
+  it('requires sign-in and hides every item while the master switch is closed', async () => {
+    expect((await call(prefsPath)).status).toBe(401)
+    expect(await (await call(prefsPath, user)).json()).toEqual({ enabled: false, items: [] })
+  })
+
+  it('lists allowed items, saves opt-outs and retains choices for admin-closed items', async () => {
+    expect((await put(admin, 0, {
+      [mailEnabled]: true, [mailItems]: ['user_plan.redeemed', 'user_plan.expiring'],
+    })).status).toBe(200)
+    let body = await (await call(prefsPath, user)).json()
+    expect(body).toEqual({
+      enabled: true,
+      items: [
+        { key: 'user_plan.expiring', label: '套餐即将到期', subscribed: true },
+        { key: 'user_plan.redeemed', label: '兑换套餐', subscribed: true },
+      ],
+    })
+    // The user opts out of one item.
+    const saved = await call(prefsPath, user, jsonRequest({ optOut: ['user_plan.expiring'] }, { method: 'PUT' }))
+    expect(saved.status).toBe(200)
+    body = await (await call(prefsPath, user)).json()
+    expect(body.items.map((item: { key: string; subscribed: boolean }) => [item.key, item.subscribed]))
+      .toEqual([['user_plan.expiring', false], ['user_plan.redeemed', true]])
+    // The admin closes the item: hidden from the page, stored choice retained.
+    expect((await put(admin, 1, { [mailItems]: ['user_plan.redeemed'] })).status).toBe(200)
+    body = await (await call(prefsPath, user)).json()
+    expect(body.items.map((item: { key: string }) => item.key)).toEqual(['user_plan.redeemed'])
+    // Re-allowing resurfaces the original choice.
+    expect((await put(admin, 2, { [mailItems]: ['user_plan.redeemed', 'user_plan.expiring'] })).status).toBe(200)
+    body = await (await call(prefsPath, user)).json()
+    expect(body.items.find((item: { key: string }) => item.key === 'user_plan.expiring')?.subscribed).toBe(false)
+  })
+
+  it('rejects opt-outs outside the allowed list', async () => {
+    expect((await put(admin, 0, { [mailEnabled]: true, [mailItems]: ['user_plan.redeemed'] })).status).toBe(200)
+    const response = await call(prefsPath, user, jsonRequest({ optOut: ['user_plan.revoked'] }, { method: 'PUT' }))
+    expect(response.status).toBe(400)
   })
 })
 

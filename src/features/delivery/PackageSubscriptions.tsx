@@ -12,6 +12,8 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { Pagination } from '../../ui/Pagination'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
+import { useSession } from '../../app/session'
+import { useRedeemAllowed } from '../../app/user-effective-settings'
 import { TrafficLedger } from '../plans/TrafficLedger'
 import { formatPlanDate, planStatusLabel, type MyPlanStatus, type PlanSummary } from '../plans/my-plan-model'
 import { subscriptionFormatLink } from '../user/client-import'
@@ -166,6 +168,8 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
   })
   const [redeem, setRedeem] = useState(false)
   const [pagination, setPagination] = useState<{ focus: string | null; page: number }>()
+  const { user } = useSession()
+  const redeemAllowed = useRedeemAllowed(user?.id)
   const reload = () => { setError(false); setRevision(value => value + 1) }
   useEffect(() => {
     const controller = new AbortController()
@@ -219,7 +223,7 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
           </details>}
         </section>
       </>}
-      <Button onClick={() => setRedeem(true)}>兑换套餐</Button>
+      {redeemAllowed ? <Button onClick={() => setRedeem(true)}>兑换套餐</Button> : null}
       <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)} onRedeemed={reload} />
     </div>
   </ListPage>

@@ -16,6 +16,7 @@ import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 import type { PlanOverview } from '../plans/my-plan-model'
 import { noticesPath, refreshHomeNotices, type NoticesResult, type NoticeSnapshot } from './home-notices'
 import { unifiedExpiryReminder } from './reminder'
+import { useRedeemAllowed } from '../../app/user-effective-settings'
 
 type HomeDashboardProps = {
   reminder: string | null
@@ -120,8 +121,8 @@ function useHomeResource<T>(path: string, revision = 0) {
   return result
 }
 
-function ServiceSummary({ overview, failed, onRedeem }: {
-  overview?: PlanOverview; failed?: boolean; onRedeem: () => void
+function ServiceSummary({ overview, failed, onRedeem, redeemAllowed = true }: {
+  overview?: PlanOverview; failed?: boolean; onRedeem: () => void; redeemAllowed?: boolean
 }) {
   const navigate = useNavigate()
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
@@ -130,7 +131,7 @@ function ServiceSummary({ overview, failed, onRedeem }: {
       <StatCard label="有效订阅" value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
       <StatCard label="可用节点" value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
-    {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
+    {overview?.plans.active === 0 && redeemAllowed && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
 }
 
@@ -166,8 +167,9 @@ function AccountHome({ user }: { user: UserSummary }) {
   const [overviewRevision, setOverviewRevision] = useState(0)
   const overview = useHomeResource<PlanOverview>('/api/me/overview', overviewRevision)
   const shortcuts = useHomeResource<{ items: HomeShortcutItem[] }>('/api/me/home-shortcuts')
+  const redeemAllowed = useRedeemAllowed(user.id)
   return <>
-    <ServiceSummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} />
+    <ServiceSummary overview={overview.data} failed={overview.failed} onRedeem={() => setRedeem(true)} redeemAllowed={redeemAllowed} />
     <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
       onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
