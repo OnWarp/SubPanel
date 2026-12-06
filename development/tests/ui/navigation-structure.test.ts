@@ -280,6 +280,15 @@ describe('navigation ownership and route compatibility', () => {
     expect(render('/me', 'user')).not.toContain('重置订阅')
     expect(render('/subscriptions', 'user')).toContain('正在加载订阅')
   })
+  it('keeps the home CTA desktop-only and marks the mobile home topbar', () => {
+    const mobileHome = render('/home', 'user', true)
+    expect(mobileHome).not.toContain('打开订阅')
+    expect(mobileHome).toContain('app-layout mobile-home-topbar')
+    expect(mobileHome).toContain('site-mobile-brand')
+    const mobileTitled = render('/subscriptions', 'user', true)
+    expect(mobileTitled).not.toContain('mobile-home-topbar')
+    expect(mobileTitled).toContain('site-mobile-brand')
+  })
   it.each(['/users', '/invites', '/users/recycle-bin', '/system', '/system/distribution', '/catalog/apps', '/operations/notices', '/audit-logs', '/delivery/tickets/tkt_1'])('retains administrator protection on %s', path => {
     expect(render(path, 'user')).not.toContain('workspace-content')
   })

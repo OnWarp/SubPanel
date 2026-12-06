@@ -221,7 +221,9 @@ test('keeps the home shortcut into nodes when the dock hides the nodes entry', a
       headers, data: { expectedRevision: shortcutsNow.revision, items: disabled },
     })).ok()).toBe(true)
     await userPage.goto('/home')
-    await expect(userPage.getByRole('heading', { name: '首页', level: 1 })).toBeVisible()
+    // 移动端首页顶栏显示品牌，标题「首页」不再出现在顶栏。
+    await expect(userPage.locator('.site-mobile-brand')).toBeVisible()
+    await expect(userPage.getByRole('heading', { name: '首页', level: 1 })).toBeHidden()
     // No visible shortcut collapses the whole section.
     await expect(userPage.getByRole('region', { name: '快捷入口' })).toHaveCount(0)
   } finally {

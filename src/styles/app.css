@@ -410,6 +410,12 @@ tbody tr:last-child td { border-bottom: 0; }
   .topbar-page-title { gap: 6px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
+  /* 移动端顶栏品牌规则：首页显示品牌（mobile-home-topbar 覆盖隐藏标题）；
+     其他页面有标题则只显示标题，无标题时品牌落在标题的位置。 */
+  .site-mobile-brand { order: -1; margin-right: auto; }
+  .workspace-topbar:has(.topbar-page-title) .site-mobile-brand { display: none; }
+  .app-layout.mobile-home-topbar .workspace-topbar .site-mobile-brand { display: inline-flex; }
+  .app-layout.mobile-home-topbar .workspace-topbar .topbar-context { display: none; }
   .app-layout[data-mobile-bar] {
     --mobile-bar-height: 68px;
     --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);

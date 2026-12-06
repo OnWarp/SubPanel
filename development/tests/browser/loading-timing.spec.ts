@@ -41,8 +41,12 @@ for (const width of [390, 1440]) {
       const requests = paths.map(path => page.waitForResponse(res => new URL(res.url()).pathname === path && res.ok()))
       if (load === 'cold') await page.goto('/')
       else await page.reload()
-      await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible()
-      await page.getByRole('link', { name: '打开订阅' }).click({ trial: true })
+      // 移动端首页顶栏显示品牌而非标题，「打开订阅」只在桌面端渲染。
+      if (width < 768) await expect(page.locator('.site-mobile-brand')).toBeVisible()
+      else {
+        await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible()
+        await page.getByRole('link', { name: '打开订阅' }).click({ trial: true })
+      }
       await expect(page.locator('.identity-stats')).toBeVisible()
       await Promise.all((await Promise.all(requests)).map(response => response.finished()))
       const timing = await page.evaluate(() => {
