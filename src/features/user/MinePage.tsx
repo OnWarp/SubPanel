@@ -17,7 +17,7 @@ import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
 import { useUserEffectiveSettings } from '../../app/user-effective-settings'
-import { MailPreferences } from './mail-preferences'
+import { NotificationInbox, NotificationPreferences } from './notification-preferences'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
 } from '../plans/my-plan-model'
@@ -49,10 +49,12 @@ function NotificationSettings() {
     }
   }
   return <section className="data-section user-account-card">
+    <NotificationPreferences />
+    <NotificationInbox />
+    <h3>本地到期提醒</h3>
     <Switch label="到期提醒" checked={reminder} onChange={updateReminder} />
     <p className="profile-hint">仅在此浏览器生效，到期前 7 天在首页提醒</p>
     {preferenceError ? <p role="alert">{preferenceError}</p> : null}
-    <MailPreferences />
   </section>
 }
 
@@ -66,7 +68,7 @@ function SecuritySettings() {
 
 const mineSettings = [
   { path: 'security', label: '安全', icon: ShieldCheck, Content: SecuritySettings },
-  { path: 'notifications', label: '通知设置', icon: Bell, Content: NotificationSettings },
+  { path: 'notifications', label: '通知偏好', icon: Bell, Content: NotificationSettings },
   { path: 'display', label: '显示设置', icon: Monitor, Content: DisplaySettings },
 ] as const
 

@@ -231,7 +231,7 @@ export const jobsExpiryRemindersCreate = defineAdminAction({
   async handler(context) {
     requireGlobalScope(context.userScope)
     if (context.grantId) await activeGrant(context.env.DB, context.grantId, context.grantRevision)
-    const result = await expiryReminders(context.env.DB)
+    const result = await expiryReminders(context.env)
     await logAudit(context.env.DB, context.principal.id, 'jobs_expiry_reminders_create', 'jobs', null, planAudit(context))
     return result
   },

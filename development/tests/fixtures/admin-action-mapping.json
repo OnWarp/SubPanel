@@ -253,6 +253,16 @@
       "action": "notification_center_policies_list"
     },
     {
+      "endpoint": "GET /api/admin/notifications/producer-modes",
+      "module": "邮件与通知",
+      "action": "notification_center_producer_modes_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notifications/shadow/mismatches",
+      "module": "邮件与通知",
+      "action": "notification_center_shadow_mismatches_list"
+    },
+    {
       "endpoint": "GET /api/admin/notifications/templates/:eventId",
       "module": "邮件与通知",
       "action": "notification_center_templates_list"
@@ -550,6 +560,11 @@
       "endpoint": "PATCH /api/admin/notifications/policies",
       "module": "邮件与通知",
       "action": "notification_center_policies_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/notifications/producer-modes",
+      "module": "邮件与通知",
+      "action": "notification_center_producer_mode_update"
     },
     {
       "endpoint": "PATCH /api/admin/notifications/templates/:eventId",

@@ -2,7 +2,8 @@ import { userMailItemOptions } from '../../shared/user-settings-registry.js'
 import type { ActivityEvent } from '../activity/events.js'
 import { sendMail } from '../accounts/email.js'
 import { decodeSettingJson } from '../db/settings-repository.js'
-import type { DataEnv } from '../db/module-switch.js'
+import { emitNotification } from './core/service.js'
+import { computeUnifiedDecision, readProducerMode, recordShadowDecision } from './core/producer-switch.js'
 
 // User notification mail (plan §3 "邮件策略单独计算"). Delivery requires all
 // three factors at send time: the site master switch
@@ -11,6 +12,14 @@ import type { DataEnv } from '../db/module-switch.js'
 // (user_mail_preferences opt-out list; no row means subscribed, matching the
 // broadcast audience behaviour). Verification and password-reset mail are
 // separate flows and never consult this module.
+//
+// P2: the user preference source of truth moved to notification_preferences
+// (rows migrated by 0062; the legacy table stays untouched as the rollback
+// backup). Each producer additionally honours the per-event producer mode in
+// notification_producer_modes: `legacy` keeps this pipeline as the only real
+// sender, `shadow` records a unified-policy decision for comparison without
+// sending, and `unified` hands the occurrence to emitNotification and skips
+// the legacy enqueue entirely (no double sending in any mode).
 
 export const userMailMasterKey = 'user_settings.user_mail_enabled'
 export const userMailItemsKey = 'user_settings.user_mail_items'
@@ -50,21 +59,29 @@ export async function readUserMailPolicy(db: D1Database): Promise<UserMailPolicy
   return { enabled: enabled === true, items: [...new Set(allowed)].sort() }
 }
 
+/** User opt-outs, read from notification_preferences (P2 source of truth). */
 export async function readUserMailOptOut(db: D1Database, userId: string): Promise<string[]> {
   try {
-    const row = await db.prepare('SELECT opt_out_json FROM user_mail_preferences WHERE user_id = ?')
-      .bind(userId).first<{ opt_out_json: string }>()
-    if (!row) return []
+    const { results } = await db.prepare(`SELECT event_id FROM notification_preferences
+      WHERE user_id = ? AND channel_id = 'email' AND mode = 'opt_out'`).bind(userId)
+      .all<{ event_id: string }>()
+    return [...new Set(results.map(row => row.event_id))].sort()
+  } catch {
+    // Pre-0062 database: fall back to the legacy opt-out list.
     try {
-      const parsed = decodeSettingJson(row.opt_out_json)
-      if (!Array.isArray(parsed)) return []
-      return [...new Set(parsed.filter((item): item is string => typeof item === 'string'))].sort()
+      const row = await db.prepare('SELECT opt_out_json FROM user_mail_preferences WHERE user_id = ?')
+        .bind(userId).first<{ opt_out_json: string }>()
+      if (!row) return []
+      try {
+        const parsed = decodeSettingJson(row.opt_out_json)
+        if (!Array.isArray(parsed)) return []
+        return [...new Set(parsed.filter((item): item is string => typeof item === 'string'))].sort()
+      } catch {
+        return []
+      }
     } catch {
       return []
     }
-  } catch {
-    // Missing table (fresh install) means no stored preference.
-    return []
   }
 }
 
@@ -81,20 +98,23 @@ export async function readUserMailView(db: D1Database, userId: string) {
 /**
  * Save the user's preference for the currently visible items. Opt-outs for
  * items the admin has closed are preserved so the original choice resurfaces
- * when the item is allowed again (plan §3).
+ * when the item is allowed again (plan §3). Rows live in
+ * notification_preferences; subscribed items keep no row (no row = subscribed).
  */
 export async function saveUserMailOptOut(db: D1Database, userId: string, visibleOptOut: readonly string[]) {
   const policy = await readUserMailPolicy(db)
   const invalid = visibleOptOut.filter(item => !policy.items.includes(item))
   if (invalid.length > 0) throw new Error('UNKNOWN_MAIL_ITEM')
-  const hiddenOptOut = (await readUserMailOptOut(db, userId)).filter(item => !policy.items.includes(item))
-  const merged = [...new Set([...hiddenOptOut, ...visibleOptOut])].sort()
-  await db.prepare(`
-    INSERT INTO user_mail_preferences (user_id, opt_out_json, updated_at)
-    VALUES (?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET opt_out_json = excluded.opt_out_json, updated_at = excluded.updated_at
-  `).bind(userId, JSON.stringify(merged), new Date().toISOString()).run()
-  return merged
+  const now = new Date().toISOString()
+  await db.batch([
+    db.prepare(`DELETE FROM notification_preferences
+      WHERE user_id = ? AND channel_id = 'email' AND event_id IN (${policy.items.map(() => '?').join(', ')})`)
+      .bind(userId, ...policy.items),
+    ...visibleOptOut.map(item => db.prepare(`INSERT INTO notification_preferences
+      (user_id, event_id, channel_id, mode, updated_at) VALUES (?, ?, 'email', 'opt_out', ?)`)
+      .bind(userId, item, now)),
+  ])
+  return readUserMailOptOut(db, userId)
 }
 
 type MailEventDetails = { planName?: string; expiresAt?: number | null }
@@ -124,37 +144,80 @@ function expiryLine(expiresAt: number | null): string {
 }
 
 /**
+ * The full legacy send decision, including the user preference that
+ * deliverUserMail re-checks at send time. Used for the shadow comparison;
+ * the legacy enqueue itself only prefilters on the master switch, the
+ * allowed item and a reachable mailbox (unchanged legacy semantics).
+ */
+async function legacyDecision(db: D1Database, userId: string, item: string, hasEmail: boolean): Promise<{ decision: 'send' | 'skip'; reason: string }> {
+  const policy = await readUserMailPolicy(db)
+  if (!policy.enabled) return { decision: 'skip', reason: 'master_off' }
+  if (!policy.items.includes(item)) return { decision: 'skip', reason: 'item_disabled' }
+  if (!hasEmail) return { decision: 'skip', reason: 'no_email' }
+  const optOut = await readUserMailOptOut(db, userId)
+  if (optOut.includes(item)) return { decision: 'skip', reason: 'user_opt_out' }
+  return { decision: 'send', reason: 'ok' }
+}
+
+/**
  * Enqueue user mail for a plan event. Cheap prefilter: the master switch and
  * the admin-allowed item are re-read here, but the user preference and the
- * final policy are re-checked again at delivery time (plan §3).
+ * final policy are re-checked again at delivery time (plan §3). In unified
+ * mode the occurrence goes to emitNotification instead (producer switch).
  */
 export async function enqueueUserMail(db: D1Database, eventId: string, occurredAt: number, event: ActivityEvent) {
+  const env = { DB: db } as unknown as Env
   const item = event.type
   // Activity events never carry `user_plan.expiring`; the scheduled expiry
   // scan enqueues that item directly.
   if (!userMailItemKeys.includes(item)) return false
   const userId = event.subjectUserId
   if (!userId) return false
-  const policy = await readUserMailPolicy(db)
-  if (!policy.enabled || !policy.items.includes(item)) return false
   const user = await db.prepare('SELECT email FROM users WHERE id = ? AND deleted_at IS NULL AND enabled = 1')
     .bind(userId).first<{ email: string | null }>()
-  if (!user?.email) return false
   const details = (event.details ?? {}) as MailEventDetails
   const planName = typeof details.planName === 'string' && details.planName.trim() ? details.planName.trim() : '套餐'
+  const expiresAt = details.expiresAt ?? null
+  const mode = await readProducerMode(db, item, 'email')
+  if (mode === 'unified') {
+    await emitNotification(env as unknown as Env, {
+      eventKey: item,
+      idempotencyKey: `nc-user-mail:${eventId}`,
+      payload: { userId, planName, expiresAt },
+      recipients: [{ type: 'user', userId }],
+      occurredAt,
+    }).catch(error => console.warn(`notification_center_emit_failed:${error instanceof Error ? error.message : error}`))
+    return true
+  }
+  const hasEmail = Boolean(user?.email)
+  const legacy = await legacyDecision(db, userId, item, hasEmail)
+  if (mode === 'shadow') {
+    const unified = await computeUnifiedDecision(env as unknown as Env, item, 'email', userId)
+    await recordShadowDecision(db, {
+      occurrenceKey: `legacy:${eventId}`, eventKey: item, recipientId: userId, channelId: 'email',
+      legacyDecision: legacy.decision, legacyReason: legacy.reason,
+      unifiedDecision: unified.decision, unifiedReason: unified.reason, now: occurredAt,
+    })
+  }
+  // Legacy enqueue prefilter: master switch, allowed item, reachable mailbox.
+  // The user preference is re-checked at delivery time (unchanged semantics).
+  if (legacy.reason !== 'ok' && legacy.reason !== 'user_opt_out') return false
   await db.prepare(`
     INSERT INTO user_mail_outbox (user_id, item, dedupe_key, payload, status, attempts, created_at, expires_at, next_attempt_at)
     VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, ?)
     ON CONFLICT(dedupe_key) DO NOTHING
-  `).bind(userId, item, `${item}:${eventId}`, JSON.stringify({ planName, expiresAt: details.expiresAt ?? null }),
+  `).bind(userId, item, `${item}:${eventId}`, JSON.stringify({ planName, expiresAt }),
     occurredAt, occurredAt + 86_400_000, occurredAt).run()
   return true
 }
 
 /** One reminder per instance expiry, enqueued by the scheduled expiry scan. */
 export async function enqueueExpiringUserMail(db: D1Database, now = Date.now(), windowMs = 7 * 24 * 3600_000) {
+  const env = { DB: db } as unknown as Env
   const policy = await readUserMailPolicy(db)
-  if (!policy.enabled || !policy.items.includes('user_plan.expiring')) return 0
+  const legacyGate = policy.enabled && policy.items.includes('user_plan.expiring')
+  const mode = await readProducerMode(db, 'user_plan.expiring', 'email')
+  if (!legacyGate && mode !== 'unified') return 0
   const { results } = await db.prepare(`
     SELECT i.id, i.user_id, i.expires_at, p.name AS plan_name
     FROM user_plans i JOIN plan_definitions p ON p.id = i.plan_id
@@ -170,7 +233,33 @@ export async function enqueueExpiringUserMail(db: D1Database, now = Date.now(), 
   const emails = new Map(users.results.map(user => [user.id, user.email]))
   let queued = 0
   for (const row of rows) {
-    if (!emails.get(row.user_id)) continue
+    if (mode === 'unified') {
+      const emitted = await emitNotification(env as unknown as Env, {
+        eventKey: 'user_plan.expiring',
+        idempotencyKey: `nc-user-mail:user_plan.expiring:${row.id}:${row.expires_at}`,
+        payload: { userId: row.user_id, planName: row.plan_name, expiresAt: row.expires_at },
+        recipients: [{ type: 'user', userId: row.user_id }],
+        occurredAt: now,
+      }).catch(error => {
+        console.warn(`notification_center_emit_failed:${error instanceof Error ? error.message : error}`)
+        return null
+      })
+      if (emitted?.created) queued += 1
+      continue
+    }
+    const hasEmail = Boolean(emails.get(row.user_id))
+    const legacy = await legacyDecision(db, row.user_id, 'user_plan.expiring', hasEmail)
+    if (mode === 'shadow') {
+      const unified = await computeUnifiedDecision(env as unknown as Env, 'user_plan.expiring', 'email', row.user_id)
+      await recordShadowDecision(db, {
+        occurrenceKey: `legacy:user_plan.expiring:${row.id}:${row.expires_at}`,
+        eventKey: 'user_plan.expiring', recipientId: row.user_id, channelId: 'email',
+        legacyDecision: legacy.decision, legacyReason: legacy.reason,
+        unifiedDecision: unified.decision, unifiedReason: unified.reason, now,
+      })
+    }
+    // Legacy enqueue prefilter; the preference is re-checked at delivery.
+    if (legacy.reason !== 'ok' && legacy.reason !== 'user_opt_out') continue
     const inserted = await db.prepare(`
       INSERT INTO user_mail_outbox (user_id, item, dedupe_key, payload, status, attempts, created_at, expires_at, next_attempt_at)
       VALUES (?, 'user_plan.expiring', ?, ?, 'pending', 0, ?, ?, ?)
@@ -238,7 +327,7 @@ export async function deliverUserMail(db: D1Database, limit = 20) {
   }
 }
 
-export async function runUserMailExpiryScan(env: DataEnv, now = Date.now()) {
+export async function runUserMailExpiryScan(env: { DB: D1Database }, now = Date.now()) {
   await enqueueExpiringUserMail(env.DB, now).catch(() => console.warn('user_mail_expiry_scan_failed'))
   await deliverUserMail(env.DB).catch(() => console.warn('user_mail_dispatch_failed'))
 }

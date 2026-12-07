@@ -417,12 +417,11 @@ describe('unified notification center P1 core', () => {
     expect(prefs.items.length).toBeGreaterThan(0)
     expect(prefs.items.every(item => typeof item.canEdit === 'boolean')).toBe(true)
     expect(prefs.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')!.effective).toBe('on')
-    // A disabled combo is visible but not editable.
+    // P2: a disabled combo is hidden from the user matrix (plan §6) and the
+    // write path refuses it as well.
     await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'disabled' })
     const prefsAfter = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string; canEdit: boolean; effective: string }> }>()
-    const disabled = prefsAfter.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')!
-    expect(disabled.canEdit).toBe(false)
-    expect(disabled.effective).toBe('disabled')
+    expect(prefsAfter.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')).toBeUndefined()
     expect((await readAdminPolicy(env.DB, 'user_plan.assigned', 'inapp')).valueOf()).toBe('disabled')
   })
 

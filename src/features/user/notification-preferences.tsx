@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, ApiClientError, jsonBody } from '../../app/api'
+import { Button } from '../../ui/Button'
+import { ErrorState } from '../../ui/ErrorState'
+import { FormField } from '../../ui/FormField'
+import { FormSelect } from '../../ui/Controls'
+import { LoadingState } from '../../ui/LoadingState'
+import { StatusMessage } from '../../ui/StatusMessage'
+import { Switch } from '../../ui/Switch'
+
+// User notification preferences (P2, plan §6): channel binding status on
+// top, the administrator-allowed event × channel matrix below, the
+// notification language, and the in-app inbox. Only combinations the
+// administrator allows appear here; the backend refuses the rest too.
+
+const root = '/api/me/notifications'
+
+type Binding = { channelId: string; title: string; bound: boolean; address: string | null; enabled: boolean }
+type PreferenceItem = {
+  eventId: string
+  title: string
+  channelId: string
+  adminMode: string
+  userMode: 'opt_in' | 'opt_out' | null
+  effective: string
+  canEdit: boolean
+}
+type InboxItem = { id: string; title: string; body: string; created_at: number; read: 0 | 1 }
+
+const channelLabels: Record<string, string> = { inapp: '站内', email: '邮件' }
+function failure(cause: unknown, fallback: string) {
+  return cause instanceof ApiClientError ? cause.message : fallback
+}
+
+export function NotificationPreferences() {
+  const [bindings, setBindings] = useState<Binding[]>()
+  const [locale, setLocale] = useState('')
+  const [localeOptions, setLocaleOptions] = useState<string[]>([])
+  const [items, setItems] = useState<PreferenceItem[]>()
+  // Optimistic toggles: the switch reflects the user's click immediately and
+  // reconciles with the server response.
+  const [drafts, setDrafts] = useState<Record<string, boolean>>({})
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState('')
+
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      const [bindingResponse, localeResponse, preferenceResponse] = await Promise.all([
+        api<{ items: Binding[] }>(`${root}/bindings`),
+        api<{ locale: string; options: string[] }>(`${root}/locale`),
+        api<{ items: PreferenceItem[] }>(`${root}/preferences`),
+      ])
+      setBindings(bindingResponse.items)
+      setLocale(localeResponse.locale)
+      setLocaleOptions(localeResponse.options)
+      setItems(preferenceResponse.items)
+    } catch (cause) {
+      setError(failure(cause, '加载通知偏好失败'))
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const changePreference = async (item: PreferenceItem, on: boolean) => {
+    if (!item.canEdit) return
+    const key = `${item.eventId}:${item.channelId}`
+    setBusy(key)
+    setStatus('')
+    setDrafts(current => ({ ...current, [key]: on }))
+    try {
+      await api(`${root}/preferences`, {
+        method: 'PUT',
+        body: jsonBody({ eventId: item.eventId, channelId: item.channelId, mode: on ? 'opt_in' : 'opt_out' }),
+      })
+      await load()
+      setDrafts(current => {
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
+      setStatus('通知偏好已保存')
+    } catch (cause) {
+      setDrafts(current => {
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
+      setError(failure(cause, '保存通知偏好失败'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const changeLocale = async (next: string) => {
+    setBusy('locale')
+    try {
+      await api(`${root}/locale`, { method: 'PUT', body: jsonBody({ locale: next }) })
+      setLocale(next)
+      setStatus('语言偏好已保存')
+    } catch (cause) {
+      setError(failure(cause, '保存语言偏好失败'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (error && !items) {
+    return <>
+      <StatusMessage tone="error">{error}</StatusMessage>
+      <Button variant="secondary" onClick={() => { void load() }}>重试</Button>
+    </>
+  }
+  if (!bindings || !items) return null
+
+  return <>
+    <h3>渠道绑定状态</h3>
+    {bindings.map(binding => (
+      <p key={binding.channelId} className="profile-hint">
+        {channelLabels[binding.channelId] ?? binding.channelId}：
+        {binding.channelId === 'inapp'
+          ? '站内收件箱始终可用'
+          : binding.bound ? `已绑定 ${binding.address}` : '未绑定（站内通知不受影响）'}
+        {!binding.enabled ? '（管理员未启用该渠道）' : ''}
+      </p>
+    ))}
+    <h3>通知偏好</h3>
+    {items.length === 0 ? <p className="profile-hint">管理员未开放任何通知项</p> : null}
+    {items.map(item => {
+      const key = `${item.eventId}:${item.channelId}`
+      const serverChecked = item.effective === 'on' || item.effective === 'required'
+      return (
+        <Switch
+          key={key}
+          label={`${item.title} · ${channelLabels[item.channelId] ?? item.channelId}`}
+          checked={key in drafts ? drafts[key] : serverChecked}
+          disabled={!item.canEdit || busy === key}
+          onChange={checked => { void changePreference(item, checked) }}
+        />
+      )
+    })}
+    {items.length > 0 ? <p className="profile-hint">仅显示管理员允许的通知项；关闭后不再向你投递该项</p> : null}
+    <FormField label="通知语言" htmlFor="notification-locale">
+      <FormSelect id="notification-locale" value={locale} disabled={busy === 'locale'}
+        onChange={event => { void changeLocale(event.currentTarget.value) }}>
+        {localeOptions.map(option => <option key={option} value={option}>{option === 'zh-CN' ? '简体中文' : option}</option>)}
+      </FormSelect>
+    </FormField>
+    {status ? <p role="status">{status}</p> : null}
+    {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+  </>
+}
+
+export function NotificationInbox() {
+  const [data, setData] = useState<{ items: InboxItem[]; total: number; unreadCount: number }>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      setData(await api(`${root}/inbox?read=all&pageSize=30`))
+    } catch (cause) {
+      setError(failure(cause, '加载站内通知失败'))
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const markRead = async (id: string) => {
+    setBusy(true)
+    try {
+      await api(`${root}/${id}/read`, { method: 'POST', body: jsonBody({}) })
+      await load()
+    } catch (cause) {
+      setError(failure(cause, '标记已读失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const markAll = async () => {
+    setBusy(true)
+    try {
+      await api(`${root}/read-all`, { method: 'POST', body: jsonBody({}) })
+      await load()
+    } catch (cause) {
+      setError(failure(cause, '全部已读失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <h3>站内通知</h3>
+    {error ? <ErrorState message={error} onRetry={load} /> : null}
+    {!data && !error ? <LoadingState label="正在加载站内通知" /> : null}
+    {data ? <>
+      <p className="profile-hint">{data.unreadCount > 0 ? `${data.unreadCount} 条未读，共 ${data.total} 条` : `共 ${data.total} 条，无未读`}</p>
+      {data.unreadCount > 0 ? <Button variant="secondary" loading={busy} onClick={() => { void markAll() }}>全部已读</Button> : null}
+      {data.items.length === 0 ? <p className="profile-hint">暂无站内通知</p> : null}
+      <ul className="upd-mine-menu">
+        {data.items.map(item => (
+          <li key={item.id}>
+            <span>{item.read ? item.title : <strong>{item.title}</strong>}</span>
+            {!item.read ? <Button variant="ghost" loading={busy} onClick={() => { void markRead(item.id) }}>已读</Button> : null}
+          </li>
+        ))}
+      </ul>
+    </> : null}
+  </>
+}

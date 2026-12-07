@@ -5647,6 +5647,212 @@
     }
   },
   {
+    "id": "notification_center_producer_mode_update",
+    "title": "切换通知生产者模式",
+    "description": "按事件×渠道切换 legacy/shadow/unified；unified 要求渠道已启用；回滚即切回 shadow 或 legacy",
+    "permission": "notifications.producers.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "eventKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "legacy",
+            "shadow",
+            "unified"
+          ]
+        }
+      },
+      "required": [
+        "eventKey",
+        "channelId",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "eventKey": {
+          "type": "string"
+        },
+        "channelId": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "eventKey",
+        "channelId",
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notification_center_producer_modes_list",
+    "title": "查看生产者切换状态",
+    "description": "列出每个事件×渠道的生产者模式（legacy/shadow/unified）与影子对比统计",
+    "permission": "notifications.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "eventKey": {
+                "type": "string"
+              },
+              "channelId": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              },
+              "shadowTotal": {
+                "type": "number"
+              },
+              "shadowMatched": {
+                "type": "number"
+              },
+              "shadowMismatches": {
+                "type": "number"
+              },
+              "lastDecisionAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "eventKey",
+              "channelId",
+              "mode",
+              "updatedAt",
+              "shadowTotal",
+              "shadowMatched",
+              "shadowMismatches",
+              "lastDecisionAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "modes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "notification_center_shadow_mismatches_list",
+    "title": "查看影子对比分歧",
+    "description": "列出最近的新旧策略决策分歧记录，供切换前人工复核",
+    "permission": "notifications.read",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mismatches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "occurrenceKey": {
+                "type": "string"
+              },
+              "eventKey": {
+                "type": "string"
+              },
+              "recipientId": {
+                "type": "string"
+              },
+              "channelId": {
+                "type": "string"
+              },
+              "legacyDecision": {
+                "type": "string"
+              },
+              "legacyReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unifiedDecision": {
+                "type": "string"
+              },
+              "unifiedReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "occurrenceKey",
+              "eventKey",
+              "recipientId",
+              "channelId",
+              "legacyDecision",
+              "legacyReason",
+              "unifiedDecision",
+              "unifiedReason",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "mismatches"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "notification_center_template_preview",
     "title": "预览事件模板",
     "description": "用示例变量渲染模板草稿，并报告校验问题",

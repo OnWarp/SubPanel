@@ -7,11 +7,13 @@ import { requireAuth } from '../../accounts/auth.js'
 import type { AppEnv } from '../../app-env.js'
 import { apiError } from '../../platform/api-error.js'
 import { readJson } from '../../platform/http.js'
-import { getNotificationEvent, listNotificationEvents } from './registry.js'
+import { getNotificationEvent, listChannelProviders, listNotificationEvents } from './registry.js'
 import { defaultPolicyMode, readAdminPolicy, readUserPreference } from './policy.js'
+import { NOTIFICATION_LOCALES, readUserLocale, saveUserLocale } from './locales.js'
 import {
   centerChannelTest, centerChannelUpdate, centerChannelsList, centerDeliveriesList, centerDeliveryRetry,
-  centerEventsList, centerPoliciesList, centerPoliciesUpdate, centerTemplatePreview, centerTemplateReset,
+  centerEventsList, centerPoliciesList, centerPoliciesUpdate, centerProducerModeUpdate, centerProducerModesList,
+  centerShadowMismatches, centerTemplatePreview, centerTemplateReset,
   centerTemplatesList, centerTemplateUpdate,
 } from '../center-admin-actions.js'
 
@@ -60,6 +62,12 @@ export function createNotificationCenterRoutes() {
   })))
   routes.get(`${root}/deliveries`, async c => c.json(await executeWebAction(c, centerDeliveriesList, c.req.query())))
   routes.post(`${root}/deliveries/:id/retry`, async c => c.json(await executeWebAction(c, centerDeliveryRetry, { id: c.req.param('id') })))
+  routes.get(`${root}/producer-modes`, async c => c.json(await executeWebAction(c, centerProducerModesList, {})))
+  routes.patch(`${root}/producer-modes`, async c => c.json(await executeWebAction(c, centerProducerModeUpdate, await readJson(c, z.strictObject({
+    eventKey: z.string().min(1).max(128), channelId: z.string().min(1).max(64),
+    mode: z.enum(['legacy', 'shadow', 'unified']),
+  })))))
+  routes.get(`${root}/shadow/mismatches`, async c => c.json(await executeWebAction(c, centerShadowMismatches, {})))
   return routes
 }
 
@@ -74,6 +82,41 @@ export function createNotificationUserRoutes() {
   const routes = new Hono<AppEnv>()
   routes.use('*', requireAuth)
 
+  // Channel binding status for the caller (plan §6: shown above the matrix).
+  // The inbox is keyed by user id and always available; external channels
+  // resolve through notification_bindings with the account data as fallback.
+  routes.get('/bindings', async c => {
+    const db = c.env.DB
+    const userId = c.get('principal').id
+    const items: Array<{ channelId: string; title: string; bound: boolean; address: string | null; enabled: boolean }> = []
+    for (const provider of listChannelProviders()) {
+      let config: unknown = {}
+      const channel = await db.prepare('SELECT config, enabled FROM notification_channels WHERE id=?')
+        .bind(provider.id).first<{ config: string; enabled: number }>()
+      try { config = JSON.parse(channel?.config || '{}') } catch { config = {} }
+      const address = await provider.resolveRecipient(c.env, userId, config)
+      items.push({
+        channelId: provider.id, title: provider.title,
+        bound: provider.id === 'inapp' ? true : Boolean(address),
+        address: provider.id === 'inapp' ? null : address,
+        enabled: Boolean(channel?.enabled),
+      })
+    }
+    return c.json({ items })
+  })
+
+  // Notification locale preference for template resolution (plan §6).
+  routes.get('/locale', async c => {
+    const locale = await readUserLocale(c.env.DB, c.get('principal').id)
+    return c.json({ locale: locale ?? 'zh-CN', options: NOTIFICATION_LOCALES })
+  })
+
+  routes.put('/locale', async c => {
+    const body = await readJson(c, z.strictObject({ locale: z.enum(NOTIFICATION_LOCALES) }))
+    await saveUserLocale(c.env.DB, c.get('principal').id, body.locale)
+    return c.json({ ok: true, locale: body.locale })
+  })
+
   // Preference matrix for the caller: business events whose audience covers
   // the user. `canEdit` is false when the administrator disabled the combo —
   // the backend refuses the write as well.
@@ -86,14 +129,16 @@ export function createNotificationUserRoutes() {
       if (event.audience === 'admin') continue
       for (const channelId of event.supportedChannels) {
         const adminMode = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyMode(event)
+        // Plan §6: only administrator-allowed combinations are listed; a
+        // disabled combination is hidden and the write path refuses it too.
+        if (adminMode === 'disabled') continue
         const userMode = await readUserPreference(db, userId, event.id, channelId)
         items.push({
           eventId: event.id, title: event.title, channelId,
           adminMode, userMode, effective: adminMode === 'required' ? 'required'
-            : adminMode === 'disabled' ? 'disabled'
             : adminMode === 'opt_in' ? (userMode === 'opt_in' ? 'on' : 'off')
             : userMode === 'opt_out' ? 'off' : 'on',
-          canEdit: adminMode !== 'disabled',
+          canEdit: adminMode === 'opt_in' || adminMode === 'opt_out',
         })
       }
     }
@@ -121,22 +166,32 @@ export function createNotificationUserRoutes() {
     return c.json({ ok: true, eventId: body.eventId, channelId: body.channelId, mode: body.mode })
   })
 
+  // Inbox: only notifications whose in-app channel actually delivers (plan
+  // §9 — an event enabled on external channels only never appears here).
+  // The join keeps rows whose inapp delivery is queued, processing, sent or
+  // retrying; admin-disabled combinations are cancelled and disappear.
+  const inboxVisible = `EXISTS (SELECT 1 FROM notification_deliveries d
+    WHERE d.notification_id=n.id AND d.channel_id='inapp'
+      AND d.status IN ('queued','processing','sent','retry_wait'))`
+
   routes.get('/inbox', async c => {
     const query = pageQuery.parse(c.req.query())
     const read = c.req.query('read')
     const db = c.env.DB
     const userId = c.get('principal').id
+    const readFilter = read === 'read' ? 'EXISTS' : 'NOT EXISTS'
     const where = read === 'read' || read === 'unread'
-      ? `AND ${read === 'read' ? 'EXISTS' : 'NOT EXISTS'} (SELECT 1 FROM notification_read_states r WHERE r.notification_id=n.id AND r.user_id=n.recipient_id)`
+      ? `AND ${readFilter} (SELECT 1 FROM notification_read_states r WHERE r.notification_id=n.id AND r.user_id=n.recipient_id)`
       : ''
-    const total = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? ${where}`).bind(userId).first<{ n: number }>()
-    const unread = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? AND NOT EXISTS
+    const total = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? AND ${inboxVisible} ${where}`)
+      .bind(userId).first<{ n: number }>()
+    const unread = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? AND ${inboxVisible} AND NOT EXISTS
       (SELECT 1 FROM notification_read_states r WHERE r.notification_id=n.id AND r.user_id=n.recipient_id)`).bind(userId).first<{ n: number }>()
     const { results } = await db.prepare(`SELECT n.id, n.title, n.body, n.created_at, e.event_key,
       CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS read
       FROM notifications n JOIN notification_events e ON e.id=n.event_id
       LEFT JOIN notification_read_states r ON r.notification_id=n.id AND r.user_id=n.recipient_id
-      WHERE n.recipient_id=? ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`)
+      WHERE n.recipient_id=? AND ${inboxVisible} ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`)
       .bind(userId, query.pageSize, (query.page - 1) * query.pageSize).all()
     return c.json({
       items: results.map(row => ({ ...row })), total: total?.n ?? 0, unreadCount: unread?.n ?? 0,

@@ -139,6 +139,7 @@ describe('D1 migrations', () => {
       '0059_user_mail.sql',
       '0060_user_settings_snapshots.sql',
       '0061_notification_center.sql',
+      '0062_notification_center_p2.sql',
     ])
 
     await applyMigrations(env.DB)

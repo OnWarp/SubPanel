@@ -39,7 +39,7 @@ test('admin overview retries partial failures and drills down by expiring plan i
   const attention = page.getByRole('region', { name: '待处理事项' })
   await expect(attention.getByText('暂时无法读取', { exact: false })).toBeVisible()
   await expect(attention.getByRole('link')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/system/notifications')
+  await expect(page.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/notifications/advanced')
   await expect(page.getByText('已配置尚无投递', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '最近订阅访问' })).toHaveCount(0)
   refresh = true
