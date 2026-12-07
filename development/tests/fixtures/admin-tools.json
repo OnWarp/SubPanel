@@ -5498,7 +5498,7 @@
                     "channelId": {
                       "type": "string"
                     },
-                    "mode": {
+                    "priority": {
                       "type": "string"
                     },
                     "source": {
@@ -5507,7 +5507,7 @@
                   },
                   "required": [
                     "channelId",
-                    "mode",
+                    "priority",
                     "source"
                   ],
                   "additionalProperties": false
@@ -5538,7 +5538,7 @@
   {
     "id": "notification_center_policies_list",
     "title": "查看通知策略矩阵",
-    "description": "列出每个事件×渠道的管理员策略",
+    "description": "列出每个事件×渠道的管理员优先级",
     "permission": "notifications.read",
     "risk": "read",
     "retry": "safe",
@@ -5563,7 +5563,7 @@
               "channelId": {
                 "type": "string"
               },
-              "mode": {
+              "priority": {
                 "type": "string"
               },
               "updatedAt": {
@@ -5573,7 +5573,7 @@
             "required": [
               "eventId",
               "channelId",
-              "mode",
+              "priority",
               "updatedAt"
             ],
             "additionalProperties": false
@@ -5589,7 +5589,7 @@
   {
     "id": "notification_center_policies_update",
     "title": "更新通知策略",
-    "description": "设置事件×渠道策略为 disabled/opt_in/opt_out/required；disabled 会立即取消待投递任务",
+    "description": "设置事件×渠道优先级为 required（必达）/ optional（普通，用户自行开关，默认关）/ disabled（停用）；disabled 会立即取消待投递任务",
     "permission": "notifications.policies.write",
     "risk": "write",
     "retry": "safe",
@@ -5607,20 +5607,19 @@
           "minLength": 1,
           "maxLength": 64
         },
-        "mode": {
+        "priority": {
           "type": "string",
           "enum": [
-            "disabled",
-            "opt_in",
-            "opt_out",
-            "required"
+            "required",
+            "optional",
+            "disabled"
           ]
         }
       },
       "required": [
         "eventId",
         "channelId",
-        "mode"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -5634,14 +5633,14 @@
         "channelId": {
           "type": "string"
         },
-        "mode": {
+        "priority": {
           "type": "string"
         }
       },
       "required": [
         "eventId",
         "channelId",
-        "mode"
+        "priority"
       ],
       "additionalProperties": false
     }

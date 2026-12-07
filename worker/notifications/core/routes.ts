@@ -8,7 +8,7 @@ import type { AppEnv } from '../../app-env.js'
 import { apiError } from '../../platform/api-error.js'
 import { readJson } from '../../platform/http.js'
 import { getNotificationEvent, listChannelProviders, listNotificationEvents } from './registry.js'
-import { defaultPolicyMode, readAdminPolicy, readUserPreference } from './policy.js'
+import { defaultPolicyPriority, readAdminPolicy, readUserPreference } from './policy.js'
 import { NOTIFICATION_LOCALES, readUserLocale, saveUserLocale } from './locales.js'
 import {
   centerChannelTest, centerChannelUpdate, centerChannelsList, centerDeliveriesList, centerDeliveryRetry,
@@ -29,10 +29,12 @@ export function createNotificationCenterRoutes() {
   const routes = new Hono<AppEnv>()
   routes.get(`${root}/events`, async c => c.json(await executeWebAction(c, centerEventsList, {})))
   routes.get(`${root}/policies`, async c => c.json(await executeWebAction(c, centerPoliciesList, {})))
+  // Old four-mode values (opt_in/opt_out or a `mode` key) fail validation
+  // with 400 — the three-priority contract is strict.
   routes.patch(`${root}/policies`, async c => c.json(await executeWebAction(c, centerPoliciesUpdate, await readJson(c, z.strictObject({
     eventId: z.string().min(1).max(128), channelId: z.string().min(1).max(64),
-    mode: z.enum(['disabled', 'opt_in', 'opt_out', 'required']),
-  })))))
+    priority: z.enum(['required', 'optional', 'disabled']),
+  }), 400))))
   routes.get(`${root}/channels`, async c => c.json(await executeWebAction(c, centerChannelsList, {})))
   routes.patch(`${root}/channels/:id`, async c => c.json(await executeWebAction(c, centerChannelUpdate, {
     ...await readJson(c, z.strictObject({
@@ -151,8 +153,8 @@ export function createNotificationUserRoutes() {
   })
 
   // Preference matrix for the caller: business events whose audience covers
-  // the user. `canEdit` is false when the administrator disabled the combo —
-  // the backend refuses the write as well.
+  // the user. `required` items are listed locked-on (the backend refuses the
+  // write); `disabled` combinations are hidden entirely.
   routes.get('/preferences', async c => {
     const db = c.env.DB
     const userId = c.get('principal').id
@@ -161,17 +163,14 @@ export function createNotificationUserRoutes() {
       if (event.kind !== 'business') continue
       if (event.audience === 'admin') continue
       for (const channelId of event.supportedChannels) {
-        const adminMode = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyMode(event)
-        // Plan §6: only administrator-allowed combinations are listed; a
-        // disabled combination is hidden and the write path refuses it too.
-        if (adminMode === 'disabled') continue
+        const priority = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyPriority(event)
+        if (priority === 'disabled') continue
         const userMode = await readUserPreference(db, userId, event.id, channelId)
         items.push({
           eventId: event.id, title: event.title, channelId,
-          adminMode, userMode, effective: adminMode === 'required' ? 'required'
-            : adminMode === 'opt_in' ? (userMode === 'opt_in' ? 'on' : 'off')
-            : userMode === 'opt_out' ? 'off' : 'on',
-          canEdit: adminMode === 'opt_in' || adminMode === 'opt_out',
+          priority, userMode,
+          effective: priority === 'required' ? 'required' : userMode === 'opt_in' ? 'on' : 'off',
+          canEdit: priority === 'optional',
         })
       }
     }
@@ -189,9 +188,9 @@ export function createNotificationUserRoutes() {
     if (!event || event.kind !== 'business' || event.audience === 'admin' || !event.supportedChannels.includes(body.channelId)) {
       throw apiError(404, 'NOTIFICATION_EVENT_NOT_FOUND', '未找到通知事件')
     }
-    const adminMode = (await readAdminPolicy(db, event.id, body.channelId)) ?? defaultPolicyMode(event)
-    if (adminMode === 'disabled') throw apiError(409, 'POLICY_DISABLED', '管理员已禁用该通知，无法修改')
-    if (adminMode === 'required') throw apiError(409, 'POLICY_REQUIRED', '该通知为必达，无需设置')
+    const priority = (await readAdminPolicy(db, event.id, body.channelId)) ?? defaultPolicyPriority(event)
+    if (priority === 'disabled') throw apiError(409, 'POLICY_DISABLED', '管理员已停用该通知，无法修改')
+    if (priority === 'required') throw apiError(409, 'POLICY_REQUIRED', '该通知为必达，无需设置')
     await db.prepare(`INSERT INTO notification_preferences (user_id, event_id, channel_id, mode, updated_at)
       VALUES (?,?,?,?,?)
       ON CONFLICT(user_id, event_id, channel_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at`)

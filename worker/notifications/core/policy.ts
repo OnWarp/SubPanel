@@ -1,20 +1,24 @@
-import type { NotificationEventDefinition, PolicyMode } from './registry.js'
+import type { NotificationEventDefinition, PolicyPriority } from './registry.js'
 
-// Policy resolver (P1). Effective delivery for one (event, channel, user)
-// requires all of: the channel is globally enabled, the administrator policy
-// for the combination allows it, the recipient is inside the event audience,
-// the user preference allows it (unless the mode is `required`), and the
+// Policy resolver (priority model, Roye 2026-12-07 23:44). Effective delivery
+// for one (event, channel, user) requires all of: the channel is globally
+// enabled, the administrator priority for the combination allows it, the
+// recipient is inside the event audience, the user preference allows it
+// (only `optional` consults preferences; no preference row means off), and the
 // channel has a usable recipient address. An administrator `disabled` row
 // also makes the user API refuse changes and stops queued deliveries.
+//
+// notification_policies keeps a mirrored legacy `mode` column as the rollback
+// backup (0063); the code reads and writes `priority` only.
 
 export type PolicyDecision = {
   deliver: boolean
-  mode: PolicyMode
+  priority: PolicyPriority
   reason: string
 }
 
-const deny = (mode: PolicyMode, reason: string): PolicyDecision => ({ deliver: false, mode, reason })
-const allow = (mode: PolicyMode): PolicyDecision => ({ deliver: true, mode, reason: 'allowed' })
+const deny = (priority: PolicyPriority, reason: string): PolicyDecision => ({ deliver: false, priority, reason })
+const allow = (priority: PolicyPriority): PolicyDecision => ({ deliver: true, priority, reason: 'allowed' })
 
 export async function readChannel(
   db: D1Database,
@@ -28,10 +32,10 @@ export async function readAdminPolicy(
   db: D1Database,
   eventId: string,
   channelId: string,
-): Promise<PolicyMode | null> {
-  const row = await db.prepare('SELECT mode FROM notification_policies WHERE event_id=? AND channel_id=?')
-    .bind(eventId, channelId).first<{ mode: PolicyMode }>()
-  return row?.mode ?? null
+): Promise<PolicyPriority | null> {
+  const row = await db.prepare('SELECT priority FROM notification_policies WHERE event_id=? AND channel_id=?')
+    .bind(eventId, channelId).first<{ priority: PolicyPriority }>()
+  return row?.priority ?? null
 }
 
 export async function readUserPreference(
@@ -45,10 +49,10 @@ export async function readUserPreference(
   return row?.mode ?? null
 }
 
-/** Default mode when no administrator row exists. Transactional events are
+/** Default priority when no administrator row exists. Transactional events are
  *  always `required` and never consult user preferences. */
-export function defaultPolicyMode(event: NotificationEventDefinition): PolicyMode {
-  return event.kind === 'transactional' ? 'required' : 'opt_out'
+export function defaultPolicyPriority(event: NotificationEventDefinition): PolicyPriority {
+  return event.kind === 'transactional' ? 'required' : 'optional'
 }
 
 export async function resolvePolicy(
@@ -59,13 +63,12 @@ export async function resolvePolicy(
 ): Promise<PolicyDecision> {
   const channel = await readChannel(db, channelId)
   if (!channel || !channel.enabled) return deny('disabled', 'channel_disabled')
-  const mode = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyMode(event)
-  if (mode === 'disabled') return deny(mode, 'policy_disabled')
-  if (mode === 'required') return allow(mode)
+  const priority = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyPriority(event)
+  if (priority === 'disabled') return deny(priority, 'policy_disabled')
+  if (priority === 'required') return allow(priority)
+  // optional: the user's own preference decides; default off (no row = off).
   const preference = await readUserPreference(db, userId, event.id, channelId)
-  if (mode === 'opt_in') return preference === 'opt_in' ? allow(mode) : deny(mode, 'not_opted_in')
-  // opt_out: deliver unless the user opted out (no row means subscribed).
-  return preference === 'opt_out' ? deny(mode, 'user_opt_out') : allow(mode)
+  return preference === 'opt_in' ? allow(priority) : deny(priority, 'not_opted_in')
 }
 
 /** Re-check at send time; mirrors resolvePolicy but never throws on a missing
@@ -79,18 +82,24 @@ export async function sendTimeAllowed(
   return resolvePolicy(db, event, channelId, userId)
 }
 
+/** Mirror of the priority in the deprecated legacy `mode` column (rollback
+ *  backup until the P4 cleanup; see docs/notifications/policy-priority.md). */
+export function legacyModeMirror(priority: PolicyPriority): 'disabled' | 'opt_out' | 'required' {
+  return priority === 'required' ? 'required' : priority === 'disabled' ? 'disabled' : 'opt_out'
+}
+
 export async function setAdminPolicy(
   db: D1Database,
   eventId: string,
   channelId: string,
-  mode: PolicyMode,
+  priority: PolicyPriority,
   now = new Date().toISOString(),
 ): Promise<void> {
-  await db.prepare(`INSERT INTO notification_policies (event_id, channel_id, mode, updated_at)
-    VALUES (?,?,?,?)
-    ON CONFLICT(event_id, channel_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at`)
-    .bind(eventId, channelId, mode, now).run()
-  if (mode === 'disabled') {
+  await db.prepare(`INSERT INTO notification_policies (event_id, channel_id, mode, priority, updated_at)
+    VALUES (?,?,?,?,?)
+    ON CONFLICT(event_id, channel_id) DO UPDATE SET mode=excluded.mode, priority=excluded.priority, updated_at=excluded.updated_at`)
+    .bind(eventId, channelId, legacyModeMirror(priority), priority, now).run()
+  if (priority === 'disabled') {
     // Administrator-disabled combinations stop all pending work immediately.
     await db.prepare(`UPDATE notification_deliveries SET status='cancelled', updated_at=?
       WHERE channel_id=? AND status IN ('queued','retry_wait','processing')
@@ -101,6 +110,6 @@ export async function setAdminPolicy(
 }
 
 export async function listPolicies(db: D1Database) {
-  const { results } = await db.prepare('SELECT event_id, channel_id, mode, updated_at FROM notification_policies ORDER BY event_id, channel_id').all()
+  const { results } = await db.prepare('SELECT event_id, channel_id, mode, priority, updated_at FROM notification_policies ORDER BY event_id, channel_id').all()
   return results
 }

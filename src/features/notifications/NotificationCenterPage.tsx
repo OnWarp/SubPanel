@@ -20,8 +20,8 @@ import { NotificationSection } from '../system/NotificationSection'
 // advanced settings (producer switch, shadow comparison, legacy Telegram).
 
 const root = '/api/admin/notifications'
-const policyModeLabels: Record<string, string> = {
-  disabled: '禁用', opt_in: '用户开启后投递', opt_out: '用户可关闭', required: '必达',
+const policyPriorityLabels: Record<string, string> = {
+  required: '必达', optional: '普通', disabled: '停用',
 }
 const producerModeLabels: Record<string, string> = {
   legacy: '旧链路', shadow: '影子对比', unified: '统一中心',
@@ -39,7 +39,7 @@ type EventRow = {
   kind: string
   variables: string[]
   supportedChannels: string[]
-  policies: Array<{ channelId: string; mode: string; source: string }>
+  policies: Array<{ channelId: string; priority: string; source: string }>
 }
 type ChannelRow = {
   id: string
@@ -119,10 +119,10 @@ function PoliciesTab() {
   const toast = useToast()
   const channels = useMemo(() => data?.events[0]?.policies.map(p => p.channelId) ?? [], [data])
 
-  const setMode = async (eventId: string, channelId: string, mode: string) => {
+  const setPriority = async (eventId: string, channelId: string, priority: string) => {
     setSaving(`${eventId}:${channelId}`)
     try {
-      await api(`${root}/policies`, { method: 'PATCH', body: jsonBody({ eventId, channelId, mode }) })
+      await api(`${root}/policies`, { method: 'PATCH', body: jsonBody({ eventId, channelId, priority }) })
       toast.notify('通知策略已更新')
       reload()
     } catch (cause) {
@@ -133,7 +133,7 @@ function PoliciesTab() {
   }
 
   return <Section title="通知策略矩阵" >
-    <p className="sys-hint">按事件 × 渠道设置投递策略。禁用项立即取消待投递任务，且不出现在用户偏好里；事务性消息策略独立，不受普通偏好影响。</p>
+    <p className="sys-hint">必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务。</p>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
@@ -154,13 +154,13 @@ function PoliciesTab() {
               if (!applies) return <span className="sp-hint-row">—</span>
               if (event.kind === 'transactional') return <span className="sp-hint-row">必达（不可关）</span>
               return <FormSelect
-                aria-label={`${event.title} ${channelLabel(channelId)} 策略`}
-                value={policy?.mode ?? 'opt_out'}
+                aria-label={`${event.title} ${channelLabel(channelId)} 优先级`}
+                value={policy?.priority ?? 'optional'}
                 disabled={saving === `${event.id}:${channelId}`}
-                onChange={e => { void setMode(event.id, channelId, e.currentTarget.value) }}
+                onChange={e => { void setPriority(event.id, channelId, e.currentTarget.value) }}
               >
-                {Object.entries(policyModeLabels).map(([mode, label]) =>
-                  <option key={mode} value={mode}>{label}</option>)}
+                {Object.entries(policyPriorityLabels).map(([priority, label]) =>
+                  <option key={priority} value={priority}>{label}</option>)}
               </FormSelect>
             },
           })),
