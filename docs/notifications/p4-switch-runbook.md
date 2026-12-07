@@ -5,7 +5,7 @@
 
 ## 1. 机制概览
 
-- 开关存于 D1 表 `notification_producer_modes`（event_key × channel_id → `legacy` / `shadow` / `unified`），迁移 0062（邮件 5 项）与 0064（管理员 Telegram 2 项）种子为 `shadow`。
+- 开关存于 D1 表 `notification_producer_modes`（event_key × channel_id → `legacy` / `shadow` / `unified`），迁移 0062（邮件 5 项）与 0065（管理员 Telegram 2 项）种子为 `shadow`。
 - 三态语义（任一模式下都不产生双重真实发送）：
   - `legacy`：只有旧链路真实发送，不记录对比。
   - `shadow`：旧链路仍是唯一真实发送方；统一中心对同一输入只计算策略决策并写入 `notification_shadow_decisions`（`send`/`skip:<reason>` + `match`），绝不调用 provider。
@@ -54,4 +54,4 @@
 2. 生产 cron trigger 已补齐并稳定运行;
 3. 回滚窗口关闭（Roye 确认不再回切）。
 
-P4 已完成的清理：死表 `notification_digest_batches`（迁移 0064 DROP，down 可恢复）、无引用的旧用户邮件偏好组件。其余旧链路全部保留为回滚备份。
+P4 已完成的清理：死表 `notification_digest_batches`（迁移 0065 DROP，down 可恢复）、无引用的旧用户邮件偏好组件。其余旧链路全部保留为回滚备份。

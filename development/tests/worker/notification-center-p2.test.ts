@@ -116,7 +116,7 @@ describe('unified notification center P2 producer switch', () => {
   it('seeds shadow mode for the migrated mail producers and lists them with stats', async () => {
     const modes = await (await admin.producerModes()).json<{ modes: Array<{ eventKey: string; channelId: string; mode: string; shadowTotal: number }> }>()
     expect(modes.modes.map(m => `${m.eventKey}:${m.channelId}:${m.mode}`).sort()).toEqual([
-      // 0064 additionally seeds the admin Telegram chain producers (P4).
+      // 0065 additionally seeds the admin Telegram chain producers (P4).
       'plan.created:telegram:shadow',
       'subscription.expiring:email:shadow',
       'user.registered:telegram:shadow',

@@ -1,4 +1,4 @@
--- Rollback for 0064_notification_center_p4.sql: remove the two seeded
+-- Rollback for 0065_notification_center_p4.sql: remove the two seeded
 -- producer-mode rows (only if still at their seeded `shadow` value, so a
 -- rollback never discards an operator's deliberate switch) and recreate the
 -- dead table exactly as 0045 defined it.

@@ -17,12 +17,12 @@ import {
   ADMIN_PASSWORD, ADMIN_USERNAME, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN,
 } from './helpers'
 import tools from '../fixtures/admin-tools.json'
-import downP4 from '../../../migrations/down/0064_notification_center_p4.down.sql?raw'
+import downP4 from '../../../migrations/down/0065_notification_center_p4.down.sql?raw'
 
 // P4: MCP parity for the notification operations, secrets unreadable through
 // MCP, the read-only end-to-end connection test, the telegram producer switch
 // (shadow comparison, unified switch without double sending, rollback), the
-// email shadow comparison on aligned configs, and the 0064 migration.
+// email shadow comparison on aligned configs, and the 0065 migration.
 
 const NOW = Date.now()
 const migrations = import.meta.glob('../../../migrations/*.sql', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
@@ -383,7 +383,7 @@ describe('P4 email shadow comparison and mismatch review', () => {
   })
 })
 
-describe('P4 migration 0064', () => {
+describe('P4 migration 0065', () => {
   it('seeds the telegram producer modes as shadow and drops the dead digest table', async () => {
     const db = env.DB
     const modes = await db.prepare('SELECT event_key, channel_id, mode FROM notification_producer_modes ORDER BY event_key, channel_id').all()

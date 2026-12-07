@@ -7,7 +7,7 @@
 
 | 旧事件 / 旧 item | 旧位置 | 新事件 ID | 状态 | 终版说明 |
 |---|---|---|---|---|
-| `plan.created`（live） | `shared/notification-events.ts:19` | `plan.created` | 🔁 | ID 不变；旧 0045 Telegram 链路接入生产者开关（0064 种子 shadow，P4），unified 时走 `emitNotification({recipients:[{type:'admins'}]})` |
+| `plan.created`（live） | `shared/notification-events.ts:19` | `plan.created` | 🔁 | ID 不变；旧 0045 Telegram 链路接入生产者开关（0065 种子 shadow，P4），unified 时走 `emitNotification({recipients:[{type:'admins'}]})` |
 | `user.registered`（live） | `shared/notification-events.ts:17` | `user.registered` | 🔁 | 同上；`registrationMethod` 进 payload |
 | `user_plan.assigned` / `user_plan.redeemed` / `user_plan.revoked` | `user-settings-registry.ts` + `user-mail.ts` | 同名 | 🔁 | P2 接入生产者开关（email）；P3 起支持 telegram；旧入队按模式跳过，无双发 |
 | `user_plan.expiring` | 定时扫描 `user-mail.ts:155` | `user_plan.expiring` | 🔁 | P2 接入生产者开关；unified 时由扫描直接 emit（幂等键 `nc-user-mail:user_plan.expiring:{id}:{expiresAt}`） |
@@ -59,7 +59,7 @@
 
 | 旧表 | 新表 / 处理 | 状态 | 说明 |
 |---|---|---|---|
-| `notification_digest_batches` | 迁移 0064 `DROP TABLE` | 🗑 | P0 实查死表（建表起零代码读写，全库 grep 仅 0045 建表与 0064 清理）；down 脚本按 0045 原样可恢复 |
+| `notification_digest_batches` | 迁移 0065 `DROP TABLE` | 🗑 | P0 实查死表（建表起零代码读写，全库 grep 仅 0045 建表与 0065 清理）；down 脚本按 0045 原样可恢复 |
 | `notification_connections/targets/rules`（0045 三表） | 保留，无自动迁移 | 🔁 | 旧 targets 只有 chat 地址、无用户身份，无法映射到统一中心的 per-user 模型；unified 后管理员改走 P3 绑定流程（`notification_telegram_bindings`）。旧配置 UI 嵌入「高级设置」页 |
 | `notification_outbox` | 保留在原表 | 🔁 | 旧 Telegram 投递历史；收件人模型（target）与统一投递（user）不同构，不归档进 `notification_deliveries`；清理随旧链路退役（P5） |
 | `user_mail_outbox` | 终态行已归档为统一投递记录（0062，幂等键 `legacy-user-mail:<id>`） | 🔁 | pending/sending 行由旧消费者按 24h 窗口收敛；表保留 |
@@ -71,5 +71,5 @@
 
 ## 6. P4 实际清理与保留清单
 
-- 已清理：`notification_digest_batches`（0064 DROP + down 可恢复）；无引用的死代码 `src/features/user/mail-preferences.tsx`（P2 起被统一偏好页取代，全仓无 import）。
+- 已清理：`notification_digest_batches`（0065 DROP + down 可恢复）；无引用的死代码 `src/features/user/mail-preferences.tsx`（P2 起被统一偏好页取代，全仓无 import）。
 - 明确不清理（未验证完 / 生产依赖）：8 处旧发送入口、旧 0045 三表与配置 UI、旧设置 key、旧偏好/模板/Outbox 表——生产尚未切换 unified（cron trigger 待 Roye 决定，见 `p4-switch-runbook.md` §5），旧链路仍是唯一真实发送方与回滚路径。退役清单移交 P5。
