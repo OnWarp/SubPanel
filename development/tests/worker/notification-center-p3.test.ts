@@ -252,6 +252,10 @@ describe('notification center P3: telegram channel', () => {
     const issue = await (await asMember.bindToken()).json<{ token: string }>()
     await webhook(startUpdate(20, 4242, issue.token))
 
+    // Optional combinations deliver only once the user opts in (default off).
+    expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'telegram', mode: 'opt_in' })).status).toBe(200)
+    expect((await asMember.setPreference({ eventId: 'user_plan.redeemed', channelId: 'telegram', mode: 'opt_in' })).status).toBe(200)
+
     // Emit fans out a telegram delivery for the bound user.
     const emitted = await emitNotification(env, {
       eventKey: 'user_plan.assigned', idempotencyKey: 'tg-1', payload: planPayload,
@@ -307,6 +311,8 @@ describe('notification center P3: telegram channel', () => {
     // Bind, emit (queued), then unbind -> pending cancelled.
     const issue = await (await asMember.bindToken()).json<{ token: string }>()
     await webhook(startUpdate(30, 5555, issue.token))
+    // Optional combinations deliver only once the user opts in (default off).
+    expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'telegram', mode: 'opt_in' })).status).toBe(200)
     await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tg-unbind', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     expect((await tgDeliveries(`AND d.status='queued'`)).length).toBe(1)
     const unbindResponse = await asMember.unbind()
@@ -326,12 +332,13 @@ describe('notification center P3: telegram channel', () => {
     const prefs = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string; canEdit: boolean; effective: string }> }>()
     const tg = prefs.items.filter(i => i.channelId === 'telegram')
     expect(tg.length).toBeGreaterThan(0)
-    expect(tg.every(i => i.canEdit && i.effective === 'on')).toBe(true)
+    // Optional combinations default off: no preference row means off until the user opts in.
+    expect(tg.every(i => i.canEdit && i.effective === 'off')).toBe(true)
     expect(tg.map(i => i.eventId)).toContain('user_plan.assigned')
     // User can opt out of a telegram combo.
     expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'telegram', mode: 'opt_out' })).status).toBe(200)
     // Admin disabled: hidden from the matrix and the write path refuses.
-    await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'telegram', mode: 'disabled' })
+    expect((await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'telegram', priority: 'disabled' })).status).toBe(200)
     const after = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string }> }>()
     expect(after.items.find(i => i.eventId === 'user_plan.assigned' && i.channelId === 'telegram')).toBeUndefined()
     expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'telegram', mode: 'opt_in' })).status).toBe(409)
