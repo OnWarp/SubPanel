@@ -45,8 +45,12 @@ export const noStore: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 }
 
+// External webhook callers (Telegram) send no Origin header; the endpoint
+// authenticates with its own secret token instead.
+const ORIGIN_EXEMPT_PATHS = new Set(['/api/telegram/webhook'])
+
 export const originGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!SAFE_METHODS.has(c.req.method)) {
+  if (!SAFE_METHODS.has(c.req.method) && !ORIGIN_EXEMPT_PATHS.has(c.req.path)) {
     const origin = c.req.header('Origin')
     if (!origin || origin !== new URL(c.req.url).origin) {
       throw apiError(403, 'ORIGIN_REQUIRED', '请求来源无效')

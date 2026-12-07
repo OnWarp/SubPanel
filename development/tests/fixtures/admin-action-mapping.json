@@ -789,6 +789,11 @@
       "action": "notification_center_delivery_retry"
     },
     {
+      "endpoint": "POST /api/admin/notifications/telegram/webhook",
+      "module": "邮件与通知",
+      "action": "notification_center_telegram_webhook_register"
+    },
+    {
       "endpoint": "POST /api/admin/notifications/templates/:eventId/preview",
       "module": "邮件与通知",
       "action": "notification_center_template_preview"

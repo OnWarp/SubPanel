@@ -171,7 +171,80 @@ function PoliciesTab() {
 }
 
 function channelLabel(channelId: string) {
-  return channelId === 'inapp' ? '站内' : channelId === 'email' ? '邮件' : channelId
+  return channelId === 'inapp' ? '站内' : channelId === 'email' ? '邮件' : channelId === 'telegram' ? 'Telegram' : channelId
+}
+
+function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSaved: () => void }) {
+  const [draft, setDraft] = useState({
+    botTokenRef: String(channel.config.botTokenRef ?? 'TELEGRAM_BOT_TOKEN'),
+    webhookSecretRef: String(channel.config.webhookSecretRef ?? 'TELEGRAM_WEBHOOK_SECRET'),
+    botUsername: String(channel.config.botUsername ?? ''),
+  })
+  const [saving, setSaving] = useState(false)
+  const [registering, setRegistering] = useState(false)
+  const toast = useToast()
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await api(`${root}/channels/telegram`, {
+        method: 'PATCH',
+        body: jsonBody({
+          config: {
+            botTokenRef: draft.botTokenRef.trim(),
+            webhookSecretRef: draft.webhookSecretRef.trim(),
+            ...(draft.botUsername.trim() ? { botUsername: draft.botUsername.trim().replace(/^@/, '') } : {}),
+          },
+        }),
+      })
+      toast.notify('Telegram 渠道配置已保存（仅保存 secret 引用名，密钥本身不入库）')
+      onSaved()
+    } catch (cause) {
+      toast.notifyError(failure(cause, '保存 Telegram 配置失败'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const register = async () => {
+    setRegistering(true)
+    try {
+      const result = await api<{ ok: boolean; detail: string | null }>(`${root}/telegram/webhook`, { method: 'POST', body: jsonBody({}) })
+      if (result.ok) toast.notify('Webhook 已向 Telegram 注册')
+      else toast.notifyError(result.detail ?? 'Webhook 注册失败')
+    } catch (cause) {
+      toast.notifyError(failure(cause, 'Webhook 注册失败'))
+    } finally {
+      setRegistering(false)
+    }
+  }
+
+  return <>
+    <p className="sys-hint">
+      一个站点一个 Bot：用户通过 Bot 的 /start 绑定链接绑定账号。Bot Token 与 Webhook Secret 保存为 Worker secret（如 TELEGRAM_BOT_TOKEN、TELEGRAM_WEBHOOK_SECRET），此处只填写引用名，密钥不会入库、不会进入前端或日志。
+    </p>
+    <FormField label="Bot Token 的 secret 引用名" htmlFor="tg-bot-token-ref">
+      <Input id="tg-bot-token-ref" value={draft.botTokenRef} disabled={saving}
+        onChange={e => setDraft(current => ({ ...current, botTokenRef: e.currentTarget.value }))} />
+    </FormField>
+    <FormField label="Webhook Secret 的 secret 引用名" htmlFor="tg-webhook-secret-ref">
+      <Input id="tg-webhook-secret-ref" value={draft.webhookSecretRef} disabled={saving}
+        onChange={e => setDraft(current => ({ ...current, webhookSecretRef: e.currentTarget.value }))} />
+    </FormField>
+    <FormField label="Bot 用户名（用于生成绑定链接，可选）" htmlFor="tg-bot-username">
+      <Input id="tg-bot-username" value={draft.botUsername} placeholder="your_site_bot" disabled={saving}
+        onChange={e => setDraft(current => ({ ...current, botUsername: e.currentTarget.value }))} />
+    </FormField>
+    <div className="sys-test-row">
+      <Button variant="primary" loading={saving} onClick={() => { void save() }}>保存配置</Button>
+      <Button variant="secondary" loading={registering}
+        disabled={!channel.enabled}
+        onClick={() => { void register() }}>
+        注册 Webhook（setWebhook）
+      </Button>
+    </div>
+    {!channel.enabled ? <StatusMessage tone="warning">启用渠道并完成配置后，才能注册 Webhook</StatusMessage> : null}
+  </>
 }
 
 function ChannelsTab() {
@@ -225,10 +298,12 @@ function ChannelsTab() {
           启用渠道
         </label>
         {channel.configProblems.length ? <StatusMessage tone="warning">{channel.configProblems.join('；')}</StatusMessage> : null}
+        {channel.id === 'telegram' ? <TelegramChannelForm channel={channel} onSaved={reload} /> : null}
         {channel.capabilities.test ? (
           <div className="sys-test-row">
-            <FormField label="测试收件地址" htmlFor={`channel-test-${channel.id}`}>
-              <Input id={`channel-test-${channel.id}`} type="email" placeholder="you@example.com"
+            <FormField label={channel.id === 'telegram' ? '测试 chat_id' : '测试收件地址'} htmlFor={`channel-test-${channel.id}`}>
+              <Input id={`channel-test-${channel.id}`} type={channel.id === 'telegram' ? 'text' : 'email'}
+                placeholder={channel.id === 'telegram' ? '123456789' : 'you@example.com'}
                 value={testTo[channel.id] ?? ''} disabled={testing === channel.id}
                 onChange={e => setTestTo(current => ({ ...current, [channel.id]: e.currentTarget.value }))} />
             </FormField>
@@ -474,6 +549,7 @@ function DeliveriesTab() {
               <option value="">全部</option>
               <option value="inapp">站内</option>
               <option value="email">邮件</option>
+              <option value="telegram">Telegram</option>
             </FormSelect>
           </FormField>
         </div>}

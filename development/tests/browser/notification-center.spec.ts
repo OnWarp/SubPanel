@@ -117,3 +117,71 @@ test('user notification preferences show bindings, the allowed matrix, language 
   await reminder.check()
   await expect(reminder).toBeChecked()
 })
+
+test('telegram channel: admin config form, bind-link flow through the webhook and unbind', async ({ page, baseURL }) => {
+  await ensureAdmin(page.request, baseURL!)
+  const headers = { origin: baseURL! }
+  const adminApi = async (path: string, data: unknown, method = 'POST') =>
+    page.request.fetch(`/api/admin${path}`, {
+      headers: { ...headers, 'content-type': 'application/json' },
+      method, data: data === undefined ? undefined : JSON.stringify(data),
+    })
+
+  // Admin configures the telegram channel: secret reference names only.
+  const saved = await adminApi('/notifications/channels/telegram', {
+    enabled: true,
+    config: { botTokenRef: 'TELEGRAM_BOT_TOKEN', webhookSecretRef: 'TELEGRAM_WEBHOOK_SECRET', botUsername: 'site_bot' },
+  }, 'PATCH')
+  expect(saved.status(), await saved.text()).toBe(200)
+
+  // The channels tab shows the Telegram form and the webhook register button.
+  await page.goto('/notifications/channels')
+  const tgGroup = page.getByRole('region', { name: /Telegram（telegram）/ })
+  await expect(tgGroup.getByLabel('Bot Token 的 secret 引用名')).toHaveValue('TELEGRAM_BOT_TOKEN')
+  await expect(tgGroup.getByLabel('Webhook Secret 的 secret 引用名')).toHaveValue('TELEGRAM_WEBHOOK_SECRET')
+  await expect(tgGroup.getByRole('button', { name: '注册 Webhook（setWebhook）' })).toBeVisible()
+
+  // Register a member and open the preference page.
+  await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
+  const invite = await (await adminApi('/invites', {})).json() as { invite: { code: string } }
+  const registered = await page.request.post('/api/register', {
+    headers,
+    data: { username: 'tgmember', password: userPassword, email: 'tgmember@example.com', inviteCode: invite.invite.code },
+  })
+  expect(registered.ok()).toBe(true)
+  await page.goto('/me/notifications')
+  await expect(page.getByText('Telegram：未绑定')).toBeVisible()
+
+  // Generate the bind link (short-lived, one-time, deep link with the token).
+  await page.getByRole('button', { name: '生成绑定链接' }).click()
+  const link = page.getByRole('link', { name: /t\.me\/site_bot\?start=/ })
+  await expect(link).toBeVisible()
+  const token = new URL(await link.getAttribute('href')!).searchParams.get('start')!
+  expect(token).toMatch(/^[0-9a-f]{64}$/u)
+
+  // The webhook rejects a wrong secret and dedupes by update_id.
+  const webhook = (body: unknown, secret: string | null) => page.request.post('/api/telegram/webhook', {
+    headers: secret ? { 'X-Telegram-Bot-Api-Secret-Token': secret } : {},
+    data: body,
+  })
+  const update = (id: number, chatId: number, text: string) => ({
+    update_id: id,
+    message: { chat: { id: chatId, type: 'private' }, from: { username: 'tguser', first_name: 'TG' }, text },
+  })
+  expect((await webhook(update(1, 424242, `/start ${token}`), 'wrong-secret')).status()).toBe(401)
+
+  // /start with the token binds the Telegram identity to the member account.
+  const bound = await webhook(update(2, 424242, `/start ${token}`), process.env.TELEGRAM_WEBHOOK_SECRET!)
+  expect(bound.status()).toBe(200)
+  expect(await bound.json()).toMatchObject({ ok: true, bound: true })
+  // Replaying the same update is deduped; the token is single-use.
+  expect((await (await webhook(update(2, 424242, `/start ${token}`), process.env.TELEGRAM_WEBHOOK_SECRET!)).json()).duplicate).toBe(true)
+  expect((await (await webhook(update(3, 424243, `/start ${token}`), process.env.TELEGRAM_WEBHOOK_SECRET!)).json()).reason).toBe('used')
+
+  // The preference page now shows the binding; unbind removes it.
+  await page.reload()
+  await expect(page.getByText('Telegram：已绑定 @tguser')).toBeVisible()
+  await page.getByRole('button', { name: '解绑' }).click()
+  await expect(page.getByText('已解绑')).toBeVisible()
+  await expect(page.getByText('Telegram：未绑定')).toBeVisible()
+})

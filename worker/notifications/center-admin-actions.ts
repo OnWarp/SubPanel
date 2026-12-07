@@ -7,6 +7,9 @@ import { listPolicies, setAdminPolicy } from './core/policy.js'
 import { DEFAULT_LOCALE, listTemplates, renderTemplateText, resetTemplate, saveTemplateVersion, TemplateValidationError, validateTemplateDraft, type TemplateDraft } from './core/templates.js'
 import { retryDelivery } from './core/delivery.js'
 import { listProducerModes, listRecentShadowMismatches, producerModes, readProducerMode, type ProducerMode } from './core/producer-switch.js'
+import {
+  callTelegramBotApi, parseTelegramConfig, resolveTelegramBotToken, resolveTelegramWebhookSecret,
+} from './core/telegram-provider.js'
 
 // Unified notification center admin operations (P1 core). Registered in the
 // shared Admin Action Registry, so they are also exposed as MCP tools; the
@@ -356,6 +359,39 @@ export const centerProducerModeUpdate = defineAdminAction({
     ])
     const mode = await readProducerMode(context.env.DB, input.eventKey, input.channelId)
     return { eventKey: input.eventKey, channelId: input.channelId, mode }
+  },
+})
+
+export const centerTelegramWebhookRegister = defineAdminAction({
+  id: 'notification_center_telegram_webhook_register',
+  title: '注册 Telegram Webhook',
+  description: '用已配置的 Bot Token 调用 setWebhook，把站点 /api/telegram/webhook 地址注册到 Telegram；secret 走 Worker secret 引用，不落库不进日志',
+  permission: 'notifications.channels.write', risk: 'write', retry: 'safe',
+  input: z.strictObject({ webhookUrl: z.string().url().max(512) }),
+  output: z.strictObject({ ok: z.boolean(), detail: z.string().nullable() }),
+  async handler(context, input) {
+    const row = await context.env.DB.prepare(`SELECT config, enabled FROM notification_channels WHERE id='telegram'`)
+      .first<{ config: string; enabled: number }>()
+    if (!row) throw channelNotFound()
+    const config = parseTelegramConfig((() => { try { return JSON.parse(row.config || '{}') } catch { return {} } })())
+    const token = resolveTelegramBotToken(context.env, config)
+    const secret = resolveTelegramWebhookSecret(context.env, config)
+    if (!token || !secret) {
+      throw apiError(409, 'CHANNEL_UNCONFIGURED', '请先完成 Telegram 渠道配置（Bot Token 与 Webhook Secret 的 Worker secret 均已设置）')
+    }
+    // Both secrets are passed to Telegram over HTTPS only; neither is stored,
+    // logged or returned.
+    const result = await callTelegramBotApi(token, 'setWebhook', {
+      url: input.webhookUrl,
+      secret_token: secret,
+      allowed_updates: ['message'],
+      drop_pending_updates: false,
+    })
+    if (result.httpStatus === 200 && result.data?.ok === true) {
+      await audit(context, 'notification_center_telegram_webhook_register', 'telegram').run()
+      return { ok: true, detail: null }
+    }
+    return { ok: false, detail: result.data?.description ?? `setWebhook failed (http ${result.httpStatus})` }
   },
 })
 

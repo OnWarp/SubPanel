@@ -7,6 +7,7 @@ import { FormSelect } from '../../ui/Controls'
 import { LoadingState } from '../../ui/LoadingState'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
+import { useToast } from '../../ui/Toast'
 
 // User notification preferences (P2, plan §6): channel binding status on
 // top, the administrator-allowed event × channel matrix below, the
@@ -27,9 +28,85 @@ type PreferenceItem = {
 }
 type InboxItem = { id: string; title: string; body: string; created_at: number; read: 0 | 1 }
 
-const channelLabels: Record<string, string> = { inapp: '站内', email: '邮件' }
+const channelLabels: Record<string, string> = { inapp: '站内', email: '邮件', telegram: 'Telegram' }
 function failure(cause: unknown, fallback: string) {
   return cause instanceof ApiClientError ? cause.message : fallback
+}
+
+type TelegramBinding = { bound: boolean; chatId: string | null; username: string | null; boundAt: string | null }
+
+// Telegram channel binding (P3, plan §10): the user generates a short-lived
+// one-time bind link, sends it to the site Bot (/start <token>), and the
+// webhook binds the chat. Unbind cancels all pending Telegram deliveries.
+function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChanged: () => void }) {
+  const [detail, setDetail] = useState<TelegramBinding>()
+  const [link, setLink] = useState<{ url: string | null; expiresAt: number }>()
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const toast = useToast()
+
+  const load = useCallback(async () => {
+    try {
+      setDetail(await api<TelegramBinding>(`${root}/telegram/binding`))
+    } catch (cause) {
+      setError(failure(cause, '加载 Telegram 绑定状态失败'))
+    }
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const generate = async () => {
+    setBusy('bind')
+    setError('')
+    try {
+      const result = await api<{ token: string; expiresAt: number; url: string | null }>(`${root}/telegram/bind-token`, {
+        method: 'POST', body: jsonBody({}),
+      })
+      setLink({ url: result.url, expiresAt: result.expiresAt })
+      toast.notify('绑定链接已生成，10 分钟内有效且只能使用一次')
+    } catch (cause) {
+      setError(failure(cause, '生成绑定链接失败'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const unbind = async () => {
+    setBusy('unbind')
+    setError('')
+    try {
+      const result = await api<{ ok: boolean; cancelled: number }>(`${root}/telegram/unbind`, { method: 'POST', body: jsonBody({}) })
+      toast.notify(result.cancelled > 0 ? `已解绑，并取消 ${result.cancelled} 条待发送的 Telegram 通知` : '已解绑')
+      setLink(undefined)
+      await load()
+      onChanged()
+    } catch (cause) {
+      setError(failure(cause, '解绑失败'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const bound = detail?.bound ?? binding.bound
+  return <div key="telegram" className="profile-hint">
+    <p>
+      Telegram：{bound
+        ? `已绑定${detail?.username ? ` @${detail.username}` : ''}（chat ${detail?.chatId ?? binding.address}）`
+        : '未绑定（站内通知不受影响）'}
+      {!binding.enabled ? '（管理员未启用该渠道）' : ''}
+    </p>
+    {link ? (
+      <p role="status">
+        绑定链接（10 分钟内有效、一次性）：
+        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">{link.url}</a> : '请将 /start 后的令牌发送给站点 Bot'}
+        <br />过期时间：{new Date(link.expiresAt).toLocaleString()}
+      </p>
+    ) : null}
+    <div className="sys-test-row">
+      <Button variant="secondary" loading={busy === 'bind'} disabled={busy !== ''} onClick={() => { void generate() }}>生成绑定链接</Button>
+      {bound ? <Button variant="ghost" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
+    </div>
+    {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+  </div>
 }
 
 export function NotificationPreferences() {
@@ -116,15 +193,17 @@ export function NotificationPreferences() {
 
   return <>
     <h3>渠道绑定状态</h3>
-    {bindings.map(binding => (
-      <p key={binding.channelId} className="profile-hint">
-        {channelLabels[binding.channelId] ?? binding.channelId}：
-        {binding.channelId === 'inapp'
-          ? '站内收件箱始终可用'
-          : binding.bound ? `已绑定 ${binding.address}` : '未绑定（站内通知不受影响）'}
-        {!binding.enabled ? '（管理员未启用该渠道）' : ''}
-      </p>
-    ))}
+    {bindings.map(binding => binding.channelId === 'telegram'
+      ? <TelegramBindingPanel key={binding.channelId} binding={binding} onChanged={load} />
+      : (
+        <p key={binding.channelId} className="profile-hint">
+          {channelLabels[binding.channelId] ?? binding.channelId}：
+          {binding.channelId === 'inapp'
+            ? '站内收件箱始终可用'
+            : binding.bound ? `已绑定 ${binding.address}` : '未绑定（站内通知不受影响）'}
+          {!binding.enabled ? '（管理员未启用该渠道）' : ''}
+        </p>
+      ))}
     <h3>通知偏好</h3>
     {items.length === 0 ? <p className="profile-hint">管理员未开放任何通知项</p> : null}
     {items.map(item => {

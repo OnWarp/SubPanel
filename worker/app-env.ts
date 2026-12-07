@@ -24,6 +24,10 @@ declare global {
     RESEND_API_KEY?: string
     SMTP_URL?: string
     MAIL_FROM?: string
+    // Telegram (P3): referenced by name from the telegram channel config;
+    // values never enter D1, logs or API responses.
+    TELEGRAM_BOT_TOKEN?: string
+    TELEGRAM_WEBHOOK_SECRET?: string
   }
 
   namespace Cloudflare {
@@ -40,6 +44,8 @@ declare global {
       RESEND_API_KEY?: string
       SMTP_URL?: string
       MAIL_FROM?: string
+      TELEGRAM_BOT_TOKEN?: string
+      TELEGRAM_WEBHOOK_SECRET?: string
     }
   }
 }

@@ -13,9 +13,10 @@ import { NOTIFICATION_LOCALES, readUserLocale, saveUserLocale } from './locales.
 import {
   centerChannelTest, centerChannelUpdate, centerChannelsList, centerDeliveriesList, centerDeliveryRetry,
   centerEventsList, centerPoliciesList, centerPoliciesUpdate, centerProducerModeUpdate, centerProducerModesList,
-  centerShadowMismatches, centerTemplatePreview, centerTemplateReset,
+  centerShadowMismatches, centerTelegramWebhookRegister, centerTemplatePreview, centerTemplateReset,
   centerTemplatesList, centerTemplateUpdate,
 } from '../center-admin-actions.js'
+import { buildBindUrl, getTelegramBinding, issueBindToken, unbindTelegram } from '../telegram-binding.js'
 
 // HTTP surface of the unified notification center (P1). Admin routes sit
 // under /api/admin/notifications and execute through the shared Admin Action
@@ -68,6 +69,9 @@ export function createNotificationCenterRoutes() {
     mode: z.enum(['legacy', 'shadow', 'unified']),
   })))))
   routes.get(`${root}/shadow/mismatches`, async c => c.json(await executeWebAction(c, centerShadowMismatches, {})))
+  routes.post(`${root}/telegram/webhook`, async c => c.json(await executeWebAction(c, centerTelegramWebhookRegister, {
+    webhookUrl: `${new URL(c.req.url).origin}/api/telegram/webhook`,
+  })))
   return routes
 }
 
@@ -103,6 +107,35 @@ export function createNotificationUserRoutes() {
       })
     }
     return c.json({ items })
+  })
+
+  // Telegram binding (plan §10): the binding status is exposed both through
+  // the generic /bindings list (via the provider's resolveRecipient) and this
+  // dedicated endpoint, which the preference page uses for bind/unbind.
+  routes.get('/telegram/binding', async c => {
+    const binding = await getTelegramBinding(c.env.DB, c.get('principal').id)
+    return c.json({
+      bound: Boolean(binding),
+      chatId: binding?.chat_id ?? null,
+      username: binding?.username ?? null,
+      boundAt: binding?.bound_at ?? null,
+    })
+  })
+
+  // Issue a short-lived, one-time bind token. The raw token is returned once
+  // here and only its hash is stored; the deep link is built from the
+  // configured Bot username when available.
+  routes.post('/telegram/bind-token', async c => {
+    const userId = c.get('principal').id
+    const issued = await issueBindToken(c.env.DB, userId)
+    const url = await buildBindUrl(c.env.DB, c.env, issued.token)
+    return c.json({ token: issued.token, expiresAt: issued.expiresAt, url })
+  })
+
+  // Unbind: removes the binding and cancels every pending Telegram delivery.
+  routes.post('/telegram/unbind', async c => {
+    const cancelled = await unbindTelegram(c.env.DB, c.get('principal').id)
+    return c.json({ ok: true, cancelled })
   })
 
   // Notification locale preference for template resolution (plan §6).

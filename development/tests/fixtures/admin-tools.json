@@ -5853,6 +5853,49 @@
     }
   },
   {
+    "id": "notification_center_telegram_webhook_register",
+    "title": "注册 Telegram Webhook",
+    "description": "用已配置的 Bot Token 调用 setWebhook，把站点 /api/telegram/webhook 地址注册到 Telegram；secret 走 Worker secret 引用，不落库不进日志",
+    "permission": "notifications.channels.write",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "format": "uri"
+        }
+      },
+      "required": [
+        "webhookUrl"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "detail"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "notification_center_template_preview",
     "title": "预览事件模板",
     "description": "用示例变量渲染模板草稿，并报告校验问题",
