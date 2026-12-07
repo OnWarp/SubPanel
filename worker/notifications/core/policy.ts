@@ -9,7 +9,7 @@ import type { NotificationEventDefinition, PolicyPriority } from './registry.js'
 // also makes the user API refuse changes and stops queued deliveries.
 //
 // notification_policies keeps a mirrored legacy `mode` column as the rollback
-// backup (0063); the code reads and writes `priority` only.
+// backup (0064); the code reads and writes `priority` only.
 
 export type PolicyDecision = {
   deliver: boolean

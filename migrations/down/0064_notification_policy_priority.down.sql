@@ -1,7 +1,7 @@
--- Down migration for 0063_notification_policy_priority.sql.
+-- Down migration for 0064_notification_policy_priority.sql.
 -- Restores the four-mode `mode` column as the source of truth. Original rows
 -- keep their pre-migration mode values (the migration never modified them);
--- rows written after 0063 carry the mirrored mode (optional -> opt_out), so
+-- rows written after 0064 carry the mirrored mode (optional -> opt_out), so
 -- no data is lost. `priority` is dropped along with its column.
 
 CREATE TABLE notification_policies_p2 (

@@ -14,14 +14,14 @@
 
 后端解析（`worker/notifications/core/policy.ts` `resolvePolicy`）：渠道全局关闭 → 拒绝；`required` → 直接投递；`optional` → 查 `notification_preferences`，`opt_in` 行投递、无行或 `opt_out` 行拒绝；`disabled` → 拒绝。管理员将一格设为停用时立即取消该组合的待投递任务；用户 API 无法绕过必达的锁定（409）与停用的隐藏（列表不返回、写入 409）。
 
-## 四档 → 三档映射（0063 迁移执行）
+## 四档 → 三档映射（0064 迁移执行）
 
 - `disabled` → `disabled`
 - `required` → `required`
 - `opt_in` → `optional`
 - `opt_out` → `optional`
 
-实现（`migrations/0063_notification_policy_priority.sql`）：`notification_policies` 重建为带 `priority` 列的表；原 `mode` 列保留为废弃的回滚备份（新写入按 `optional → opt_out`、`required → required`、`disabled → disabled` 镜像，见 `legacyModeMirror`），与 0062「旧表不动作回滚备份」纪律一致，P4 清理时再删。迁移可重跑：重跑对同一组行产出相同结果。
+实现（`migrations/0064_notification_policy_priority.sql`）：`notification_policies` 重建为带 `priority` 列的表；原 `mode` 列保留为废弃的回滚备份（新写入按 `optional → opt_out`、`required → required`、`disabled → disabled` 镜像，见 `legacyModeMirror`），与 0062「旧表不动作回滚备份」纪律一致，P4 清理时再删。迁移可重跑：重跑对同一组行产出相同结果。
 
 ## 用户偏好迁移
 

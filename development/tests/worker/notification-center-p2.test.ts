@@ -7,7 +7,7 @@ import { persistAccountsSnapshot, setUserEmail } from '../../../worker/accounts/
 import { emitNotification } from '../../../worker/notifications/core/service'
 import { processNotificationDeliveries } from '../../../worker/notifications/core/delivery'
 import { setAdminPolicy } from '../../../worker/notifications/core/policy'
-import policyPriorityDownSql from '../../../migrations/down/0063_notification_policy_priority.down.sql?raw'
+import policyPriorityDownSql from '../../../migrations/down/0064_notification_policy_priority.down.sql?raw'
 import { deliverUserMail, enqueueUserMail, saveUserMailOptOut } from '../../../worker/notifications/user-mail'
 import { expiryReminders } from '../../../worker/admin/service'
 import { emptyDatabase, orderedMigrationQueries } from './d1'
@@ -386,10 +386,10 @@ describe('notification center P2 data migration', () => {
     expect(counts).toEqual({ prefs: 2, archived: 1, imported: 2 })
   })
 
-  it('migrates the four-mode policy matrix onto three priorities, idempotently and reversibly (0063)', async () => {
+  it('migrates the four-mode policy matrix onto three priorities, idempotently and reversibly (0064)', async () => {
     await emptyDatabase(env.DB)
-    const pre = migrationEntries.filter(entry => entry.name < '0063_notification_policy_priority.sql')
-    const p3 = migrationEntries.filter(entry => entry.name === '0063_notification_policy_priority.sql')
+    const pre = migrationEntries.filter(entry => entry.name < '0064_notification_policy_priority.sql')
+    const priorityMig = migrationEntries.filter(entry => entry.name === '0064_notification_policy_priority.sql')
     await applyD1Migrations(env.DB, pre)
     // Cover every mapping branch on top of the seeded opt_out rows.
     await env.DB.prepare(`UPDATE notification_policies SET mode='opt_in' WHERE event_id='user_plan.revoked' AND channel_id='inapp'`).run()
@@ -399,7 +399,7 @@ describe('notification center P2 data migration', () => {
     await env.DB.prepare(`INSERT INTO notification_preferences (user_id, event_id, channel_id, mode, updated_at)
       VALUES ('usr_mig', 'user_plan.assigned', 'email', 'opt_out', ?)`).bind(NOW).run()
 
-    await applyD1Migrations(env.DB, p3)
+    await applyD1Migrations(env.DB, priorityMig)
     const priorityOf = async (eventId: string, channelId: string) =>
       (await env.DB.prepare('SELECT mode, priority FROM notification_policies WHERE event_id=? AND channel_id=?')
         .bind(eventId, channelId).first<{ mode: string; priority: string }>())!
@@ -418,8 +418,8 @@ describe('notification center P2 data migration', () => {
     await setAdminPolicy(env.DB, 'user_plan.redeemed', 'inapp', 'required', NOW)
     expect(await priorityOf('user_plan.redeemed', 'inapp')).toMatchObject({ mode: 'required', priority: 'required' })
 
-    // Re-applying 0063 changes nothing (idempotent).
-    await applyD1Migrations(env.DB, p3)
+    // Re-applying 0064 changes nothing (idempotent).
+    await applyD1Migrations(env.DB, priorityMig)
     expect(await priorityOf('user_plan.revoked', 'inapp')).toMatchObject({ mode: 'opt_in', priority: 'optional' })
     expect(await priorityOf('user_plan.redeemed', 'inapp')).toMatchObject({ mode: 'required', priority: 'required' })
 

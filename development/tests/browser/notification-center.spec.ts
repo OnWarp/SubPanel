@@ -38,6 +38,15 @@ test('notification center exposes the five tabs, the policy matrix, template val
   await page.getByRole('option', { name: '停用', exact: true }).click()
   await expect(page.getByText('通知策略已更新')).toBeVisible()
 
+  // The Telegram column uses the same three-priority selector.
+  const assignedTelegram = page.getByLabel('发放套餐 Telegram 优先级')
+  await expect(assignedTelegram).toContainText('普通')
+  await assignedTelegram.click()
+  for (const option of ['必达', '普通', '停用']) {
+    await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+
   // Channels: the email channel starts disabled with a config problem; the
   // test button waits for both an enabled channel and an address.
   await page.getByRole('link', { name: '通知渠道', exact: true }).click()
