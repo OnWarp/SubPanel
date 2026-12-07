@@ -1,6 +1,7 @@
 import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
 import userMailSql from '../../../migrations/0059_user_mail.sql?raw'
 import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_snapshots.sql?raw'
+import notificationCenterSql from '../../../migrations/0061_notification_center.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -95,6 +96,16 @@ export const D1_TABLES = [
   'node_raw_variants',
   'nodes',
   'notices',
+  'notification_bindings',
+  'notification_channels',
+  'notification_deliveries',
+  'notification_delivery_attempts',
+  'notification_events',
+  'notification_policies',
+  'notification_preferences',
+  'notification_read_states',
+  'notification_templates',
+  'notifications',
   'panel_domains',
   'permission_defaults',
   'plan_groups',
@@ -424,6 +435,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     ] },
     { name: '0059_user_mail.sql', queries: splitSqlStatements(userMailSql) },
     { name: '0060_user_settings_snapshots.sql', queries: splitSqlStatements(userSettingsSnapshotsSql) },
+    { name: '0061_notification_center.sql', queries: splitSqlStatements(notificationCenterSql) },
   ])
 }
 

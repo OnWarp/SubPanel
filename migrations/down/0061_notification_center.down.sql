@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS notification_read_states;
+DROP TABLE IF EXISTS notification_delivery_attempts;
+DROP TABLE IF EXISTS notification_deliveries;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS notification_events;
+DROP TABLE IF EXISTS notification_bindings;
+DROP TABLE IF EXISTS notification_preferences;
+DROP TABLE IF EXISTS notification_templates;
+DROP TABLE IF EXISTS notification_policies;
+DROP TABLE IF EXISTS notification_channels;

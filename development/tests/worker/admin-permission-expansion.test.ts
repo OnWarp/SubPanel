@@ -48,6 +48,18 @@ const expanded = [
   ['notices_list', 'content.notices.read', 'read', 'safe'],
   ['notices_update', 'content.notices.write', 'write', 'safe'],
   ['notification_target_verify_or_test', 'notifications.targets.verify_or_test', 'write', 'idempotency_key'],
+  ['notification_center_channel_test', 'notifications.channels.test', 'write', 'safe'],
+  ['notification_center_channel_update', 'notifications.channels.write', 'write', 'safe'],
+  ['notification_center_channels_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_deliveries_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_delivery_retry', 'notifications.deliveries.retry', 'write', 'safe'],
+  ['notification_center_events_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_policies_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_policies_update', 'notifications.policies.write', 'write', 'safe'],
+  ['notification_center_template_preview', 'notifications.read', 'read', 'safe'],
+  ['notification_center_template_reset', 'notifications.templates.write', 'write', 'safe'],
+  ['notification_center_template_update', 'notifications.templates.write', 'write', 'safe'],
+  ['notification_center_templates_list', 'notifications.read', 'read', 'safe'],
   ['overview_list', 'overview.read', 'read', 'safe'],
   ['share_settings_list', 'shares.settings.read', 'read', 'safe'],
   ['share_settings_update', 'shares.settings.write', 'write', 'safe'],
@@ -104,7 +116,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(98)
+    expect(expanded).toHaveLength(110)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()
