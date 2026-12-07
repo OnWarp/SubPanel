@@ -191,6 +191,10 @@ describe('P4 MCP parity and secrets', () => {
     const db = env.DB
     // One unified delivery so the read-only client can read a real record.
     await setChannel('inapp', true)
+    // Priority model (0064): optional combos stay off until the user opts in, and
+    // the user-preferences API refuses admin-audience events (404 by design), so
+    // set this combo to required in the matrix for the delivery to be recorded.
+    expect((await send('/api/admin/notifications/policies', { eventId: 'plan.created', channelId: 'inapp', priority: 'required' }, 'PATCH')).status).toBe(200)
     await emitNotification(env, {
       eventKey: 'plan.created', idempotencyKey: `nc-p4-mcp:${crypto.randomUUID()}`,
       payload: { planId: crypto.randomUUID() }, recipients: [{ type: 'admins' }],
@@ -208,8 +212,8 @@ describe('P4 MCP parity and secrets', () => {
       expect(eventList.events.find(event => event.id === 'plan.created')!.supportedChannels).toContain('telegram')
 
       const policies = await client.callTool({ name: 'notification_center_policies_list', arguments: {} })
-      const policyList = policies.structuredContent as { policies: Array<{ eventId: string; channelId: string; mode: string }> }
-      expect(policyList.policies).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_out' }))
+      const policyList = policies.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }
+      expect(policyList.policies).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'optional' }))
 
       const deliveries = await client.callTool({ name: 'notification_center_deliveries_list', arguments: { pageSize: 10 } })
       const deliveryList = deliveries.structuredContent as { items: Array<{ channel_id: string; status: string }>; total: number }
@@ -218,9 +222,9 @@ describe('P4 MCP parity and secrets', () => {
 
       // The grant is read-only: a write tool is refused without side effects.
       const refused = await client.callTool({ name: 'notification_center_policies_update',
-        arguments: { eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'disabled' } })
+        arguments: { eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'disabled' } })
       expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('FORBIDDEN') }] })
-      expect((await db.prepare("SELECT mode FROM notification_policies WHERE event_id='user_plan.assigned' AND channel_id='inapp'").first())?.mode).toBe('opt_out')
+      expect((await db.prepare("SELECT priority FROM notification_policies WHERE event_id='user_plan.assigned' AND channel_id='inapp'").first())?.priority).toBe('optional')
     } finally {
       await client.close()
     }
@@ -279,6 +283,10 @@ describe('P4 telegram producer switch and rollback', () => {
     const db = env.DB
     await seedLegacyTelegramChain()
     await enableUnifiedTelegram()
+    // Priority model (0064): optional combos stay off until the user opts in, and
+    // the user-preferences API refuses admin-audience events (404 by design), so
+    // set this combo to required in the matrix for the unified decision to allow.
+    expect((await send('/api/admin/notifications/policies', { eventId: 'plan.created', channelId: 'telegram', priority: 'required' }, 'PATCH')).status).toBe(200)
 
     // Shadow: the legacy chain stays the only real sender; the unified
     // decision is recorded for comparison and matches on aligned configs.
@@ -348,6 +356,10 @@ describe('P4 email shadow comparison and mismatch review', () => {
       ('user_settings.user_mail_enabled', 'true', ?), ('user_settings.user_mail_items', ?, ?)
       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`)
       .bind(new Date().toISOString(), JSON.stringify(['user_plan.assigned']), new Date().toISOString()).run()
+    // Priority model (0064): optional combos stay off until the user opts in.
+    // The member has no login in this test, so seed the opt-in row directly
+    // (the user-facing API path is covered by the P2 setPreference tests).
+    await db.prepare('INSERT INTO notification_preferences (user_id, event_id, channel_id, mode, updated_at) VALUES (?, ?, ?, ?, ?)').bind(member.id, 'user_plan.assigned', 'email', 'opt_in', now).run()
 
     // Aligned configs: the legacy three-factor decision and the unified
     // policy matrix agree — zero mismatches (count and sample checks).

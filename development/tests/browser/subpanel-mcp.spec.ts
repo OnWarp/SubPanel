@@ -201,6 +201,12 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     // so the read-only client has a real delivery record to read.
     expect((await api('/api/admin/notifications/channels/inapp', 'PATCH', { enabled: true })).ok()).toBe(true)
     expect((await api('/api/admin/notifications/channels/telegram', 'PATCH', { enabled: true })).ok()).toBe(true)
+    // Priority model (0064): optional combos stay off until the user opts in, and
+    // the user-preferences API refuses admin-audience events (404 by design), so
+    // set the inapp combo to required in the matrix: the unified emit creates
+    // the delivery row on inapp (inbox address always resolves), while telegram
+    // needs a bound admin chat this scenario does not create.
+    expect((await api('/api/admin/notifications/policies', 'PATCH', { eventId: 'plan.created', channelId: 'inapp', priority: 'required' })).ok()).toBe(true)
     const switched = await api('/api/admin/notifications/producer-modes', 'PATCH',
       { eventKey: 'plan.created', channelId: 'telegram', mode: 'unified' })
     expect(switched.ok(), await switched.text()).toBe(true)
@@ -211,8 +217,8 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect((await reconnected.callTool({ name: 'notification_center_events_list', arguments: {} })).structuredContent)
       .toMatchObject({ events: expect.arrayContaining([expect.objectContaining({ id: 'plan.created' })]) })
     const policyRead = await reconnected.callTool({ name: 'notification_center_policies_list', arguments: {} })
-    expect((policyRead.structuredContent as { policies: Array<{ eventId: string; channelId: string; mode: string }> }).policies)
-      .toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_out' }))
+    expect((policyRead.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }).policies)
+      .toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'optional' }))
     const channelsRead = await reconnected.callTool({ name: 'notification_center_channels_list', arguments: {} })
     const channelsText = JSON.stringify(channelsRead.structuredContent)
     expect(channelsText).toContain('botTokenRef')
