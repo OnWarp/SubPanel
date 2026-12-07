@@ -36,6 +36,11 @@ const devVarGenerators = {
   SESSION_KEY: () => randomBytes(32).toString('base64url'),
   P5_REDEMPTION_FINGERPRINT_KEY: () => randomBytes(32).toString('base64url'),
   REDEMPTION_HMAC_KEYS: () => JSON.stringify({ active: 'v1', keys: { v1: randomBytes(32).toString('base64url') } }),
+  // P3 Telegram e2e: fake Bot token (never a real one) + random webhook secret
+  // so the local Worker can validate the channel config and the binding
+  // webhook end to end. Real sends are impossible with this token.
+  TELEGRAM_BOT_TOKEN: () => `123456789:AAE2e_test_${randomBytes(12).toString('base64url').replaceAll(/[^A-Za-z0-9_-]/gu, 'x')}`,
+  TELEGRAM_WEBHOOK_SECRET: () => randomBytes(24).toString('base64url'),
 }
 
 function ensureDevVars() {

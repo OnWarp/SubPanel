@@ -2,6 +2,7 @@ import { createMcpRoutes, mcpManagementRoutes } from './mcp/routes.js'
 import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
 import { createNotificationCenterRoutes, createNotificationUserRoutes } from './notifications/core/routes.js'
+import { createTelegramWebhookRoutes } from './notifications/telegram-webhook.js'
 import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
 import { adminManagementRoutes } from './admin/routes.js'
@@ -59,6 +60,11 @@ app.route('/', createMcpRoutes())
 app.use('*', maintenanceGate)
 
 app.get('/api/health', c => c.json({ ok: true }))
+
+// Telegram binding webhook (P3). Public and exempt from the Origin guard
+// (Telegram sends no Origin header); it authenticates via the secret token
+// header instead.
+app.route('/api/telegram', createTelegramWebhookRoutes())
 
 app.get('/robots.txt', async (c) => {
   const { indexingEnabled } = await new PublicSiteConfigService(c.env.DB).get()

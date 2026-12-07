@@ -30,7 +30,7 @@ const definitions: NotificationEventDefinition[] = [
     payloadSchema: planPayload,
     variables: ['time', 'planId', 'planName'],
     defaultTemplate: 'tpl_plan_created_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   registerNotificationEvent({
     id: 'user.registered',
@@ -44,7 +44,7 @@ const definitions: NotificationEventDefinition[] = [
     }),
     variables: ['time', 'username', 'registrationMethod'],
     defaultTemplate: 'tpl_user_registered_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   registerNotificationEvent({
     id: 'user_plan.assigned',
@@ -55,7 +55,7 @@ const definitions: NotificationEventDefinition[] = [
     payloadSchema: userPlanPayload,
     variables: ['time', 'planId', 'planName', 'expiresAt'],
     defaultTemplate: 'tpl_user_plan_assigned_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   registerNotificationEvent({
     id: 'user_plan.redeemed',
@@ -66,7 +66,7 @@ const definitions: NotificationEventDefinition[] = [
     payloadSchema: userPlanPayload,
     variables: ['time', 'planId', 'planName', 'expiresAt'],
     defaultTemplate: 'tpl_user_plan_redeemed_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   registerNotificationEvent({
     id: 'user_plan.revoked',
@@ -77,7 +77,7 @@ const definitions: NotificationEventDefinition[] = [
     payloadSchema: userPlanPayload,
     variables: ['time', 'planId', 'planName', 'expiresAt'],
     defaultTemplate: 'tpl_user_plan_revoked_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   registerNotificationEvent({
     id: 'user_plan.expiring',
@@ -88,7 +88,7 @@ const definitions: NotificationEventDefinition[] = [
     payloadSchema: userPlanPayload,
     variables: ['time', 'planId', 'planName', 'expiresAt'],
     defaultTemplate: 'tpl_user_plan_expiring_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   // Transactional mail: independent policy, exempt from user preferences.
   registerNotificationEvent({
@@ -139,7 +139,7 @@ const definitions: NotificationEventDefinition[] = [
     }),
     variables: ['time', 'username', 'plan', 'expiresAt', 'siteName'],
     defaultTemplate: 'tpl_subscription_expiring_main_zh_v1',
-    supportedChannels: ['inapp', 'email'],
+    supportedChannels: ['inapp', 'email', 'telegram'],
   }),
   // P2: hosts the migrated mail_templates('broadcast') key. Broadcast jobs
   // keep their own job structure (p0-legacy-mapping section 2.4); the event id
@@ -158,7 +158,7 @@ const definitions: NotificationEventDefinition[] = [
     }),
     variables: ['time', 'username', 'subject', 'body', 'siteName'],
     defaultTemplate: 'tpl_mail_broadcast_main_zh_v1',
-    supportedChannels: ['email'],
+    supportedChannels: ['email', 'telegram'],
   }),
 ]
 

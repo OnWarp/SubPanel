@@ -168,7 +168,7 @@ afterEach(() => {
 
 describe('unified notification center P1 core', () => {
   it('registers events and providers so they appear in the matrix without business-module changes', async () => {
-    expect(listChannelProviders().map(p => p.id).sort()).toEqual(['email', 'inapp', 'test'])
+    expect(listChannelProviders().map(p => p.id).sort()).toEqual(['email', 'inapp', 'telegram', 'test'])
     expect(getNotificationEvent('test.ping')?.title).toBe('测试事件')
     expect(listNotificationEvents().map(e => e.id)).toEqual(expect.arrayContaining([
       'plan.created', 'user.registered', 'user_plan.assigned', 'user_plan.redeemed',
@@ -178,7 +178,7 @@ describe('unified notification center P1 core', () => {
     expect(response.status).toBe(200)
     const { events } = await response.json<{ events: Array<{ id: string; policies: Array<{ channelId: string; mode: string }> }> }>()
     const ping = events.find(event => event.id === 'test.ping')!
-    expect(ping.policies.map(p => p.channelId).sort()).toEqual(['email', 'inapp', 'test'])
+    expect(ping.policies.map(p => p.channelId).sort()).toEqual(['email', 'inapp', 'telegram', 'test'])
     const assigned = events.find(event => event.id === 'user_plan.assigned')!
     expect(assigned.policies).toEqual(expect.arrayContaining([
       { channelId: 'inapp', mode: 'opt_out', source: 'custom' },

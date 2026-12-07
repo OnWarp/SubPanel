@@ -2,11 +2,12 @@ import { resolveMailConfig, sendMail } from '../../accounts/email.js'
 import type { MailMessage } from '../../accounts/email.js'
 import { registerChannelProvider, type NotificationChannelProvider, type ResolvedTemplate, type SendInput } from './registry.js'
 import { interpolate, renderRestrictedMarkdown } from './templates.js'
+import './telegram-provider.js'
 
-// Built-in channel providers (P1: inapp + email). The email provider reuses
-// the existing mail transport and SMTP/Resend configuration; the Telegram
-// provider lands in P3. Registering another provider makes it appear in the
-// admin channel list, the policy matrix and template previews automatically.
+// Built-in channel providers (P1: inapp + email; P3: telegram). The email
+// provider reuses the existing mail transport and SMTP/Resend configuration.
+// Registering another provider makes it appear in the admin channel list, the
+// policy matrix and template previews automatically.
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 

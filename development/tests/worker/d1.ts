@@ -3,6 +3,7 @@ import userMailSql from '../../../migrations/0059_user_mail.sql?raw'
 import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_snapshots.sql?raw'
 import notificationCenterSql from '../../../migrations/0061_notification_center.sql?raw'
 import notificationCenterP2Sql from '../../../migrations/0062_notification_center_p2.sql?raw'
+import notificationCenterP3Sql from '../../../migrations/0063_notification_center_p3.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -107,6 +108,9 @@ export const D1_TABLES = [
   'notification_producer_modes',
   'notification_read_states',
   'notification_shadow_decisions',
+  'notification_telegram_bind_tokens',
+  'notification_telegram_bindings',
+  'notification_telegram_webhook_updates',
   'notification_templates',
   'notification_user_locales',
   'notifications',
@@ -441,6 +445,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0060_user_settings_snapshots.sql', queries: splitSqlStatements(userSettingsSnapshotsSql) },
     { name: '0061_notification_center.sql', queries: splitSqlStatements(notificationCenterSql) },
     { name: '0062_notification_center_p2.sql', queries: splitSqlStatements(notificationCenterP2Sql) },
+    { name: '0063_notification_center_p3.sql', queries: splitSqlStatements(notificationCenterP3Sql) },
   ])
 }
 

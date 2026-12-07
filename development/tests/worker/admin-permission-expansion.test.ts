@@ -63,6 +63,7 @@ const expanded = [
   ['notification_center_template_reset', 'notifications.templates.write', 'write', 'safe'],
   ['notification_center_template_update', 'notifications.templates.write', 'write', 'safe'],
   ['notification_center_templates_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_telegram_webhook_register', 'notifications.channels.write', 'write', 'safe'],
   ['overview_list', 'overview.read', 'read', 'safe'],
   ['share_settings_list', 'shares.settings.read', 'read', 'safe'],
   ['share_settings_update', 'shares.settings.write', 'write', 'safe'],
@@ -119,7 +120,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(113)
+    expect(expanded).toHaveLength(114)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()
