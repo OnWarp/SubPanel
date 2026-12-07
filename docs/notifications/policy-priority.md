@@ -45,8 +45,8 @@
 - 用户端「账户设置 → 通知偏好」：必达项已开启且锁定；普通项默认关、可开关；停用项不出现。
 - Telegram 列（P3 并行线）合入后由收尾协调员将同一选择器扩展到该列。
 
-## P5 补记：管理员受众事件的默认优先级（待 Roye 定，未擅自改生产数据）
+## P5 补记：管理员受众事件的默认优先级（已定 required，迁移 0066 执行）
 
 `plan.created` 与 `user.registered` 的受众是管理员（`audience: 'admin'`，`worker/notifications/core/events.ts:28,39`），用户偏好 API 本来就拒绝这两类事件（不出现在矩阵、写入 404，`core/routes.ts:164,188`；P5 测试 `notification-center-p4.test.ts` 明确断言）。而 23 行策略种子（0062/0063/0065）全部是 `optional`，语义是「无偏好行 = 默认不投递」——因此生产上若无管理员手动把这两类组合在矩阵里设为 `required`，管理员通知将默认不投递。
 
-**P5 建议：设为 `required`（必达）**。切 unified 前须先定这两类事件的默认优先级；生产上的实际策略数据改动须 Roye 点头后才做，本线未改任何生产数据。
+**已定：设为 `required`（必达）**。Roye 2026-12-08 01:30 回「继续做」批准。迁移 0066（P5 收尾）把这两类事件的 6 行策略（inapp/email/telegram）改为 required，mode 同步镜像为 required；其余 17 行策略不变。

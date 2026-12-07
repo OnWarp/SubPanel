@@ -16,7 +16,7 @@
 
 ## 2. 第二层：迁移 down（仅当需要彻底回退某迁移时）
 
-- 迁移与 down 脚本一一对应（`migrations/down/`）：0061–0065 均有 down；0065 的 down 只删仍为 shadow 的种子行并按 0045 原样重建 `notification_digest_batches`。
+- 迁移与 down 脚本一一对应（`migrations/down/`）：0061–0066 均有 down；0065 的 down 只删仍为 shadow 的种子行并按 0045 原样重建 `notification_digest_batches`；0066 的 down 只把两类管理员事件（plan.created / user.registered）的策略恢复为 optional/opt_out。
 - 操作（本地先演练，生产须 Roye 批准）：`wrangler d1 execute subpanel-d1 --remote --file migrations/down/00XX_*.down.sql`（或本地 `--local`），按 0065 → 0064 → 0063 → 0062 → 0061 顺序逐个回退，每步后跑对应单测（如 `notification-center-p2.test.ts` 的 0064 down 断言）。
 - 注意：0064 down 把策略表恢复为四档 `mode` 源真值（priority 列消失），此后依赖 `priority` 的代码不可用——即 down 0064 等价于回退到优先级模型之前的版本，须与部署回滚配套。
 

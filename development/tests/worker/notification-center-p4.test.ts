@@ -18,6 +18,8 @@ import {
 } from './helpers'
 import tools from '../fixtures/admin-tools.json'
 import downP4 from '../../../migrations/down/0065_notification_center_p4.down.sql?raw'
+import up0066 from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
+import down0066 from '../../../migrations/down/0066_notification_policy_admin_events_required.down.sql?raw'
 
 // P4: MCP parity for the notification operations, secrets unreadable through
 // MCP, the read-only end-to-end connection test, the telegram producer switch
@@ -421,8 +423,8 @@ describe('P4 migration 0065', () => {
   })
 })
 
-describe('P5 pending decision: admin-audience events default priority', () => {
-  it('documents plan.created / user.registered as admin-audience, refused by the user preference API, seeded optional (recommendation: required — awaiting Roye)', async () => {
+describe('P5 finish-up: admin-audience events default priority', () => {
+  it('sets plan.created / user.registered to required (Roye 2026-12-08 approved; migration 0066)', async () => {
     // Admin-audience events never appear in any user's preference matrix…
     const list = await get('/api/me/notifications/preferences', adminCookie)
     expect(list.status).toBe(200)
@@ -434,14 +436,37 @@ describe('P5 pending decision: admin-audience events default priority', () => {
       const res = await send('/api/me/notifications/preferences', { eventId, channelId: 'telegram', mode: 'opt_in' }, 'PUT', adminCookie)
       expect(res.status).toBe(404)
     }
-    // All seeded policy rows are optional (0062/0063/0065 seeds), so without an
-    // explicit admin write these admin-audience events would not deliver. P5
-    // recommendation: set them to required; the production data change awaits
-    // Roye's decision and is NOT made here.
-    const rows = await env.DB.prepare(`SELECT event_id, channel_id, priority FROM notification_policies
+    // Migration 0066 (Roye 2026-12-08 approved) sets the six seeded rows
+    // (inapp/email/telegram per event) to required, with mode mirroring
+    // priority per legacyModeMirror. The other 17 policy rows stay optional.
+    const rows = await env.DB.prepare(`SELECT event_id, channel_id, mode, priority FROM notification_policies
       WHERE event_id IN ('plan.created','user.registered') ORDER BY event_id, channel_id`)
-      .all<{ event_id: string; channel_id: string; priority: string }>()
-    expect(rows.results.length).toBeGreaterThan(0)
-    expect(rows.results.every(row => row.priority === 'optional')).toBe(true)
+      .all<{ event_id: string; channel_id: string; mode: string; priority: string }>()
+    expect(rows.results.length).toBe(6)
+    expect(rows.results.every(row => row.priority === 'required')).toBe(true)
+    expect(rows.results.every(row => row.mode === 'required')).toBe(true)
+  })
+
+  it('rolls 0066 back down (optional/opt_out) and re-applies it (required)', async () => {
+    const db = env.DB
+    // Down reverts only the six rows 0066 touched.
+    await db.batch(orderedMigrationQueries(down0066).map(statement => db.prepare(statement)))
+    const down = await db.prepare(`SELECT event_id, channel_id, mode, priority FROM notification_policies
+      WHERE event_id IN ('plan.created','user.registered') ORDER BY event_id, channel_id`)
+      .all<{ event_id: string; channel_id: string; mode: string; priority: string }>()
+    expect(down.results.length).toBe(6)
+    expect(down.results.every(row => row.priority === 'optional')).toBe(true)
+    expect(down.results.every(row => row.mode === 'opt_out')).toBe(true)
+    // Re-applying the up migration restores required; a second run is a
+    // no-op because the guard only matches optional rows (idempotent).
+    await db.batch(orderedMigrationQueries(up0066).map(statement => db.prepare(statement)))
+    const up = await db.prepare(`SELECT priority FROM notification_policies
+      WHERE event_id IN ('plan.created','user.registered')`).all<{ priority: string }>()
+    expect(up.results.length).toBe(6)
+    expect(up.results.every(row => row.priority === 'required')).toBe(true)
+    await db.batch(orderedMigrationQueries(up0066).map(statement => db.prepare(statement)))
+    const upAgain = await db.prepare(`SELECT count(*) AS n FROM notification_policies
+      WHERE event_id IN ('plan.created','user.registered') AND priority='required'`).first<{ n: number }>()
+    expect(upAgain.n).toBe(6)
   })
 })
