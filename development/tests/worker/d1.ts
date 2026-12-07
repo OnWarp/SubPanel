@@ -4,7 +4,9 @@ import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_sna
 import notificationCenterSql from '../../../migrations/0061_notification_center.sql?raw'
 import notificationCenterP2Sql from '../../../migrations/0062_notification_center_p2.sql?raw'
 import notificationCenterP3Sql from '../../../migrations/0063_notification_center_p3.sql?raw'
+import policyPrioritySql from '../../../migrations/0064_notification_policy_priority.sql?raw'
 import notificationCenterP4Sql from '../../../migrations/0065_notification_center_p4.sql?raw'
+import adminEventsRequiredSql from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -447,7 +449,9 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0061_notification_center.sql', queries: splitSqlStatements(notificationCenterSql) },
     { name: '0062_notification_center_p2.sql', queries: splitSqlStatements(notificationCenterP2Sql) },
     { name: '0063_notification_center_p3.sql', queries: splitSqlStatements(notificationCenterP3Sql) },
+    { name: '0064_notification_policy_priority.sql', queries: splitSqlStatements(policyPrioritySql) },
     { name: '0065_notification_center_p4.sql', queries: splitSqlStatements(notificationCenterP4Sql) },
+    { name: '0066_notification_policy_admin_events_required.sql', queries: splitSqlStatements(adminEventsRequiredSql) },
   ])
 }
 
