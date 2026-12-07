@@ -7,8 +7,13 @@ import { z } from 'zod'
 
 export type NotificationAudience = 'user' | 'admin' | 'all'
 export type NotificationKind = 'business' | 'transactional'
-export type PolicyMode = 'disabled' | 'opt_in' | 'opt_out' | 'required'
-export const policyModes: readonly PolicyMode[] = ['disabled', 'opt_in', 'opt_out', 'required']
+// Priority model (Roye 2026-12-07 23:44): the administrator only sets a
+// per-(event, channel) priority; whether an `optional` combination delivers
+// is the user's own choice in their notification preferences (default off).
+// The P1/P2 four-mode matrix (disabled/opt_in/opt_out/required) was replaced
+// by these three priorities.
+export type PolicyPriority = 'required' | 'optional' | 'disabled'
+export const policyPriorities: readonly PolicyPriority[] = ['required', 'optional', 'disabled']
 
 export type DeliveryStatus =
   | 'queued' | 'processing' | 'sent' | 'retry_wait' | 'failed' | 'skipped' | 'cancelled'

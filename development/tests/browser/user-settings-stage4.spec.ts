@@ -228,37 +228,38 @@ test.describe.serial('stage 4 personal center and public policies', () => {
 
     const userPage = await openUserSession(browser, baseURL, 'stage4-mail-user')
     try {
-      // The unified matrix lists every administrator-allowed combo; the
-      // legacy user-mail master switch no longer gates the page.
+      // The unified matrix lists every administrator-allowed combo; optional
+      // items start off by default (the user opts in themselves).
       await userPage.goto('/me/notifications')
       await expect(userPage.getByRole('heading', { name: '通知偏好' })).toBeVisible()
       await expect(userPage.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
       const redeemedInapp = userPage.getByRole('switch', { name: '兑换套餐 · 站内' })
       const expiringInapp = userPage.getByRole('switch', { name: '套餐即将到期 · 站内' })
-      await expect(redeemedInapp).toBeChecked()
-      await expect(expiringInapp).toBeChecked()
+      await expect(redeemedInapp).not.toBeChecked()
+      await expect(expiringInapp).not.toBeChecked()
 
-      // The user opts out of one combo; the change saves immediately.
+      // The user opts in to one combo; the change saves immediately.
       await expiringInapp.click()
       await expect(userPage.getByText('通知偏好已保存')).toBeVisible()
+      await expect(expiringInapp).toBeChecked()
 
       // The administrator disables the combo: it disappears from the page.
       await page.request.fetch('/api/admin/notifications/policies', {
         headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', mode: 'disabled' }),
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', priority: 'disabled' }),
       })
       await userPage.goto('/me/notifications')
       await expect(expiringInapp).toHaveCount(0)
-      await expect(redeemedInapp).toBeChecked()
+      await expect(redeemedInapp).not.toBeChecked()
 
-      // Re-allowing resurfaces the stored opt-out.
+      // Re-allowing resurfaces the stored opt-in.
       await page.request.fetch('/api/admin/notifications/policies', {
         headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', mode: 'opt_out' }),
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', priority: 'optional' }),
       })
       await userPage.goto('/me/notifications')
-      await expect(expiringInapp).not.toBeChecked()
-      await expect(redeemedInapp).toBeChecked()
+      await expect(expiringInapp).toBeChecked()
+      await expect(redeemedInapp).not.toBeChecked()
     } finally {
       await userPage.close()
     }

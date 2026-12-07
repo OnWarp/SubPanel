@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { auditStatement } from '../admin/audit.js'
 import { apiError } from '../platform/api-error.js'
-import { getChannelProvider, getNotificationEvent, listChannelProviders, listNotificationEvents, policyModes, type PolicyMode } from './core/registry.js'
+import { getChannelProvider, getNotificationEvent, listChannelProviders, listNotificationEvents, policyPriorities, type PolicyPriority } from './core/registry.js'
 import { listPolicies, setAdminPolicy } from './core/policy.js'
 import { DEFAULT_LOCALE, listTemplates, renderTemplateText, resetTemplate, saveTemplateVersion, TemplateValidationError, validateTemplateDraft, type TemplateDraft } from './core/templates.js'
 import { retryDelivery } from './core/delivery.js'
@@ -17,7 +17,7 @@ import {
 
 const eventIdParam = z.string().min(1).max(128)
 const channelIdParam = z.string().min(1).max(64)
-const modeInput = z.enum(policyModes as [PolicyMode, ...PolicyMode[]])
+const priorityInput = z.enum(policyPriorities as [PolicyPriority, ...PolicyPriority[]])
 const pageInput = z.coerce.number().int().min(1).default(1)
 const pageSizeInput = z.coerce.number().int().min(1).max(200).default(20)
 
@@ -45,7 +45,7 @@ const eventsListOutput = z.strictObject({
   events: z.array(z.strictObject({
     id: z.string(), category: z.string(), title: z.string(), audience: z.string(), kind: z.string(),
     variables: z.array(z.string()), defaultTemplate: z.string(), supportedChannels: z.array(z.string()),
-    policies: z.array(z.strictObject({ channelId: z.string(), mode: z.string(), source: z.string() })),
+    policies: z.array(z.strictObject({ channelId: z.string(), priority: z.string(), source: z.string() })),
   })),
 })
 
@@ -58,9 +58,9 @@ export const centerEventsList = defineAdminAction({
     const db = context.env.DB
     const policies = await listPolicies(db)
     const byEvent = new Map<string, Map<string, string>>()
-    for (const row of policies as { event_id: string; channel_id: string; mode: string }[]) {
+    for (const row of policies as { event_id: string; channel_id: string; priority: string }[]) {
       if (!byEvent.has(row.event_id)) byEvent.set(row.event_id, new Map())
-      byEvent.get(row.event_id)!.set(row.channel_id, row.mode)
+      byEvent.get(row.event_id)!.set(row.channel_id, row.priority)
     }
     return {
       events: listNotificationEvents().map(event => ({
@@ -68,7 +68,8 @@ export const centerEventsList = defineAdminAction({
         variables: [...event.variables], defaultTemplate: event.defaultTemplate, supportedChannels: [...event.supportedChannels],
         policies: listChannelProviders().map(provider => ({
           channelId: provider.id,
-          mode: byEvent.get(event.id)?.get(provider.id) ?? (event.kind === 'transactional' ? 'required' : 'opt_out'),
+          priority: byEvent.get(event.id)?.get(provider.id)
+            ?? (event.kind === 'transactional' ? 'required' : 'optional'),
           source: byEvent.get(event.id)?.has(provider.id) ? 'custom' : 'default',
         })),
       })),
@@ -77,36 +78,30 @@ export const centerEventsList = defineAdminAction({
 })
 
 export const centerPoliciesList = defineAdminAction({
-  id: 'notification_center_policies_list', title: '查看通知策略矩阵', description: '列出每个事件×渠道的管理员策略',
+  id: 'notification_center_policies_list', title: '查看通知策略矩阵', description: '列出每个事件×渠道的管理员优先级',
   permission: 'notifications.read', risk: 'read', retry: 'safe',
   input: z.strictObject({}),
   output: z.strictObject({ policies: z.array(z.strictObject({
-    eventId: z.string(), channelId: z.string(), mode: z.string(), updatedAt: z.string(),
+    eventId: z.string(), channelId: z.string(), priority: z.string(), updatedAt: z.string(),
   })) }),
   async handler(context) {
-    const rows = await listPolicies(context.env.DB) as { event_id: string; channel_id: string; mode: string; updated_at: string }[]
-    return { policies: rows.map(row => ({ eventId: row.event_id, channelId: row.channel_id, mode: row.mode, updatedAt: row.updated_at })) }
+    const rows = await listPolicies(context.env.DB) as { event_id: string; channel_id: string; priority: string; updated_at: string }[]
+    return { policies: rows.map(row => ({ eventId: row.event_id, channelId: row.channel_id, priority: row.priority, updatedAt: row.updated_at })) }
   },
 })
 
 export const centerPoliciesUpdate = defineAdminAction({
-  id: 'notification_center_policies_update', title: '更新通知策略', description: '设置事件×渠道策略为 disabled/opt_in/opt_out/required；disabled 会立即取消待投递任务',
+  id: 'notification_center_policies_update', title: '更新通知策略', description: '设置事件×渠道优先级为 required（必达）/ optional（普通，用户自行开关，默认关）/ disabled（停用）；disabled 会立即取消待投递任务',
   permission: 'notifications.policies.write', risk: 'write', retry: 'safe',
-  input: z.strictObject({ eventId: eventIdParam, channelId: channelIdParam, mode: modeInput }),
-  output: z.strictObject({ eventId: z.string(), channelId: z.string(), mode: z.string() }),
+  input: z.strictObject({ eventId: eventIdParam, channelId: channelIdParam, priority: priorityInput }),
+  output: z.strictObject({ eventId: z.string(), channelId: z.string(), priority: z.string() }),
   async handler(context, input) {
     const event = requireEvent(input.eventId)
     requireChannel(input.channelId)
     if (event.kind === 'transactional') throw apiError(422, 'POLICY_NOT_EDITABLE', '事务性消息策略独立，不在此调整')
-    await context.env.DB.batch([
-      audit(context, 'notification_center_policies_update', input.eventId),
-      context.env.DB.prepare(`INSERT INTO notification_policies (event_id, channel_id, mode, updated_at)
-        VALUES (?,?,?,?)
-        ON CONFLICT(event_id, channel_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at`)
-        .bind(input.eventId, input.channelId, input.mode, new Date().toISOString()),
-    ])
-    await setAdminPolicy(context.env.DB, input.eventId, input.channelId, input.mode)
-    return { eventId: input.eventId, channelId: input.channelId, mode: input.mode }
+    await audit(context, 'notification_center_policies_update', input.eventId).run()
+    await setAdminPolicy(context.env.DB, input.eventId, input.channelId, input.priority)
+    return { eventId: input.eventId, channelId: input.channelId, priority: input.priority }
   },
 })
 

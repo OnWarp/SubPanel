@@ -9,10 +9,11 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
-// User notification preferences (P2, plan §6): channel binding status on
-// top, the administrator-allowed event × channel matrix below, the
-// notification language, and the in-app inbox. Only combinations the
-// administrator allows appear here; the backend refuses the rest too.
+// User notification preferences: channel binding status on top, the
+// administrator-allowed event × channel matrix below, the notification
+// language, and the in-app inbox. Required items are locked on; optional
+// items default off and are the user's own choice; disabled combinations
+// never appear here and the backend refuses them too.
 
 const root = '/api/me/notifications'
 
@@ -21,7 +22,7 @@ type PreferenceItem = {
   eventId: string
   title: string
   channelId: string
-  adminMode: string
+  priority: 'required' | 'optional'
   userMode: 'opt_in' | 'opt_out' | null
   effective: string
   canEdit: boolean
@@ -219,7 +220,7 @@ export function NotificationPreferences() {
         />
       )
     })}
-    {items.length > 0 ? <p className="profile-hint">仅显示管理员允许的通知项；关闭后不再向你投递该项</p> : null}
+    {items.length > 0 ? <p className="profile-hint">必达项不可关闭；普通项由你自行开启，默认关闭。</p> : null}
     <FormField label="通知语言" htmlFor="notification-locale">
       <FormSelect id="notification-locale" value={locale} disabled={busy === 'locale'}
         onChange={event => { void changeLocale(event.currentTarget.value) }}>

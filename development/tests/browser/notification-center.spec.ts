@@ -26,15 +26,26 @@ test('notification center exposes the five tabs, the policy matrix, template val
     await expect(page.getByRole('link', { name: label, exact: true })).toBeVisible()
   }
 
-  // Policy matrix: business rows are editable, transactional rows are fixed.
+  // Policy matrix: three priorities per cell, transactional rows are fixed.
   await expect(page.getByRole('heading', { name: '通知策略矩阵' })).toBeVisible()
   await expect(page.getByText('必达（不可关）').first()).toBeVisible()
-  const assignedInapp = page.getByLabel('发放套餐 站内 策略')
-  await expect(assignedInapp).toContainText('用户可关闭')
+  const assignedInapp = page.getByLabel('发放套餐 站内 优先级')
+  await expect(assignedInapp).toContainText('普通')
   await assignedInapp.click()
-  await expect(page.getByRole('option', { name: '禁用', exact: true })).toBeVisible()
-  await page.getByRole('option', { name: '禁用', exact: true }).click()
+  for (const option of ['必达', '停用']) {
+    await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible()
+  }
+  await page.getByRole('option', { name: '停用', exact: true }).click()
   await expect(page.getByText('通知策略已更新')).toBeVisible()
+
+  // The Telegram column uses the same three-priority selector.
+  const assignedTelegram = page.getByLabel('发放套餐 Telegram 优先级')
+  await expect(assignedTelegram).toContainText('普通')
+  await assignedTelegram.click()
+  for (const option of ['必达', '普通', '停用']) {
+    await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
 
   // Channels: the email channel starts disabled with a config problem; the
   // test button waits for both an enabled channel and an address.
@@ -94,12 +105,14 @@ test('user notification preferences show bindings, the allowed matrix, language 
   await expect(page.getByText('站内收件箱始终可用')).toBeVisible()
   await expect(page.getByText(`已绑定 ${userEmail}`)).toBeVisible()
 
-  // The matrix lists only administrator-allowed combos and saves changes.
+  // The matrix lists only administrator-allowed combos; optional items start
+  // off (default) and the user can switch them on.
   const expiringInapp = page.getByRole('switch', { name: '套餐即将到期 · 站内' })
   await expect(expiringInapp).toBeVisible()
-  await expect(expiringInapp).toBeChecked()
-  await expiringInapp.uncheck()
+  await expect(expiringInapp).not.toBeChecked()
+  await expiringInapp.check()
   await expect(page.getByText('通知偏好已保存')).toBeVisible()
+  await expect(expiringInapp).toBeChecked()
 
   // Language preference round-trips.
   await page.getByLabel('通知语言').click()
