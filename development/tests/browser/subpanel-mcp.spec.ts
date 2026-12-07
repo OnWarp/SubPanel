@@ -186,6 +186,50 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect((await listAllTools(reconnected)).names).toEqual(readTools.map(tool => tool.id))
     expect((await reconnected.callTool({ name: 'user_search', arguments: { q: username } })).structuredContent)
       .toEqual({ ...search.structuredContent, pageSize: 20 })
+    // P4: the approved read-only client runs the notification connection test
+    // (plan §13): list the notification operations, read a policy and a
+    // delivery record, with channel secrets staying unreadable.
+    const notificationTools = readTools
+      .filter(tool => tool.permission === 'notifications.read' || tool.permission === 'mail.settings.read')
+      .map(tool => tool.id).sort()
+    expect(listedTools.filter(name => notificationTools.includes(name)).sort()).toEqual(notificationTools)
+    const secondPlan = await api('/api/admin/plan-definitions', 'POST', {
+      name: `${username}-p4`, nodeGroupIds: [], durationSeconds: 60,
+    })
+    expect(secondPlan.status()).toBe(201)
+    // Switch the plan.created producer to unified through the web admin API
+    // so the read-only client has a real delivery record to read.
+    expect((await api('/api/admin/notifications/channels/inapp', 'PATCH', { enabled: true })).ok()).toBe(true)
+    expect((await api('/api/admin/notifications/channels/telegram', 'PATCH', { enabled: true })).ok()).toBe(true)
+    // Priority model (0064): optional combos stay off until the user opts in, and
+    // the user-preferences API refuses admin-audience events (404 by design), so
+    // set the inapp combo to required in the matrix: the unified emit creates
+    // the delivery row on inapp (inbox address always resolves), while telegram
+    // needs a bound admin chat this scenario does not create.
+    expect((await api('/api/admin/notifications/policies', 'PATCH', { eventId: 'plan.created', channelId: 'inapp', priority: 'required' })).ok()).toBe(true)
+    const switched = await api('/api/admin/notifications/producer-modes', 'PATCH',
+      { eventKey: 'plan.created', channelId: 'telegram', mode: 'unified' })
+    expect(switched.ok(), await switched.text()).toBe(true)
+    const unifiedPlan = await api('/api/admin/plan-definitions', 'POST', {
+      name: `${username}-p4-unified`, nodeGroupIds: [], durationSeconds: 60,
+    })
+    expect(unifiedPlan.status()).toBe(201)
+    expect((await reconnected.callTool({ name: 'notification_center_events_list', arguments: {} })).structuredContent)
+      .toMatchObject({ events: expect.arrayContaining([expect.objectContaining({ id: 'plan.created' })]) })
+    const policyRead = await reconnected.callTool({ name: 'notification_center_policies_list', arguments: {} })
+    expect((policyRead.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }).policies)
+      .toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'optional' }))
+    const channelsRead = await reconnected.callTool({ name: 'notification_center_channels_list', arguments: {} })
+    const channelsText = JSON.stringify(channelsRead.structuredContent)
+    expect(channelsText).toContain('botTokenRef')
+    expect(channelsText).not.toContain(process.env.TELEGRAM_BOT_TOKEN ?? 'no-token-env')
+    expect(channelsText).not.toContain(process.env.TELEGRAM_WEBHOOK_SECRET ?? 'no-secret-env')
+    const mailRead = await reconnected.callTool({ name: 'system_mail_list', arguments: {} })
+    expect(Object.keys((mailRead.structuredContent as { settings: Record<string, unknown> }).settings).sort())
+      .toEqual(['from', 'provider', 'resendApiKeySet', 'smtpHost', 'smtpPasswordSet', 'smtpPort', 'smtpUser'])
+    const deliveryRead = await reconnected.callTool({ name: 'notification_center_deliveries_list', arguments: {} })
+    expect((deliveryRead.structuredContent as { items: Array<{ channel_id: string }>; total: number }).total)
+      .toBeGreaterThanOrEqual(1)
     await page.goto('/system/agent')
     await expect(page.getByText('MCP SDK 本地测试', { exact: true }).first()).toBeVisible()
     await page.screenshot({ path: `${screenshots}/stage3-read-only-connections.png` })

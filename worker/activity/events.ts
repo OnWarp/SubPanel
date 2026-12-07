@@ -86,7 +86,13 @@ export function recordActivity(c: Context<AppEnv>, event: Event, context = reque
   // Hono also supports standalone fetches without a Worker execution context.
   const notification = async () => {
     if (event.type !== 'plan.created' && event.type !== 'user.registered') return
-    if (await enqueueNotification(c.env.DB, context.id, context.occurredAt, event)) {
+    const outcome = await enqueueNotification(c.env.DB, context.id, context.occurredAt, event)
+    if (outcome === 'unified') {
+      // The unified outbox is consumed inline so a producer switched to
+      // `unified` delivers in the same request; the scheduled handler stays
+      // the fallback.
+      await processNotificationDeliveries(c.env).catch(() => console.warn('notification_center_dispatch_failed'))
+    } else if (outcome === 'legacy') {
       await deliverNotifications(c.env, context.id)
     }
   }

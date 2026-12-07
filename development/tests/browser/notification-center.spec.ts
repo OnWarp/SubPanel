@@ -19,6 +19,12 @@ async function ensureAdmin(page: import('@playwright/test').APIRequestContext, b
 test('notification center exposes the five tabs, the policy matrix, template validation and the producer switch', async ({ page, baseURL }) => {
   await ensureAdmin(page.request, baseURL!)
 
+  // The legacy /system/notifications URL keeps working as a redirect (plan
+  // §14: necessary legacy routes stay, duplicate menus are gone).
+  await page.goto('/system/notifications')
+  await expect(page).toHaveURL(/\/notifications\/advanced$/)
+  await expect(page.getByRole('heading', { name: '生产者切换与回滚' })).toBeVisible()
+
   await page.goto('/notifications')
   await expect(page).toHaveURL(/\/notifications\/policies$/)
   await expect(page.getByRole('heading', { name: '通知中心' })).toBeVisible()
@@ -80,6 +86,10 @@ test('notification center exposes the five tabs, the policy matrix, template val
   await page.getByLabel('user_plan.assigned 模式').click()
   await page.getByRole('option', { name: '统一中心', exact: true }).click()
   await expect(page.getByText('已切换到统一中心投递')).toBeVisible()
+  // Rollback is one selection away: back to shadow comparison (plan §15).
+  await page.getByLabel('user_plan.assigned 模式').click()
+  await page.getByRole('option', { name: '影子对比', exact: true }).click()
+  await expect(page.getByText('已切换生产者模式')).toBeVisible()
 })
 
 test('user notification preferences show bindings, the allowed matrix, language and the inbox', async ({ page, baseURL }) => {

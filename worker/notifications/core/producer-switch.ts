@@ -1,5 +1,5 @@
 import { getChannelProvider, getNotificationEvent } from './registry.js'
-import { resolvePolicy } from './policy.js'
+import { readChannel, resolvePolicy } from './policy.js'
 
 // Producer switch (P2). Every legacy mail producer consults this module to
 // decide how a single occurrence flows:
@@ -94,6 +94,37 @@ export async function computeUnifiedDecision(
   const address = await provider.resolveRecipient(env, userId, config)
   if (!address) return { decision: 'skip', reason: 'no_email' }
   return { decision: 'send', reason: 'allowed' }
+}
+
+/**
+ * The unified-policy decision for an admin-audience occurrence (the legacy
+ * 0045 Telegram chain): `send` when the channel is enabled and at least one
+ * active administrator is allowed by the policy matrix and has a bound
+ * address. Compared against the legacy target-chain decision at the
+ * occurrence level; the recipient space differs (legacy chat targets vs
+ * admin bindings), so the row records the pseudo-recipient `admins`.
+ */
+export async function computeUnifiedAdminsDecision(
+  env: Env,
+  eventKey: string,
+  channelId: string,
+): Promise<{ decision: 'send' | 'skip'; reason: string }> {
+  const event = getNotificationEvent(eventKey)
+  if (!event) return { decision: 'skip', reason: 'unknown_event' }
+  const channel = await readChannel(env.DB, channelId)
+  if (!channel || !channel.enabled) return { decision: 'skip', reason: 'channel_disabled' }
+  const provider = getChannelProvider(channelId)
+  if (!provider) return { decision: 'skip', reason: 'no_provider' }
+  const config: unknown = (() => { try { return JSON.parse(channel.config || '{}') } catch { return {} } })()
+  const { results } = await env.DB.prepare(`SELECT id FROM users
+    WHERE role='admin' AND enabled=1 AND deleted_at IS NULL ORDER BY id`).all<{ id: string }>()
+  for (const admin of results) {
+    const policy = await resolvePolicy(env.DB, event, channelId, admin.id)
+    if (!policy.deliver) continue
+    const address = await provider.resolveRecipient(env, admin.id, config)
+    if (address) return { decision: 'send', reason: 'allowed' }
+  }
+  return { decision: 'skip', reason: 'no_bound_admin' }
 }
 
 export interface ProducerModeRow {
