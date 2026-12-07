@@ -420,3 +420,28 @@ describe('P4 migration 0065', () => {
     expect(afterDown.n).toBe(0)
   })
 })
+
+describe('P5 pending decision: admin-audience events default priority', () => {
+  it('documents plan.created / user.registered as admin-audience, refused by the user preference API, seeded optional (recommendation: required — awaiting Roye)', async () => {
+    // Admin-audience events never appear in any user's preference matrix…
+    const list = await get('/api/me/notifications/preferences', adminCookie)
+    expect(list.status).toBe(200)
+    const items = (await list.json()) as { items: Array<{ eventId: string }> }
+    expect(items.items.map(item => item.eventId)).not.toContain('plan.created')
+    expect(items.items.map(item => item.eventId)).not.toContain('user.registered')
+    // …and writes are refused (404 NOTIFICATION_EVENT_NOT_FOUND).
+    for (const eventId of ['plan.created', 'user.registered']) {
+      const res = await send('/api/me/notifications/preferences', { eventId, channelId: 'telegram', mode: 'opt_in' }, 'PUT', adminCookie)
+      expect(res.status).toBe(404)
+    }
+    // All seeded policy rows are optional (0062/0063/0065 seeds), so without an
+    // explicit admin write these admin-audience events would not deliver. P5
+    // recommendation: set them to required; the production data change awaits
+    // Roye's decision and is NOT made here.
+    const rows = await env.DB.prepare(`SELECT event_id, channel_id, priority FROM notification_policies
+      WHERE event_id IN ('plan.created','user.registered') ORDER BY event_id, channel_id`)
+      .all<{ event_id: string; channel_id: string; priority: string }>()
+    expect(rows.results.length).toBeGreaterThan(0)
+    expect(rows.results.every(row => row.priority === 'optional')).toBe(true)
+  })
+})
