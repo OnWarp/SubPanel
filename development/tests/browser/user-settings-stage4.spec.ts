@@ -158,7 +158,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await userPage.goto('/me')
       await expect(userPage.getByRole('region', { name: '套餐概览' })).toBeVisible()
       await expect(directory(userPage).getByRole('link', { name: '下载' })).toBeVisible()
-      await expect(settingsNav(userPage).getByRole('link', { name: '通知设置' })).toBeVisible()
+      await expect(settingsNav(userPage).getByRole('link', { name: '通知偏好' })).toBeVisible()
 
       await changeSettings(page, headers, {
         'user_settings.mine.show_subscription_summary': false,
@@ -170,7 +170,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       // Optional modules disappear, the account area and basic operations stay.
       await expect(userPage.getByRole('region', { name: '套餐概览' })).toHaveCount(0)
       await expect(directory(userPage).getByRole('link', { name: '下载' })).toHaveCount(0)
-      await expect(settingsNav(userPage).getByRole('link', { name: '通知设置' })).toHaveCount(0)
+      await expect(settingsNav(userPage).getByRole('link', { name: '通知偏好' })).toHaveCount(0)
       await expect(userPage.getByRole('region', { name: '账户信息' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '安全' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '显示设置' })).toBeVisible()
@@ -220,7 +220,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
     }
   })
 
-  test('notification preferences follow the three-factor rule', async ({ page, browser, baseURL }) => {
+  test('notification preferences follow the unified policy matrix', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
     const headers = { origin: new URL(baseURL!).origin }
@@ -228,43 +228,37 @@ test.describe.serial('stage 4 personal center and public policies', () => {
 
     const userPage = await openUserSession(browser, baseURL, 'stage4-mail-user')
     try {
-      // Master switch off by default: the page says so and lists nothing.
+      // The unified matrix lists every administrator-allowed combo; the
+      // legacy user-mail master switch no longer gates the page.
       await userPage.goto('/me/notifications')
-      await expect(userPage.getByText('管理员未启用通知邮件')).toBeVisible()
+      await expect(userPage.getByRole('heading', { name: '通知偏好' })).toBeVisible()
+      await expect(userPage.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
+      const redeemedInapp = userPage.getByRole('switch', { name: '兑换套餐 · 站内' })
+      const expiringInapp = userPage.getByRole('switch', { name: '套餐即将到期 · 站内' })
+      await expect(redeemedInapp).toBeChecked()
+      await expect(expiringInapp).toBeChecked()
 
-      await changeSettings(page, headers, {
-        'user_settings.user_mail_enabled': true,
-        'user_settings.user_mail_items': ['user_plan.redeemed', 'user_plan.expiring'],
+      // The user opts out of one combo; the change saves immediately.
+      await expiringInapp.click()
+      await expect(userPage.getByText('通知偏好已保存')).toBeVisible()
+
+      // The administrator disables the combo: it disappears from the page.
+      await page.request.fetch('/api/admin/notifications/policies', {
+        headers: { ...headers, 'content-type': 'application/json' },
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', mode: 'disabled' }),
       })
       await userPage.goto('/me/notifications')
-      const redeemed = userPage.getByRole('switch', { name: '兑换套餐', exact: true })
-      const expiring = userPage.getByRole('switch', { name: '套餐即将到期', exact: true })
-      await expect(userPage.getByText('管理员未启用通知邮件')).toHaveCount(0)
-      // User page: both allowed items visible, default subscribed (switch on).
-      await expect(redeemed).toBeChecked()
-      await expect(expiring).toBeChecked()
+      await expect(expiringInapp).toHaveCount(0)
+      await expect(redeemedInapp).toBeChecked()
 
-      // The user opts out of one item.
-      await expiring.click()
-      await userPage.getByRole('button', { name: '保存更改' }).click()
-      await expect(userPage.getByRole('status').filter({ hasText: '通知偏好已保存' })).toBeVisible()
-
-      // The admin closes the item: hidden from the page, choice retained.
-      await changeSettings(page, headers, { 'user_settings.user_mail_items': ['user_plan.redeemed'] })
+      // Re-allowing resurfaces the stored opt-out.
+      await page.request.fetch('/api/admin/notifications/policies', {
+        headers: { ...headers, 'content-type': 'application/json' },
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', mode: 'opt_out' }),
+      })
       await userPage.goto('/me/notifications')
-      await expect(userPage.getByText('套餐即将到期')).toHaveCount(0)
-      await expect(redeemed).toBeChecked()
-
-      // Re-allowing resurfaces the original opt-out.
-      await changeSettings(page, headers, { 'user_settings.user_mail_items': ['user_plan.redeemed', 'user_plan.expiring'] })
-      await userPage.goto('/me/notifications')
-      await expect(expiring).not.toBeChecked()
-      await expect(redeemed).toBeChecked()
-
-      // Closing the master switch hides the whole section again.
-      await changeSettings(page, headers, { 'user_settings.user_mail_enabled': false })
-      await userPage.goto('/me/notifications')
-      await expect(userPage.getByText('管理员未启用通知邮件')).toBeVisible()
+      await expect(expiringInapp).not.toBeChecked()
+      await expect(redeemedInapp).toBeChecked()
     } finally {
       await userPage.close()
     }

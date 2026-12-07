@@ -56,6 +56,9 @@ const expanded = [
   ['notification_center_events_list', 'notifications.read', 'read', 'safe'],
   ['notification_center_policies_list', 'notifications.read', 'read', 'safe'],
   ['notification_center_policies_update', 'notifications.policies.write', 'write', 'safe'],
+  ['notification_center_producer_mode_update', 'notifications.producers.write', 'write', 'safe'],
+  ['notification_center_producer_modes_list', 'notifications.read', 'read', 'safe'],
+  ['notification_center_shadow_mismatches_list', 'notifications.read', 'read', 'safe'],
   ['notification_center_template_preview', 'notifications.read', 'read', 'safe'],
   ['notification_center_template_reset', 'notifications.templates.write', 'write', 'safe'],
   ['notification_center_template_update', 'notifications.templates.write', 'write', 'safe'],
@@ -116,7 +119,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(110)
+    expect(expanded).toHaveLength(113)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

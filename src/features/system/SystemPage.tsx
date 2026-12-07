@@ -3,7 +3,6 @@ import { AgentAccessSection } from './AgentAccessSection'
 import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
 import { UserSettingsSection } from './UserSettingsSection'
-import { NotificationSection } from './NotificationSection'
 import { Input, FormSelect } from '../../ui/Controls'
 import { Button } from '../../ui/Button'
 import { AdminMailSection } from './AdminMailSection'
@@ -483,7 +482,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'notifications', 'user-settings', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'user-settings', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -491,6 +490,9 @@ export function SystemPage() {
   const query = new URLSearchParams(location.search)
   const legacy = query.get('section') ?? query.get('tab') ?? location.hash.slice(1)
   const aliases: Record<string, string> = {
+    // P2: the legacy Telegram notification section moved to the notification
+    // center's advanced tab; the old URL keeps working through this redirect.
+    notifications: '/notifications/advanced',
     'admin-mail': 'mail',
     share: 'distribution',
     domain: 'distribution',
@@ -520,7 +522,6 @@ export function SystemPage() {
         {active === 'site' ? <SiteSettingsSection /> : null}
         {active === 'mail' ? <><MailSection /><AdminMailSection /></> : null}
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
-        {active === 'notifications' ? <NotificationSection /> : null}
         {active === 'user-settings' ? <UserSettingsSection /> : null}
         {active === 'agent' ? <><AgentAccessSection /><PasswordEntrySection /></> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}

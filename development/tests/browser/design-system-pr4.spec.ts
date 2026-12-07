@@ -14,7 +14,7 @@ const profile = { user, avatar: { url: '' }, session: null }
 
 const sections = [
   { path: 'security', heading: '安全' },
-  { path: 'notifications', heading: '通知设置' },
+  { path: 'notifications', heading: '通知偏好' },
   { path: 'display', heading: '显示设置' },
 ] as const
 

@@ -4,6 +4,7 @@ import { readSettingMap } from '../db/module-switch.js'
 
 import { deliverNotifications, enqueueNotification } from '../notifications/delivery.js'
 import { deliverUserMail, enqueueUserMail } from '../notifications/user-mail.js'
+import { processNotificationDeliveries } from '../notifications/core/delivery.js'
 
 export const activitySettings = {
   activity_log_enabled: true,
@@ -92,9 +93,13 @@ export function recordActivity(c: Context<AppEnv>, event: Event, context = reque
   const task = Promise.all([
     // User mail enqueues inside writeActivity; deliver right after so a web or
     // user action sends immediately. Cron-written events are delivered by the
-    // scheduled handler.
+    // scheduled handler. The unified outbox is consumed inline as well so
+    // producers switched to `unified` mode deliver in the same request.
     writeActivity(c.env.DB, context, event)
-      .then(() => deliverUserMail(c.env.DB))
+      .then(() => Promise.all([
+        deliverUserMail(c.env.DB),
+        processNotificationDeliveries(c.env),
+      ]))
       .catch(() => console.warn('user_mail_dispatch_failed')),
     notification().catch(() => console.warn('notification_dispatch_failed'))])
   try {
@@ -111,7 +116,8 @@ export async function writeActivity(db: D1Database, context: EventContext, event
     console.warn(JSON.stringify({ event: 'activity_write_failed', count: 1 }))
   }
   // Best effort: enqueue user notification mail for the plan §3 items. The
-  // policy prefilter makes this a no-op unless the admin enabled user mail.
+  // policy prefilter makes this a no-op unless the admin enabled user mail;
+  // the producer switch (legacy/shadow/unified) decides the actual pipeline.
   await enqueueUserMail(db, context.id, context.occurredAt, event)
     .catch(() => console.warn(JSON.stringify({ event: 'user_mail_enqueue_failed' })))
 }

@@ -4,7 +4,6 @@ import { join } from 'node:path'
 const tabs = [
   { name: '注册设置', file: 'registration', ready: '#sys-domain-input' },
   { name: '邮件设置', file: 'mail', ready: '#sys-mail-from' },
-  { name: '通知', file: 'notifications', ready: '.notification-settings' },
   { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
   { name: '运行状态', file: 'status', ready: '#sys-migrations-title' },
   { name: '审计日志', file: 'audit-logs', ready: '.audit-filters' },

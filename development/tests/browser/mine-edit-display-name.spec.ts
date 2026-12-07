@@ -96,7 +96,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       expect(await initialProfile!.evaluate(element => element.isConnected)).toBe(true)
       expect({ documents, profileRequests, overviewRequests }).toEqual(beforeClose)
 
-      await page.getByRole('link', { name: '通知设置', exact: true }).click()
+      await page.getByRole('link', { name: '通知偏好', exact: true }).click()
       await expect(page).toHaveURL('/me/notifications')
       await expect.poll(() => initialProfile!.evaluate(element => element.isConnected), { timeout: 5000 }).toBe(false)
       returning = true

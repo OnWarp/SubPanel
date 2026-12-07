@@ -1,4 +1,4 @@
-import { History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Send, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import { Bell, History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Send, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
@@ -33,6 +33,16 @@ export const adminDomains: AdminDomain[] = [
   },
   { to: '/activity-events', label: '操作记录', shortLabel: '记录', icon: History },
   {
+    to: '/notifications/policies', label: '通知中心', shortLabel: '通知', icon: Bell,
+    section: { label: '通知中心导航', tabs: [
+      { to: '/notifications/policies', label: '通知策略' },
+      { to: '/notifications/channels', label: '通知渠道' },
+      { to: '/notifications/templates', label: '通知模板' },
+      { to: '/notifications/deliveries', label: '投递记录' },
+      { to: '/notifications/advanced', label: '高级设置' },
+    ] },
+  },
+  {
     to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', icon: Megaphone,
     section: { label: '运营管理导航', tabs: [
       { to: '/delivery/tickets', label: '工单', includeChildren: true },
@@ -46,7 +56,6 @@ export const adminDomains: AdminDomain[] = [
     section: { label: '系统设置导航', preserveSearch: true, tabs: [
       { to: '/system/registration', label: '注册设置' },
       { to: '/system/mail', label: '邮件设置' },
-      { to: '/system/notifications', label: '通知' },
       { to: '/system/site', label: '站点设置' },
       { to: '/system/distribution', label: '订阅分发' },
       { to: '/system/user-settings', label: '用户端设置' },
@@ -61,7 +70,8 @@ const contentModulePaths = new Set([
   '/users', '/invites', '/users/recycle-bin',
   '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/catalog/apps',
   '/plans', '/delivery/shares', '/delivery/redemptions',
-  '/system/registration', '/system/mail', '/system/notifications', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs',
+  '/system/registration', '/system/mail', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs',
+  '/notifications/policies', '/notifications/channels', '/notifications/templates', '/notifications/deliveries', '/notifications/advanced',
   '/delivery/tickets', '/operations/notices', '/kb/manage',
 ])
 

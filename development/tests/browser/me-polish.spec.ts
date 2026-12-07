@@ -74,7 +74,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
       coldOverview.resolve(active)
       await expect(page.getByText('1 个有效', { exact: true })).toBeVisible()
-      await page.getByRole('link', { name: '通知设置' }).click()
+      await page.getByRole('link', { name: '通知偏好' }).click()
       overviewResponse = warmOverview.promise
       const revalidation = page.waitForRequest('**/api/me/overview')
       await page.locator('.upd-mine-back').click()

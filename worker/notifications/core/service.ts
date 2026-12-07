@@ -3,6 +3,8 @@ import './providers.js'
 import { getChannelProvider, getNotificationEvent, type NotificationEventDefinition } from './registry.js'
 import { resolvePolicy, readChannel } from './policy.js'
 import { DEFAULT_LOCALE, resolveTemplate, interpolate, renderRestrictedMarkdown } from './templates.js'
+import { readUserLocale } from './locales.js'
+import { PublicSiteConfigService } from '../../site/public-config-service.js'
 
 // Unified emit entry (P1). Producers call emitNotification inside their own
 // business transaction; the event row is inserted with an idempotency key so
@@ -68,6 +70,15 @@ function channelMaxAttempts(config: string): number {
   }
 }
 
+async function readSiteName(db: D1Database): Promise<string> {
+  try {
+    const brand = await new PublicSiteConfigService(db).mailBrand()
+    return brand.siteName
+  } catch {
+    return 'SubPanel'
+  }
+}
+
 export async function emitNotification(env: Env, input: EmitInput): Promise<EmitResult> {
   const db = env.DB
   const event = getNotificationEvent(input.eventKey)
@@ -75,7 +86,6 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
   const parsed = event.payloadSchema.safeParse(input.payload)
   if (!parsed.success) throw new Error(`INVALID_NOTIFICATION_PAYLOAD: ${event.id}`)
   const occurredAt = input.occurredAt ?? Date.now()
-  const locale = input.locale ?? DEFAULT_LOCALE
   const eventId = crypto.randomUUID()
   const inserted = await db.prepare(`INSERT INTO notification_events (id, event_key, idempotency_key, payload, occurred_at, created_at)
     VALUES (?,?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`)
@@ -90,10 +100,18 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
   }
 
   const recipients = await resolveRecipients(db, event, input.recipients)
-  const payload = { time: new Date(occurredAt).toISOString(), ...(parsed.data as Record<string, unknown>) }
+  const payload: Record<string, unknown> = { time: new Date(occurredAt).toISOString(), ...(parsed.data as Record<string, unknown>) }
+  if (event.variables.includes('siteName')) {
+    // Templates migrated from mail_templates may reference {{siteName}}; the
+    // value comes from the site configuration, never from client input.
+    payload.siteName = await readSiteName(db)
+  }
   const notificationIds: string[] = []
   const deliveryIds: string[] = []
   for (const recipient of recipients) {
+    // Per-recipient locale: producer override first, then the user's stored
+    // notification locale, then the default.
+    const locale = input.locale ?? (await readUserLocale(db, recipient.id)) ?? DEFAULT_LOCALE
     const main = await resolveTemplate(db, event.id, '*', locale)
     const title = main?.subject ? interpolate(main.subject, payload) : (main ? interpolate(main.body, payload).split('\n')[0] : event.title)
     const body = main ? interpolate(main.body, payload) : ''

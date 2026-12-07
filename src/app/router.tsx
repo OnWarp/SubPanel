@@ -33,6 +33,7 @@ import { AdminTicketsPage } from '../features/tickets/AdminTicketsPage'
 import { TicketDetailPage } from '../features/tickets/TicketDetailPage'
 import { TicketsPage } from '../features/tickets/TicketsPage'
 import { SystemPage } from '../features/system/SystemPage'
+import { NotificationCenterPage } from '../features/notifications/NotificationCenterPage'
 import { MySubscriptionsPage } from '../features/delivery/MySubscriptionsPage'
 import { SharePage } from '../features/shares/SharePage'
 import { readShareReturn } from '../features/shares/share-link'
@@ -155,6 +156,8 @@ export function AppRouter() {
       <Route path="/tickets/:id" element={user?.role === 'user' ? shell(<TicketDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/system" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/system/:section" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/notifications" element={user?.role === 'admin' ? <Navigate to="/notifications/policies" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/notifications/:tab" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/account" element={user?.role === 'user' ? <Navigate to="/me" replace /> : shell(<AccountPage />)} />
       {PatternExamples && <Route path="/__examples/patterns/:pattern" element={shell(

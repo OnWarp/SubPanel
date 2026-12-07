@@ -11,6 +11,7 @@ const adminEntries = [
   ['套餐管理', '/plans', 'location'],
   ['用户管理', '/users', 'location'],
   ['操作记录', '/activity-events', 'page'],
+  ['通知中心', '/notifications/policies', 'location'],
   ['运营管理', '/delivery/tickets', 'location'],
   ['系统设置', '/system/registration', 'location'],
 ] as const
@@ -60,7 +61,7 @@ test.describe('Administrator mobile navigation', () => {
     await loginAdmin(page)
   })
 
-  test('opens the seven ordered destinations and closes without adding history', async ({ page }) => {
+  test('opens the eight ordered destinations and closes without adding history', async ({ page }) => {
     const historyLength = await page.evaluate(() => history.length)
     await openDrawer(page)
     await expect(drawer(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
@@ -117,7 +118,7 @@ test.describe('Administrator mobile navigation', () => {
   for (const [path, label, section, tab] of [
     ['/invites', '用户管理', '用户管理子页', '邀请'],
     ['/users/recycle-bin', '用户管理', '用户管理子页', '回收站'],
-    ['/system/notifications', '系统设置', '系统设置导航', '通知'],
+    ['/notifications/advanced', '通知中心', '通知中心导航', '高级设置'],
   ] as const) {
     test(`highlights the owning domain on direct entry to ${path}`, async ({ page }) => {
       await page.goto(path)

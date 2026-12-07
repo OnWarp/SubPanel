@@ -38,9 +38,11 @@ test('lists and creates targets, generates rule controls and submits verificatio
     return route.fulfill({ status: 200, json: { ok: true } })
   })
 
-  await page.goto('/system/registration')
-  await page.getByRole('link', { name: '通知', exact: true }).click()
-  await expect(page.getByRole('table')).toContainText('暂无接收目标')
+  // P2: the legacy Telegram notification section moved to the notification
+  // center's advanced tab (old /system/notifications URL redirects there).
+  await page.goto('/system/notifications')
+  await expect(page).toHaveURL(/\/notifications\/advanced$/)
+  await expect(page.getByRole('table').filter({ hasText: '暂无接收目标' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '启用正式通知' })).not.toBeChecked()
 
   await page.getByRole('button', { name: '渠道连接', exact: true }).click()
@@ -75,5 +77,5 @@ test('lists and creates targets, generates rule controls and submits verificatio
   await page.getByRole('button', { name: '返回目标列表' }).click()
   await expect(page.getByRole('row', { name: /测试聊天/ })).toContainText('Telegram')
   await page.getByRole('button', { name: '投递记录' }).click()
-  await expect(page.getByRole('table')).toContainText('暂无投递记录')
+  await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
 })

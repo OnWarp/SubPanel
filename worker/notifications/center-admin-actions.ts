@@ -6,6 +6,7 @@ import { getChannelProvider, getNotificationEvent, listChannelProviders, listNot
 import { listPolicies, setAdminPolicy } from './core/policy.js'
 import { DEFAULT_LOCALE, listTemplates, renderTemplateText, resetTemplate, saveTemplateVersion, TemplateValidationError, validateTemplateDraft, type TemplateDraft } from './core/templates.js'
 import { retryDelivery } from './core/delivery.js'
+import { listProducerModes, listRecentShadowMismatches, producerModes, readProducerMode, type ProducerMode } from './core/producer-switch.js'
 
 // Unified notification center admin operations (P1 core). Registered in the
 // shared Admin Action Registry, so they are also exposed as MCP tools; the
@@ -304,5 +305,74 @@ export const centerDeliveryRetry = defineAdminAction({
     if (!changed) throw deliveryNotFound()
     await audit(context, 'notification_center_delivery_retry', id).run()
     return { ok: true }
+  },
+})
+
+export const centerProducerModesList = defineAdminAction({
+  id: 'notification_center_producer_modes_list', title: '查看生产者切换状态',
+  description: '列出每个事件×渠道的生产者模式（legacy/shadow/unified）与影子对比统计',
+  permission: 'notifications.read', risk: 'read', retry: 'safe',
+  input: z.strictObject({}),
+  output: z.strictObject({
+    modes: z.array(z.strictObject({
+      eventKey: z.string(), channelId: z.string(), mode: z.string(), updatedAt: z.string(),
+      shadowTotal: z.number(), shadowMatched: z.number(), shadowMismatches: z.number(),
+      lastDecisionAt: z.number().nullable(),
+    })),
+  }),
+  async handler(context) {
+    const modes = await listProducerModes(context.env.DB)
+    return { modes }
+  },
+})
+
+export const centerProducerModeUpdate = defineAdminAction({
+  id: 'notification_center_producer_mode_update', title: '切换通知生产者模式',
+  description: '按事件×渠道切换 legacy/shadow/unified；unified 要求渠道已启用；回滚即切回 shadow 或 legacy',
+  permission: 'notifications.producers.write', risk: 'write', retry: 'safe',
+  input: z.strictObject({
+    eventKey: eventIdParam, channelId: channelIdParam,
+    mode: z.enum(producerModes as [ProducerMode, ...ProducerMode[]]),
+  }),
+  output: z.strictObject({ eventKey: z.string(), channelId: z.string(), mode: z.string() }),
+  async handler(context, input) {
+    requireEvent(input.eventKey)
+    requireChannel(input.channelId)
+    const channel = await context.env.DB.prepare('SELECT enabled FROM notification_channels WHERE id=?')
+      .bind(input.channelId).first<{ enabled: number }>()
+    if (!channel) throw channelNotFound()
+    // Switching the real sender to the unified pipeline requires an enabled
+    // channel; otherwise mail would silently stop. Rollback (shadow/legacy)
+    // is always allowed.
+    if (input.mode === 'unified' && !channel.enabled) {
+      throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，不能切换到 unified')
+    }
+    await context.env.DB.batch([
+      audit(context, 'notification_center_producer_mode_update', input.eventKey),
+      context.env.DB.prepare(`INSERT INTO notification_producer_modes (event_key, channel_id, mode, updated_at)
+        VALUES (?,?,?,?)
+        ON CONFLICT(event_key, channel_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at`)
+        .bind(input.eventKey, input.channelId, input.mode, new Date().toISOString()),
+    ])
+    const mode = await readProducerMode(context.env.DB, input.eventKey, input.channelId)
+    return { eventKey: input.eventKey, channelId: input.channelId, mode }
+  },
+})
+
+export const centerShadowMismatches = defineAdminAction({
+  id: 'notification_center_shadow_mismatches_list', title: '查看影子对比分歧',
+  description: '列出最近的新旧策略决策分歧记录，供切换前人工复核',
+  permission: 'notifications.read', risk: 'read', retry: 'safe',
+  input: z.strictObject({}),
+  output: z.strictObject({
+    mismatches: z.array(z.strictObject({
+      occurrenceKey: z.string(), eventKey: z.string(), recipientId: z.string(), channelId: z.string(),
+      legacyDecision: z.string(), legacyReason: z.string().nullable(),
+      unifiedDecision: z.string(), unifiedReason: z.string().nullable(), createdAt: z.number(),
+    })),
+  }),
+  async handler(context) {
+    const mismatches = await listRecentShadowMismatches(context.env.DB)
+    return { mismatches }
   },
 })

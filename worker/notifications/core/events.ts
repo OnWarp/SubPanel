@@ -103,7 +103,7 @@ const definitions: NotificationEventDefinition[] = [
       code: z.string().min(4).max(16),
       purpose: z.enum(['register', 'bind_email', 'change_email', 'reset_password']),
     }),
-    variables: ['time', 'username', 'code', 'purpose'],
+    variables: ['time', 'username', 'code', 'purpose', 'siteName'],
     defaultTemplate: 'tpl_account_verification_main_zh_v1',
     supportedChannels: ['email'],
   }),
@@ -118,8 +118,46 @@ const definitions: NotificationEventDefinition[] = [
       username: z.string().min(1).max(100).optional(),
       code: z.string().min(4).max(16),
     }),
-    variables: ['time', 'username', 'code'],
+    variables: ['time', 'username', 'code', 'siteName'],
     defaultTemplate: 'tpl_account_password_reset_main_zh_v1',
+    supportedChannels: ['email'],
+  }),
+  // P2: hosts the migrated mail_templates('expiry_reminder') key. The producer
+  // is the legacy admin expiry-reminder job, wired through the producer switch
+  // (legacy/shadow/unified) like the user plan mail items.
+  registerNotificationEvent({
+    id: 'subscription.expiring',
+    category: 'subscription',
+    title: '订阅即将到期',
+    audience: 'user',
+    kind: 'business',
+    payloadSchema: z.strictObject({
+      userId: z.string().min(1),
+      username: z.string().min(1).max(100).optional(),
+      plan: z.string().min(1).max(200),
+      expiresAt: z.number().int().nullable().optional(),
+    }),
+    variables: ['time', 'username', 'plan', 'expiresAt', 'siteName'],
+    defaultTemplate: 'tpl_subscription_expiring_main_zh_v1',
+    supportedChannels: ['inapp', 'email'],
+  }),
+  // P2: hosts the migrated mail_templates('broadcast') key. Broadcast jobs
+  // keep their own job structure (p0-legacy-mapping section 2.4); the event id
+  // records unified deliveries and gives the template a home.
+  registerNotificationEvent({
+    id: 'mail.broadcast',
+    category: 'mail',
+    title: '邮件群发',
+    audience: 'user',
+    kind: 'business',
+    payloadSchema: z.strictObject({
+      userId: z.string().min(1),
+      username: z.string().min(1).max(100).optional(),
+      subject: z.string().min(1).max(200),
+      body: z.string().min(1).max(8000),
+    }),
+    variables: ['time', 'username', 'subject', 'body', 'siteName'],
+    defaultTemplate: 'tpl_mail_broadcast_main_zh_v1',
     supportedChannels: ['email'],
   }),
 ]
