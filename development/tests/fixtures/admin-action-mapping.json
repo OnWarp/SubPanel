@@ -233,6 +233,31 @@
       "action": "notices_list"
     },
     {
+      "endpoint": "GET /api/admin/notifications/channels",
+      "module": "邮件与通知",
+      "action": "notification_center_channels_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notifications/deliveries",
+      "module": "邮件与通知",
+      "action": "notification_center_deliveries_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notifications/events",
+      "module": "邮件与通知",
+      "action": "notification_center_events_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notifications/policies",
+      "module": "邮件与通知",
+      "action": "notification_center_policies_list"
+    },
+    {
+      "endpoint": "GET /api/admin/notifications/templates/:eventId",
+      "module": "邮件与通知",
+      "action": "notification_center_templates_list"
+    },
+    {
       "endpoint": "GET /api/admin/operations/status",
       "module": "系统管理",
       "action": null,
@@ -248,13 +273,6 @@
       "endpoint": "GET /api/admin/plan-assignments/:id",
       "module": "套餐与订阅",
       "action": "plan_assignments_detail"
-    },
-    {
-      "endpoint": "GET /api/admin/plan-deliveries/:id",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "download",
-      "detail": "一次性兑换码交付，明文只在面板领取一次"
     },
     {
       "endpoint": "GET /api/admin/plan-definitions",
@@ -280,6 +298,13 @@
       "endpoint": "GET /api/admin/plan-definitions/:id/users",
       "module": "套餐与订阅",
       "action": "plan_definitions_users_list"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-deliveries/:id",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "download",
+      "detail": "一次性兑换码交付，明文只在面板领取一次"
     },
     {
       "endpoint": "GET /api/admin/plan-templates",
@@ -517,6 +542,21 @@
       "action": "catalog_nodes_update"
     },
     {
+      "endpoint": "PATCH /api/admin/notifications/channels/:id",
+      "module": "邮件与通知",
+      "action": "notification_center_channel_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/notifications/policies",
+      "module": "邮件与通知",
+      "action": "notification_center_policies_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/notifications/templates/:eventId",
+      "module": "邮件与通知",
+      "action": "notification_center_template_update"
+    },
+    {
       "endpoint": "PATCH /api/admin/plan-definitions/:id",
       "module": "套餐与订阅",
       "action": "plan_definitions_update"
@@ -724,6 +764,26 @@
       "action": "notices_create"
     },
     {
+      "endpoint": "POST /api/admin/notifications/channels/:id/test",
+      "module": "邮件与通知",
+      "action": "notification_center_channel_test"
+    },
+    {
+      "endpoint": "POST /api/admin/notifications/deliveries/:id/retry",
+      "module": "邮件与通知",
+      "action": "notification_center_delivery_retry"
+    },
+    {
+      "endpoint": "POST /api/admin/notifications/templates/:eventId/preview",
+      "module": "邮件与通知",
+      "action": "notification_center_template_preview"
+    },
+    {
+      "endpoint": "POST /api/admin/notifications/templates/:eventId/reset",
+      "module": "邮件与通知",
+      "action": "notification_center_template_reset"
+    },
+    {
       "endpoint": "POST /api/admin/plan-assignments",
       "module": "套餐与订阅",
       "action": "plan_assignments_create"
@@ -820,18 +880,6 @@
       "action": "agent_approval_decide"
     },
     {
-      "endpoint": "POST /api/admin/system/password-materials",
-      "module": "系统管理",
-      "action": null,
-      "reason": "local-ui",
-      "detail": "面板一次性录入密码，明文换成短时引用，不进入 Agent 工具"
-    },
-    {
-      "endpoint": "POST /api/admin/system/user-settings/rollback",
-      "module": "系统管理",
-      "action": "system_user_settings_rollback"
-    },
-    {
       "endpoint": "POST /api/admin/system/domains/:kind",
       "module": "域名",
       "action": "system_domains_create"
@@ -885,6 +933,18 @@
       "endpoint": "POST /api/admin/system/notifications/targets/:id/:action{verify|test}",
       "module": "邮件与通知",
       "action": "notification_target_verify_or_test"
+    },
+    {
+      "endpoint": "POST /api/admin/system/password-materials",
+      "module": "系统管理",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "面板一次性录入密码，明文换成短时引用，不进入 Agent 工具"
+    },
+    {
+      "endpoint": "POST /api/admin/system/user-settings/rollback",
+      "module": "系统管理",
+      "action": "system_user_settings_rollback"
     },
     {
       "endpoint": "POST /api/admin/tickets/:id/close",
@@ -1113,7 +1173,5 @@
     }
   ],
   "otherAdminEndpoints": [],
-  "existingUnregisteredActions": [
-
-  ]
+  "existingUnregisteredActions": []
 }

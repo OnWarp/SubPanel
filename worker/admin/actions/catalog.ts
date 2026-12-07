@@ -5,6 +5,7 @@ import * as mcpActions from '../../mcp/admin-actions.js'
 import * as activityActions from '../../activity/admin-actions.js'
 import * as mailActions from '../admin-actions.js'
 import * as notificationActions from '../../notifications/admin-actions.js'
+import * as notificationCenterActions from '../../notifications/center-admin-actions.js'
 import * as systemActions from '../../system/admin-actions.js'
 import * as appActions from '../../apps/admin-actions.js'
 import * as kbActions from '../../kb/admin-actions.js'
@@ -32,6 +33,7 @@ export const adminActionRegistry = buildAdminActionRegistry([
   ...Object.values(appActions),
   ...Object.values(mailActions),
   ...Object.values(notificationActions),
+  ...Object.values(notificationCenterActions),
   ...Object.values(activityActions),
   ...Object.values(mcpActions),
 ])

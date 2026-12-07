@@ -54,7 +54,8 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
     name: path.split('/').at(-1)!, queries: orderedMigrationQueries(sql),
   })))
   const tables = await db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE 'notification_%' ORDER BY name").all()
-  expect(tables.results).toEqual(['connections', 'digest_batches', 'outbox', 'rules', 'targets'].map(name => ({ name: 'notification_' + name })))
+  expect(tables.results).toEqual(['bindings', 'channels', 'connections', 'deliveries', 'delivery_attempts', 'digest_batches', 'events', 'outbox', 'policies', 'preferences', 'read_states', 'rules', 'targets', 'templates']
+    .map(name => ({ name: 'notification_' + name })).concat([{ name: 'notifications' }]))
   const fixtureBinding = () => [4, crypto.randomUUID()].join(':')
   const setupSecret = randomToken()
   await getOrCreateCryptoMaterial(env.DATA)

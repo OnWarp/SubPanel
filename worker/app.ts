@@ -1,6 +1,7 @@
 import { createMcpRoutes, mcpManagementRoutes } from './mcp/routes.js'
 import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
+import { createNotificationCenterRoutes, createNotificationUserRoutes } from './notifications/core/routes.js'
 import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
 import { adminManagementRoutes } from './admin/routes.js'
@@ -73,6 +74,9 @@ app.use('/api/account', requireAuth)
 app.use('/api/account/*', requireAuth)
 app.route('/api/account', accountRoutes)
 app.route('/api/me', userPhase3Routes)
+app.use('/api/me/notifications', requireAuth)
+app.use('/api/me/notifications/*', requireAuth)
+app.route('/api/me/notifications', createNotificationUserRoutes())
 app.use('/api/subscriptions', requireAuth)
 app.use('/api/subscriptions/*', requireAuth)
 app.use('/api/user/subscriptions', requireAuth)
@@ -108,6 +112,7 @@ app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', adminOverviewRoutes)
 app.route('/api/admin', activityRoutes)
 app.route('/api/admin', createNotificationRoutes())
+app.route('/', createNotificationCenterRoutes())
 app.route('/api/admin', adminAccountRoutes)
 app.route('/api/admin', adminPhase3Routes)
 app.route('/api/admin', adminRegistrationRoutes)
