@@ -117,7 +117,13 @@ function PoliciesTab() {
   const { data, error, reload } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [saving, setSaving] = useState('')
   const toast = useToast()
-  const channels = useMemo(() => data?.events[0]?.policies.map(p => p.channelId) ?? [], [data])
+  // Transactional events (verification codes, password resets) are fixed
+  // must-deliver and not configurable by anyone, so they never appear in the
+  // policy matrix. Only business events are listed here.
+  const events = useMemo(
+    () => (data?.events ?? []).filter(event => event.kind !== 'transactional'),
+    [data])
+  const channels = useMemo(() => events[0]?.policies.map(p => p.channelId) ?? [], [events])
 
   const setPriority = async (eventId: string, channelId: string, priority: string) => {
     setSaving(`${eventId}:${channelId}`)
@@ -138,13 +144,12 @@ function PoliciesTab() {
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
       <DataTable
-        rows={data.events}
+        rows={events}
         rowKey={event => event.id}
         empty="暂无通知事件"
         flat
         columns={[
-          { key: 'title', header: '事件', render: event => <div><strong>{event.title}</strong><span className="sp-hint-row">{event.id}</span></div> },
-          { key: 'kind', header: '类型', render: event => event.kind === 'transactional' ? '事务性' : '业务' },
+          { key: 'title', header: '事件', render: event => <strong>{event.title}</strong> },
           ...channels.map(channelId => ({
             key: channelId,
             header: channelLabel(channelId),
@@ -152,7 +157,6 @@ function PoliciesTab() {
               const policy = event.policies.find(p => p.channelId === channelId)
               const applies = event.supportedChannels.includes(channelId)
               if (!applies) return <span className="sp-hint-row">—</span>
-              if (event.kind === 'transactional') return <span className="sp-hint-row">必达（不可关）</span>
               return <FormSelect
                 aria-label={`${event.title} ${channelLabel(channelId)} 优先级`}
                 value={policy?.priority ?? 'optional'}
