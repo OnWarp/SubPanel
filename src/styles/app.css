@@ -153,25 +153,6 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .topbar-page-actions:empty { display: none; }
 .workspace-content { width: 100%; max-width: none; min-width: 0; min-height: 0; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 24px max(clamp(24px,4vw,64px), calc((100% - var(--size-content-max)) / 2)) 48px; }
 
-/* Sidebar collapsed (icon-only) */
-.sidebar-toggle { flex: 0 0 auto; width: 32px; height: 32px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
-/* Collapsed: the sidebar is hidden, so the way back gets an accent tint on
-   top of the flipped chevron — the state reads at a glance. */
-.app-layout .sidebar-toggle[aria-expanded='false'] { border-color: var(--color-primary); background: var(--color-primary-soft); }
-@media (hover: hover) {
-  .app-layout .sidebar-toggle[aria-expanded='false']:hover:not(:disabled) { background: var(--color-primary-soft); color: var(--color-text); }
-}
-.app-layout.sidebar-collapsed { grid-template-columns: var(--size-sidebar-collapsed) minmax(0,1fr); }
-.sidebar-collapsed .sidebar { padding: 10px 8px; }
-.sidebar-collapsed .sidebar-brand { justify-content: center; }
-.sidebar-collapsed .sidebar-brand > div { display: none; }
-.sidebar-collapsed .sidebar .nav-label { display: none; }
-.sidebar-collapsed .sidebar-nav a { justify-content: center; padding: 0; }
-.sidebar-collapsed .sidebar-nav a span { display: none; }
-.sidebar-collapsed .sidebar-account { justify-content: center; }
-.sidebar-collapsed .sidebar-account > svg, .sidebar-collapsed .sidebar-account div { display: none; }
-.sidebar-collapsed .sidebar-signout { margin-left: 0; }
-
 /* User mobile dock. */
 .dock { display: none; }
 .topbar-account { display: none; }
@@ -406,7 +387,6 @@ tbody tr:last-child td { border-bottom: 0; }
   .topbar-account .user-center summary { min-height: 40px; }
   .topbar-account .admin-account-info, .topbar-account .user-center summary > svg:last-child { display: none; }
   .topbar-account .user-center nav { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; width: 220px; }
-  .sidebar-toggle { display: none; }
   .topbar-page-title { gap: 6px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
@@ -594,7 +574,7 @@ tbody tr:last-child td { border-bottom: 0; }
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
-  .app-layout[data-mobile-bar="inset"] :is(.sidebar, .admin-desktop-topbar, .sidebar-toggle) { display: none; }
+  .app-layout[data-mobile-bar="inset"] :is(.sidebar, .admin-desktop-topbar) { display: none; }
   .app-layout[data-mobile-bar="inset"] .workspace { border: 1px solid var(--color-border); }
   .app-layout[data-mobile-bar="inset"] .topbar-account { display: block; margin-left: auto; }
   .app-layout[data-mobile-bar="inset"] .topbar-account nav { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; width: 220px; }

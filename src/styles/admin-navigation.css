@@ -2,19 +2,10 @@
   .app-layout.admin-layout {
     grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
   }
-
-  /* The saved sidebar state can carry over when switching to top navigation. */
-  .app-layout.admin-layout.sidebar-collapsed:where(:not(.admin-topbar-layout[data-mobile-bar="floating"])) {
-    grid-template-columns: var(--size-sidebar-collapsed) minmax(0, 1fr);
-  }
 }
 
 .admin-layout .sidebar {
   padding: 0 12px;
-}
-
-.admin-layout.sidebar-collapsed .sidebar {
-  padding-inline: 8px;
 }
 
 .admin-layout .sidebar-brand {
@@ -57,14 +48,6 @@
 .admin-account-info strong {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.sidebar-collapsed .admin-account summary {
-  justify-content: center;
-}
-
-.sidebar-collapsed .admin-account nav {
-  left: 0;
 }
 
 .section-tabs {
@@ -220,14 +203,6 @@
   .admin-layout .workspace-content > .section-tabs {
     flex-shrink: 0;
     margin-inline: var(--space-page-inline);
-  }
-
-  /* The collapse control sits in the topbar's existing page inset, so the title starts on the same line as the section tabs. */
-  .admin-layout:not(.admin-topbar-layout) .workspace-topbar > .sidebar-toggle {
-    position: absolute;
-    inset-inline-start: 0;
-    top: 50%;
-    transform: translateY(-50%);
   }
 
   .admin-layout .workspace-content > .page-stack {

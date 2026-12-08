@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Plan page UI polish: search input width / focus ring + sidebar toggle.
+// Plan page UI polish: search input width / focus ring.
 // Runs against the configured dev server (SUBPANEL_EXTERNAL_SERVER=1).
 
 const measureBaseline = process.env.SUBPANEL_PLAN_SEARCH_BASELINE === '1'
@@ -70,20 +70,12 @@ async function measure(page: Page) {
       inputBoxShadow: input ? getComputedStyle(input).boxShadow : null,
       inputBorder: input ? getComputedStyle(input).border : null,
       table: pick('.sp-table-wrap, table, .data-table, [class*="table"]'),
-      toggle: pick('.sidebar-toggle'),
-      toggleSize: (() => {
-        const el = document.querySelector('.sidebar-toggle')
-        if (!el) return null
-        const r = el.getBoundingClientRect()
-        const cs2 = getComputedStyle(el)
-        return { w: r.width, h: r.height, bg: cs2.backgroundColor, border: cs2.border, color: cs2.color }
-      })(),
     }
   })
 }
 
 test.describe('plan page polish', () => {
-  test('desktop: search aligns with table, no horizontal overflow', async ({ page }, testInfo) => {
+  test('desktop: search aligns with table, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await openSeededPlans(page)
     await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
@@ -116,48 +108,26 @@ test.describe('plan page polish', () => {
     expect(focused.searchBoxShadow).toBe('none')
     expect(focused.searchWrapperOutlineWidth).toBe('2px')
     await page.screenshot({ path: 'screenshots/plans-search-desktop-1280.png' })
-    // Sidebar toggle: visible, real hit area, state readable.
-    const toggle = page.locator('.sidebar-toggle')
-    await expect(toggle).toBeVisible()
-    const box = await toggle.boundingBox()
-    expect(box!.width).toBe(32)
-    expect(box!.height).toBe(32)
-    await expect(toggle).toHaveAttribute('aria-label', '收起侧栏')
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-label', '展开侧栏')
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(1)
-    // Collapsed state is tinted, not just a flipped chevron.
-    const collapsedBg = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)
-    expect(collapsedBg).not.toBe('rgba(0, 0, 0, 0)')
-    await page.screenshot({ path: testInfo.outputPath('plan-polish-desktop-collapsed.png') })
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-label', '收起侧栏')
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    // The sidebar is always expanded on desktop: full width, no toggle button.
+    await expect(page.locator('.sidebar-toggle')).toHaveCount(0)
+    await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(0)
+    const sidebarWidth = await page.locator('aside.sidebar').evaluate(el => el.getBoundingClientRect().width)
+    expect(sidebarWidth).toBeGreaterThan(200)
   })
 
-  test('wide 1600 collapsed sidebar: search still aligns with table', async ({ page }, testInfo) => {
+  test('wide 1600: search still aligns with table', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await loginAdmin(page)
     await page.goto('/plans')
     await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const expanded = await measure(page)
     console.log('WIDE EXPANDED ' + JSON.stringify(expanded))
+    expect(expanded.docScrollWidth).toBeLessThanOrEqual(expanded.viewport)
     if (expanded.search && expanded.table) {
       expect(expanded.search.right).toBeLessThanOrEqual(expanded.table.right + 1)
       expect(expanded.search.width).toBeLessThanOrEqual(361)
     }
-    await page.locator('.sidebar-toggle').click()
-    await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(1)
-    const collapsed = await measure(page)
-    console.log('WIDE COLLAPSED ' + JSON.stringify(collapsed))
-    expect(collapsed.docScrollWidth).toBeLessThanOrEqual(collapsed.viewport)
-    if (collapsed.search && collapsed.table) {
-      expect(collapsed.search.right).toBeLessThanOrEqual(collapsed.table.right + 1)
-      expect(collapsed.search.left).toBeGreaterThanOrEqual(collapsed.table.left - 1)
-    }
-    await page.screenshot({ path: testInfo.outputPath('plan-polish-wide-collapsed.png') })
+    await page.screenshot({ path: testInfo.outputPath('plan-polish-wide-1600.png') })
   })
 
   test('mobile 390: search fits, no horizontal overflow', async ({ page }) => {
