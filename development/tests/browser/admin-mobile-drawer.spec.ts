@@ -19,7 +19,6 @@ for (const width of [390, 767]) {
     await page.getByLabel('密码', { exact: true }).fill(password)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
-    await page.getByRole('button', { name: '收起侧栏' }).click()
     await page.locator('.sidebar .admin-account summary').click()
     await page.getByRole('button', { name: '顶部导航', exact: true }).click()
     await expect(page.locator('.admin-desktop-topbar')).toBeVisible()

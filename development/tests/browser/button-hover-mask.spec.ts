@@ -189,57 +189,50 @@ test.describe('mobile tap residue', () => {
 })
 
 test.describe('touch tap on icon button', () => {
-  // Desktop viewport but a touch device: the sidebar toggle is visible here
-  // and tapping it does not navigate, so sticky :hover (if any) stays observable.
+  // Desktop viewport but a touch device: the theme menu icon button in the
+  // user topbar is visible here and tapping it does not navigate, so sticky
+  // :hover (if any) stays observable.
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' } })
 
-  test('tap on sidebar toggle leaves no sticky hover', async ({ page }) => {
+  test('tap on theme menu button leaves no sticky hover', async ({ page }) => {
     test.setTimeout(120_000)
     mkdirSync(outDir, { recursive: true })
-    await loginAdmin(page)
-    await page.goto('/dashboard')
+    await page.route('**/api/**', route => {
+      if (new URL(route.request().url()).pathname === '/api/bootstrap') {
+        return route.fulfill({
+          json: { initialized: true, user: { id: 'fixture', username: 'fixture', role: 'user', enabled: true } },
+        })
+      }
+      return route.fulfill({ status: 404, json: {} })
+    })
+    await page.goto('/home')
     await page.waitForTimeout(600)
-    const toggle = page.locator('.icon-button.sidebar-toggle').first()
-    await expect(toggle).toBeVisible()
-    const box = await toggle.boundingBox()
+    const button = page.locator('.workspace-topbar .theme-control > button.icon-button').first()
+    await expect(button).toBeVisible()
+    const box = await button.boundingBox()
     expect(box).not.toBeNull()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    const beforeTap = await toggle.evaluate((node) => ({
+    const beforeTap = await button.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),
       bg: getComputedStyle(node).backgroundColor,
     }))
     await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2)
     await page.waitForTimeout(400)
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    const afterTap = await toggle.evaluate((node) => ({
+    const afterTap = await button.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),
       bg: getComputedStyle(node).backgroundColor,
       color: getComputedStyle(node).color,
     }))
-    await toggle.screenshot({ path: join(outDir, 'touch-toggle-after-tap.png') })
+    await button.screenshot({ path: join(outDir, 'touch-theme-button-after-tap.png') })
     // Tap empty space, then check again.
     await page.touchscreen.tap(640, 400)
     await page.waitForTimeout(400)
-    const afterElsewhere = await toggle.evaluate((node) => ({
+    const afterElsewhere = await button.evaluate((node) => ({
       hoverMatches: node.matches(':hover'),
       bg: getComputedStyle(node).backgroundColor,
     }))
-    await toggle.screenshot({ path: join(outDir, 'touch-toggle-after-elsewhere.png') })
-    writeFileSync(join(outDir, 'touch-toggle-tap.json'), JSON.stringify({ beforeTap, afterTap, afterElsewhere }, null, 2))
-    const collapsedBackground = await toggle.evaluate((node) => {
-      const swatch = document.createElement('span')
-      swatch.style.backgroundColor = 'var(--color-primary-soft)'
-      node.appendChild(swatch)
-      const color = getComputedStyle(swatch).backgroundColor
-      swatch.remove()
-      return color
-    })
-    expect(afterTap.bg).toBe(collapsedBackground)
-    expect(afterTap.bg).not.toBe(beforeTap.bg)
-    expect(afterElsewhere.bg).toBe(afterTap.bg)
+    await button.screenshot({ path: join(outDir, 'touch-theme-button-after-elsewhere.png') })
+    writeFileSync(join(outDir, 'touch-theme-button-tap.json'), JSON.stringify({ beforeTap, afterTap, afterElsewhere }, null, 2))
+    expect(afterElsewhere.bg).toBe(beforeTap.bg)
     expect(afterElsewhere.hoverMatches).toBe(false)
-    await toggle.tap()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(toggle).toHaveCSS('background-color', beforeTap.bg)
   })
 })

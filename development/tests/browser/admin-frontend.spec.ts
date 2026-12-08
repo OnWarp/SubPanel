@@ -51,11 +51,7 @@ test.describe.serial('Administrator frontend', () => {
       await expect(page).toHaveURL(/\/dashboard$/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
 
-      for (const layout of ['sidebar', 'collapsed', 'topbar', 'mobile'] as const) {
-        if (layout === 'collapsed') {
-          await page.getByRole('button', { name: '收起侧栏' }).click()
-          await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
-        }
+      for (const layout of ['sidebar', 'topbar', 'mobile'] as const) {
         if (layout === 'topbar') {
           await page.locator('.sidebar .admin-account summary').click()
           await page.getByRole('button', { name: '顶部导航', exact: true }).click()

@@ -6,19 +6,18 @@ import { mobileBarKey, type MobileBarStyle } from './mobile-bar'
 export type AdminLayout = 'sidebar' | 'topbar'
 
 type AdminPreferences = {
-  pc: { navigation: AdminLayout; sidebarCollapsed: boolean }
+  pc: { navigation: AdminLayout }
   mobile: { bar: MobileBarStyle }
   theme: ThemePreference
 }
 
 const defaults: AdminPreferences = {
-  pc: { navigation: 'sidebar', sidebarCollapsed: false },
+  pc: { navigation: 'sidebar' },
   mobile: { bar: 'floating' },
   theme: 'light',
 }
 
 const migrationKey = 'subpanel:layout:legacy-owner'
-export const sidebarCollapsedKey = 'subpanel:sidebar-collapsed'
 
 function readPreferences(key: string): AdminPreferences | null {
   let raw: string | null
@@ -29,7 +28,6 @@ function readPreferences(key: string): AdminPreferences | null {
     return {
       pc: {
         navigation: value?.pc?.navigation === 'topbar' ? 'topbar' : defaults.pc.navigation,
-        sidebarCollapsed: value?.pc?.sidebarCollapsed === true,
       },
       mobile: { bar: value?.mobile?.bar === 'inset' ? 'inset' : defaults.mobile.bar },
       theme: value?.theme === 'light' || value?.theme === 'dark' || value?.theme === 'system' ? value.theme : defaults.theme,
@@ -51,7 +49,6 @@ function initializePreferences(key: string, migrateLegacy: boolean): AdminPrefer
       initial = {
         pc: {
           navigation: localStorage.getItem('subpanel:admin-layout') === 'topbar' ? 'topbar' : defaults.pc.navigation,
-          sidebarCollapsed: localStorage.getItem(sidebarCollapsedKey) === '1',
         },
         mobile: { bar: localStorage.getItem(mobileBarKey) === 'inset' ? 'inset' : defaults.mobile.bar },
         theme: window.subpanelTheme.read(),
@@ -65,7 +62,6 @@ function initializePreferences(key: string, migrateLegacy: boolean): AdminPrefer
 type AdminLayoutState = {
   preferences: AdminPreferences
   changeNavigation: (navigation: AdminLayout) => void
-  toggleSidebar: () => void
 }
 
 const AdminLayoutContext = createContext<AdminLayoutState | null>(null)
@@ -118,7 +114,6 @@ export function AdminLayoutProvider({ userId, children }: { userId: string; chil
   const layout = {
     preferences,
     changeNavigation: (navigation: AdminLayout) => update(current => ({ ...current, pc: { ...current.pc, navigation } })),
-    toggleSidebar: () => update(current => ({ ...current, pc: { ...current.pc, sidebarCollapsed: !current.pc.sidebarCollapsed } })),
   }
 
   return (

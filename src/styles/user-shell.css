@@ -49,8 +49,6 @@
   .user-center nav > button:hover,
   .user-center nav .theme-control > button:hover { background: var(--color-surface-subtle); }
 }
-.sidebar-collapsed .user-center summary span, .sidebar-collapsed .user-center summary > svg:last-child { display: none; }
-.sidebar-collapsed .user-center nav { width: 200px; }
 .password-input { display: flex; align-items: center; position: relative; }
 .password-input input { width: 100%; padding-right: 44px; }
 .password-input button { position: absolute; right: 6px; }
