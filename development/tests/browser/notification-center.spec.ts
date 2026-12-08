@@ -32,9 +32,17 @@ test('notification center exposes the five tabs, the policy matrix, template val
     await expect(page.getByRole('link', { name: label, exact: true })).toBeVisible()
   }
 
-  // Policy matrix: three priorities per cell, transactional rows are fixed.
+  // Policy matrix: three priorities per cell. Transactional events are fixed
+  // must-deliver and never appear; no English event keys or kind column.
   await expect(page.getByRole('heading', { name: '通知策略矩阵' })).toBeVisible()
-  await expect(page.getByText('必达（不可关）').first()).toBeVisible()
+  await expect(page.getByText('必达（不可关）')).toHaveCount(0)
+  await expect(page.getByText('事务性')).toHaveCount(0)
+  await expect(page.getByText('邮箱验证码')).toHaveCount(0)
+  await expect(page.getByText('密码重置')).toHaveCount(0)
+  await expect(page.getByText('account.verification')).toHaveCount(0)
+  await expect(page.getByText('account.password_reset')).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: '类型', exact: true })).toHaveCount(0)
+  await expect(page.getByText('user_plan.assigned')).toHaveCount(0)
   const assignedInapp = page.getByLabel('发放套餐 站内 优先级')
   await expect(assignedInapp).toContainText('普通')
   await assignedInapp.click()
