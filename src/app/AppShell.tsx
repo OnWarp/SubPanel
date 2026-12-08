@@ -21,23 +21,51 @@ const adminLayoutOptions = [
   { value: 'topbar', label: '顶部导航' },
 ] as const
 
-function AdminNavigation({ activeDomain, layout, onSelect }: {
+function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
   activeDomain: ReturnType<typeof adminDomainForPath>
   layout: AdminLayout
+  grouped?: boolean
   onSelect?: (event: MouseEvent<HTMLAnchorElement>, to: string) => void
 }) {
+  const link = (domain: (typeof adminDomains)[number]) => {
+    const { to, label, shortLabel, icon: Icon } = domain
+    const active = domain === activeDomain
+    return (
+      <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
+        aria-label={layout === 'sidebar' ? label : undefined}>
+        {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span></> : shortLabel ?? label}
+      </Link>
+    )
+  }
+  if (layout === 'topbar') {
+    return (
+      <nav className="admin-top-navigation" aria-label="主导航">
+        {adminDomains.map(domain => link(domain))}
+      </nav>
+    )
+  }
+  if (!grouped) {
+    return (
+      <nav className="sidebar-nav admin-sidebar-nav" aria-label="主导航">
+        {adminDomains.map(domain => link(domain))}
+      </nav>
+    )
+  }
+  // PC 侧栏按 domain.group 分组渲染（Nowdex 式分组小标题）；无 group 的域不进分组。
+  const sections: { label?: string; domains: (typeof adminDomains)[number][] }[] = []
+  for (const domain of adminDomains) {
+    const last = sections[sections.length - 1]
+    if (last && last.label === domain.group) last.domains.push(domain)
+    else sections.push({ label: domain.group, domains: [domain] })
+  }
   return (
-    <nav className={layout === 'topbar' ? 'admin-top-navigation' : 'sidebar-nav admin-sidebar-nav'} aria-label="主导航">
-      {adminDomains.map(domain => {
-        const { to, label, shortLabel, icon: Icon } = domain
-        const active = domain === activeDomain
-        return (
-          <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
-            aria-label={layout === 'sidebar' ? label : undefined}>
-            {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span></> : shortLabel ?? label}
-          </Link>
-        )
-      })}
+    <nav className="sidebar-nav admin-sidebar-nav" aria-label="主导航">
+      {sections.map((section, index) => (
+        <div key={section.label ?? index} className="nav-section">
+          {section.label ? <p className="nav-label">{section.label}</p> : null}
+          {section.domains.map(domain => link(domain))}
+        </div>
+      ))}
     </nav>
   )
 }
@@ -192,7 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div><strong>{brand.siteName}</strong></div>
         </div>
         {isAdmin ? (
-          <AdminNavigation activeDomain={adminDomain} layout="sidebar" />
+          <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
             {visibleUserSidebar.map(({ to, label, icon: Icon }) => (

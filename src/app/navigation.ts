@@ -3,12 +3,12 @@ import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
-type AdminDomain = NavItem & { shortLabel?: string; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
+type AdminDomain = NavItem & { shortLabel?: string; group?: string; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
 
 export const adminDomains: AdminDomain[] = [
   { to: '/dashboard', label: '概览', icon: LayoutDashboard },
   {
-    to: '/catalog/nodes', label: '节点管理', shortLabel: '节点', icon: Network,
+    to: '/catalog/nodes', label: '节点管理', shortLabel: '节点', group: '管理', icon: Network,
     section: { label: '节点管理导航', tabs: [
       { to: '/catalog/nodes', label: '节点' },
       { to: '/catalog/sources', label: '来源' },
@@ -16,7 +16,7 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   {
-    to: '/plans', label: '套餐管理', shortLabel: '套餐', icon: Send,
+    to: '/plans', label: '套餐管理', shortLabel: '套餐', group: '管理', icon: Send,
     section: { label: '套餐管理导航', tabs: [
       { to: '/plans', label: '套餐', includeChildren: true },
       { to: '/delivery/shares', label: '分享' },
@@ -24,16 +24,16 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   {
-    to: '/users', label: '用户管理', shortLabel: '用户', icon: Users,
+    to: '/users', label: '用户管理', shortLabel: '用户', group: '管理', icon: Users,
     section: { label: '用户管理子页', preserveSearch: true, tabs: [
       { to: '/users', label: '用户', includeChildren: true },
       { to: '/invites', label: '邀请' },
       { to: '/users/recycle-bin', label: '回收站' },
     ] },
   },
-  { to: '/activity-events', label: '操作记录', shortLabel: '记录', icon: History },
+  { to: '/activity-events', label: '操作记录', shortLabel: '记录', group: '运营', icon: History },
   {
-    to: '/notifications/policies', label: '通知中心', shortLabel: '通知', icon: Bell,
+    to: '/notifications/policies', label: '通知中心', shortLabel: '通知', group: '运营', icon: Bell,
     section: { label: '通知中心导航', tabs: [
       { to: '/notifications/policies', label: '通知策略' },
       { to: '/notifications/channels', label: '通知渠道' },
@@ -43,7 +43,7 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   {
-    to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', icon: Megaphone,
+    to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', group: '运营', icon: Megaphone,
     section: { label: '运营管理导航', tabs: [
       { to: '/delivery/tickets', label: '工单', includeChildren: true },
       { to: '/operations/notices', label: '公告' },
@@ -52,7 +52,7 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   {
-    to: '/system/registration', label: '系统设置', shortLabel: '设置', icon: SlidersHorizontal,
+    to: '/system/registration', label: '系统设置', shortLabel: '设置', group: '系统', icon: SlidersHorizontal,
     section: { label: '系统设置导航', preserveSearch: true, tabs: [
       { to: '/system/registration', label: '注册设置' },
       { to: '/system/mail', label: '邮件设置' },

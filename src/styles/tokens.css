@@ -16,6 +16,10 @@
   --color-surface-subtle: #F2F1EC;
   --color-code-bg: var(--color-canvas);
 
+  /* PC 应用壳：侧栏独立底色（比内容区 canvas 深一档的暖灰）与悬停行 */
+  --color-shell-sidebar: #EFEEE9;
+  --color-shell-sidebar-hover: #E7E5DC;
+
   --color-text: #26251E;
   --color-text-muted: #6B6A64;
   --color-text-faint: #8A8984;
@@ -138,6 +142,10 @@
   --color-surface-2: var(--color-surface-raised);
   --color-surface-subtle: #2B2A24;
   --color-code-bg: var(--color-canvas);
+
+  /* 暖炭壳：侧栏比内容区再压暗一档，保持与内容区分隔 */
+  --color-shell-sidebar: #141310;
+  --color-shell-sidebar-hover: #201F18;
 
   --color-text: #EDECE6;
   --color-text-muted: #A7A6A0;

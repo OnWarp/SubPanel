@@ -104,7 +104,7 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
    Scrolling stays inside the panel; the sidebar nav scrolls on its own. */
 body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); background: var(--color-canvas); }
-.sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 0; background: var(--color-canvas); color: var(--color-text); }
+.sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border-right: 1px solid var(--color-border); background: var(--color-shell-sidebar); color: var(--color-text); }
 .sidebar-brand { display: flex; padding: 4px 0 12px; align-items: center; gap: 10px; }
 .sidebar-brand > div { display: grid; min-width: 0; line-height: 1.25; }
 .sidebar-brand > div strong { font-size: 20px; font-weight: var(--weight-heading); letter-spacing: -.01em; }
@@ -116,8 +116,10 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .sidebar-nav a svg { flex: 0 0 auto; width: 18px; height: 18px; }
 @media (hover: hover) {
   .sidebar-nav a:hover { background: var(--color-surface-subtle); color: var(--color-text); }
+  .sidebar .sidebar-nav a:hover { background: var(--color-shell-sidebar-hover); }
 }
-.sidebar-nav a.active { border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-weight: var(--weight-medium); }
+.sidebar-nav a.active { position: relative; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-weight: var(--weight-medium); }
+.sidebar .sidebar-nav a.active::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: -1px; width: 3px; border-radius: var(--radius-pill); background: var(--color-primary); }
 .sidebar-account { display: flex; min-width: 0; padding: 12px 2px 2px; align-items: center; gap: 9px; border-top: 1px solid var(--color-border); }
 .sidebar-account div { display: grid; min-width: 0; line-height: 1.3; }
 .sidebar-account strong, .sidebar-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,6 +153,13 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .topbar-page-actions .compact-field { min-width: 0; }
 .topbar-page-actions .compact-field select { width: min(200px,34vw); }
 .topbar-page-actions:empty { display: none; }
+/* PC 端顶栏与内容区分层：白色表面底、标题加大，与副标题/操作区拉开层次（移动端顶栏保持原样） */
+@media (width >= 768px) {
+  .workspace-topbar { gap: 12px; background: var(--color-surface); }
+  .topbar-page-title { gap: 12px; }
+  .topbar-page-title h1 { font-size: 18px; }
+  .topbar-page-actions { margin-left: 12px; }
+}
 .workspace-content { width: 100%; max-width: none; min-width: 0; min-height: 0; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 24px max(clamp(24px,4vw,64px), calc((100% - var(--size-content-max)) / 2)) 48px; }
 
 /* User mobile dock. */

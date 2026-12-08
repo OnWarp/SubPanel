@@ -28,7 +28,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
-    await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
+    await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
     await sidebar(page).getByRole('link', { name: '节点管理', exact: true }).click()
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(page.getByRole('navigation', { name: '节点管理导航' }).getByRole('link')).toHaveText(['节点', '来源', '节点组'])
