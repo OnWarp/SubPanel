@@ -7,7 +7,7 @@
 .admin-overview > section,
 .admin-overview-metrics > div {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   padding: var(--space-4);
   min-width: 0;

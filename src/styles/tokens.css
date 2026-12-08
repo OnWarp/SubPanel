@@ -6,14 +6,15 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
+  /* 背景三档：内容区 canvas、卡片/顶栏 surface、侧栏 shell-sidebar；悬停/按压为派生档 */
   --color-canvas: #F7F7F4;
-  --color-canvas-sunken: #EFEEE9;
   --color-surface: #FFFFFF;
+  --color-surface-subtle: #F2F1EC;
   --color-site-preview-dark: #22211C;
   --color-surface-1: var(--color-surface);
-  --color-surface-raised: #FFFFFF;
+  --color-surface-raised: var(--color-surface);
   --color-surface-2: var(--color-surface-raised);
-  --color-surface-subtle: #F2F1EC;
+  --color-canvas-sunken: var(--color-shell-sidebar);
   --color-code-bg: var(--color-canvas);
 
   /* PC 应用壳：侧栏独立底色（比内容区 canvas 深一档的暖灰）与悬停行 */
@@ -96,18 +97,10 @@
   --space-6: 32px;
   --space-7: 48px;
 
+  /* 圆角三档：小元素 6px；卡片/面板/控件/输入/按钮/菜单/壳 10px；999px 只留头像、开关、进度条、状态点 */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-ctl: 10px;
-  --radius-field: 10px;
-  --radius-card: 10px;
-  --radius-card-lg: 10px;
-  --radius-inset: 10px;
-  --radius-dock: 10px;
-  --radius-sheet: 10px;
   --radius-pill: 999px;
-  --radius-control: var(--radius-ctl);
-  --radius-panel: 10px;
 
   --size-sidebar: 216px;
   --size-topbar: 48px;
@@ -117,7 +110,6 @@
   --shadow-float: none;
   --shadow-panel: none;
   --space-shell: 14px;
-  --radius-shell: 10px;
   --shadow-shell: none;
 
   --duration-ui: 160ms;
@@ -134,13 +126,14 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
+  /* 背景三档：内容区 canvas、卡片/顶栏 surface、侧栏 shell-sidebar；悬停/按压为派生档 */
   --color-canvas: #1A1915;
-  --color-canvas-sunken: #141310;
   --color-surface: #22211C;
-  --color-surface-1: var(--color-surface);
-  --color-surface-raised: #22211C;
-  --color-surface-2: var(--color-surface-raised);
   --color-surface-subtle: #2B2A24;
+  --color-surface-1: var(--color-surface);
+  --color-surface-raised: var(--color-surface);
+  --color-surface-2: var(--color-surface-raised);
+  --color-canvas-sunken: var(--color-shell-sidebar);
   --color-code-bg: var(--color-canvas);
 
   /* 暖炭壳：侧栏比内容区再压暗一档，保持与内容区分隔 */
@@ -197,7 +190,6 @@
   --size-page-button: var(--size-bar);
   --size-touch-target: 44px;
   --size-divider: 1px;
-  --radius-page-panel: 10px;
 }
 
 @media (width < 768px) {
