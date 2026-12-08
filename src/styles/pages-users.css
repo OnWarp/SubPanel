@@ -90,7 +90,7 @@
   max-width: min(240px, calc(100vw - 48px));
   padding: 5px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -102,7 +102,7 @@
   min-height: 36px;
   padding: 8px 10px;
   border: 0;
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
   cursor: pointer;

@@ -75,7 +75,7 @@
 .adm-stat-grid[aria-busy="true"] :is(.sp-stat-label, .sp-stat-value) {
   width: min(100%, 6rem);
   height: 1rem;
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-md);
   background: var(--color-surface-subtle);
   color: transparent;
 }
@@ -89,7 +89,7 @@
   min-height: 36px;
   padding: 7px 10px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: var(--font-md);

@@ -55,7 +55,7 @@
 .upd-home-identity {
   padding: var(--space-4);
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -85,7 +85,7 @@
 .upd-home-reminder {
   padding: var(--space-4);
   border: var(--size-divider) solid color-mix(in srgb, var(--color-warning) 22%, transparent);
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
 }
@@ -117,7 +117,7 @@
 .upd-home-notices {
   padding: var(--space-4);
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -166,7 +166,7 @@
 .upd-home-shortcuts {
   padding: var(--space-4);
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -209,7 +209,7 @@
 .upd-mine-menu {
   min-width: 0;
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -255,8 +255,8 @@
   text-decoration: none;
 }
 
-.upd-mine-menu a:first-child { border-radius: var(--radius-page-panel) var(--radius-page-panel) 0 0; }
-.upd-mine-menu a:last-child { border-radius: 0 0 var(--radius-page-panel) var(--radius-page-panel); }
+.upd-mine-menu a:first-child { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.upd-mine-menu a:last-child { border-radius: 0 0 var(--radius-md) var(--radius-md); }
 .upd-mine-menu a + a { border-top: var(--size-divider) solid var(--color-border); }
 .upd-mine-menu a:hover { background: var(--color-surface-subtle); }
 .upd-mine-menu a svg { color: var(--color-text-muted); }
@@ -414,7 +414,7 @@
   width: auto;
   max-width: 360px;
   height: 40px;
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
 }
 
 .upd-nodes .upd-filters .sp-form-select {
@@ -433,7 +433,7 @@
   box-sizing: border-box;
   height: 40px;
   min-height: 40px;
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
 }
 
 .upd-more-filters > summary {
@@ -442,7 +442,7 @@
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
@@ -605,5 +605,5 @@
 .upd-page summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 .upd-page :is(.inline-alert, .token-strip, .link-strip) {
-  border-radius: var(--radius-page-panel);
+  border-radius: var(--radius-md);
 }

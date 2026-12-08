@@ -11,7 +11,7 @@
   box-sizing: border-box;
   height: var(--size-page-button);
   min-height: var(--size-page-button);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
 }
 
 .resource-card-filters .sp-select-trigger:not(:focus-visible) {

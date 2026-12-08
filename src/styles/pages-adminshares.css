@@ -63,7 +63,7 @@
   min-height: 34px;
   padding: 4px 8px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
 }
@@ -175,7 +175,7 @@
   min-height: 38px;
   padding: 7px 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
 }

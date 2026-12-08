@@ -140,7 +140,7 @@
 .kb-markdown code {
   padding: 1px 5px;
   font: 400 var(--font-code)/1.5 var(--font-mono);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
   background: var(--color-surface-subtle);
 }
 .kb-markdown pre {
@@ -148,7 +148,7 @@
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-code-bg);
 }
 .kb-markdown pre code {
@@ -283,7 +283,7 @@
   min-height: 38px;
   padding: 7px 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;

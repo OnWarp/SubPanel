@@ -49,11 +49,11 @@
   height: 32px;
 }
 
-.upd-mine-display-dialog .sp-dialog-panel { border-radius: var(--radius-panel); }
+.upd-mine-display-dialog .sp-dialog-panel { border-radius: var(--radius-md); }
 .upd-mine-display-dialog .sp-dialog-close { border-radius: var(--radius-sm); }
 .upd-mine-display-dialog .sp-dialog-body { padding-block-start: var(--space-1); }
 .upd-mine-display-dialog .sp-form-field { grid-template-columns: minmax(0, 1fr); }
-.sp-dialog.upd-mine-display-dialog .sp-dialog-body .sp-input { border-radius: var(--radius-control); }
+.sp-dialog.upd-mine-display-dialog .sp-dialog-body .sp-input { border-radius: var(--radius-md); }
 
 @media (max-width: 768px) {
   .upd-mine-edit-name.icon-button {
@@ -67,7 +67,7 @@
   .upd-mine-display-dialog .sp-dialog-panel {
     max-height: calc(var(--dialog-available-height) - 2 * var(--space-4));
   }
-  .upd-mine-display-dialog .sp-dialog-close { border-radius: var(--radius-ctl); }
+  .upd-mine-display-dialog .sp-dialog-close { border-radius: var(--radius-md); }
 }
 
 .upd-mine-profile .button {
@@ -90,7 +90,7 @@
   display: grid;
   min-width: 0;
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   overflow: hidden;
 }
@@ -207,7 +207,7 @@
   min-width: 0;
   margin-top: var(--space-4);
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   overflow: hidden;
 }
@@ -310,7 +310,7 @@
   min-width: 0;
   padding: 16px 20px;
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   text-decoration: none;
@@ -420,7 +420,7 @@
   min-width: 0;
   padding: 18px 20px;
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -471,7 +471,7 @@
 .upd-plan-blocked {
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-inset);
+  border-radius: var(--radius-md);
   background: var(--color-surface-subtle);
   color: var(--color-text-muted);
   font-size: var(--font-sm);
@@ -513,7 +513,7 @@
   gap: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 

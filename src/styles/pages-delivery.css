@@ -159,7 +159,7 @@
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-ctl);
+  border-radius: var(--radius-md);
   background: var(--color-code-bg);
 }
 .del-link-text {
@@ -181,7 +181,7 @@
   display: block;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   width: min(240px, 100%);
   height: auto;
