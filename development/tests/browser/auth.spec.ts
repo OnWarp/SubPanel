@@ -53,7 +53,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
     await expect(page.locator('.workspace-topbar')).toHaveCSS('height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
     await page.getByRole('link', { name: '账户安全' }).click()

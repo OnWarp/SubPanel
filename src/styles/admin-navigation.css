@@ -19,6 +19,16 @@
   gap: 4px;
 }
 
+.admin-sidebar-nav .nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-sidebar-nav .nav-section + .nav-section {
+  margin-top: 12px;
+}
+
 .admin-sidebar-nav a {
   flex: 0 0 32px;
 }

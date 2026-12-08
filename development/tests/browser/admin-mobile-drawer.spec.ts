@@ -34,7 +34,7 @@ for (const width of [390, 767]) {
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await trigger.click()
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(drawer.getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置'])
+    await expect(drawer.getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
     await expect(page.locator('.workspace-content')).toHaveCSS('overflow-y', 'hidden')
     await expect(close).toBeFocused()
     await page.keyboard.press('Shift+Tab')
