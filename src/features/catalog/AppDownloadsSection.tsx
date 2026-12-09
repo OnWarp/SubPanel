@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { DataHeader } from '../../ui/DataHeader'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -8,9 +8,6 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 export function AppDownloadsSection() {
   const [enabled, setEnabled] = useState<boolean | null>(() => peekApi<{ enabled: boolean }>('/api/admin/system/app-downloads')?.enabled ?? null)

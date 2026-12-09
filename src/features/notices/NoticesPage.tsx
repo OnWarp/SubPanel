@@ -5,15 +5,12 @@ import { Pagination } from '../../ui/Pagination'
 import { SearchInput } from '../../ui/SearchInput'
 import { Megaphone } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { peekApi, watchApi, ApiClientError } from '../../app/api'
+import { errorMessage, peekApi, watchApi } from '../../app/api'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { formatNoticeTime, type Notice } from './types'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 export function NoticesPage() {
   const [params] = useSearchParams()

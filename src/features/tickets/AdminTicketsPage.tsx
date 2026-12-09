@@ -4,7 +4,7 @@ import { FilterBar } from '../../ui/FilterBar'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { adminDomains } from '../../app/navigation'
-import { peekApi, watchApi, ApiClientError } from '../../app/api'
+import { errorMessage, peekApi, watchApi } from '../../app/api'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -17,9 +17,6 @@ const PAGE_SIZE = 20
 const opsNav = adminDomains.find((domain) => domain.to === '/delivery/tickets')?.section
 type StatusFilter = 'all' | 'open' | 'closed'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function readStatus(value: string | null): StatusFilter {
   return value === 'open' || value === 'closed' ? value : 'all'

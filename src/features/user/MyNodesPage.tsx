@@ -5,7 +5,7 @@ import { GateEmptyState } from '../../ui/GateEmptyState'
 import { Network } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, peekApi, watchApi, ApiClientError } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, ApiClientError } from '../../app/api'
 import { useSession } from '../../app/session'
 import { useUserEffectiveSettings } from '../../app/user-effective-settings'
 import { FormSelect } from '../../ui/Controls'
@@ -51,9 +51,6 @@ function NodesPageFrame({ children, total }: { children: ReactNode; total?: numb
   )
 }
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function joinedNames(items: NodeRef[]): string {
   return items.map((item) => item.name).join('、') || '—'

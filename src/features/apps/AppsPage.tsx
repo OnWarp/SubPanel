@@ -1,6 +1,6 @@
 import { AppWindow, Download } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, ApiClientError } from '../../app/api'
+import { errorMessage, api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -39,9 +39,6 @@ const PLATFORM_TABS: Array<{ value: PlatformName; label: string }> = [
   { value: 'linux', label: 'Linux' },
 ]
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 export function AppsPage() {
   const [response, setResponse] = useState<AppsResponse | null>(null)

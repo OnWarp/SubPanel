@@ -1,6 +1,6 @@
 import { Input, FormSelect } from '../../ui/Controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, peekApi, watchApi, ApiClientError } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi } from '../../app/api'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
@@ -34,9 +34,6 @@ type SettingsForm = {
 
 type SettingsErrors = Partial<Record<'maxSharesPerSubscription' | 'maxActiveSharesPerUser' | 'maxValidityDays' | 'publicBaseUrl', string>>
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function canonicalBaseUrl(value: string): string | null {
   const trimmed = value.trim()

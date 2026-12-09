@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import type { TrafficLedgerData } from './traffic-model'
-import { ApiClientError } from '../../app/api'
 
 export const PLAN_PAGE_SIZE = 20
 export const EXPIRING_SOON_DAYS = 7
@@ -158,13 +157,7 @@ export function planSourceLabel(source: string) {
   return sourceLabels[source] ?? source
 }
 
-export function isPlanActive(status: MyPlanStatus) {
-  return status === 'active'
-}
-
-export function errorText(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
+export { errorMessage as errorText } from '../../app/api'
 
 /** `YYYY.MM.DD` in the user's display timezone. */
 export function formatPlanDate(epoch: number | null) {

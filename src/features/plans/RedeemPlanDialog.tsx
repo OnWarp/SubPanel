@@ -147,7 +147,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           }} />
       </FormField>
       {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : preview.purpose === 'traffic' ? `加额 ${formatQuotaBytes(preview.trafficBytes ?? 0)}` : '新建套餐'}</p>}
-      {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算。</p>}
+      {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算</p>}
       {preview && preview.purpose !== 'create' && (preview.candidates.length ? <>
         <FormField label={preview.purpose === 'traffic' ? '加额套餐' : '续期套餐'} htmlFor="redeem-plan-target">
           <FormSelect id="redeem-plan-target" value={target} disabled={busy} onChange={event => {

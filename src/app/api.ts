@@ -234,170 +234,6 @@ export type BootstrapResponse = {
   user: UserSummary | null
 }
 
-export type TemplateReference = {
-  isDefault: boolean
-  directBindings: number
-  inheritedCount: number
-}
-
-export type SubscriptionTemplate = {
-  id: string
-  name: string
-  revision: number
-  status: 'draft' | 'published' | 'modified' | 'archived'
-  publishedVersionId: string | null
-  publishedAt: string | null
-  publishedSequence: number | null
-  singboxPublished?: boolean
-  updatedAt: string
-  createdAt: string
-  references: TemplateReference
-}
-
-export type TemplateVersion = {
-  id: string
-  sequence: number
-  createdAt: string
-  contentHash: string | null
-  validatorVersion: string | null
-  createdBy: string | null
-}
-
-export type TemplateListResponse = {
-  templates: SubscriptionTemplate[]
-  defaultId: string | null
-  defaultRevision: number
-  total: number
-  page: number
-  pageSize: number
-}
-
-export type TemplateDetailResponse = Omit<SubscriptionTemplate, 'publishedAt' | 'publishedSequence'> & {
-  draft: string
-  draftHash: string
-  publishedVersion: TemplateVersion | null
-  sourceUrl: string | null
-  sourceFetchedAt: string | null
-  sourceEtag: string | null
-  sourceLastModified: string | null
-}
-
-export type TemplateValidateResponse = {
-  normalized: TemplateStructure
-  ignored: string[]
-  diagnostics: Diagnostic[]
-  contentHash: string
-  validatorVersion: string
-}
-
-export type TemplatePreviewResponse = {
-  ignored: string[]
-  diagnostics: Diagnostic[]
-  inputNodes?: number
-  authorizedNodes?: number
-  skippedNodes?: number
-  draftRevision?: number | null
-  body?: string | null
-  nodeDiagnostics?: SubscriptionDiagnostic['diagnostics']
-  summary?: { bytes: number; groups: number; rules: number } | null
-  groups: TemplateStructure['proxy-groups']
-  rules: string[]
-  ruleProviders: NonNullable<TemplateStructure['rule-providers']>
-  rendererVersion?: string
-  subscriptionName: string | null
-  outputNodes: number | null
-  effectiveVersionId: string | null
-  zeroNodeReason: TemplateZeroNodeReason | null
-}
-
-export type TemplateZeroNodeReason =
-  | 'disabled' | 'unassigned' | 'pending' | 'expired' | 'ownerUnavailable'
-  | 'noPlan' | 'noGroupIntersection' | 'noEnabledNodes' | 'incompatible'
-
-export type TemplateDraftWrite = { id: string; revision: number; draftHash: string }
-export type TemplateDraftUpdate = Omit<TemplateDraftWrite, 'id'> & { ok: true }
-export type TemplateVersionPage = { versions: TemplateVersion[]; total: number; page: number; pageSize: number }
-export type TemplateDefaultWrite = { ok: true; revision: number; references: TemplateReference; inheritedCount: number }
-export type TemplateRollback = { ok: true; revision: number; versionId: string; references: TemplateReference }
-
-export type TemplateStructure = {
-  'proxy-groups': Array<{
-    name: string
-    type: 'select' | 'url-test' | 'fallback' | 'load-balance'
-    proxies: string[]
-  }>
-  rules: string[]
-  'rule-providers'?: Record<string, {
-    type: 'http'
-    behavior: 'domain' | 'ipcidr' | 'classical'
-    url: string
-    path?: string
-    interval?: number
-    format?: 'yaml' | 'text' | 'mrs'
-  }>
-}
-
-export type TemplateSource = {
-  url: string
-  fetchedAt: string
-  etag: string | null
-  lastModified: string | null
-}
-
-export type TemplateImportResponse = { notModified: true; message: string } | {
-  notModified: false
-  candidate: {
-    yaml: string
-    normalized: TemplateStructure
-    ignored: string[]
-    diagnostics: Diagnostic[]
-    contentHash: string
-  }
-  source: TemplateSource
-}
-
-export type TemplatePublishResponse = {
-  versionId: string
-  singboxPublished?: boolean
-  sequence: number
-  contentHash: string
-  references: TemplateReference
-  revision: number
-}
-
-export type TemplateBinding = {
-  subscriptionId: string
-  mode: 'inherit' | 'specific' | 'base'
-  templateId: string | null
-  revision: number
-  updatedAt: string | null
-  singboxTemplate?: TemplateBinding['effectiveTemplate']
-  effectiveTemplate: {
-    templateId: string
-    templateName: string
-    versionId: string
-    sequence: number
-  } | null
-}
-
-export type SubscriptionTemplateBinding =
-  | { mode: 'inherit' | 'base'; templateId?: null; expectedRevision: number }
-  | { mode: 'specific'; templateId: string; expectedRevision: number }
-
-export type Diagnostic = {
-  code: string
-  severity: 'error' | 'warning' | 'info'
-  path: string
-  line?: number
-  column?: number
-  message: string
-}
-
-export type InviteStatus = {
-  username: string
-  expiresAt: string
-}
-
 type ApiErrorPayload = {
   error?: {
     code?: string
@@ -421,12 +257,16 @@ export class ApiClientError extends Error {
   }
 }
 
+export function errorMessage(cause: unknown, fallback: string) {
+  return cause instanceof ApiClientError ? cause.message : fallback
+}
+
 const subscriptionRoutes = [
   '/api/admin/subscriptions', '/api/admin/delivery', '/api/admin/entitlements',
   '/api/account/subscriptions', '/api/account/delivery', '/api/subscriptions', '/api/user/subscriptions',
 ]
 const shareRoutes = ['/api/admin/shares', '/api/shares']
-export const subscriptionTemplatesPath = '/api/admin/system/subscription-templates'
+const subscriptionTemplatesPath = '/api/admin/system/subscription-templates'
 const subscriptionFamilies = [
   ...subscriptionRoutes, ...shareRoutes, subscriptionTemplatesPath,
   '/api/account/entitlement', '/api/user/nodes', '/api/admin/users',
@@ -603,18 +443,6 @@ async function fetchApi<T>(path: string, init: RequestInit): Promise<T> {
   return payload as T
 }
 
-function* templatePages(archived: boolean): Generator<string, Pick<TemplateListResponse, 'templates' | 'defaultId' | 'defaultRevision'>, TemplateListResponse> {
-  const path = `${subscriptionTemplatesPath}?pageSize=100${archived ? '&archived=true' : ''}`
-  const first: TemplateListResponse = yield path
-  const templates = [...first.templates]
-  for (let page = 2; templates.length < first.total; page += 1) {
-    const result: TemplateListResponse = yield `${path}&page=${page}`
-    if (!result.templates.length) break
-    templates.push(...result.templates)
-  }
-  return { templates, defaultId: first.defaultId, defaultRevision: first.defaultRevision }
-}
-
 function peekPages<T, R>(pages: Generator<string, T, R>): T | undefined {
   let next = pages.next()
   while (!next.done) {
@@ -629,23 +457,6 @@ async function readPages<T, R>(pages: Generator<string, T, R>, read: Reader, sig
   let next = pages.next()
   while (!next.done) next = pages.next(await read<R>(next.value, { signal }))
   return next.value
-}
-
-export function peekSubscriptionTemplates(archived = false) {
-  return peekPages(templatePages(archived))
-}
-
-export function loadSubscriptionTemplates(archived = false, read: Reader = api) {
-  return readPages(templatePages(archived), read)
-}
-
-export async function loadTemplateSubscriptions(signal?: AbortSignal) {
-  const subscriptions: Pick<AdminSubscription, 'id' | 'name'>[] = []
-  for (let page = 1; ; page += 1) {
-    const result = await api<{ subscriptions: typeof subscriptions; total: number }>(`/api/admin/subscriptions?pageSize=100&page=${page}`, { signal })
-    subscriptions.push(...result.subscriptions.map(({ id, name }) => ({ id, name })))
-    if (subscriptions.length >= result.total || result.subscriptions.length === 0) return subscriptions
-  }
 }
 
 export const jsonBody = (value: unknown): string => JSON.stringify(value)

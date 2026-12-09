@@ -6,7 +6,7 @@ import { RowActions } from '../../ui/RowActions'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Input, Textarea, DateTimeInput } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -31,9 +31,6 @@ const EMPTY_FORM: NoticeForm = {
   publishedAt: '',
 }
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function toDateTimeInput(value: string): string {
   const date = new Date(value)

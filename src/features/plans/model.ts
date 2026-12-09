@@ -1,5 +1,4 @@
 import type { ActivationState } from './my-plan-model'
-import { ApiClientError } from '../../app/api'
 
 export const DAY_SECONDS = 86400
 export const DURATION_PRESETS = [7, 30, 90, 365] as const
@@ -140,9 +139,7 @@ export function planDeletion({ status, userCount, instanceCount, stats }: Pick<P
   return { blocked: null }
 }
 
-export function errorText(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
+export { errorMessage as errorText } from '../../app/api'
 
 export function formatDuration(seconds: number | null) {
   if (seconds === null) return '永久'

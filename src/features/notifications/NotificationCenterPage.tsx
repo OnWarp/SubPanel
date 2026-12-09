@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { api, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage as failure, api, jsonBody } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { Button } from '../../ui/Button'
 import { DataTable } from '../../ui/DataTable'
@@ -93,9 +93,6 @@ type ShadowMismatchRow = {
   createdAt: number
 }
 
-function failure(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function useApiData<T>(path: string, deps: unknown[] = []) {
   const [data, setData] = useState<T>()
@@ -103,6 +100,10 @@ function useApiData<T>(path: string, deps: unknown[] = []) {
   const [attempt, setAttempt] = useState(0)
   const load = useCallback(async () => {
     setError('')
+    if (!path) {
+      setData(undefined)
+      return
+    }
     try {
       setData(await api<T>(path))
     } catch (cause) {
@@ -139,7 +140,7 @@ function PoliciesTab() {
   }
 
   return <Section title="通知策略矩阵" >
-    <p className="sys-hint">必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务。</p>
+    <p className="sys-hint">必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务</p>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
@@ -291,7 +292,7 @@ function ChannelsTab() {
   }
 
   return <Section title="通知渠道">
-    <p className="sys-hint">新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置。</p>
+    <p className="sys-hint">新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置</p>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
     {data?.channels.map(channel => (
@@ -336,7 +337,7 @@ function TemplatesTab() {
   const selected = events.find(event => event.id === eventId)
   const templatesPath = eventId ? `${root}/templates/${encodeURIComponent(eventId)}` : ''
   const { data: templatesData, error: templatesError, reload: reloadTemplates } =
-    useApiData<{ templates: TemplateRow[] }>(templatesPath || '/', [eventId])
+    useApiData<{ templates: TemplateRow[] }>(templatesPath, [eventId])
 
   useEffect(() => {
     if (!eventId && events.length) setEventId(events[0].id)
@@ -421,7 +422,7 @@ function TemplatesTab() {
     <Section title="通知模板" actions={
       selected && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : undefined
     }>
-      <p className="sys-hint">每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本。</p>
+      <p className="sys-hint">每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本</p>
       {eventsError ? <ErrorState message={eventsError} onRetry={reloadEvents} /> : null}
       <FormGroup id="template-target" title="选择事件与版本槽">
         <FormField label="事件" htmlFor="template-event">

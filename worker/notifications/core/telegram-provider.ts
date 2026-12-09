@@ -169,6 +169,6 @@ export const telegramProvider: NotificationChannelProvider = registerChannelProv
     const config = parseTelegramConfig(configRaw)
     const token = resolveTelegramBotToken(env, config)
     if (!token || !CHAT_ID.test(address)) return false
-    return sendTelegramText(token, address, 'SubPanel 通知中心测试 / Notification center test: Telegram 渠道配置正常。')
+    return sendTelegramText(token, address, 'SubPanel 通知中心测试 / Notification center test: Telegram 渠道配置正常')
   },
 })

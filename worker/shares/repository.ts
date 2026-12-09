@@ -33,7 +33,6 @@ export const shareEntityKey = (tokenHash: string): string => `share:${tokenHash}
 export const userIndexKey = (userId: string): string => `shareidx:user:${userId}`
 export const subscriptionIndexKey = (subscriptionId: string): string => `shareidx:sub:${subscriptionId}`
 export const shareCompiledPrefix = (tokenHash: string): string => `compiled:share:${tokenHash}:`
-export const shareCompiledKey = (tokenHash: string, client: string): string => `${shareCompiledPrefix(tokenHash)}${client}`
 
 function parseShare(raw: string): ShareRecord {
   try {

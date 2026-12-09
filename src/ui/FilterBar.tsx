@@ -38,4 +38,3 @@ export function FilterBar({ children, className, more, moreActive, onReset, sear
   )
 }
 
-export { FilterBar as TableToolbar }

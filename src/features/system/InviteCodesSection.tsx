@@ -1,7 +1,7 @@
 import { Dialog } from '../../ui/Dialog'
 import { Checkbox, Input, DateTimeInput } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { api, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, jsonBody } from '../../app/api'
 import { Trash2 } from 'lucide-react'
 import { BatchToolbar } from '../../ui/BatchToolbar'
 import { Button } from '../../ui/Button'
@@ -39,9 +39,6 @@ type CreatedInviteCode = {
   createdAt: string
 }
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function inviteStatus(item: InviteCodeItem): { tone: 'success' | 'warning' | 'muted'; label: string } {
   if (item.disabled) return { tone: 'muted', label: '已停用' }

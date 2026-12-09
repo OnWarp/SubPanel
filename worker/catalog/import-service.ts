@@ -425,10 +425,7 @@ export async function createSource(
     success = true
   } catch (error) {
     if (error instanceof CatalogImportError && error.code === 'CATALOG_SYNC_BUSY') throw error
-    source = { ...source, lastErrorCode: catalogSyncErrorCode(error), sync: {
-      ...source.sync, firstFailureAt: now, consecutiveFailures: 1, durationMs: Date.now() - started,
-      httpStatus: (error instanceof RemoteFetchError || error instanceof CatalogImportError) ? error.httpStatus : undefined,
-    } }
+    source = { ...source, lastErrorCode: catalogSyncErrorCode(error), sync: failureMetadata(source, error, now, started) }
     next = replaceSource(next, source)
   }
   const saved = await writeCatalog(env, next, now)

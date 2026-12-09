@@ -322,7 +322,7 @@ export function RedeemCodesPage() {
               </FormSelect>
               {durationMode === 'fixed' ? <Input aria-label="指定天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
             </FormField>}
-            {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="有效期从兑换成功起算。用户须在此窗口内且在套餐到期前手动激活。">
+            {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="有效期从兑换成功起算。用户须在此窗口内且在套餐到期前手动激活">
               <Input id="activation-hours" type="number" min={1} max={720} value={activationHours} onChange={event => setActivationHours(event.currentTarget.value)} />
             </FormField>}
             {purpose !== 'renew' && <FormField label="补发关联原收据（可选）" htmlFor="reissue-receipt">
@@ -358,7 +358,7 @@ export function RedeemCodesPage() {
         />
       </Dialog>
       <Dialog appearance="content" open={revocation !== null} title="确认撤销加额"
-        description="撤销后此笔加额不再计入总额度，原兑换次数保留。" busy={busy}
+        description="撤销后此笔加额不再计入总额度，原兑换次数保留" busy={busy}
         onClose={() => { if (!busy) setRevocation(null) }}
         footer={<button type="button" className="button danger" disabled={busy || !revokeReason.trim()} onClick={() => void revokeGrant()}>确认撤销</button>}>
         <FormField label="撤销原因" htmlFor="revoke-reason">
@@ -366,7 +366,7 @@ export function RedeemCodesPage() {
         </FormField>
       </Dialog>
       <ConfirmDialog appearance="content" open={disablingBatch !== null} danger busy={busy}
-        title="停用兑换批次" description="此批次的兑换码将停止使用。已完成的兑换保留。"
+        title="停用兑换批次" description="此批次的兑换码将停止使用。已完成的兑换保留"
         confirmLabel="停用批次" onClose={() => { if (!busy) setDisablingBatch(null) }} onConfirm={() => void disableBatch()} />
       <ConfirmDialog
         appearance="content"

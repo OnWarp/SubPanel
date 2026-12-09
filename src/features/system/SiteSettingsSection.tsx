@@ -280,10 +280,10 @@ export function SiteSettingsSection() {
       </div>}
     </Section>}
     <ConfirmDialog open={confirmMaintenance} title="开启维护模式？"
-      description="用户页面和交互接口将暂时不可用。订阅下载和管理员入口仍可访问。"
+      description="用户页面和交互接口将暂时不可用。订阅下载和管理员入口仍可访问"
       confirmLabel="开启维护模式" danger onClose={() => setConfirmMaintenance(false)}
       onConfirm={() => { setConfirmMaintenance(false); void save(true) }} />
-    <ConfirmDialog open={blocker.state === 'blocked'} title="离开站点设置？" description="未保存的站点设置将丢失。"
+    <ConfirmDialog open={blocker.state === 'blocked'} title="离开站点设置？" description="未保存的站点设置将丢失"
       confirmLabel="放弃修改并离开" danger confirmDisabled={busy}
       onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
   </>

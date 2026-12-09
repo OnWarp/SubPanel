@@ -75,12 +75,6 @@ export async function listPlans(db: D1Database, id?: string): Promise<Plan[]> {
   }).sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
 
-export async function listPublicPlans(db: D1Database) {
-  return (await listPlans(db)).filter(plan => plan.enabled)
-    .map(({ id, name, description, durationDays, trafficGb, speedLimitMbps, deviceLimit }) =>
-      ({ id, name, description, durationDays, trafficGb, speedLimitMbps, deviceLimit }))
-}
-
 export async function getPlan(db: D1Database, id: string): Promise<Plan> {
   const plan = (await listPlans(db, id))[0]
   if (!plan) throw apiError(404, 'PLAN_NOT_FOUND', '计划不存在')

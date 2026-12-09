@@ -5,7 +5,7 @@ import { FormSelect } from '../../ui/Controls'
 import { Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadAdminUserOptions, peekAdminUserOptions, api, peekApi, readData, watchApi, ApiClientError, type AdminSubscription, type UserSummary } from '../../app/api'
+import { errorMessage, loadAdminUserOptions, peekAdminUserOptions, api, peekApi, readData, watchApi, type AdminSubscription, type UserSummary } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -57,9 +57,6 @@ const STATUS_META: Record<EffectiveStatus, { label: string; tone: StatusBadgeTon
   expired: { label: '已过期', tone: 'warning' },
 }
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function effectiveStatus(share: AdminShare, now: number): EffectiveStatus {
   return share.status === 'active' && Date.parse(share.expiresAt) <= now ? 'expired' : share.status

@@ -52,7 +52,7 @@ export const configureDomains = defineAdminAction({
   async handler(context, { approvalId, ...input }) {
     const domains = service(context)
     const approval = await siteApproval(context, 'system_domains_configuration_update', String(input.version), input,
-      '变更主域名及域名准入列表，部分用户或订阅客户端可能需要更换入口。', approvalId)
+      '变更主域名及域名准入列表，部分用户或订阅客户端可能需要更换入口', approvalId)
     if (approval.preview) return approval.preview
     const result = await commitSiteApproval(() => domains.configure(context.principal.id, input, approval.statements))
     await audit(context, 'domain.configure', 'site_settings', 'default', {
@@ -115,7 +115,7 @@ export const retireDomain = defineAdminAction({
     const domains = service(context)
     const before = await domains.get(purpose, id)
     const approval = await siteApproval(context, 'system_domains_retire_create', before.updatedAt,
-      { purpose, id, hostname: before.hostname }, '停用此域名下的所有访问绑定。', approvalId)
+      { purpose, id, hostname: before.hostname }, '停用此域名下的所有访问绑定', approvalId)
     if (approval.preview) return approval.preview
     const domain = await commitSiteApproval(() =>
       domains.retire(purpose, id, approval.statements, context.grantId ? before.updatedAt : undefined))

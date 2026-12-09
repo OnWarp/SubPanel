@@ -6,7 +6,7 @@ import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/Resour
 import { Checkbox, FormSelect, Input, Textarea } from '../../ui/Controls'
 import { CheckCircle2, Plus, ShieldCheck, ShieldOff, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { api, peekApi, watchApi, ApiClientError, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -67,9 +67,6 @@ const NODE_STATUS_FILTERS: Array<{ value: NodeStatusFilter; label: string }> = [
 const EMPTY_NODES: CatalogNode[] = []
 const EMPTY_SOURCES: CatalogSource[] = []
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function nodeStatus(node: CatalogNode): string {
   return node.enabled ? node.missingSince ? '待失效' : '启用' : '已停用'

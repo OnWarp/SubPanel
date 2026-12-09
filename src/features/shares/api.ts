@@ -156,10 +156,6 @@ export function enableShare(id: string): Promise<{ share: ShareView }> {
   return api(shareIdPath(id, '/enable'), { method: 'POST', body: jsonBody({}) })
 }
 
-export function revokeShare(id: string): Promise<{ share: ShareView }> {
-  return api(shareIdPath(id, '/revoke'), { method: 'POST', body: jsonBody({}) })
-}
-
 export function resetShareToken(id: string): Promise<ShareIssued> {
   return api(shareIdPath(id, '/reset-token'), { method: 'POST', body: jsonBody({}) })
 }

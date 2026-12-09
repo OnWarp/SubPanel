@@ -41,7 +41,7 @@ export function termLabel(config: EntitlementConfig) {
   return durationLabel(config.duration)
 }
 
-export function durationLabel({ value, unit }: EntitlementConfig['duration']) {
+function durationLabel({ value, unit }: EntitlementConfig['duration']) {
   return `${value} ${TERM_UNITS[unit]}`
 }
 

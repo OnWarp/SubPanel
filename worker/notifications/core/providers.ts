@@ -1,5 +1,5 @@
 import { resolveMailConfig, sendMail } from '../../accounts/email.js'
-import type { MailMessage } from '../../accounts/email.js'
+import { EMAIL_PATTERN, type MailMessage } from '../../accounts/email.js'
 import { registerChannelProvider, type NotificationChannelProvider, type ResolvedTemplate, type SendInput } from './registry.js'
 import { interpolate, renderRestrictedMarkdown } from './templates.js'
 import './telegram-provider.js'
@@ -8,8 +8,6 @@ import './telegram-provider.js'
 // provider reuses the existing mail transport and SMTP/Resend configuration.
 // Registering another provider makes it appear in the admin channel list, the
 // policy matrix and template previews automatically.
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 
 export const inappProvider: NotificationChannelProvider = registerChannelProvider({
   id: 'inapp',
@@ -41,7 +39,7 @@ export const inappProvider: NotificationChannelProvider = registerChannelProvide
   },
 })
 
-export const emailProvider: NotificationChannelProvider = registerChannelProvider({
+const emailProvider: NotificationChannelProvider = registerChannelProvider({
   id: 'email',
   title: '邮件',
   capabilities: { subject: true, text: true, html: true, test: true },
@@ -86,8 +84,8 @@ export const emailProvider: NotificationChannelProvider = registerChannelProvide
     const result = await sendMail({
       to: address,
       subject: 'SubPanel 通知中心测试 / Notification center test',
-      text: '收到这封邮件说明通知中心的邮件渠道配置工作正常。',
-      html: '<p>收到这封邮件说明通知中心的邮件渠道配置工作正常。</p>',
+      text: '收到这封邮件说明通知中心的邮件渠道配置工作正常',
+      html: '<p>收到这封邮件说明通知中心的邮件渠道配置工作正常</p>',
     }, `nc-test-${address}`).catch(() => null)
     return Boolean(result?.ok)
   },

@@ -1,6 +1,5 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
-import { classifySubscription } from '../../../worker/delivery/lifecycle.js'
 import { subscriptionLinks } from '../../../worker/delivery/links.js'
 import {
   invalidatePlatformRendererCache,
@@ -87,7 +86,7 @@ describe('subscription platform management', () => {
     expect(rendererOf('shadowrocket')).toBe('shadowrocket')
   })
 
-  it('reports current platform keys, names and renderer capabilities', async () => {
+  it('reports current platform keys, names and renderers', async () => {
     const platforms = (await adminPlatforms())
       .filter(({ platform }) => platform !== 'stash')
       .map((entry) => entry.platform === 'clash' ? { ...entry, renderer: 'generic' } : entry)
@@ -97,26 +96,10 @@ describe('subscription platform management', () => {
     ])
     expect(result.status).toBe(200)
 
-    const { formats } = await classifySubscription(env, {
-      id: 'sub_1',
-      userId: null,
-      name: 'Unassigned subscription',
-      groupIds: [],
-      tokenHash: 'a'.repeat(43),
-      tokenPrefix: 'aaaaaaaa',
-      encryptedToken: null,
-      enabled: true,
-      defaultClient: 'generic',
-      revision: 1,
-      startsAt: null,
-      expiresAt: null,
-      createdAt: SEED_NOW,
-      updatedAt: SEED_NOW,
-    }, SEED_NOW)
-
-    expect(formats.at(-1)).toMatchObject({ platform: 'custom', displayName: 'Custom Mihomo', capability: 'full' })
-    expect(formats.find(({ platform }) => platform === 'clash')).toMatchObject({ capability: 'nodes' })
-    expect(formats.some(({ platform }) => platform === 'stash')).toBe(false)
+    const updated = await adminPlatforms()
+    expect(updated.find(({ platform }) => platform === 'custom')).toMatchObject({ displayName: 'Custom Mihomo', renderer: 'mihomo' })
+    expect(updated.find(({ platform }) => platform === 'clash')?.renderer).toBe('generic')
+    expect(updated.some(({ platform }) => platform === 'stash')).toBe(false)
   })
 
   it.each([2, 5])('returns exactly %i enabled client platforms in the unified summary', async (count) => {

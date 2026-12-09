@@ -9,7 +9,7 @@ import { AdminMailSection } from './AdminMailSection'
 import { Info, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
@@ -33,9 +33,6 @@ import {
 import { DomainSettingsSection } from './DomainSettingsSection'
 import { ShareSettingsSection } from './ShareSettingsSection'
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function isNotFound(cause: unknown) {
   return cause instanceof ApiClientError && cause.status === 404

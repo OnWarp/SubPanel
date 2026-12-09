@@ -2,7 +2,7 @@ import './events.js'
 import './providers.js'
 import { getChannelProvider, getNotificationEvent, type NotificationEventDefinition } from './registry.js'
 import { resolvePolicy, readChannel } from './policy.js'
-import { DEFAULT_LOCALE, resolveTemplate, interpolate, renderRestrictedMarkdown } from './templates.js'
+import { DEFAULT_LOCALE, resolveTemplate, interpolate } from './templates.js'
 import { readUserLocale } from './locales.js'
 import { PublicSiteConfigService } from '../../site/public-config-service.js'
 
@@ -142,9 +142,4 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
     }
   }
   return { eventId, created: true, notificationIds, deliveryIds }
-}
-
-/** Render the inbox body for storage/display (restricted markdown → html). */
-export function inboxHtml(body: string): string {
-  return renderRestrictedMarkdown(body)
 }

@@ -9,7 +9,6 @@ import { batch } from '../db/db.js'
 import { apiError } from '../platform/api-error.js'
 import { bumpDeliveryRevision, getPlan, requirePlanStorage, type Plan } from './plans.js'
 import { expiryFromDuration, type SubscriptionDuration } from './expiry.js'
-import { deleteFetchStats } from './fetch-stats.js'
 import { deleteCompiledArtifacts } from './repository.js'
 import { readDelivery, writeDelivery } from './repository.js'
 import {
@@ -371,15 +370,6 @@ export async function updateSubscription(
   return updated
 }
 
-export async function setSubscriptionEnabled(
-  env: DataEnv,
-  id: string,
-  enabled: boolean,
-  options: SubscriptionMutationOptions = {},
-): Promise<Subscription> {
-  return updateSubscription(env, id, { enabled }, options)
-}
-
 export async function disableExpiredSubscriptions(env: DataEnv, now = new Date().toISOString()): Promise<void> {
   const snapshot = await readDelivery(env)
   let changed = false
@@ -412,19 +402,6 @@ export async function resetSubscriptionToken(
   await writeDelivery(env, { ...snapshot, subscriptions: snapshot.subscriptions.map((item) => item.id === id ? updated : item) }, now)
   await deleteCompiledArtifacts(env.DATA, current.tokenHash)
   return { subscription: updated, token }
-}
-
-export async function deleteSubscription(
-  env: DataEnv,
-  id: string,
-  options: SubscriptionMutationOptions = {},
-): Promise<void> {
-  const snapshot = await readDelivery(env)
-  const current = findSubscription(snapshot, id)
-  assertActor(current, options)
-  await writeDelivery(env, { ...snapshot, subscriptions: snapshot.subscriptions.filter((item) => item.id !== id) }, undefined, { id, deleteBinding: true })
-  await deleteCompiledArtifacts(env.DATA, current.tokenHash)
-  await deleteFetchStats(env.DATA, id)
 }
 
 export async function decryptSubscriptionToken(env: DataEnv, subscription: Subscription): Promise<string> {

@@ -77,13 +77,6 @@ export interface RedemptionRow extends Identified {
   issued_subscription_id: string | null
 }
 
-export interface LegacySubscriptionRouteRow {
-  legacy_token_digest: string
-  target_scope: SubscriptionScope
-  target_id: string
-  revoked_at: string | null
-}
-
 export interface PlanPage {
   limit: number
   offset?: number

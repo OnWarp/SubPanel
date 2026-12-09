@@ -28,6 +28,7 @@ import {
   writeUnifiedShare,
   writeShareSettings,
 } from './repository.js'
+import { clientAliases } from '../delivery/public-client.js'
 import {
   canonicalPublicBaseUrl,
   exportQuerySchema,
@@ -58,17 +59,6 @@ const shareError = (status: ShareError['status'], code: string, message: string)
 const notFound = () => shareError(404, 'SHARE_NOT_FOUND', '分享不存在')
 
 const DAY_MS = 86_400_000
-
-const clientAliases: Record<string, ClientId> = {
-  clash: 'mihomo',
-  'clash-meta': 'mihomo',
-  stash: 'mihomo',
-  karing: 'singbox',
-  'sing-box': 'singbox',
-  'quantumult-x': 'quantumultx',
-  v2rayng: 'v2rayn',
-  'neko-box': 'nekobox',
-}
 
 type GuardKind = 'meta' | 'export' | 'verify'
 

@@ -1,7 +1,7 @@
 import { BookOpen, ChevronRight, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiClientError } from '../../app/api'
+import { errorMessage, api, ApiClientError } from '../../app/api'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
@@ -10,9 +10,6 @@ import { PageHeader } from '../../ui/PageHeader'
 import { SearchInput } from '../../ui/SearchInput'
 import { formatKbTime, type KbArticleSummary, type UserKbCategory } from './types'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function ArticleLink({ article }: { article: KbArticleSummary }) {
   return (

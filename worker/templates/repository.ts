@@ -1,51 +1,12 @@
 import { apiError } from '../platform/api-error.js'
-import { validateTemplate } from './validation.js'
-import { sha256Base64Url } from '../platform/hash.js'
 import { z } from 'zod'
 
-export type TemplateRow = {
-  id: string
-  name: string
-  draft: string
-  published_id: string | null
-  archived: number
-  source_url: string | null
-  updated_at: string
-  revision: number
-  draft_hash: string | null
-  source_fetched_at: string | null
-  source_etag: string | null
-  source_last_modified: string | null
-  created_at: string
-}
-
-export type TemplateVersionRow = {
-  id: string
-  template_id: string
-  yaml: string
-  created_at: string
-  sequence: number
-  normalized_json: string | null
-  content_hash: string | null
-  validator_version: string | null
-  created_by: string | null
-}
-
-export type TemplateDefaultRow = {
-  id: number
-  template_id: string | null
-  revision: number
-  updated_at: string
-}
-
-export const bindingSchema = z.discriminatedUnion('mode', [
+const bindingSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('specific'), templateId: z.string().min(1), expectedRevision: z.number().int().positive() }),
   z.object({ mode: z.enum(['inherit', 'base']), templateId: z.null().optional(), expectedRevision: z.number().int().positive() }),
 ])
 
 export type BindingInput = z.infer<typeof bindingSchema>
-
-export const computeDraftHash = sha256Base64Url
 
 export function templateConflict() {
   return apiError(409, 'TEMPLATE_CONFLICT', '配置已被修改，请刷新后重试')
@@ -77,12 +38,6 @@ export function rethrowBindingError(error: unknown): never {
   throw error
 }
 
-export async function getTemplate(db: D1Database, id: string) {
-  const row = await db.prepare('SELECT * FROM subscription_templates WHERE id=?').bind(id).first<TemplateRow>()
-  if (!row) throw apiError(404, 'TEMPLATE_NOT_FOUND', '配置不存在')
-  return row
-}
-
 export async function requirePublished(db: D1Database, id: string) {
   const row = await db.prepare(`
     SELECT t.archived, v.id AS version_id
@@ -93,12 +48,6 @@ export async function requirePublished(db: D1Database, id: string) {
   if (!row) throw apiError(404, 'TEMPLATE_NOT_FOUND', '配置不存在')
   if (row.archived) throw templateConflict()
   if (!row.version_id) throw apiError(422, 'TEMPLATE_UNPUBLISHED', '请先发布配置')
-}
-
-export async function getDefault(db: D1Database) {
-  return await db.prepare(
-    'SELECT id, template_id, revision, updated_at FROM subscription_template_default WHERE id=1'
-  ).first<TemplateDefaultRow>() ?? { id: 1, template_id: null, revision: 1, updated_at: '1970-01-01T00:00:00.000Z' }
 }
 
 async function getMihomoTemplate(db: D1Database, subscriptionId: string | null) {
@@ -178,36 +127,6 @@ export async function getEffectiveTemplate(db: D1Database, subscriptionId: strin
     throw apiError(500, 'TEMPLATE_OUTPUT_INVALID', '已发布配置不可用')
   }
   return row
-}
-
-export async function resolvedTemplate(db: D1Database, subscriptionId: string) {
-  const row = await getMihomoTemplate(db, subscriptionId)
-  return row.yaml === null ? undefined : validateTemplate(row.yaml, isLegacyTemplateVersion(row.validator_version)).template
-}
-
-export function templateReferencesSql(alias: string) {
-  return `EXISTS(SELECT 1 FROM subscription_template_default WHERE template_id=${alias}.id)
-    OR EXISTS(SELECT 1 FROM subscription_template_bindings WHERE mode='specific' AND template_id=${alias}.id)`
-}
-
-export async function countInheritedSubscriptions(db: D1Database, subscriptionIds: string[]) {
-  const overrides = await db.prepare(`
-    SELECT COUNT(*) AS count FROM subscription_template_bindings
-    WHERE mode!='inherit' AND subscription_id IN (SELECT value FROM json_each(?))
-  `).bind(JSON.stringify(subscriptionIds)).first<{ count: number }>()
-  return subscriptionIds.length - (overrides?.count ?? 0)
-}
-
-export async function checkTemplateReferences(db: D1Database, templateId: string, subscriptionIds: string[]) {
-  const row = await db.prepare(`
-    SELECT EXISTS(SELECT 1 FROM subscription_template_default WHERE template_id=?) AS is_default,
-           (SELECT COUNT(*) FROM subscription_template_bindings WHERE mode='specific' AND template_id=?) AS direct
-  `).bind(templateId, templateId).first<{ is_default: number; direct: number }>()
-  return {
-    isDefault: Boolean(row?.is_default),
-    directBindings: row?.direct ?? 0,
-    inheritedCount: row?.is_default ? await countInheritedSubscriptions(db, subscriptionIds) : 0,
-  }
 }
 
 export function isLegacyTemplateVersion(validatorVersion: string | null) {

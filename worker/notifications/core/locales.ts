@@ -1,13 +1,9 @@
-import { z } from 'zod'
-
 // Per-user notification locale (P2). Stored in notification_user_locales and
 // consulted by emitNotification when the producer does not pin a locale; the
 // template engine falls back to the default locale when no version exists.
 
 export const NOTIFICATION_LOCALES = ['zh-CN', 'en-US'] as const
 export type NotificationLocale = (typeof NOTIFICATION_LOCALES)[number]
-
-export const notificationLocaleInput = z.enum(NOTIFICATION_LOCALES)
 
 export async function readUserLocale(db: D1Database, userId: string): Promise<string | null> {
   try {

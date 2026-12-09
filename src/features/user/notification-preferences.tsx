@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage as failure, api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -30,9 +30,6 @@ type PreferenceItem = {
 type InboxItem = { id: string; title: string; body: string; created_at: number; read: 0 | 1 }
 
 const channelLabels: Record<string, string> = { inapp: '站内', email: '邮件', telegram: 'Telegram' }
-function failure(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 type TelegramBinding = { bound: boolean; chatId: string | null; username: string | null; boundAt: string | null }
 
@@ -220,7 +217,7 @@ export function NotificationPreferences() {
         />
       )
     })}
-    {items.length > 0 ? <p className="profile-hint">必达项不可关闭；普通项由你自行开启，默认关闭。</p> : null}
+    {items.length > 0 ? <p className="profile-hint">必达项不可关闭；普通项由你自行开启，默认关闭</p> : null}
     <FormField label="通知语言" htmlFor="notification-locale">
       <FormSelect id="notification-locale" value={locale} disabled={busy === 'locale'}
         onChange={event => { void changeLocale(event.currentTarget.value) }}>

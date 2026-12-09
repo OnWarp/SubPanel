@@ -1,7 +1,7 @@
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { adminDomains } from '../../app/navigation'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
@@ -57,9 +57,6 @@ const EMPTY_ARTICLE_FORM: ArticleForm = {
   sort: '0',
 }
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function parseSort(value: string): number {
   const parsed = Number.parseInt(value, 10)
