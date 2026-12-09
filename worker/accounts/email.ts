@@ -54,7 +54,7 @@ export function setEmailVerificationDeliverer(next: EmailVerificationDeliverer |
   deliverer = next
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function secretValue(value: string | undefined): string | undefined {
   const trimmed = value?.trim()

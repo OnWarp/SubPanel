@@ -1,7 +1,7 @@
 import { Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -12,9 +12,6 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { TicketThread } from './TicketThread'
 import type { Ticket, TicketReply, TicketThreadData } from './types'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 export function TicketDetailPage() {
   const { id = '' } = useParams()

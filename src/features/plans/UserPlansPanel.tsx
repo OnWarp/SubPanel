@@ -189,10 +189,10 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
         danger={confirm?.kind !== 'reset-aggregate'}
         busy={busy}
         title={confirm?.kind === 'pause' ? '暂停套餐' : confirm?.kind === 'revoke' ? '撤销套餐' : '重置链接'}
-        description={confirm?.kind === 'pause' ? `暂停后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，恢复后可继续使用。`
-          : confirm?.kind === 'revoke' ? `撤销后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，且不能恢复。`
-            : confirm?.kind === 'reset' ? `套餐「${confirm.instance?.name}」（${confirm.instance?.id}）的旧链接立即失效。`
-              : '该账号的聚合订阅旧链接立即失效。'}
+        description={confirm?.kind === 'pause' ? `暂停后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，恢复后可继续使用`
+          : confirm?.kind === 'revoke' ? `撤销后，套餐「${confirm.instance?.name}」（${confirm.instance?.id}）停止下发，且不能恢复`
+            : confirm?.kind === 'reset' ? `套餐「${confirm.instance?.name}」（${confirm.instance?.id}）的旧链接立即失效`
+              : '该账号的聚合订阅旧链接立即失效'}
         confirmLabel={confirm?.kind === 'pause' ? '暂停' : confirm?.kind === 'revoke' ? '撤销' : '重置链接'}
         onClose={() => { if (!busy) setConfirm(null) }}
         onConfirm={() => {

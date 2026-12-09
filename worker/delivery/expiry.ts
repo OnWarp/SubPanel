@@ -1,4 +1,3 @@
-import { apiError } from '../platform/api-error.js'
 import type { Subscription } from './schema.js'
 
 export const EXPIRY_SOON_DAYS = 7
@@ -23,17 +22,6 @@ export function subscriptionRowStatus(subscription: WindowSubscription & Pick<Su
   if (subscription.planRevoked) return 'revoked'
   if (!subscription.enabled) return 'disabled'
   return window
-}
-
-// Expired wins over not-yet-started so an inverted window still fails closed.
-export function assertSubscriptionAvailable(subscription: WindowSubscription, now = Date.now()): void {
-  const status = subscriptionWindowStatus(subscription, now)
-  if (status === 'expired') {
-    throw apiError(410, 'SUB_EXPIRED', '订阅已过期')
-  }
-  if (status === 'pending') {
-    throw apiError(403, 'SUB_NOT_STARTED', '订阅尚未生效')
-  }
 }
 
 export { expiryFromDuration, type SubscriptionDuration } from '../../shared/subscription-duration.js'

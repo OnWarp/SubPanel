@@ -1,15 +1,12 @@
 import { LineCounter, isNode, parseDocument } from 'yaml'
 import { assertYamlBudget } from '../platform/yaml-budget.js'
-import { sha256Base64Url } from '../platform/hash.js'
 import { z } from 'zod'
 import { mihomoClientLayer, nodeLayer } from './layers.js'
 
-export const NODES = '$SUBPANEL_NODES'
+const NODES = '$SUBPANEL_NODES'
 export const RESERVED = ['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE', 'GLOBAL']
 
-/** Current validator version for tracking schema evolution */
-export const VALIDATOR_VERSION = '3'
-export const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024
+const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024
 const MAX_GROUPS = 100
 const MAX_PROVIDERS = 100
 const MAX_RULES = 20_000
@@ -41,7 +38,7 @@ const groupSchema = z.object({
   if (group.type !== 'load-balance' && group.strategy !== undefined) invalid('strategy')
 })
 
-export function isHttpsTemplateUrl(value: string): boolean {
+function isHttpsTemplateUrl(value: string): boolean {
   if (!URL.canParse(value)) return false
   const url = new URL(value)
   return url.protocol === 'https:' && !url.username && !url.password
@@ -82,7 +79,7 @@ const templateSchema = z.object({
 
 export type Template = z.infer<typeof templateSchema>
 
-export interface ValidationResult {
+interface ValidationResult {
   template: Template
   ignored: string[]
   diagnostics: Diagnostic[]
@@ -175,7 +172,7 @@ function validateStructure(yaml: string, legacy: boolean) {
  * Validates proxy-groups: unique names, at least one group receives $SUBPANEL_NODES,
  * no cycles, all referenced targets exist.
  */
-export function validateGroups(template: Template, baseDiagnostics: Diagnostic[]): Diagnostic[] {
+function validateGroups(template: Template, baseDiagnostics: Diagnostic[]): Diagnostic[] {
   const diagnostics = [...baseDiagnostics]
   const groups = template['proxy-groups']
   const names = new Set(groups.map(g => g.name))
@@ -248,7 +245,7 @@ export function validateGroups(template: Template, baseDiagnostics: Diagnostic[]
  * Validates rules: supported types, field counts, MATCH at end, targets exist,
  * RULE-SET providers exist, no-resolve compatibility.
  */
-export function validateRules(template: Template, baseDiagnostics: Diagnostic[]): Diagnostic[] {
+function validateRules(template: Template, baseDiagnostics: Diagnostic[]): Diagnostic[] {
   const diagnostics = [...baseDiagnostics]
   const groups = template['proxy-groups']
   const groupNames = new Set(groups.map(g => g.name))
@@ -378,7 +375,7 @@ function validRanges(value: string, min: number, max: number) {
   })
 }
 
-export function validRuleValue(type: string, value: string) {
+function validRuleValue(type: string, value: string) {
   if (type.endsWith('-REGEX')) {
     // Support the simple expression syntax common to JavaScript and Mihomo,
     // including the leading inline flags shown in the Mihomo examples.
@@ -452,10 +449,6 @@ export function validateTemplate(yaml: string, legacy = false): ValidationResult
   })
   if (located.some(item => item.severity === 'error')) throw new TemplateValidationError(located)
   return { template: normalized, normalized, ignored, diagnostics: located }
-}
-
-export function computeContentHash(template: Template) {
-  return sha256Base64Url(JSON.stringify(template))
 }
 
 export function expandTemplate(template: Template, nodes: string[]) {

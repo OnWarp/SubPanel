@@ -54,7 +54,7 @@ export function PasswordEntrySection() {
   }
 
   return <Section title="一次性密码录入">
-    <p>明文只在这次提交中换成短时引用。把引用和摘要交给 Agent，不要把密码发给 Agent。分享访问密码的用户 ID 填分享所有者；按旧订阅创建时填写 subscription: 加订阅 ID。</p>
+    <p>明文只在这次提交中换成短时引用。把引用和摘要交给 Agent，不要把密码发给 Agent。分享访问密码的用户 ID 填分享所有者；按旧订阅创建时填写 subscription: 加订阅 ID</p>
     <form className="form-stack" onSubmit={submit}>
       <FormStack>
         <FormField label="用户 ID" htmlFor="password-entry-user">

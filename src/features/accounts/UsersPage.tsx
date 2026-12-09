@@ -3,7 +3,7 @@ import { Checkbox, FormSelect, Input } from '../../ui/Controls'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Copy, Ellipsis, KeyRound, Trash2, Users, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { api, peekApi, watchApi, ApiClientError, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
@@ -29,9 +29,6 @@ type MenuItem = { key: RowAction; label: string; danger?: boolean; disabled?: bo
 
 const PAGE_SIZE = 20
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function formatDate(value?: string) {
   if (!value) return '-'

@@ -69,7 +69,7 @@ export const updateMaintenance = defineAdminAction({
     if (current.version !== version) throw apiError(409, 'VERSION_CONFLICT', '站点配置版本不匹配')
     const approval = patch.maintenanceEnabled
       ? await siteApproval(context, 'site_maintenance_update', String(version), patch,
-        '用户页面和交互接口将暂时不可用。订阅下载和管理员入口仍可访问。', approvalId)
+        '用户页面和交互接口将暂时不可用。订阅下载和管理员入口仍可访问', approvalId)
       : { statements: [] }
     if (approval.preview) return approval.preview
     const settings = await commitSiteApproval(() => updateSiteSettings(context.env.DB, context.principal.id, patch, {

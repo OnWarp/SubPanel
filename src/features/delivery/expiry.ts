@@ -68,21 +68,3 @@ export function isWithinExpiryDays(sub: ExpiryInput, days: number, now = Date.no
   if (state.kind === 'expired' || state.expiresAt === null) return false
   return state.expiresAt - now <= days * DAY_MS
 }
-
-export function toDatetimeLocal(epoch: number | null | undefined): string {
-  if (epoch === null || epoch === undefined) return ''
-  const date = new Date(epoch)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-export function fromDatetimeLocal(value: string): number | null {
-  if (!value.trim()) return null
-  const parsed = new Date(value).getTime()
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-export function addExpiryDays(current: number | null, days: number, now = Date.now()): number {
-  return (current ?? now) + days * DAY_MS
-}

@@ -66,7 +66,7 @@ export function createTelegramWebhookRoutes() {
     const chatId = String(message.chat.id)
     const consumed = await consumeBindToken(db, token, now)
     if (!consumed.ok) {
-      await replyToChat(c.env, db, chatId, '绑定链接无效、已过期或已被使用。请在站内「通知偏好」中重新生成绑定链接。')
+      await replyToChat(c.env, db, chatId, '绑定链接无效、已过期或已被使用。请在站内「通知偏好」中重新生成绑定链接')
       return c.json({ ok: true, bound: false, reason: consumed.reason })
     }
     const bound = await bindTelegramChat(db, consumed.userId, {
@@ -76,11 +76,11 @@ export function createTelegramWebhookRoutes() {
     }, now)
     if (!bound.ok) {
       await replyToChat(c.env, db, chatId, bound.reason === 'chat_bound_to_other'
-        ? '该 Telegram 账号已绑定其他站点账户，无法再次绑定。如有疑问请联系管理员。'
-        : '该站点账户已绑定其他 Telegram 账号，请先在站内解绑后再试。')
+        ? '该 Telegram 账号已绑定其他站点账户，无法再次绑定。如有疑问请联系管理员'
+        : '该站点账户已绑定其他 Telegram 账号，请先在站内解绑后再试')
       return c.json({ ok: true, bound: false, reason: bound.reason })
     }
-    await replyToChat(c.env, db, chatId, '绑定成功：此后站点通知将发送到这里。可随时在「账户设置 → 通知偏好」中解绑。')
+    await replyToChat(c.env, db, chatId, '绑定成功：此后站点通知将发送到这里。可随时在「账户设置 → 通知偏好」中解绑')
     return c.json({ ok: true, bound: true })
   })
   return routes

@@ -29,10 +29,6 @@ export function instanceDisplayStatus(instance: PlanInstance, now: number) {
   return activation === 'pending' ? 'pending' : window ?? 'active'
 }
 
-export function instanceEffective(user: PlanUser, instance: PlanInstance, now: number) {
-  return planUserEnabled(user) && instanceDisplayStatus(instance, now) === 'active'
-}
-
 export const instanceStatuses = ['pending', 'active', 'paused', 'expired', 'revoked', 'plan_disabled'] as const
 export type InstanceStatus = typeof instanceStatuses[number]
 type InstancePage = { limit: number; offset: number; search?: string; status?: InstanceStatus }

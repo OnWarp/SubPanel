@@ -202,7 +202,7 @@ export function NotificationSection() {
             data.connections.find(connection => connection.id === row.connection_id)?.verified ? '已验证' : '待验证' },
         ]} />
         {data.connections.length ? <TargetForm connections={data.connections} mutate={mutate} busy={busy} failure={failure} onCreated={setTargetId} />
-          : <p>请先添加 Telegram 渠道连接。</p>}
+          : <p>请先添加 Telegram 渠道连接</p>}
       </>}
       {view === 'targets' && target && <>
         <button className="button" type="button" onClick={() => setTargetId('')}>返回目标列表</button>

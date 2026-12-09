@@ -2,7 +2,7 @@ import { Input, Textarea } from '../../ui/Controls'
 import { Plus, Ticket as TicketIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { StatusPill } from '../../ui/StatusPill'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Button } from '../../ui/Button'
@@ -17,9 +17,6 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { formatTicketTime, levelLabel, ticketState, ticketTime, type Ticket } from './types'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 const ticketColumns: Array<DataTableColumn<Ticket>> = [
   {

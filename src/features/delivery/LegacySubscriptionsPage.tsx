@@ -3,7 +3,7 @@ import { KeyRound, RefreshCw, Share2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { subscriptionPlanLabels } from './plan-types'
-import { api, ApiClientError, jsonBody, type AdminSubscription } from '../../app/api'
+import { errorMessage, api, jsonBody, type AdminSubscription } from '../../app/api'
 import { ShareDialog } from '../shares/ShareDialog'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
@@ -25,9 +25,6 @@ import { SubscriptionImports } from './SubscriptionImports'
 
 const EMPTY_SUBSCRIPTIONS: AdminSubscription[] = []
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function groupSummary(groupIds: string[]): string {
   return groupIds.length ? `${groupIds.length} 个分组` : '未选择分组'

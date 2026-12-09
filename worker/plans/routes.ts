@@ -53,11 +53,6 @@ const redeemCodeFilters = redeemPurposeFilters.extend({
   status: z.enum(['active', 'disabled', 'expired', 'exhausted']).optional(),
 })
 
-export function isDefinitionCollectionQuery(query: Record<string, string | undefined>) {
-  return query.resource === 'definition' || query.limit !== undefined || query.offset !== undefined
-    || query.search !== undefined || query.status !== undefined
-}
-
 export async function listDefinitionsResponse(c: Context<AppEnv>) {
   const page = parsePage(definitionFilters, c.req.query())
   return c.json(await executeWebAction(c, listPlanDefinitions, page))

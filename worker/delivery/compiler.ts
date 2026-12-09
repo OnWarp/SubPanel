@@ -40,24 +40,6 @@ export type AccessSnapshot = {
   plans: Awaited<ReturnType<typeof listPlans>>
 }
 
-export async function previewAuthorizedOutput(
-  catalog: Awaited<ReturnType<typeof readCatalog>>,
-  planGroupIds: readonly string[],
-  groupIds: readonly string[],
-  client: RenderClient,
-  speed: number,
-  nodeIds?: readonly string[],
-) {
-  const allowed = new Set(planGroupIds)
-  const authorizedGroupIds = groupIds.filter((id) => allowed.has(id))
-  const nodes = selectedNodes(catalog, { groupIds: authorizedGroupIds, nodeIds })
-  return {
-    authorizedGroupIds,
-    outputNodes: (await prepareSubscriptionRender(client, nodes, speed)).outputNodes,
-    authorizedNodeCount: nodes.filter((node) => node.enabled).length,
-  }
-}
-
 async function certificateFingerprint(value: unknown): Promise<string | undefined> {
   if (typeof value !== 'string') return undefined
   const match = /-----BEGIN CERTIFICATE-----\s*([\s\S]*?)\s*-----END CERTIFICATE-----/u.exec(value)
@@ -218,20 +200,3 @@ export async function renderEntitledSubscription(
   }
 }
 
-export async function previewCatalogEntitlement(
-  env: DataEnv,
-  subscription: Subscription,
-  client: RenderClient,
-  catalog: Awaited<ReturnType<typeof readCatalog>>,
-) {
-  const now = new Date().toISOString()
-  const context = await resolveEntitlement(env, subscription, now, { catalog })
-  const artifact = await renderResolvedSubscription(env, subscription, client, context, now)
-  return {
-    authorizedNodeIds: context.nodes.map(({ id }) => id),
-    outputNodes: artifact.outputNodes,
-    skippedNodes: artifact.skippedNodes,
-    diagnostics: artifact.diagnostics,
-    reason: artifact.zeroNodeReason,
-  }
-}

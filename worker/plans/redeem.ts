@@ -91,7 +91,6 @@ export const updateRedeemInput = z.object({
   remark: remark.optional(),
 }).strict().refine(input => input.enabled !== undefined || input.remark !== undefined)
 
-export type GeneratedCode = { id: string; code: string; tail: string }
 export type MaskedCode = {
   id: string
   masked: string

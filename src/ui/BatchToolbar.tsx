@@ -69,4 +69,3 @@ export function BatchToolbar({
   )
 }
 
-export { BatchToolbar as BulkActions }

@@ -1,6 +1,6 @@
 import { Input } from '../../ui/Controls'
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type RefObject } from 'react'
-import { ApiClientError } from '../../app/api'
+import { errorMessage as errorText } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -42,9 +42,6 @@ type Notice = { tone: 'error' | 'success' | 'warning', text: string }
 type Pending = { kind: 'disable' | 'delete' | 'reset', share: ShareView }
 type ShareTarget = { id: string, name: string }
 
-function errorText(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function statusView(status: ShareStatus): { label: string, tone: StatusBadgeTone } {
   if (status === 'active') return { label: '启用', tone: 'success' }

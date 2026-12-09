@@ -90,8 +90,6 @@ export const deliverySnapshotSchema = z.object({
   }
 })
 
-export type SubscriptionId = z.infer<typeof subscriptionIdSchema>
-export type TokenHash = z.infer<typeof tokenHashSchema>
 export type ClientId = z.infer<typeof clientIdSchema>
 export type Subscription = z.infer<typeof subscriptionSchema>
 export type DeliverySnapshot = z.infer<typeof deliverySnapshotSchema>

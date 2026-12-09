@@ -196,24 +196,6 @@ export async function noteSubscriptionFetch(kv: KVNamespace, subscriptionId: str
   }
 }
 
-export async function readFetchSummary(kv: KVNamespace, subscriptionId: string): Promise<FetchSummary> {
-  try {
-    return presentFetchSummary(await materialize(kv, subscriptionId))
-  } catch {
-    return { ...presentFetchSummary(memory.get(subscriptionId) ?? null), unavailable: true }
-  }
-}
-
-export async function deleteFetchStats(kv: KVNamespace, subscriptionId: string): Promise<void> {
-  memory.delete(subscriptionId)
-  staged.delete(subscriptionId)
-  try {
-    await kv.delete(statsKey(subscriptionId))
-  } catch {
-    // Best effort. The subscription row is already gone.
-  }
-}
-
 export async function readUserFetchSummary(kv: KVNamespace, userId: string, historicalIds: readonly string[]) {
   const records = await Promise.all([...new Set([`user:${userId}`, ...historicalIds])].map(id => materialize(kv, id)))
   const result = emptyStats()

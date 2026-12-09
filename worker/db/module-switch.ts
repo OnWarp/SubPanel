@@ -1,4 +1,4 @@
-import { batch, type AppDatabase } from './db.js'
+import type { AppDatabase } from './db.js'
 import { decodeSettingJson, getSetting, putSetting } from './settings-repository.js'
 
 export const CATALOG_D1_READY_KEY = 'catalog_d1_ready'
@@ -118,8 +118,4 @@ export async function readSettingMap(
 export async function countRows(db: AppDatabase, table: string): Promise<number> {
   const row = await db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first<{ count: number }>()
   return Number(row?.count ?? 0)
-}
-
-export async function clearRows(db: AppDatabase, statements: readonly D1PreparedStatement[]): Promise<void> {
-  await batch(db, statements)
 }

@@ -71,6 +71,3 @@ export function AdvancedFields({ label = '高级选项', children }: { label?: s
 }
 
 
-export { FormGroup as FormSection }
-
-export { FormActions as FormFooter }

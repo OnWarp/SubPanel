@@ -18,4 +18,3 @@ export function StatusBadge({ tone, size = 'md', children }: StatusBadgeProps) {
   )
 }
 
-export { StatusBadge as StatusIndicator }

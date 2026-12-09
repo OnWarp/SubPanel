@@ -50,21 +50,4 @@ export type PlatformRendererOrAuto = PlatformRenderer | 'auto'
 
 export const PLATFORM_RENDERER_SET: ReadonlySet<string> = new Set(PLATFORM_RENDERERS)
 
-// Seed mapping, used by migration 0034 to backfill the renderer column.
-// Fresh installs seed from this too; the database is authoritative after
-// that, so an admin may change any platform's renderer (except auto's).
-export const SEED_PLATFORM_RENDERERS: Readonly<Record<string, PlatformRendererOrAuto>> = {
-  auto: 'auto',
-  mihomo: 'mihomo',
-  clash: 'mihomo',
-  'clash-meta': 'mihomo',
-  stash: 'mihomo',
-  singbox: 'singbox',
-  karing: 'singbox',
-  surge: 'surge',
-  loon: 'loon',
-  quantumultx: 'quantumultx',
-  v2rayn: 'v2rayn',
-  nekobox: 'nekobox',
-  shadowrocket: 'shadowrocket',
-}
+// Platform renderers are seeded by migration 0034_subscription_platform_renderer.sql.

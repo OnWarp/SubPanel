@@ -4,8 +4,6 @@ import type { UserEffectiveSettings } from '../../shared/user-settings-registry'
 
 export const userEffectiveSettingsPath = '/api/user/settings'
 
-export type { UserEffectiveSettings }
-
 export type EffectiveSettingsState = {
   /** Undefined while loading or after a failed fetch; callers fail open (pages stay enabled). */
   settings: UserEffectiveSettings | undefined

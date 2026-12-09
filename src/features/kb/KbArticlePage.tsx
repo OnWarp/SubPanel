@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, ApiClientError } from '../../app/api'
+import { errorMessage, api } from '../../app/api'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
@@ -8,9 +8,6 @@ import { PageHeader } from '../../ui/PageHeader'
 import { renderMarkdown } from './markdown'
 import { formatKbTime, type KbArticle } from './types'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 export function KbArticlePage() {
   const { id = '' } = useParams()

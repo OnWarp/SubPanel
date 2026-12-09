@@ -8,7 +8,7 @@ import { AppDownloadsSection } from './AppDownloadsSection'
 import { Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
@@ -83,9 +83,6 @@ const PLATFORM_OPTIONS: Array<{ value: PlatformName; label: string }> = [
 const PLATFORM_LABEL = new Map(PLATFORM_OPTIONS.map((item) => [item.value, item.label]))
 const PLATFORM_RANK = new Map(PLATFORM_OPTIONS.map((item, index) => [item.value, index]))
 
-function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiClientError ? cause.message : fallback
-}
 
 function isHttpsUrl(value: string) {
   return value.startsWith('https://') && value.length <= 2048 && !/[\s\\]/.test(value)

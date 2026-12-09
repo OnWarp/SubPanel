@@ -156,7 +156,7 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
         <FormField label={mode === 'invite' ? "邀请码" : "邀请码（选填）"} htmlFor="register-invite-code" error={errorField === 'inviteCode' ? error : undefined}>
           {control => <Input {...control} name="inviteCode" autoComplete="off" required={mode === 'invite'} value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} />}
         </FormField>
-        {invited ? <p className="profile-hint">请填写符合面板注册限制的邮箱。使用有效邀请码注册时无需邮件验证码。</p> : null}
+        {invited ? <p className="profile-hint">请填写符合面板注册限制的邮箱。使用有效邀请码注册时无需邮件验证码</p> : null}
         <FormField label="密码" htmlFor="register-password" error={errorField === 'password' ? error : undefined}>
           {control => <>
             <PasswordInput {...control} name="password" autoComplete="new-password" minLength={12} maxLength={128} required />

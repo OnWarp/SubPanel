@@ -14,6 +14,7 @@ export async function runMcpCleanup(env: Env) {
     await db.prepare("UPDATE mcp_cleanup_jobs SET state='completed',lease_expires_at=NULL WHERE id=? AND attempts=?")
       .bind(job.id, job.attempts).run()
   } catch {
+    console.warn(JSON.stringify({ event: 'mcp_cleanup_failed', targetId: job.target_id, attempts: job.attempts }))
     const next = now + Math.min(job.attempts, 10) * 60_000
     await db.prepare(`UPDATE mcp_cleanup_jobs SET state=?,lease_expires_at=NULL,next_attempt_at=?,failure_code='KV_CLEANUP_FAILED'
       WHERE id=? AND attempts=?`).bind(job.attempts >= 10 ? 'failed' : 'queued', next, job.id, job.attempts).run()

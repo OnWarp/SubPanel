@@ -71,32 +71,3 @@ export async function readKeyring(secret: string | undefined) {
 export async function codeDigest(key: CryptoKey, code: string) {
   return toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`code:${code}`))))
 }
-
-function previewMessage(user: string, digest: string, deadline: number) {
-  return encoder.encode(JSON.stringify(['preview', user, digest, deadline]))
-}
-
-export async function issuePreview(key: CryptoKey, user: string, digest: string) {
-  const deadline = Date.now() + 5 * 60_000
-  const signature = await crypto.subtle.sign('HMAC', key, previewMessage(user, digest, deadline))
-  return `${deadline}.${toBase64Url(new Uint8Array(signature))}`
-}
-
-export async function verifyPreview(key: CryptoKey, user: string, digest: string, proof: string) {
-  const [timestamp, mac] = proof.split('.')
-  const deadline = Number(timestamp)
-  return deadline > Date.now()
-    && await crypto.subtle.verify('HMAC', key, fromBase64Url(mac), previewMessage(user, digest, deadline))
-}
-
-
-// A receipt can authenticate the original retry after its issuance key retires.
-// The client supplies the preview signature; the database only has the verifier.
-export async function receiptVerifier(code: string, proof: string) {
-  const key = await crypto.subtle.importKey('raw', fromBase64Url(proof.split('.')[1]), hmac, false, ['sign', 'verify'])
-  const message = encoder.encode(JSON.stringify(['receipt', code, proof]))
-  return {
-    sign: async () => toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC', key, message))),
-    matches: (digest: string) => crypto.subtle.verify('HMAC', key, fromBase64Url(digest), message),
-  }
-}

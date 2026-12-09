@@ -83,7 +83,7 @@ function summarize(definition: UserSettingDefinition, value: unknown): string {
   }
   if (definition.key === 'share_settings') {
     const share = value as { enabled?: boolean; createAllowed?: boolean; maxSharesPerSubscription?: number; maxActiveSharesPerUser?: number; maxValidityDays?: number }
-    return `分享${share?.enabled ? '已开启' : '已关闭'}，创建分享${share?.createAllowed ? '允许' : '关闭'}。每订阅最多 ${share?.maxSharesPerSubscription ?? 0} 条，每用户有效分享最多 ${share?.maxActiveSharesPerUser ?? 0} 条，最长 ${share?.maxValidityDays ?? 0} 天。与套餐兑换无关。`
+    return `分享${share?.enabled ? '已开启' : '已关闭'}，创建分享${share?.createAllowed ? '允许' : '关闭'}。每订阅最多 ${share?.maxSharesPerSubscription ?? 0} 条，每用户有效分享最多 ${share?.maxActiveSharesPerUser ?? 0} 条，最长 ${share?.maxValidityDays ?? 0} 天。与套餐兑换无关`
   }
   if (definition.key === 'notifications_enabled') return value === true ? '已开启（管理端 Telegram）' : '关闭（管理端 Telegram，不是用户邮件）'
   if (definition.key === 'notification_targets' || definition.key === 'notification_rules') {
@@ -294,7 +294,7 @@ export function UserSettingsSection() {
 
   if (!snapshot) {
     return <SettingsSection title="用户端设置" error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}>
-      <p className="user-settings-meta">五分区设置从统一读层加载。</p>
+      <p className="user-settings-meta">五分区设置从统一读层加载</p>
     </SettingsSection>
   }
 
@@ -323,8 +323,8 @@ export function UserSettingsSection() {
     </div>
     {conflict ? <section className="user-settings-conflict" aria-label="版本冲突">
       <h2>版本冲突</h2>
-      <p>其他人已保存版本 {conflict.revision}。刷新后可以重新应用你这次的修改。</p>
-      {conflictItems.length === 0 ? <p>没有字段差异。</p> : <ul>
+      <p>其他人已保存版本 {conflict.revision}。刷新后可以重新应用你这次的修改</p>
+      {conflictItems.length === 0 ? <p>没有字段差异</p> : <ul>
         {conflictItems.map(item => <li key={item.key}>
           {item.label}：读取时{displayValue(item.before)}，当前{displayValue(item.current)}
           {item.overlap ? '。你的修改会在重新应用后覆盖这一项' : ''}
@@ -357,7 +357,7 @@ export function UserSettingsSection() {
     </div>)}
     <section className="user-settings-snapshots" aria-label="版本快照">
       <h2>版本快照</h2>
-      <p className="user-settings-meta">验证期内每次保存都会保留配置快照。回滚按版本恢复为一个新版本，不会覆盖上线后的管理员修改。</p>
+      <p className="user-settings-meta">验证期内每次保存都会保留配置快照。回滚按版本恢复为一个新版本，不会覆盖上线后的管理员修改</p>
       {snapshots === undefined ? <p className="user-settings-meta">正在加载快照…</p> : null}
       {snapshots && snapshots.length === 0 ? <p className="user-settings-meta">暂无快照</p> : null}
       {snapshots && snapshots.length > 0 ? <ul className="user-settings-snapshot-list">
@@ -426,7 +426,7 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
       {() => <p>{summarize(definition, field?.value)}</p>}
     </FormField> : null}
     {reason ? <p className="user-settings-note">{reason}</p> : null}
-    {field?.source === 'invalid' ? <p className="user-settings-note">已保存的值无法读取，当前显示默认值。</p> : null}
+    {field?.source === 'invalid' ? <p className="user-settings-note">已保存的值无法读取，当前显示默认值</p> : null}
     {definition.stageNote ? <p className="user-settings-note">{definition.stageNote}</p> : null}
     {definition.linkPlacement === 'inline' && definition.manageHref && definition.manageLabel ? <SettingsActionBar>
       <Button as="link" to={definition.manageHref}>{definition.manageLabel}</Button>

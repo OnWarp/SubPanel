@@ -56,9 +56,9 @@ export function PlanMembers({ instanceId, admin = false }: { instanceId: string;
         ? <form onSubmit={event => { event.preventDefault(); void mutate(endpoint, 'POST', { memberUserId: member.trim() }) }}>
           <label>成员账号 ID <input value={member} onChange={event => setMember(event.target.value)} required maxLength={512} /></label>
           <button className="button secondary" disabled={busy || !member.trim()} type="submit">邀请成员</button>
-          <p>邀请有效期为 7 天，最多 5 名成员。成员共用该套餐的流量额度记录。</p>
+          <p>邀请有效期为 7 天，最多 5 名成员。成员共用该套餐的流量额度记录</p>
         </form>
-        : <p>此套餐版本未开放共享。</p>)}
+        : <p>此套餐版本未开放共享</p>)}
       {data.members.length === 0 && <p>暂无成员</p>}
       <ul>{data.members.map(item => <li key={item.membershipId}>
         <span>{item.username} · {labels[item.status]}</span>

@@ -13,5 +13,3 @@ export async function batch(
   if (statements.length === 0) return []
   return db.batch([...statements])
 }
-
-export const transaction = batch

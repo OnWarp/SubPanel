@@ -72,21 +72,21 @@ ${JSON.stringify(approval.parameters ?? {})}`,
     const remove = approval.actionId === 'system_domains_delete'
     return {
       title: remove ? '域名删除审批' : '主域更改审批',
-      body: `${approval.client} 请求${remove ? '删除域名绑定' : '配置主域'}，影响用途为 ${targets}。`,
+      body: `${approval.client} 请求${remove ? '删除域名绑定' : '配置主域'}，影响用途为 ${targets}`,
       confirm: remove ? '确认删除' : '确认更改',
     }
   }
   if (approval.actionId === 'mail_broadcasts_create') {
     return {
       title: '邮件群发审批',
-      body: `${approval.client} 请求发送“${approval.subject ?? ''}”，预计投递 ${approval.count ?? 0} 个地址。`,
+      body: `${approval.client} 请求发送“${approval.subject ?? ''}”，预计投递 ${approval.count ?? 0} 个地址`,
       confirm: '确认群发',
     }
   }
   if (approval.actionId === 'invitations_delete_permanent') {
     return {
       title: '永久删除邀请码',
-      body: `${approval.client} 请求永久删除已停用且未使用的邀请码（${approval.targetId ?? ''}）。`,
+      body: `${approval.client} 请求永久删除已停用且未使用的邀请码（${approval.targetId ?? ''}）`,
       confirm: '确认永久删除',
     }
   }
@@ -258,7 +258,7 @@ export function AgentAccessSection() {
       </Section>
     })()}
     {deliveryId && delivery && <Section title={delivery.kind === 'invitations' ? '邀请码交付' : '兑换码交付'}>
-      <p>{delivery.kind === 'invitations' ? '这些邀请链接只显示一次。' : `批次 ${delivery.batchId}。这些兑换码只显示一次。`}</p>
+      <p>{delivery.kind === 'invitations' ? '这些邀请链接只显示一次' : `批次 ${delivery.batchId}。这些兑换码只显示一次`}</p>
       <ul>
         {delivery.codes.map(code => <li key={code.id}><code>{('link' in code && code.link) || code.code}</code></li>)}
       </ul>

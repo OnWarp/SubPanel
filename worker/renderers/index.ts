@@ -42,8 +42,7 @@ function booleanAlias(value: JsonValue | undefined): boolean | undefined {
 }
 
 function loonToken(value: string): string {
-  if (!/[\s,"]/.test(value)) return value
-  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+  return /[\s,"]/.test(value) ? loonQuoted(value) : value
 }
 
 function loonQuoted(value: string): string {
@@ -679,11 +678,3 @@ export function renderClient(client: RenderClient, input: RenderNode[], template
   return prepareClientRender(client, input).render(template)
 }
 
-export const renderMihomo = (nodes: RenderNode[]) => renderClient('mihomo', nodes)
-export const renderSingBox = (nodes: RenderNode[]) => renderClient('singbox', nodes)
-export const renderSurge = (nodes: RenderNode[]) => renderClient('surge', nodes)
-export const renderLoon = (nodes: RenderNode[]) => renderClient('loon', nodes)
-export const renderQuantumultX = (nodes: RenderNode[]) => renderClient('quantumultx', nodes)
-export const renderV2rayN = (nodes: RenderNode[]) => renderClient('v2rayn', nodes)
-export const renderNekoBox = (nodes: RenderNode[]) => renderClient('nekobox', nodes)
-export const renderShadowrocket = (nodes: RenderNode[]) => renderClient('shadowrocket', nodes)

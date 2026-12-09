@@ -526,13 +526,3 @@ export function compileSingBoxConfig(
     skippedNodes,
   }
 }
-
-export function renderSingBox(nodes: RenderNode[], template?: Template): { body: string; diagnostics: RenderDiagnostic[]; outputNodes: number; skippedNodes: number } {
-  const result = compileSingBoxConfig(template, nodes)
-  return {
-    body: result.json,
-    diagnostics: result.diagnostics,
-    outputNodes: result.outputNodes,
-    skippedNodes: result.skippedNodes,
-  }
-}
