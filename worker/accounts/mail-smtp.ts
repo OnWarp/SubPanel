@@ -2,10 +2,13 @@ import { connect } from 'cloudflare:sockets'
 
 // Minimal SMTP submission client for Workers, built on cloudflare:sockets.
 // Plain TCP is used to reach the relay; port 465 uses implicit TLS and any
-// other port upgrades with STARTTLS when the server offers it (otherwise the
-// session continues unencrypted only when no credentials are configured to
-// protect). Only AUTH LOGIN is supported, which covers mainstream
-// submission services; AUTH PLAIN / CRAM-MD5 relays are out of scope.
+// other port upgrades with STARTTLS when the server offers it. When
+// config.requireTls is set (production), a relay without verified TLS fails
+// closed before any envelope command; without the flag the legacy behavior
+// (cleartext only when no credentials are configured) is unchanged. The
+// whole session runs under one unified deadline. Only AUTH LOGIN is
+// supported, which covers mainstream submission services; AUTH PLAIN /
+// CRAM-MD5 relays are out of scope.
 export interface SmtpConfig {
   host: string
   port: number
@@ -13,6 +16,11 @@ export interface SmtpConfig {
   pass?: string
   // true: TLS from the first byte (port 465); false: STARTTLS upgrade.
   secure: boolean
+  // F11: explicit transport policy. When true (production), the session
+  // must reach verified TLS (implicit or a successful STARTTLS upgrade) before
+  // any envelope command (MAIL FROM / RCPT TO / DATA) is sent; without TLS the
+  // send fails closed instead of leaking codes in cleartext.
+  requireTls?: boolean
 }
 
 export interface SmtpMessage {
@@ -24,14 +32,19 @@ export interface SmtpMessage {
 }
 
 const COMMAND_TIMEOUT_MS = 15_000
+// F11: one unified deadline for the whole upstream session (greeting,
+// handshake, commands, body), so a slow relay cannot hold a Worker open.
+const SESSION_TIMEOUT_MS = 30_000
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, label: string, deadline?: number): Promise<T> {
+  const budget = deadline === undefined ? COMMAND_TIMEOUT_MS : Math.min(COMMAND_TIMEOUT_MS, deadline - Date.now())
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error(`SMTP ${label} timed out`)), COMMAND_TIMEOUT_MS)
+      if (budget <= 0) reject(new Error(`SMTP ${label} timed out`))
+      else setTimeout(() => reject(new Error(`SMTP ${label} timed out`)), budget)
     }),
   ])
 }
@@ -41,11 +54,16 @@ class SmtpSession {
   private reader: ReadableStreamDefaultReader<Uint8Array>
   private writer: WritableStreamDefaultWriter<Uint8Array>
   private buffer = ''
+  private deadline: number
+  private tlsVerified = false
+  private readonly host: string
 
-  constructor(socket: Socket) {
+  constructor(socket: Socket, host: string, sessionTimeoutMs = SESSION_TIMEOUT_MS) {
     this.socket = socket
+    this.host = host
     this.reader = socket.readable.getReader()
     this.writer = socket.writable.getWriter()
+    this.deadline = Date.now() + sessionTimeoutMs
   }
 
   async readReply(): Promise<{ code: number; lines: string[] }> {
@@ -60,14 +78,14 @@ class SmtpSession {
         if (match && match[2] === ' ') return { code: Number(match[1]), lines }
         continue
       }
-      const chunk = await withTimeout(this.reader.read(), 'read')
+      const chunk = await withTimeout(this.reader.read(), 'read', this.deadline)
       if (chunk.done) throw new Error('SMTP connection closed unexpectedly')
       this.buffer += decoder.decode(chunk.value, { stream: true })
     }
   }
 
   async command(line: string, expected: number[]): Promise<{ code: number; lines: string[] }> {
-    await withTimeout(this.writer.write(encoder.encode(`${line}\r\n`)), 'write')
+    await withTimeout(this.writer.write(encoder.encode(`${line}\r\n`)), 'write', this.deadline)
     const reply = await this.readReply()
     if (!expected.includes(reply.code)) {
       throw new Error(`SMTP command ${line.split(' ')[0]} failed with ${reply.code}: ${reply.lines.at(-1) ?? ''}`)
@@ -76,16 +94,23 @@ class SmtpSession {
   }
 
   async writeRaw(data: string): Promise<void> {
-    await withTimeout(this.writer.write(encoder.encode(data)), 'write')
+    await withTimeout(this.writer.write(encoder.encode(data)), 'write', this.deadline)
   }
 
+  // The upgrade validates the relay certificate chain and hostname; only a
+  // successful upgrade marks the session as verified TLS.
   upgradeToTls(): void {
     this.reader.releaseLock()
     this.writer.releaseLock()
-    this.socket = this.socket.startTls()
+    this.socket = this.socket.startTls({ expectedServerHostname: this.host })
     this.reader = this.socket.readable.getReader()
     this.writer = this.socket.writable.getWriter()
     this.buffer = ''
+    this.tlsVerified = true
+  }
+
+  get tlsUpgraded(): boolean {
+    return this.tlsVerified
   }
 
   async close(): Promise<void> {
@@ -141,12 +166,16 @@ function buildMimeMessage(message: SmtpMessage): string {
     .join('\r\n')
 }
 
-export async function sendViaSmtp(config: SmtpConfig, message: SmtpMessage): Promise<void> {
-  const socket = connect(
+export async function sendViaSmtp(
+  config: SmtpConfig,
+  message: SmtpMessage,
+  connectFn: typeof connect = connect,
+): Promise<void> {
+  const socket = connectFn(
     { hostname: config.host, port: config.port },
     { secureTransport: config.secure ? 'on' : 'starttls', allowHalfOpen: false },
   )
-  const session = new SmtpSession(socket)
+  const session = new SmtpSession(socket, config.host)
   try {
     await session.readReply() // 220 greeting (not asserted; some relays vary)
     const ehlo = await session.command(`EHLO ${config.host}`, [250])
@@ -154,8 +183,13 @@ export async function sendViaSmtp(config: SmtpConfig, message: SmtpMessage): Pro
       await session.command('STARTTLS', [220])
       session.upgradeToTls()
       await session.command(`EHLO ${config.host}`, [250])
-    } else if (!config.secure && config.user) {
-      throw new Error('SMTP server does not offer STARTTLS; refusing to send credentials unencrypted')
+    }
+    // F11: envelope and body are sent only after verified TLS. In production
+    // (requireTls) a relay that does not offer STARTTLS fails closed; the
+    // legacy tolerance for credentialed cleartext sessions without the flag
+    // is unchanged.
+    if (!config.secure && !session.tlsUpgraded && (config.requireTls || config.user)) {
+      throw new Error('SMTP server does not offer STARTTLS; refusing to send without verified TLS')
     }
     if (config.user) {
       const encode = (value: string) => btoa(String.fromCharCode(...encoder.encode(value)))

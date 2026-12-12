@@ -743,3 +743,92 @@ it('issues invitations through both entries with one audit and one-time panel de
   }
 
 })
+
+describe('F07 send-code mode gating and cross-recipient quotas', () => {
+  it('refuses send-code in invite mode because only open mode consumes codes', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'invite')
+    const response = await sendCode('someone@example.com')
+    expect(response.status).toBe(403)
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('EMAIL_CODE_NOT_REQUIRED')
+    expect(sentCodes).toHaveLength(0)
+  })
+
+  it('enforces the source, global and per-mailbox quotas', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'open')
+    const nowSeconds = Math.floor(Date.now() / 1_000)
+    const windowStart = Math.floor(nowSeconds / 3600) * 3600
+    const seed = (bucket: string, subject: string, count: number) => env.DB.prepare(
+      'INSERT INTO rate_limits (bucket, subject, window_start, count, expires_at) VALUES (?, ?, ?, ?, ?)',
+    ).bind(bucket, subject, windowStart, count, windowStart + 3600).run()
+
+    await seed('register_send_source', 'unknown', 20)
+    expect((await sendCode('a@example.com')).status).toBe(429)
+    await env.DB.prepare('DELETE FROM rate_limits').run()
+
+    await seed('register_send_global', 'global', 100)
+    expect((await sendCode('b@example.com')).status).toBe(429)
+    await env.DB.prepare('DELETE FROM rate_limits').run()
+
+    await seed('register_send', 'c@example.com', 5)
+    expect((await sendCode('c@example.com')).status).toBe(429)
+    await env.DB.prepare('DELETE FROM rate_limits').run()
+
+    expect((await sendCode('d@example.com')).status).toBe(200)
+    expect(sentCodes.filter((entry) => entry.to === 'd@example.com')).toHaveLength(1)
+  })
+
+  it('issues exactly one code under concurrent send-code requests (atomic cooldown commit)', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'open')
+    const results = await Promise.all([
+      sendCode('race@example.com'),
+      sendCode('race@example.com'),
+      sendCode('race@example.com'),
+    ])
+    expect(results.filter((response) => response.status === 200)).toHaveLength(1)
+    expect(results.filter((response) => response.status === 429)).toHaveLength(2)
+    expect(sentCodes.filter((entry) => entry.to === 'race@example.com')).toHaveLength(1)
+  })
+})
+
+describe('F09 submit-time registration policy revalidation', () => {
+  it('rejects registration when the mode flips to closed during submission and consumes no code', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'open')
+    expect((await sendCode('flip@example.com')).status).toBe(200)
+    const code = codeFor('flip@example.com')
+    const pending = register({ username: 'flipper', password: PASSWORD, email: 'flip@example.com', code })
+    // Flip the mode while the request is in flight (the PBKDF2 window keeps the
+    // submit-time guard inside the same transaction as code consumption).
+    await putRegistrationMode(env.DB, 'closed')
+    const response = await pending
+    expect(response.status).toBe(403)
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('REGISTRATION_CLOSED')
+    const user = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind('flipper').first<{ id: string }>()
+    expect(user).toBeNull()
+    const verification = await env.DB.prepare(
+      "SELECT consumed_at FROM email_verifications WHERE email_normalized = 'flip@example.com'",
+    ).first<{ consumed_at: string | null }>()
+    expect(verification?.consumed_at).toBeNull()
+  })
+
+  it('rejects registration when the email domain is removed before submit', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'open')
+    await env.DB.prepare("INSERT INTO allowed_email_domains (domain, created_at) VALUES ('example.com', ?)")
+      .bind(new Date().toISOString()).run()
+    expect((await sendCode('listed@example.com')).status).toBe(200)
+    const code = codeFor('listed@example.com')
+    const pending = register({ username: 'listed', password: PASSWORD, email: 'listed@example.com', code })
+    await env.DB.prepare("DELETE FROM allowed_email_domains WHERE domain = 'example.com'").run()
+    await env.DB.prepare("INSERT INTO allowed_email_domains (domain, created_at) VALUES ('other.org', ?)")
+      .bind(new Date().toISOString()).run()
+    const response = await pending
+    expect(response.status).toBe(403)
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('EMAIL_DOMAIN_NOT_ALLOWED')
+    const user = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind('listed').first<{ id: string }>()
+    expect(user).toBeNull()
+  })
+})

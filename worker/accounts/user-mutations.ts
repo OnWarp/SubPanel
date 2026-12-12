@@ -53,6 +53,47 @@ export async function updateUserPasswordRow(db: AppDatabase, write: PasswordWrit
     .run()
 }
 
+// Atomic password reset for the password-recovery flow (security fix F06):
+// one statement that changes the password hash, bumps the session version and
+// only applies when the verification row was consumed by THIS batch (the
+// consume statement runs earlier in the same batch, so its write is visible
+// here), is still unexpired, and the account still carries the verified email.
+// The caller commits consumeVerificationStatement + this statement in one
+// batch and decides on this statement's meta.changes.
+export function resetPasswordWithVerificationStatement(
+  db: AppDatabase,
+  write: PasswordWrite & {
+    verificationId: number
+    consumedAt: string
+    emailNormalized: string
+  },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE users SET password_algorithm = ?, password_iterations = ?, password_salt = ?, password_hash = ?,
+         session_version = session_version + 1, updated_at = ?
+       WHERE id = ? AND session_version = ? AND deleted_at IS NULL AND enabled = 1
+         AND email_normalized = ?
+         AND EXISTS (
+           SELECT 1 FROM email_verifications
+           WHERE id = ? AND consumed_at = ? AND expires_at > ?
+         )`,
+    )
+    .bind(
+      write.password.algorithm,
+      write.password.iterations,
+      write.password.salt,
+      write.password.hash,
+      write.now,
+      write.userId,
+      write.expectedSessionVersion,
+      write.emailNormalized,
+      write.verificationId,
+      write.consumedAt,
+      write.now,
+    )
+}
+
 // Bumps only the session version (logout-all). Conditional on the same row
 // identity, expected version and active state.
 export async function bumpUserSessionVersionRow(db: AppDatabase, write: RowWrite & { requireEnabled?: boolean }) {

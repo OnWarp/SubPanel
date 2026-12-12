@@ -35,7 +35,7 @@ registrationRoutes.get('/register/config', async (c) => {
 
 registrationRoutes.post('/register/send-code', async (c) => {
   const input = await readJson(c, sendCodeSchema)
-  const result = await sendRegisterCode(c.env, input.email)
+  const result = await sendRegisterCode(c.env, input.email, { sourceIp: c.req.header('cf-connecting-ip') ?? 'unknown' })
   return c.json({ ok: true, email: result.email })
 })
 

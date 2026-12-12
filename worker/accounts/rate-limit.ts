@@ -1,11 +1,64 @@
 import { queryFirst, type AppDatabase } from '../db/db.js'
+import { apiError } from '../platform/api-error.js'
 
 // Fixed-window counters on the shared rate_limits table (docs/d1/SCHEMA.md:
 // bucket is reusable across features). A missing table is treated as "no
-// limit recorded", mirroring isModuleReady's tolerance for unprepared D1.
+// limit recorded", mirroring isModuleReady's tolerance for unprepared D1 —
+// except for callers that pass `strict`, where a missing table is a
+// monitorable temporary failure instead of a silent fail-open (security fix
+// F10: the limiter must never silently disappear in D1 mode).
 
 function missingTable(error: unknown): boolean {
   return error instanceof Error && /no such table/i.test(error.message)
+}
+
+// Statement that atomically reserves one hit: the insert path always fits
+// (limit >= 1), the conflict path only increments while count < limit, so
+// the check-and-increment is a single atomic statement with no read/write race.
+export function reserveWindowHitStatement(
+  db: AppDatabase,
+  bucket: string,
+  subject: string,
+  windowStart: number,
+  expiresAt: number,
+  limit: number,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO rate_limits (bucket, subject, window_start, count, expires_at)
+       VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT(bucket, subject, window_start) DO UPDATE SET
+         count = count + 1,
+         expires_at = excluded.expires_at
+       WHERE rate_limits.count < ?`,
+    )
+    .bind(bucket, subject, windowStart, expiresAt, limit)
+}
+
+// Runs the reservation statement; returns true when the hit was reserved
+// (meta.changes >= 1), false when the window is already exhausted.
+export async function reserveWindowHit(
+  db: AppDatabase,
+  bucket: string,
+  subject: string,
+  windowStart: number,
+  expiresAt: number,
+  limit: number,
+  options?: { strict?: boolean },
+): Promise<boolean> {
+  try {
+    const result = await reserveWindowHitStatement(db, bucket, subject, windowStart, expiresAt, limit).run()
+    return result.meta.changes >= 1
+  } catch (error) {
+    if (missingTable(error)) {
+      if (options?.strict) {
+        console.warn(JSON.stringify({ event: 'security.rate_limit_unavailable', bucket }))
+        throw apiError(503, 'RATE_LIMIT_UNAVAILABLE', '安全限流暂不可用，请稍后再试')
+      }
+      return true
+    }
+    throw error
+  }
 }
 
 export const windowStartFor = (nowSeconds: number, windowSeconds: number): number =>
@@ -55,6 +108,25 @@ export async function recordWindowHit(
 export async function clearWindowHits(db: AppDatabase, bucket: string, subject: string): Promise<void> {
   try {
     await db.prepare('DELETE FROM rate_limits WHERE bucket = ? AND subject = ?').bind(bucket, subject).run()
+  } catch (error) {
+    if (missingTable(error)) return
+    throw error
+  }
+}
+
+// Refunds one reserved hit (used when an attempt that was atomically
+// reserved turns out to be a success, preserving failure-only accounting).
+export async function refundWindowHit(
+  db: AppDatabase,
+  bucket: string,
+  subject: string,
+  windowStart: number,
+): Promise<void> {
+  try {
+    await db
+      .prepare('UPDATE rate_limits SET count = count - 1 WHERE bucket = ? AND subject = ? AND window_start = ? AND count > 0')
+      .bind(bucket, subject, windowStart)
+      .run()
   } catch (error) {
     if (missingTable(error)) return
     throw error

@@ -3,7 +3,7 @@ import { batch, queryFirst, type AppDatabase } from '../db/db.js'
 import { apiError } from '../platform/api-error.js'
 import { fromBase64Url, readCryptoMaterial, toBase64Url } from '../platform/crypto.js'
 import { sendEmailVerificationCode } from './email.js'
-import { clearWindowHits, countWindowHits, recordWindowHit } from './rate-limit.js'
+import { clearWindowHits, reserveWindowHit } from './rate-limit.js'
 import { normalizeEmail } from './schema.js'
 
 // Unified email verification codes for every account flow (register, bind
@@ -14,7 +14,7 @@ import { normalizeEmail } from './schema.js'
 // plain SHA-256 are not compatible and simply expire within 10 minutes.
 export type VerificationPurpose = 'register' | 'bind_email' | 'change_email' | 'reset_password'
 
-const CODE_TTL_MS = 10 * 60 * 1_000
+export const CODE_TTL_MS = 10 * 60 * 1_000
 const RESEND_COOLDOWN_MS = 60 * 1_000
 const MAX_CODE_ATTEMPTS = 5
 const ATTEMPT_BUCKET = 'email_code_attempt'
@@ -110,6 +110,16 @@ async function hashVerificationCode(
   return toBase64Url(new Uint8Array(signature))
 }
 
+// Exported for the registration send-code path, which commits quota
+// reservations together with the code row in one batch (security fix F07).
+export async function hashVerificationCodeForIssue(
+  purpose: VerificationPurpose,
+  emailNormalized: string,
+  code: string,
+): Promise<string> {
+  return hashVerificationCode(purpose, emailNormalized, code)
+}
+
 const PENDING_COLUMNS =
   'id, user_id, email, email_normalized, purpose, token_hash, expires_at, consumed_at, created_at'
 
@@ -158,42 +168,73 @@ export async function findPendingVerification(
   throw new Error('findPendingVerification requires an email or a userId')
 }
 
+// Statement pair that issues a code atomically (security fix F07/F09): the
+// DELETE only removes leftovers that are expired or past the resend cooldown,
+// and the INSERT only lands when no still-valid, freshly-issued code exists
+// for the same mailbox and purpose. The cooldown check and the write are
+// therefore one commit point — concurrent re-issues cannot both land. The
+// insert is the last statement of the returned array; meta.changes !== 1 on
+// it means the cooldown blocked the issue.
+export function issueVerificationStatements(
+  db: AppDatabase,
+  input: {
+    email: string
+    purpose: VerificationPurpose
+    userId?: string
+    code: string
+    tokenHash: string
+    expiresAt: string
+    nowIso: string
+  },
+): { statements: D1PreparedStatement[]; insertIndex: number } {
+  const cooldownCutoffIso = new Date(Date.parse(input.nowIso) - RESEND_COOLDOWN_MS).toISOString()
+  const statements = [
+    db
+      .prepare(
+        `DELETE FROM email_verifications
+         WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL
+           AND (expires_at <= ? OR created_at <= ?)`,
+      )
+      .bind(input.email, input.purpose, input.nowIso, cooldownCutoffIso),
+    db
+      .prepare(
+        `INSERT INTO email_verifications (user_id, email, email_normalized, purpose, token_hash, expires_at, consumed_at, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, NULL, ?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM email_verifications
+           WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL
+             AND expires_at > ? AND created_at > ?
+         )`,
+      )
+      .bind(
+        input.userId ?? null, input.email, input.email, input.purpose, input.tokenHash, input.expiresAt, input.nowIso,
+        input.email, input.purpose, input.nowIso, cooldownCutoffIso,
+      ),
+  ]
+  return { statements, insertIndex: 1 }
+}
+
 export async function issueVerificationCode(
   db: AppDatabase,
   input: { email: string; purpose: VerificationPurpose; userId?: string },
+  options?: { before?: D1PreparedStatement[] },
 ): Promise<{ expiresAt: string }> {
   const email = normalizeEmail(input.email)
   const now = new Date()
   const nowIso = now.toISOString()
-
-  // Resend cooldown: a still-valid code for the same mailbox and purpose
-  // blocks re-issue for 60 seconds. An expired leftover never blocks, which
-  // keeps the batch-4 bind flow (re-request after expiry) working unchanged.
-  const pending = await latestPendingRow(db, input.purpose, 'email_normalized', email)
-  if (
-    pending &&
-    Date.parse(pending.expires_at) > now.getTime() &&
-    now.getTime() - Date.parse(pending.created_at) < RESEND_COOLDOWN_MS
-  ) {
-    throw apiError(429, 'CODE_TOO_SOON', '验证码发送过于频繁，请稍后再试')
-  }
-
   const code = generateVerificationCode()
   const expiresAt = new Date(now.getTime() + CODE_TTL_MS).toISOString()
   const tokenHash = await hashVerificationCode(input.purpose, email, code)
-  await batch(db, [
-    db
-      .prepare(
-        'DELETE FROM email_verifications WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL',
-      )
-      .bind(email, input.purpose),
-    db
-      .prepare(
-        `INSERT INTO email_verifications (user_id, email, email_normalized, purpose, token_hash, expires_at, consumed_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
-      )
-      .bind(input.userId ?? null, email, email, input.purpose, tokenHash, expiresAt, nowIso),
-  ])
+  // Resend cooldown lives inside the same batch as the insert (see
+  // issueVerificationStatements), so the check and the write cannot race.
+  const issuance = issueVerificationStatements(db, {
+    email, purpose: input.purpose, userId: input.userId, code, tokenHash, expiresAt, nowIso,
+  })
+  const before = options?.before ?? []
+  const results = await batch(db, [...before, ...issuance.statements])
+  if (results[before.length + issuance.insertIndex].meta.changes !== 1) {
+    throw apiError(429, 'CODE_TOO_SOON', '验证码发送过于频繁，请稍后再试')
+  }
 
   let username: string | undefined
   if (input.userId !== undefined) {
@@ -227,36 +268,35 @@ export async function verifyPendingVerification(
   if (!row) return { ok: false, reason: 'none' }
   if (Date.parse(row.expires_at) <= now.getTime()) return { ok: false, reason: 'expired' }
 
-  // Failed attempts are counted on the shared rate_limits table, keyed by
-  // the verification row with its creation time as the fixed window start
-  // (the batch-4 scheme). Reaching the limit locks the code: even a correct
-  // code is then refused so the caller can ask for a fresh one.
+  // Attempts are counted on the shared rate_limits table, keyed by the
+  // verification row with its creation time as the fixed window start (the
+  // batch-4 scheme). The count is reserved atomically before the code is
+  // compared (security fix F10): the conditional upsert fails once the window
+  // is exhausted, so concurrent verifiers cannot all slip under the limit.
+  // Reaching the limit locks the code: even a correct code is then refused
+  // so the caller can ask for a fresh one.
   const windowStart = Math.floor(Date.parse(row.created_at) / 1_000)
-  const attempts = await countWindowHits(db, ATTEMPT_BUCKET, String(row.id), windowStart)
-  if (attempts >= MAX_CODE_ATTEMPTS) return { ok: false, reason: 'locked' }
+  const windowEnd = Math.floor(Date.parse(row.expires_at) / 1_000)
+  const reserved = await reserveWindowHit(db, ATTEMPT_BUCKET, String(row.id), windowStart, windowEnd, MAX_CODE_ATTEMPTS)
+  if (!reserved) return { ok: false, reason: 'locked' }
   if ((await hashVerificationCode(input.purpose, email, input.code)) !== row.token_hash) {
-    await recordWindowHit(
-      db,
-      ATTEMPT_BUCKET,
-      String(row.id),
-      windowStart,
-      Math.floor(Date.parse(row.expires_at) / 1_000),
-    )
     return { ok: false, reason: 'mismatch' }
   }
   return { ok: true, verification: toPending(row) }
 }
 
 // Statement that consumes a verified row; include it in the caller's batch
-// so consumption shares the caller's transaction.
+// so consumption shares the caller's transaction. The expiry is re-checked at
+// submit time (security fix F09): a code that expired between verification and
+// the committing batch can no longer be consumed.
 export function consumeVerificationStatement(
   db: AppDatabase,
   id: number,
   now: string,
 ): D1PreparedStatement {
   return db
-    .prepare('UPDATE email_verifications SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
-    .bind(now, id)
+    .prepare('UPDATE email_verifications SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?')
+    .bind(now, id, now)
 }
 
 export async function verifyVerificationCode(

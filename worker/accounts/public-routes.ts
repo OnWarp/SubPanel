@@ -12,18 +12,22 @@ import { ACCOUNTS_D1_READY_KEY } from '../db/module-switch.js'
 import { readJson } from '../platform/http.js'
 import { resolveSessionUser } from './auth.js'
 import { findUserByEmailNormalized, findUserById } from './d1-repository.js'
-import { findPendingVerification, issueVerificationCode, verifyVerificationCode } from './email-verification.js'
+import { consumeVerificationStatement, issueVerificationCode, verifyPendingVerification } from './email-verification.js'
 import { hashPassword, verifyPassword } from './password.js'
 import {
   clearLoginFailures,
+  clearWindowHits,
   countWindowHits,
-  loginRateLimited,
-  recordLoginFailure,
+  LOGIN_ACCOUNT_LIMIT,
+  LOGIN_SOURCE_LIMIT,
   recordWindowHit,
+  refundWindowHit,
+  reserveWindowHit,
   windowStartFor,
 } from './rate-limit.js'
 import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccounts } from './repository.js'
-import { updateUserPasswordRow } from './user-mutations.js'
+import { batch } from '../db/db.js'
+import { resetPasswordWithVerificationStatement } from './user-mutations.js'
 import {
   emailInputSchema,
   passwordInputSchema,
@@ -109,16 +113,42 @@ publicAccountRoutes.post('/setup', async (c) => {
 publicAccountRoutes.post('/login', async (c) => {
   const input = await readJson(c, loginInputSchema)
   const identifier = (input.identifier ?? input.username) as string
+  const db = c.env.DB
   const [identifierKey, sourceKey] = await Promise.all([
     hashToken(`login_account:${identifier.trim().toLowerCase()}`),
     hashToken(`login_source:${c.req.header('cf-connecting-ip') ?? 'unknown'}`),
   ])
   const nowSeconds = Math.floor(Date.now() / 1_000)
-  if (await loginRateLimited(c.env.DB, identifierKey, sourceKey, nowSeconds)) {
-    throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
+  // F10: the attempt quota is reserved atomically before the password hash
+  // runs, so concurrent guesses cannot all pass the read-then-write window.
+  // In D1 mode a missing rate_limits table is a monitorable temporary
+  // failure instead of a silent fail-open; KV mode keeps no login limiter.
+  const d1 = await accountsUseD1(c.env)
+  const sourceStart = windowStartFor(nowSeconds, LOGIN_SOURCE_LIMIT.windowSeconds)
+  const accountStart = windowStartFor(nowSeconds, LOGIN_ACCOUNT_LIMIT.windowSeconds)
+  if (d1) {
+    const [sourceReserved, accountReserved] = await Promise.all([
+      reserveWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart,
+        sourceStart + LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit, { strict: true }),
+      reserveWindowHit(db, LOGIN_ACCOUNT_LIMIT.bucket, identifierKey, accountStart,
+        accountStart + LOGIN_ACCOUNT_LIMIT.windowSeconds, LOGIN_ACCOUNT_LIMIT.limit, { strict: true }),
+    ])
+    if (!sourceReserved || !accountReserved) {
+      throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
+    }
   }
 
   const user = await findAccountUserForLogin(c.env, identifier)
+  // Stable per-account bucket in addition to the identifier hash, so username
+  // and email logins against the same account share one quota.
+  let accountIdKey: string | null = null
+  if (user && d1) {
+    accountIdKey = await hashToken(`login_account_id:${user.id}`)
+    if (!await reserveWindowHit(db, LOGIN_ACCOUNT_LIMIT.bucket, accountIdKey, accountStart,
+      accountStart + LOGIN_ACCOUNT_LIMIT.windowSeconds, LOGIN_ACCOUNT_LIMIT.limit, { strict: true })) {
+      throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
+    }
+  }
   let valid = false
   if (!user) {
     await hashPassword(input.password)
@@ -126,11 +156,16 @@ publicAccountRoutes.post('/login', async (c) => {
     valid = (await verifyPassword(input.password, user.password)) && user.enabled
   }
   if (!valid) {
-    await recordLoginFailure(c.env.DB, identifierKey, sourceKey, nowSeconds)
     console.warn(JSON.stringify({ event: 'security.login_failed', actorType: 'anonymous', count: 1 }))
     throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   }
   if (!user) throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
+  if (d1) {
+    // The reservation was only a placeholder: successful attempts do not
+    // count against the failure quotas, so refund/clear them.
+    await refundWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart)
+    if (accountIdKey) await clearWindowHits(db, LOGIN_ACCOUNT_LIMIT.bucket, accountIdKey)
+  }
 
   if (user.role !== 'admin') {
     const message = await activeMaintenanceMessage(c.env.DB)
@@ -140,7 +175,6 @@ publicAccountRoutes.post('/login', async (c) => {
   await clearLoginFailures(c.env.DB, identifierKey)
   const material = await readCryptoMaterial(c.env.DATA)
   const token = await createSessionToken(user, material.sessionKey)
-  const db = c.env.DB
   const updateLogin = db.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(new Date().toISOString(), user.id)
   if (await accountsUseD1(c.env)) await updateLogin.run()
   else await db.batch([userAnchorStatement(db, user), updateLogin])
@@ -214,24 +248,38 @@ publicAccountRoutes.post('/password/reset', async (c) => {
   const input = await readJson(c, resetPasswordSchema)
   if (!(await accountsUseD1(c.env))) throw apiError(409, 'PASSWORD_RESET_UNAVAILABLE', '密码重置暂不可用')
   const db = c.env.DB
-  const pending = await findPendingVerification(db, { email: input.email, purpose: 'reset_password' })
-  if (!pending || pending.userId === null) throw apiError(401, 'INVALID_CODE', '验证码错误')
-  if (Date.parse(pending.expiresAt) <= Date.now()) throw apiError(410, 'CODE_EXPIRED', '验证码已过期')
-  const verified = await verifyVerificationCode(db, { email: input.email, purpose: 'reset_password', code: input.code })
-  if (!verified) throw apiError(401, 'INVALID_CODE', '验证码错误')
-
-  // F01: single-row conditional update (target id + expected session version
-  // + required state), version incremented inside SQL — no snapshot write.
-  const current = await findUserById(db, pending.userId)
+  // F06: verify without consuming, then consume the exact verified row and
+  // change the password in ONE atomic batch. The password update is
+  // conditioned on that row's consumption inside the same transaction, so two
+  // concurrent requests holding the same code cannot both succeed.
+  const result = await verifyPendingVerification(db, { email: input.email, purpose: 'reset_password', code: input.code })
+  if (!result.ok) {
+    if (result.reason === 'expired') throw apiError(410, 'CODE_EXPIRED', '验证码已过期')
+    if (result.reason === 'locked') throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码尝试次数过多，请重新获取')
+    throw apiError(401, 'INVALID_CODE', '验证码错误')
+  }
+  const verification = result.verification
+  if (verification.userId === null) throw apiError(401, 'INVALID_CODE', '验证码错误')
+  const current = await findUserById(db, verification.userId)
   if (!current || current.deletedAt) throw apiError(401, 'INVALID_CODE', '验证码错误')
   const now = new Date().toISOString()
-  const result = await updateUserPasswordRow(db, {
-    userId: current.id,
-    expectedSessionVersion: current.sessionVersion,
-    password: await hashPassword(input.newPassword),
-    now,
-  })
-  if (!result.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '账户状态已变化，请重试')
+  const results = await batch(db, [
+    consumeVerificationStatement(db, verification.id, now),
+    resetPasswordWithVerificationStatement(db, {
+      userId: current.id,
+      expectedSessionVersion: current.sessionVersion,
+      password: await hashPassword(input.newPassword),
+      now,
+      verificationId: verification.id,
+      consumedAt: now,
+      emailNormalized: verification.emailNormalized,
+    }),
+  ])
+  const passwordResult = results[1]
+  if (passwordResult.meta.changes !== 1) {
+    if (results[0].meta.changes !== 1) throw apiError(401, 'INVALID_CODE', '验证码错误')
+    throw apiError(409, 'VERSION_CONFLICT', '账户状态已变化，请重试')
+  }
   await clearLoginFailures(db, current.username)
   await clearLoginFailures(db, input.email)
   return c.json({ ok: true })

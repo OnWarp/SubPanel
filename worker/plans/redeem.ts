@@ -157,7 +157,7 @@ function snapshotDuration(planSeconds: number | null, input: z.infer<typeof gene
 }
 
 export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: z.infer<typeof generateRedeemInput>, now = Date.now(), requestId?: string,
-  extra?: { auditDetail?: Record<string, unknown>; statements?: (issued: { batchId: string; codes: { id: string; code: string; tail: string }[] }) => D1PreparedStatement[] }) {
+  extra?: { auditDetail?: Record<string, unknown>; statements?: (issued: { batchId: string; codes: { id: string; code: string; tail: string }[] }) => D1PreparedStatement[] | Promise<D1PreparedStatement[]> }) {
   const { DB: db } = env
   if (env.P5_ISSUANCE_ENABLED === 'false') throw unavailable()
   await fingerprintKey(env)
@@ -211,7 +211,9 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
       JSON.stringify(issued.map(code => [code.id, code.digest, code.tail]))),
     db.prepare(`INSERT INTO system_settings(key, value, updated_at)
       SELECT 'plan_write_conflict', NULL, '' WHERE changes() <> ?`).bind(input.quantity),
-    ...(extra?.statements?.({ batchId, codes: issued.map(code => ({ id: code.id, code: formatCode(code.canonical), tail: code.tail })) }) ?? []),
+    // F08: the callback may be async so sensitive payloads can be encrypted
+    // (AES-GCM) before the statements are assembled.
+    ...(await extra?.statements?.({ batchId, codes: issued.map(code => ({ id: code.id, code: formatCode(code.canonical), tail: code.tail })) }) ?? []),
     auditStatement(db, actor, 'plan.redeem_code.create', 'redeem_code', batchId,
       { requestId: requestId ?? batchId, purpose: input.purpose, originalRedemptionId: input.originalRedemptionId, renewMonths: input.renewMonths, trafficBytes: input.trafficBytes, activationWindowSeconds: input.activationWindowSeconds, planId: input.planId, quantity: input.quantity, maxUses: input.maxUses, perUserLimit: input.perUserLimit, durationMode: duration.mode, ...extra?.auditDetail }, stamp),
   ]

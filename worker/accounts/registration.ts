@@ -1,17 +1,21 @@
 import { trialSubscriptionStatements } from '../delivery/plans.js'
 import { batch, queryFirst, type AppDatabase } from '../db/db.js'
 import { ACCOUNTS_SETTING_KEYS, upsertSettingStatement } from '../db/module-switch.js'
-import { getRegistrationMode, type RegistrationMode } from '../db/settings-repository.js'
+import { getRegistrationMode, REGISTRATION_MODE_KEY, type RegistrationMode } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { importLegacyInvites, findInviteCodeByCode, type InviteCodeRow } from './invite-codes.js'
 import {
+  CODE_TTL_MS,
   consumeVerificationStatement,
-  issueVerificationCode,
+  generateVerificationCode,
+  hashVerificationCodeForIssue,
+  issueVerificationStatements,
   verifyPendingVerification,
 } from './email-verification.js'
+import { sendEmailVerificationCode } from './email.js'
 import { findUserByEmailNormalized, findUserById, findUserByUsername, readAccountsFromD1 } from './d1-repository.js'
 import { hashPassword } from './password.js'
-import { countWindowHits, recordWindowHit } from './rate-limit.js'
+import { reserveWindowHitStatement } from './rate-limit.js'
 import { accountsUseD1 } from './repository.js'
 import { emailInputSchema, normalizeEmail, type AccountUser } from './schema.js'
 import type { DataEnv as DbDataEnv } from '../db/module-switch.js'
@@ -24,6 +28,13 @@ import type { DataEnv as DbDataEnv } from '../db/module-switch.js'
 const SEND_CODE_LIMIT = 5
 const SEND_CODE_WINDOW_SECONDS = 60 * 60
 const SEND_CODE_BUCKET = 'register_send'
+// F07: cross-recipient abuse caps. Only the 'open' registration mode actually
+// consumes email verification codes, so send-code is limited to that mode;
+// source (per client IP) and global windows bound anonymous spraying.
+const SEND_CODE_SOURCE_BUCKET = 'register_send_source'
+const SEND_CODE_SOURCE_LIMIT = 20
+const SEND_CODE_GLOBAL_BUCKET = 'register_send_global'
+const SEND_CODE_GLOBAL_LIMIT = 100
 const INVITE_CODE_FORMAT = /^[A-Za-z0-9_-]{43}$/
 
 async function requireAccountsD1(env: DbDataEnv): Promise<AppDatabase> {
@@ -88,11 +99,15 @@ export async function removeEmailDomain(db: AppDatabase, rawDomain: string, befo
 export async function sendRegisterCode(
   env: DbDataEnv,
   rawEmail: string,
-  now = new Date(),
+  options?: { now?: Date; sourceIp?: string },
 ): Promise<{ email: string }> {
+  const now = options?.now ?? new Date()
   const db = await requireAccountsD1(env)
   const mode = await getRegistrationMode(db)
   if (mode === 'closed') throw apiError(403, 'REGISTRATION_CLOSED', '当前未开放注册')
+  // F07: only the 'open' mode verifies by email code; 'invite' registrations
+  // redeem an invite code instead, so sending a code there is refused.
+  if (mode !== 'open') throw apiError(403, 'EMAIL_CODE_NOT_REQUIRED', '当前注册模式无需邮箱验证码')
   const parsed = emailInputSchema.safeParse(rawEmail)
   if (!parsed.success) throw apiError(400, 'INVALID_EMAIL', '邮箱格式不正确')
   const email = parsed.data
@@ -104,11 +119,33 @@ export async function sendRegisterCode(
   const existing = await findUserByEmailNormalized(db, email)
   if (existing) return { email }
 
+  // F07: source (client IP), target (mailbox) and global quotas are reserved
+  // atomically together with the code row in ONE batch; the resend cooldown
+  // check and write ride the same commit point. If any reservation fails the
+  // caller rejects without sending; a cooldown block maps to CODE_TOO_SOON.
+  const nowIso = now.toISOString()
   const windowStart = Math.floor(now.getTime() / 1_000 / SEND_CODE_WINDOW_SECONDS) * SEND_CODE_WINDOW_SECONDS
-  const sent = await countWindowHits(db, SEND_CODE_BUCKET, email, windowStart)
-  if (sent >= SEND_CODE_LIMIT) throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码发送过于频繁，请稍后再试')
-  await issueVerificationCode(db, { email, purpose: 'register' })
-  await recordWindowHit(db, SEND_CODE_BUCKET, email, windowStart, windowStart + SEND_CODE_WINDOW_SECONDS)
+  const windowEnd = windowStart + SEND_CODE_WINDOW_SECONDS
+  const sourceKey = options?.sourceIp ?? 'unknown'
+  const reservations = [
+    reserveWindowHitStatement(db, SEND_CODE_SOURCE_BUCKET, sourceKey, windowStart, windowEnd, SEND_CODE_SOURCE_LIMIT),
+    reserveWindowHitStatement(db, SEND_CODE_BUCKET, email, windowStart, windowEnd, SEND_CODE_LIMIT),
+    reserveWindowHitStatement(db, SEND_CODE_GLOBAL_BUCKET, 'global', windowStart, windowEnd, SEND_CODE_GLOBAL_LIMIT),
+  ]
+  const code = generateVerificationCode()
+  const expiresAt = new Date(now.getTime() + CODE_TTL_MS).toISOString()
+  const tokenHash = await hashVerificationCodeForIssue('register', email, code)
+  const issuance = issueVerificationStatements(db, {
+    email, purpose: 'register', code, tokenHash, expiresAt, nowIso,
+  })
+  const results = await batch(db, [...reservations, ...issuance.statements])
+  if (reservations.some((_, index) => results[index].meta.changes !== 1)) {
+    throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码发送过于频繁，请稍后再试')
+  }
+  if (results[reservations.length + issuance.insertIndex].meta.changes !== 1) {
+    throw apiError(429, 'CODE_TOO_SOON', '验证码发送过于频繁，请稍后再试')
+  }
+  await sendEmailVerificationCode({ to: email, code, purpose: 'register' })
   return { email }
 }
 
@@ -194,6 +231,12 @@ export async function registerUser(
     )
   }
   const userInsertIndex = statements.length
+  // F09: the registration mode and the email-domain whitelist are re-checked
+  // inside the committing transaction (the mode row value is the JSON
+  // encoding written by putRegistrationMode). A policy change that lands
+  // between the pre-check above and this batch makes the insert a no-op, and
+  // the whole batch — including code/invite consumption — rolls back.
+  const emailDomain = email.slice(email.lastIndexOf('@') + 1)
   statements.push(
     db
       .prepare(
@@ -204,6 +247,9 @@ export async function registerUser(
          )
          SELECT ?, ?, 'user', 1, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?
          WHERE (SELECT changes()) = 1
+           AND (SELECT value FROM system_settings WHERE key = ?) = ?
+           AND ((SELECT count(*) FROM allowed_email_domains) = 0
+             OR EXISTS (SELECT 1 FROM allowed_email_domains WHERE domain = ?))
            ${invite ? '' : 'AND EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND consumed_at = ?)'}`,
       )
       .bind(
@@ -218,6 +264,9 @@ export async function registerUser(
         nowIso,
         nowIso,
         nowIso,
+        REGISTRATION_MODE_KEY,
+        JSON.stringify(mode),
+        emailDomain,
         ...(verification?.ok ? [verification.verification.id, nowIso] : []),
       ),
   )
@@ -262,6 +311,16 @@ export async function registerUser(
     throw error
   }
   if (results[userInsertIndex].meta.changes !== 1) {
+    // F09: distinguish a policy change at submit time from a bad credential
+    // before falling back to the code/invite explanations.
+    const currentMode = await getRegistrationMode(db)
+    if (currentMode !== mode) {
+      if (currentMode === 'closed') throw apiError(403, 'REGISTRATION_CLOSED', '当前未开放注册')
+      throw apiError(409, 'REGISTRATION_MODE_CHANGED', '注册模式已变更，请刷新后重试')
+    }
+    if (!(await isEmailDomainAllowed(db, email))) {
+      throw apiError(403, 'EMAIL_DOMAIN_NOT_ALLOWED', '该邮箱域名不在允许注册范围内')
+    }
     if (invite) {
       const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
       if (fresh) assertInviteUsable(fresh, nowIso)
