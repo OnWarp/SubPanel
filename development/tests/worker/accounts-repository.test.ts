@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { accountsSnapshotSchema, emptyAccountsSnapshot } from '../../../worker/accounts/schema'
-import { hasAdminUser, readAccounts, writeAccounts } from '../../../worker/accounts/repository'
+import { hasAdminUser, readAccounts } from '../../../worker/accounts/repository'
+import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migration/accounts'
 import { resetData } from './helpers'
 
 beforeEach(resetData)

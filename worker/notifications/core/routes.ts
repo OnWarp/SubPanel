@@ -71,9 +71,9 @@ export function createNotificationCenterRoutes() {
     mode: z.enum(['legacy', 'shadow', 'unified']),
   })))))
   routes.get(`${root}/shadow/mismatches`, async c => c.json(await executeWebAction(c, centerShadowMismatches, {})))
-  routes.post(`${root}/telegram/webhook`, async c => c.json(await executeWebAction(c, centerTelegramWebhookRegister, {
-    webhookUrl: `${new URL(c.req.url).origin}/api/telegram/webhook`,
-  })))
+  // F03: the webhook URL is derived server-side from the verified panel
+  // domain; the web entry sends no address of its own.
+  routes.post(`${root}/telegram/webhook`, async c => c.json(await executeWebAction(c, centerTelegramWebhookRegister, {})))
   return routes
 }
 

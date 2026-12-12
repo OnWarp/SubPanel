@@ -11,7 +11,7 @@ import { userAnchorStatement } from '../db/ensure-users.js'
 import { ACCOUNTS_D1_READY_KEY } from '../db/module-switch.js'
 import { readJson } from '../platform/http.js'
 import { resolveSessionUser } from './auth.js'
-import { findUserByEmailNormalized } from './d1-repository.js'
+import { findUserByEmailNormalized, findUserById } from './d1-repository.js'
 import { findPendingVerification, issueVerificationCode, verifyVerificationCode } from './email-verification.js'
 import { hashPassword, verifyPassword } from './password.js'
 import {
@@ -22,7 +22,8 @@ import {
   recordWindowHit,
   windowStartFor,
 } from './rate-limit.js'
-import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccounts, writeAccounts } from './repository.js'
+import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccounts } from './repository.js'
+import { updateUserPasswordRow } from './user-mutations.js'
 import {
   emailInputSchema,
   passwordInputSchema,
@@ -219,18 +220,18 @@ publicAccountRoutes.post('/password/reset', async (c) => {
   const verified = await verifyVerificationCode(db, { email: input.email, purpose: 'reset_password', code: input.code })
   if (!verified) throw apiError(401, 'INVALID_CODE', '验证码错误')
 
-  const accounts = await readAccounts(c.env)
-  const index = accounts.users.findIndex(({ id }) => id === pending.userId)
-  if (index < 0) throw apiError(401, 'INVALID_CODE', '验证码错误')
-  const current = accounts.users[index]
+  // F01: single-row conditional update (target id + expected session version
+  // + required state), version incremented inside SQL — no snapshot write.
+  const current = await findUserById(db, pending.userId)
+  if (!current || current.deletedAt) throw apiError(401, 'INVALID_CODE', '验证码错误')
   const now = new Date().toISOString()
-  const updated = {
-    ...current,
+  const result = await updateUserPasswordRow(db, {
+    userId: current.id,
+    expectedSessionVersion: current.sessionVersion,
     password: await hashPassword(input.newPassword),
-    sessionVersion: current.sessionVersion + 1,
-    updatedAt: now,
-  }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, updated) }, now)
+    now,
+  })
+  if (!result.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '账户状态已变化，请重试')
   await clearLoginFailures(db, current.username)
   await clearLoginFailures(db, input.email)
   return c.json({ ok: true })

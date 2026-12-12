@@ -4,7 +4,6 @@ import {
   findUserById,
   findUserByUsername,
   hasAdminUser as hasAdminUserD1,
-  persistAccountsSnapshot,
   readAccountsFromD1,
 } from './d1-repository.js'
 import {
@@ -47,23 +46,10 @@ export async function hasAdminUser(env: DataEnv): Promise<boolean> {
   return accounts.users.some((candidate) => candidate.role === 'admin')
 }
 
-export async function writeAccounts(
-  env: DataEnv,
-  snapshot: AccountsSnapshot,
-  now = new Date().toISOString(),
-): Promise<AccountsSnapshot> {
-  const result = accountsSnapshotSchema.safeParse({
-    ...snapshot,
-    revision: snapshot.revision + 1,
-    updatedAt: now,
-  })
-  if (!result.success) throw new Error('Accounts snapshot validation failed')
-
-  // One backend only: the import flag selects D1, and its absence keeps KV.
-  if (await accountsUseD1(env)) await persistAccountsSnapshot(env.DB, result.data)
-  else await env.DATA.put(ACCOUNTS_KEY, JSON.stringify(result.data))
-  return result.data
-}
+// No whole-snapshot writer is exported from here on purpose (security fix
+// F01): user-reachable code only mutates single rows via user-mutations.ts,
+// and full snapshot writes live in the isolated migration tool
+// (worker/migration/accounts.ts).
 
 const withNullEmail = (user: User): AccountUser => ({
   ...user,

@@ -2,7 +2,8 @@ import { applyD1Migrations, env } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../../../worker/app'
 import { hashPassword } from '../../../worker/accounts/password'
-import { readAccounts, writeAccounts } from '../../../worker/accounts/repository'
+import { readAccounts } from '../../../worker/accounts/repository'
+import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migration/accounts'
 import { persistAccountsSnapshot, setUserEmail } from '../../../worker/accounts/d1-repository'
 import { processNotificationDeliveries } from '../../../worker/notifications/core/delivery'
 import { getChannelProvider, listChannelProviders } from '../../../worker/notifications/core/registry'
@@ -351,6 +352,28 @@ describe('notification center P3: telegram channel', () => {
   })
 
   it('registers the webhook via setWebhook only when secrets are configured, without leaking them', async () => {
+    // F03: without a server-verified panel domain the register refuses and
+    // never emits an outbound call. Migration 0007 seeds one, so clear it.
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM domain_bindings'),
+      env.DB.prepare('DELETE FROM domains'),
+      env.DB.prepare(`UPDATE site_settings SET primary_domain_id = NULL WHERE id = 'default'`),
+    ])
+    setTelegramSecrets(true)
+    const noDomain = await admin.registerWebhook()
+    expect(noDomain.status).toBe(409)
+    expect((await noDomain.json() as { error: { code: string } }).error.code).toBe('PANEL_DOMAIN_UNVERIFIED')
+    expect(telegramCalls).toHaveLength(0)
+
+    // Seed a verified, enabled primary panel domain: the callback URL is
+    // generated server-side as a fixed HTTPS path on that domain.
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO domains (id, hostname, verification_status, verified_at, last_checked_at, created_at, updated_at)
+        VALUES ('dom_test', 'subpanel.test', 'verified', ?, ?, ?, ?)`).bind(NOW, NOW, NOW, NOW),
+      env.DB.prepare(`INSERT INTO domain_bindings (id, domain_id, purpose, enabled, is_primary, created_at, updated_at)
+        VALUES ('dom_panel_test', 'dom_test', 'panel', 1, 1, ?, ?)`).bind(NOW, NOW),
+    ])
+
     // Secrets missing -> 409, no outbound call.
     setTelegramSecrets(false)
     const refused = await admin.registerWebhook()
@@ -360,9 +383,9 @@ describe('notification center P3: telegram channel', () => {
     setTelegramSecrets(true)
     const ok = await admin.registerWebhook()
     expect(ok.status).toBe(200)
-    expect(await ok.json()).toMatchObject({ ok: true, detail: null })
+    expect(await ok.json()).toMatchObject({ ok: true, webhookUrl: 'https://subpanel.test/api/telegram/webhook', detail: null })
     const setWebhook = telegramCalls.find(c => c.method === 'setWebhook')!
-    expect(String(setWebhook.body.url)).toBe(`${TEST_ORIGIN}/api/telegram/webhook`)
+    expect(String(setWebhook.body.url)).toBe('https://subpanel.test/api/telegram/webhook')
     expect(setWebhook.body.secret_token).toBe(WEBHOOK_SECRET)
     expect(JSON.stringify(telegramCalls)).toContain(WEBHOOK_SECRET) // only inside the outbound API call, never stored
     expect(await env.DB.prepare(`SELECT config FROM notification_channels WHERE id='telegram'`).first<{ config: string }>('config'))

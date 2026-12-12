@@ -1,5 +1,7 @@
 import { registerChannelProvider, type NotificationChannelProvider, type ResolvedTemplate, type SendInput } from './registry.js'
 import { interpolate } from './templates.js'
+import { configuredOrigin } from '../../site/urls.js'
+import type { AppDatabase } from '../../db/db.js'
 
 // Telegram channel provider (P3, plan §8/§10): one site Bot serves all
 // users. The Bot Token and the Webhook Secret live in Worker secrets; the
@@ -54,6 +56,25 @@ export function normalizeBotUsername(raw: unknown): string | null {
 export function parseTelegramConfig(raw: unknown): TelegramChannelConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   return raw as TelegramChannelConfig
+}
+
+// Fixed inbound webhook path for this panel (security fix F03). The callback
+// URL is always derived server-side from the verified, enabled panel domain;
+// callers can no longer redirect it to an arbitrary address.
+export const TELEGRAM_WEBHOOK_PATH = '/api/telegram/webhook'
+
+/** Absolute HTTPS webhook URL on the server-verified panel domain, or null when none is configured. */
+export async function resolveTelegramWebhookUrl(db: AppDatabase): Promise<string | null> {
+  const origin = await configuredOrigin(db, 'panel')
+  if (!origin) return null
+  let host: string
+  try {
+    host = new URL(origin).host
+  } catch {
+    return null
+  }
+  if (!host) return null
+  return `https://${host}${TELEGRAM_WEBHOOK_PATH}`
 }
 
 interface BotApiResponse {

@@ -8,7 +8,7 @@ import { DEFAULT_LOCALE, listTemplates, renderTemplateText, resetTemplate, saveT
 import { retryDelivery } from './core/delivery.js'
 import { listProducerModes, listRecentShadowMismatches, producerModes, readProducerMode, type ProducerMode } from './core/producer-switch.js'
 import {
-  callTelegramBotApi, parseTelegramConfig, resolveTelegramBotToken, resolveTelegramWebhookSecret,
+  callTelegramBotApi, parseTelegramConfig, resolveTelegramBotToken, resolveTelegramWebhookSecret, resolveTelegramWebhookUrl,
 } from './core/telegram-provider.js'
 
 // Unified notification center admin operations (P1 core). Registered in the
@@ -360,11 +360,14 @@ export const centerProducerModeUpdate = defineAdminAction({
 export const centerTelegramWebhookRegister = defineAdminAction({
   id: 'notification_center_telegram_webhook_register',
   title: '注册 Telegram Webhook',
-  description: '用已配置的 Bot Token 调用 setWebhook，把站点 /api/telegram/webhook 地址注册到 Telegram；secret 走 Worker secret 引用，不落库不进日志',
-  permission: 'notifications.channels.write', risk: 'write', retry: 'safe',
-  input: z.strictObject({ webhookUrl: z.string().url().max(512) }),
-  output: z.strictObject({ ok: z.boolean(), detail: z.string().nullable() }),
-  async handler(context, input) {
+  description: '用已配置的 Bot Token 调用 setWebhook，把服务端按已验证面板域名生成的固定 HTTPS 回调地址注册到 Telegram；secret 走 Worker secret 引用，不落库不进日志',
+  // F03: webhook registration is its own permission, split from channel
+  // configuration (notifications.channels.write), so a delegate that may edit
+  // channel settings cannot redirect the callback destination.
+  permission: 'notifications.webhook.register', risk: 'write', retry: 'safe',
+  input: z.strictObject({}),
+  output: z.strictObject({ ok: z.boolean(), webhookUrl: z.string(), detail: z.string().nullable() }),
+  async handler(context) {
     const row = await context.env.DB.prepare(`SELECT config, enabled FROM notification_channels WHERE id='telegram'`)
       .first<{ config: string; enabled: number }>()
     if (!row) throw channelNotFound()
@@ -374,19 +377,25 @@ export const centerTelegramWebhookRegister = defineAdminAction({
     if (!token || !secret) {
       throw apiError(409, 'CHANNEL_UNCONFIGURED', '请先完成 Telegram 渠道配置（Bot Token 与 Webhook Secret 的 Worker secret 均已设置）')
     }
+    // The callback address is generated server-side from the verified panel
+    // domain and a fixed HTTPS path; it is never taken from caller input.
+    const webhookUrl = await resolveTelegramWebhookUrl(context.env.DB)
+    if (!webhookUrl) {
+      throw apiError(409, 'PANEL_DOMAIN_UNVERIFIED', '请先验证并启用面板域名，再注册 Webhook')
+    }
     // Both secrets are passed to Telegram over HTTPS only; neither is stored,
     // logged or returned.
     const result = await callTelegramBotApi(token, 'setWebhook', {
-      url: input.webhookUrl,
+      url: webhookUrl,
       secret_token: secret,
       allowed_updates: ['message'],
       drop_pending_updates: false,
     })
     if (result.httpStatus === 200 && result.data?.ok === true) {
       await audit(context, 'notification_center_telegram_webhook_register', 'telegram').run()
-      return { ok: true, detail: null }
+      return { ok: true, webhookUrl, detail: null }
     }
-    return { ok: false, detail: result.data?.description ?? `setWebhook failed (http ${result.httpStatus})` }
+    return { ok: false, webhookUrl, detail: result.data?.description ?? `setWebhook failed (http ${result.httpStatus})` }
   },
 })
 

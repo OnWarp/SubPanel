@@ -1,8 +1,7 @@
 import { mailTestCreate } from './mail-test-action.js'
-import { redactActivityUser } from '../activity/events.js'
 import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserPermissions, usersPassword, usersResetPassword } from './admin-actions.js'
 import { stagePasswordMaterial } from './password-material.js'
-import { adminUserUpdateSchema, hasOtherAdmin } from './admin-service.js'
+import { adminUserUpdateSchema } from './admin-service.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -11,8 +10,11 @@ import { apiError } from '../platform/api-error.js'
 import { invitesCreate, invitesDelete, invitesList } from './registration-actions.js'
 import { readJson } from '../platform/http.js'
 import type { MailSendResult } from './email.js'
-import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
-import { purgeUserFromD1 } from './d1-repository.js'
+import { accountsUseD1, findAccountUserById } from './repository.js'
+import { hasOtherActiveAdmin } from './user-mutations.js'
+import { batch } from '../db/db.js'
+import { planBatchAborted, requireInBatch } from '../plans/service.js'
+import { preparePurgeUserFromD1 } from './d1-repository.js'
 import {
   emailInputSchema,
   passwordInputSchema,
@@ -79,11 +81,13 @@ adminAccountRoutes.post('/users/:id/restore', async (c) => {
 })
 
 adminAccountRoutes.post('/users/:id/purge', async (c) => {
-  const accounts = await readAccounts(c.env)
-  const target = accounts.users.find(({ id }) => id === c.req.param('id'))
+  // F01/F02: purge is a D1 row delete (no whole-snapshot write), and the last
+  // active administrator is protected inside the same batch.
+  if (!await accountsUseD1(c.env)) throw apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才能永久删除')
+  const target = await findAccountUserById(c.env, c.req.param('id'))
   if (!target) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
   if (!target.deletedAt) throw apiError(409, 'USER_NOT_DELETED', '请先将用户移入回收站，再执行永久删除')
-  if (target.role === 'admin' && !hasOtherAdmin(accounts.users, target.id)) {
+  if (target.role === 'admin' && !await hasOtherActiveAdmin(c.env.DB, target.id)) {
     throw apiError(409, 'LAST_ADMIN', '不能永久删除最后一个管理员')
   }
   const retained = await c.env.DB.prepare(`SELECT 1 WHERE
@@ -91,29 +95,29 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
   if (retained) throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
   const now = new Date().toISOString()
   const userId = target.id
-  if (await accountsUseD1(c.env)) {
-    // D1 first so a retained reference can abort the purge before KV cleanup.
-    const accountUser = await findAccountUserById(c.env, userId)
-    await purgeUserFromD1(c.env.DB, {
-      id: userId,
-      username: target.username,
-      emailNormalized: accountUser?.emailNormalized ?? null,
-    }).catch(error => {
-      if (error instanceof Error && error.message.includes('FOREIGN KEY constraint failed')) {
-        throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
-      }
-      throw error
-    })
-    const removedKv = await scrubKvDelivery(c.env.DATA, userId, now)
-    await scrubKvShares(c.env.DATA, userId, new Set([
-      ...removedKv.map((subscription) => subscription.id),
-    ]))
-  } else {
-    const removed = await scrubKvDelivery(c.env.DATA, userId, now)
-    await scrubKvShares(c.env.DATA, userId, new Set(removed.map((subscription) => subscription.id)))
-    await redactActivityUser(c.env.DB, userId)
+  try {
+    await batch(c.env.DB, [
+      requireInBatch(c.env.DB, `NOT EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND NOT EXISTS (
+        SELECT 1 FROM users other
+        WHERE other.id <> users.id AND other.role = 'admin' AND other.enabled = 1 AND other.deleted_at IS NULL
+      ))`, userId),
+      ...preparePurgeUserFromD1(c.env.DB, {
+        id: userId,
+        username: target.username,
+        emailNormalized: target.emailNormalized,
+      }),
+    ])
+  } catch (error) {
+    if (planBatchAborted(error)) throw apiError(409, 'LAST_ADMIN', '不能永久删除最后一个管理员')
+    if (error instanceof Error && error.message.includes('FOREIGN KEY constraint failed')) {
+      throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
+    }
+    throw error
   }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.filter((user) => user.id !== userId) }, now)
+  const removedKv = await scrubKvDelivery(c.env.DATA, userId, now)
+  await scrubKvShares(c.env.DATA, userId, new Set([
+    ...removedKv.map((subscription) => subscription.id),
+  ]))
   return c.json({ purged: true, userId })
 })
 

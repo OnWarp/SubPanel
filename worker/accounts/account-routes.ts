@@ -10,7 +10,8 @@ import { resolveAvatar } from './avatar.js'
 import { confirmEmailBind, requestEmailBind } from './email-binding.js'
 import { confirmEmailChange, requestEmailChange } from './email-change.js'
 import { hashPassword, verifyPassword } from './password.js'
-import { accountsUseD1, findAccountUserById, readAccounts, writeAccounts } from './repository.js'
+import { accountsUseD1, findAccountUserById } from './repository.js'
+import { bumpUserSessionVersionRow, updateUserPasswordRow } from './user-mutations.js'
 import {
   clearSessionCookie,
   createSessionToken,
@@ -44,22 +45,27 @@ accountRoutes.get('/', (c) => c.json({ user: c.get('principal') }))
 
 accountRoutes.post('/password', async (c) => {
   const input = await readJson(c, passwordChangeSchema)
-  const accounts = await readAccounts(c.env)
-  const index = accounts.users.findIndex(({ id }) => id === c.get('principal').id)
-  if (index < 0) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
-  const current = accounts.users[index]
+  if (!await accountsUseD1(c.env)) throw apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才能修改密码')
+  const principal = c.get('principal')
+  const current = await findAccountUserById(c.env, principal.id)
+  if (!current) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
   if (!(await verifyPassword(input.currentPassword, current.password))) {
     throw apiError(401, 'INVALID_PASSWORD', '当前密码错误')
   }
 
+  // F01: single-row conditional update pinned to the session version carried
+  // by the authenticated principal; the version is incremented inside SQL.
   const now = new Date().toISOString()
-  const user = {
-    ...current,
+  const result = await updateUserPasswordRow(c.env.DB, {
+    userId: current.id,
+    expectedSessionVersion: principal.sessionVersion,
     password: await hashPassword(input.newPassword),
-    sessionVersion: current.sessionVersion + 1,
-    updatedAt: now,
-  }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
+    now,
+    requireEnabled: true,
+  })
+  if (!result.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '会话已失效，请重新登录')
+  const user = await findAccountUserById(c.env, current.id)
+  if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
   const material = await readCryptoMaterial(c.env.DATA)
   setSessionCookie(c, await createSessionToken(user, material.sessionKey))
   return c.json({ user: toPublicUser(user) })
@@ -139,13 +145,16 @@ accountRoutes.patch('/profile', async (c) => {
 })
 
 accountRoutes.post('/logout-all', async (c) => {
-  const accounts = await readAccounts(c.env)
-  const index = accounts.users.findIndex(({ id }) => id === c.get('principal').id)
-  if (index < 0) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  if (!await accountsUseD1(c.env)) throw apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才能注销全部会话')
+  const principal = c.get('principal')
   const now = new Date().toISOString()
-  const current = accounts.users[index]
-  const user = { ...current, sessionVersion: current.sessionVersion + 1, updatedAt: now }
-  await writeAccounts(c.env, { ...accounts, users: accounts.users.with(index, user) }, now)
+  const result = await bumpUserSessionVersionRow(c.env.DB, {
+    userId: principal.id,
+    expectedSessionVersion: principal.sessionVersion,
+    now,
+    requireEnabled: true,
+  })
+  if (!result.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '会话已失效，请重新登录')
   clearSessionCookie(c)
   return c.json({ ok: true })
 })
