@@ -22,6 +22,9 @@ const registrationFields = {
 export function registrationErrorField(cause: unknown, action: 'submit' | 'sendCode'): RegistrationField | null {
   if (!(cause instanceof ApiClientError)) return null
   if (cause.code === 'TOO_MANY_ATTEMPTS') return action === 'submit' ? 'code' : null
+  // F12: the conflict response is deliberately non-distinguishing, so it is
+  // shown as a form-level message instead of a field error.
+  if (cause.code === 'REGISTRATION_CONFLICT') return null
   if (cause.code === 'VALIDATION_FAILED') {
     const errors = (cause.details as { fieldErrors?: Record<string, unknown> } | undefined)?.fieldErrors
     const fields = ['username', 'email', 'code', 'inviteCode', 'password'] as const

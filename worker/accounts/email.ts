@@ -187,10 +187,13 @@ async function sendViaResend(apiKey: string, from: string, message: MailMessage,
   if (!response.ok) throw new Error(`Resend API responded with ${response.status}`)
 }
 
-export async function sendMail(message: MailMessage, deliveryId?: string): Promise<MailSendResult> {
+// F15: `correlationId` is the log-safe handle for one delivery (never the
+// recipient address); `deliveryId` doubles as the provider idempotency key.
+export async function sendMail(message: MailMessage, deliveryId?: string, correlationId?: string): Promise<MailSendResult> {
+  const logCorrelationId = correlationId ?? deliveryId ?? null
   const config = await resolveMailConfig()
   if (!config) {
-    console.warn(JSON.stringify({ event: 'mail_provider_unavailable' }))
+    console.warn(JSON.stringify({ event: 'mail_provider_unavailable', correlationId: logCorrelationId }))
     return { ok: false, provider: null, error: '邮件服务未配置' }
   }
   // One initial attempt plus at most one retry, then the failure is final.
@@ -204,7 +207,9 @@ export async function sendMail(message: MailMessage, deliveryId?: string): Promi
       lastError = error instanceof Error ? error.message : String(error)
     }
   }
-  console.warn(JSON.stringify({ event: 'mail_send_failed', provider: config.provider }))
+  // F15: event code + provider + correlation id only. The raw provider/SMTP
+  // error text may reflect recipient data and must not reach the logs.
+  console.warn(JSON.stringify({ event: 'mail_send_failed', provider: config.provider, correlationId: logCorrelationId }))
   return { ok: false, provider: config.provider, error: lastError }
 }
 
@@ -253,9 +258,12 @@ export async function sendEmailVerificationCode(message: EmailVerificationMessag
   }
   const fallback = verificationEmailContent(message, '{{site_name}}')
   const content = await templateContent(workerEnv.DB, 'verification', { username: message.username ?? '你好', code: message.code, purpose: PURPOSE_LINES[message.purpose ?? 'bind_email'].zh }, { subject: fallback.subject, body: fallback.text })
-  const result = await sendMail({ to: message.to, ...content })
+  // F15: log only the event code, provider and a correlation id that does not
+  // contain the recipient address; the provider error text stays internal.
+  const correlationId = crypto.randomUUID()
+  const result = await sendMail({ to: message.to, ...content }, undefined, correlationId)
   if (!result.ok) {
-    console.warn(`[email] verification code for ${message.to} was not delivered (${result.error ?? 'unknown error'})`)
+    console.warn(JSON.stringify({ event: 'verification_code_delivery_failed', provider: result.provider, correlationId }))
   }
 }
 

@@ -145,6 +145,7 @@ describe('D1 migrations', () => {
       '0065_notification_center_p4.sql',
       '0066_notification_policy_admin_events_required.sql',
       '0067_catalog_source_egress.sql',
+      '0068_session_revocations.sql',
     ])
 
     await applyMigrations(env.DB)

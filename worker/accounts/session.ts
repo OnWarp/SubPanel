@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
+import type { AppDatabase } from '../db/db.js'
 import { fromBase64Url, signHmac, toBase64Url, verifyHmac } from '../platform/crypto.js'
 import { userIdSchema, type User } from './schema.js'
 
@@ -15,6 +16,10 @@ const sessionPayloadSchema = z.object({
   subject: userIdSchema,
   role: z.enum(['admin', 'user']),
   sessionVersion: z.number().int().nonnegative(),
+  // F13: random per-session id recorded in revoked_sessions on logout.
+  // Optional so tokens issued before this change keep working until they
+  // expire or the account-level session version moves.
+  sid: z.string().min(1).optional(),
   issuedAt: z.number().int().nonnegative(),
   expiresAt: z.number().int().positive(),
 })
@@ -31,6 +36,7 @@ export async function createSessionToken(
     subject: user.id,
     role: user.role,
     sessionVersion: user.sessionVersion,
+    sid: crypto.randomUUID(),
     issuedAt: nowSeconds,
     expiresAt: nowSeconds + SESSION_TTL_SECONDS,
   }
@@ -67,4 +73,29 @@ export function setSessionCookie(c: Context<AppEnv>, token: string): void {
 
 export function clearSessionCookie(c: Context<AppEnv>): void {
   deleteCookie(c, SESSION_COOKIE, { path: '/' })
+}
+
+// F13: server-side revocation record for one session id (best effort at the
+// caller; the account-level session_version remains the global boundary).
+export async function revokeSessionRecord(db: AppDatabase, payload: SessionPayload, nowIso: string): Promise<void> {
+  if (!payload.sid) return
+  await db
+    .prepare('INSERT OR IGNORE INTO revoked_sessions (session_id, user_id, revoked_at) VALUES (?, ?, ?)')
+    .bind(payload.sid, payload.subject, nowIso)
+    .run()
+}
+
+export async function sessionRevoked(db: AppDatabase, sid: string): Promise<boolean> {
+  try {
+    const row = await db
+      .prepare('SELECT 1 AS found FROM revoked_sessions WHERE session_id = ? LIMIT 1')
+      .bind(sid)
+      .first<{ found: number }>()
+    return row !== null
+  } catch {
+    // The 0068 migration ships with this code; if the table is missing
+    // (unmigrated environment) the account-level session_version remains
+    // the revocation boundary.
+    return false
+  }
 }

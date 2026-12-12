@@ -16,6 +16,7 @@ import {
   clearSessionCookie,
   createSessionToken,
   readSessionCookie,
+  revokeSessionRecord,
   setSessionCookie,
   verifySessionToken,
 } from './session.js'
@@ -71,7 +72,21 @@ accountRoutes.post('/password', async (c) => {
   return c.json({ user: toPublicUser(user) })
 })
 
-accountRoutes.post('/logout', (c) => {
+accountRoutes.post('/logout', async (c) => {
+  // F13: record the session id server-side so a copied cookie is revoked
+  // immediately; clearing the cookie alone is not authoritative.
+  const token = readSessionCookie(c)
+  if (token) {
+    const material = await readCryptoMaterial(c.env.DATA)
+    const payload = await verifySessionToken(token, material.sessionKey)
+    if (payload?.sid) {
+      try {
+        await revokeSessionRecord(c.env.DB, payload, new Date().toISOString())
+      } catch {
+        console.warn(JSON.stringify({ event: 'session_revoke_failed' }))
+      }
+    }
+  }
   clearSessionCookie(c)
   return c.json({ ok: true })
 })

@@ -23,7 +23,7 @@ import { requireAuth } from '../accounts/auth.js'
 import { listEnabledPlatforms, resolveSubscriptionClient } from '../domains/service.js'
 import { apiError, ApiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
-import { readJson } from '../platform/http.js'
+import { readJson, shellContentSecurityPolicy } from '../platform/http.js'
 import { clientAliases, clientFromUserAgent } from './public-client.js'
 import { bindingInput, replaceInput } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
@@ -223,16 +223,10 @@ async function shareShell(c: Context<AppEnv>): Promise<Response> {
   headers.set('Cache-Control', 'private, no-store')
   headers.set('Referrer-Policy', 'no-referrer')
   const html = await shell.text()
-  // Vite's dev shell has one inline refresh preamble. The document CSP
-  // allows that exact script so the share page can render during local dev.
-  const preamble = html.match(/<script type="module">([\s\S]*?injectIntoGlobalHook[\s\S]*?)<\/script>/u)
-  if (preamble) {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(preamble[1])))
-    let binary = ''
-    for (const byte of digest) binary += String.fromCharCode(byte)
-    const hash = btoa(binary)
-    headers.set('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: https://www.gravatar.com https://api.dicebear.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-" + hash + "'; connect-src 'self'")
-  }
+  // Vite's dev shell has one inline refresh preamble; the shared helper (F14)
+  // allows that exact script by hash so the share page renders during local
+  // dev, and keeps the strict policy for the production build.
+  headers.set('Content-Security-Policy', await shellContentSecurityPolicy(html))
   headers.delete('content-length')
   return new Response(html, { status: shell.status, headers })
 }
