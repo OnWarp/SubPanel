@@ -84,6 +84,13 @@ function unusable(reason: string): null {
   return null
 }
 
+// F11: in production (strict Worker secrets) every SMTP session must reach
+// verified TLS before the envelope/body is sent; the flag is explicit on the
+// config so the transport policy does not depend on credential presence.
+function productionRequiresTls(): boolean {
+  return (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true'
+}
+
 function parseSmtpUrl(raw: string): SmtpConfig | null {
   let url: URL
   try {
@@ -105,6 +112,7 @@ function parseSmtpUrl(raw: string): SmtpConfig | null {
     user,
     pass,
     secure: url.protocol === 'smtps:' || port === 465,
+    requireTls: productionRequiresTls() ? true : undefined,
   }
 }
 
@@ -119,7 +127,7 @@ function smtpFromSettings(settings: Map<string, unknown>): SmtpConfig | null {
   if ((user === undefined) !== (pass === undefined)) {
     return unusable('mail_smtp_user and mail_smtp_pass must be set together')
   }
-  return { host, port, user, pass, secure: port === 465 }
+  return { host, port, user, pass, secure: port === 465, requireTls: productionRequiresTls() ? true : undefined }
 }
 
 export async function resolveMailConfig(): Promise<ResolvedMailConfig | null> {
