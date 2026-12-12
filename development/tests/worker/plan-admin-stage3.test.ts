@@ -5,6 +5,7 @@ import migration from '../../../migrations/0050_mcp_admin.sql?raw'
 import tasks from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
 import { toBase64Url } from '../../../worker/platform/crypto'
 import { tokenDigest } from '../../../worker/mcp/oauth'
+import { runMcpCleanup } from '../../../worker/mcp/cleanup'
 import { queueBatchRevoke } from '../../../worker/plans/batch-revoke'
 import { submitAssignment } from '../../../worker/plans/assignments'
 import { installActivitySchema, splitSqlStatements } from './d1'
@@ -643,4 +644,46 @@ it('keeps redeem codes out of the tool result and reveals them once', async () =
     expect((await definitionAudits(batchId)).filter(log => log.action === 'plan.redeem_batch.disable'))
       .toEqual([{ action: 'plan.redeem_batch.disable', source }])
   }
+})
+
+it('stores MCP redeem-code deliveries AES-GCM encrypted and purges expired payloads on cleanup', async () => {
+  const cookie = await login()
+  const plan = await createPlan(cookie, '加密兑换套餐')
+  const bindings = {
+    ...env,
+    P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
+    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }),
+  }
+  const mcpRequest = (args: Record<string, unknown>) => app.fetch(new Request(endpoint, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${access}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'redeem_codes_create', arguments: args } }),
+  }), bindings)
+  const createdResponse = await mcpRequest({ planId: plan.id, quantity: 1, key: crypto.randomUUID() })
+  expect(createdResponse.status).toBe(200)
+  const created = await createdResponse.json<{ result: { structuredContent?: { deliveryId: string } } }>()
+  const deliveryId = created.result.structuredContent!.deliveryId
+  const stored = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?')
+    .bind(deliveryId).first<{ payload: string }>()
+  // F08: the stored payload is an AES-GCM envelope, never plaintext codes.
+  expect(JSON.parse(stored!.payload)).toMatchObject({ encrypted: { algorithm: 'AES-GCM' } })
+
+  const reveal = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie)), bindings)
+  expect(reveal.status).toBe(200)
+  const payload = await reveal.json<{ codes: Array<{ code: string }> }>()
+  expect(payload.codes[0].code).toEqual(expect.any(String))
+  expect(stored!.payload).not.toContain(payload.codes[0].code)
+
+  // F08: expired unclaimed payloads are wiped by the cron cleanup; live ones stay.
+  await db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
+    VALUES ('dl_expired', ?, 'redeem_codes_create', ?, ?, ?)`)
+    .bind(grant, JSON.stringify({ secret: 'expired-secret' }), Date.now() - 1_000, Date.now() - 600_000).run()
+  await db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
+    VALUES ('dl_live', ?, 'redeem_codes_create', ?, ?, ?)`)
+    .bind(grant, JSON.stringify({ secret: 'live-secret' }), Date.now() + 600_000, Date.now()).run()
+  await runMcpCleanup(env)
+  const expiredRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_expired').first<{ payload: string }>()
+  const liveRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_live').first<{ payload: string }>()
+  expect(expiredRow?.payload).toBe('null')
+  expect(liveRow?.payload).toBe(JSON.stringify({ secret: 'live-secret' }))
 })
