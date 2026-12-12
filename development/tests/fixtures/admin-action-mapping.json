@@ -1190,6 +1190,11 @@
       "endpoint": "PUT /api/admin/users/:id/template-bindings/:templateId",
       "module": "套餐与订阅",
       "action": "users_template_bindings_update"
+    },
+    {
+      "endpoint": "POST /api/admin/catalog/sources/:sourceId/egress",
+      "module": "节点与节点组",
+      "action": "catalog_sources_egress_update"
     }
   ],
   "otherAdminEndpoints": [],

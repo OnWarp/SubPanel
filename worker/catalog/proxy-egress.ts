@@ -1,0 +1,415 @@
+import { connect as socketsConnect } from 'cloudflare:sockets'
+import { resolveHostAddresses, verifyPublicDns } from './gateway.js'
+import { MAX_REMOTE_BYTES, parseIpv6, validateRemoteUrl } from './remote.js'
+import type { Node } from './schema.js'
+
+// Proxy egress for subscription fetches. Only plain proxy protocols that a
+// Worker can speak over cloudflare:sockets are supported; anything else is
+// rejected instead of being silently tunneled.
+export const PROXY_EGRESS_PROTOCOLS: ReadonlySet<string> = new Set(['http', 'https', 'socks5'])
+export const PROXY_EGRESS_TIMEOUT_MS = 12_000
+export const MAX_PROXY_HEAD_BYTES = 64 * 1024
+// Bound the per-sync scan when matching the triggering client address to nodes.
+export const MAX_USER_EGRESS_CANDIDATES = 25
+
+export function isProxyEgressNode(node: Pick<Node, 'protocol'>): boolean {
+  return PROXY_EGRESS_PROTOCOLS.has(node.protocol)
+}
+
+export type EgressSocket = {
+  readable: ReadableStream<Uint8Array>
+  writable: WritableStream<Uint8Array>
+  closed: Promise<unknown>
+  close: () => Promise<void>
+}
+
+export type EgressConnect = (
+  address: { hostname: string; port: number },
+  options: { secureTransport: string; allowHalfOpen: boolean },
+) => EgressSocket
+
+export type ProxyEgressOptions = {
+  fetcher?: typeof fetch
+  connect?: EgressConnect
+  timeoutMs?: number
+  maxBytes?: number
+}
+
+const defaultConnect: EgressConnect = (address, options) =>
+  socketsConnect(address, options) as unknown as EgressSocket
+
+const scrubbedHeader = /^(?:host|connection|content-length|transfer-encoding|cookie|set-cookie|accept-encoding|forwarded|x-forwarded-.*|proxy-.*|cf-.*)$/iu
+
+function proxyCredentials(node: Node): { username?: string; password?: string } {
+  const credentials = node.credentials
+  const username = typeof credentials.username === 'string' ? credentials.username : undefined
+  const password = typeof credentials.password === 'string' ? credentials.password : undefined
+  return { username, password }
+}
+
+function authorizationHeader(node: Node): string | null {
+  const { username, password } = proxyCredentials(node)
+  if (username === undefined) return null
+  const encoder = new TextEncoder()
+  const token = btoa(String.fromCharCode(...encoder.encode(`${username}:${password ?? ''}`)))
+  return `Basic ${token}`
+}
+
+function isIpLiteral(host: string): boolean {
+  return host.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/u.test(host)
+}
+
+function assertProxyServerAllowed(node: Node): void {
+  const host = node.server.replace(/^\[|\]$/gu, '')
+  if (!isIpLiteral(host)) return
+  if (host.includes(':')) {
+    const words = parseIpv6(host)
+    if (words && (words.every(word => word === 0) || (words[0] & 0xfe00) === 0xfc00 || (words[0] & 0xffc0) === 0xfe80)) {
+      throw new Error('Proxy node address is reserved')
+    }
+    return
+  }
+  const octets = host.split('.').map(Number)
+  if (octets.length !== 4 || octets.some(octet => !Number.isInteger(octet) || octet < 0 || octet > 255)) return
+  const [first, second] = octets
+  if (first === 0 || first === 10 || first === 127 || first >= 224) throw new Error('Proxy node address is reserved')
+  if (first === 172 && second >= 16 && second <= 31) throw new Error('Proxy node address is reserved')
+  if (first === 192 && second === 168) throw new Error('Proxy node address is reserved')
+  if (first === 169 && second === 254) throw new Error('Proxy node address is reserved')
+  if (first === 100 && second >= 64 && second <= 127) throw new Error('Proxy node address is reserved')
+}
+
+function withAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new Error('aborted'))
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+    void pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+// Buffered reader over a socket stream: readExactly consumes exactly count
+// bytes and keeps any overflow for the next read.
+class SocketReader {
+  private buffered = new Uint8Array(0)
+  private reader: ReadableStreamDefaultReader<Uint8Array>
+  private signal: AbortSignal
+
+  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
+    this.reader = reader
+    this.signal = signal
+  }
+
+  async fill(): Promise<boolean> {
+    const part = await withAbort(this.reader.read(), this.signal)
+    if (part.done) return false
+    const next = new Uint8Array(this.buffered.byteLength + part.value.byteLength)
+    next.set(this.buffered, 0)
+    next.set(part.value, this.buffered.byteLength)
+    this.buffered = next
+    return true
+  }
+
+  async readExactly(count: number): Promise<Uint8Array> {
+    while (this.buffered.byteLength < count) {
+      if (!await this.fill()) throw new Error('Proxy connection closed early')
+    }
+    const out = this.buffered.subarray(0, count)
+    this.buffered = this.buffered.subarray(count)
+    return out
+  }
+
+  peek(): Uint8Array {
+    return this.buffered
+  }
+
+  release(): void {
+    this.reader.releaseLock()
+  }
+
+  consume(count: number): Uint8Array {
+    const out = this.buffered.subarray(0, count)
+    this.buffered = this.buffered.subarray(count)
+    return out
+  }
+}
+
+async function socks5Handshake(
+  reader: SocketReader,
+  writer: WritableStreamDefaultWriter<Uint8Array>,
+  node: Node,
+  url: URL,
+  signal: AbortSignal,
+): Promise<void> {
+  const { username, password } = proxyCredentials(node)
+  const auth = username !== undefined
+  await withAbort(writer.write(new Uint8Array([0x05, 0x01, auth ? 0x02 : 0x00])), signal)
+  const method = await reader.readExactly(2)
+  if (method[0] !== 0x05) throw new Error('SOCKS5 handshake failed')
+  if (method[1] === 0xff) throw new Error('SOCKS5 auth not accepted')
+  if (method[1] === 0x02) {
+    if (!auth) throw new Error('SOCKS5 server requires auth')
+    const user = new TextEncoder().encode(username ?? '')
+    const pass = new TextEncoder().encode(password ?? '')
+    const authRequest = new Uint8Array(3 + user.byteLength + pass.byteLength)
+    authRequest[0] = 0x01
+    authRequest[1] = user.byteLength
+    authRequest.set(user, 2)
+    authRequest[2 + user.byteLength] = pass.byteLength
+    authRequest.set(pass, 3 + user.byteLength)
+    await withAbort(writer.write(authRequest), signal)
+    const authReply = await reader.readExactly(2)
+    if (authReply[1] !== 0x00) throw new Error('SOCKS5 auth rejected')
+  } else if (auth) {
+    throw new Error('SOCKS5 server does not offer username auth')
+  }
+  const host = url.hostname.replace(/^\[|\]$/gu, '')
+  const hostBytes = new TextEncoder().encode(host)
+  if (hostBytes.byteLength > 255) throw new Error('Target host too long')
+  if (host.includes(':')) throw new Error('IPv6 target not supported through SOCKS5')
+  const port = url.port === '' ? 80 : Number(url.port)
+  const request = new Uint8Array(5 + hostBytes.byteLength + 2)
+  request[0] = 0x05
+  request[1] = 0x01
+  request[2] = 0x00
+  request[3] = 0x03
+  request[4] = hostBytes.byteLength
+  request.set(hostBytes, 5)
+  request[5 + hostBytes.byteLength] = port >> 8
+  request[6 + hostBytes.byteLength] = port & 0xff
+  await withAbort(writer.write(request), signal)
+  const reply = await reader.readExactly(4)
+  if (reply[0] !== 0x05 || reply[1] !== 0x00) throw new Error('SOCKS5 connect failed')
+  const addressLength = reply[3] === 0x01 ? 4 : reply[3] === 0x03 ? (await reader.readExactly(1))[0] : reply[3] === 0x04 ? 16 : -1
+  if (addressLength === -1) throw new Error('SOCKS5 reply malformed')
+  await reader.readExactly(addressLength + 2)
+}
+
+function requestHead(node: Node, url: URL, requestHeaders: Headers, absoluteForm: boolean): Uint8Array {
+  const headers = new Headers(requestHeaders)
+  for (const name of [...headers.keys()]) {
+    if (scrubbedHeader.test(name)) headers.delete(name)
+  }
+  headers.set('host', url.host)
+  headers.set('accept-encoding', 'identity')
+  headers.set('connection', 'close')
+  const authorization = authorizationHeader(node)
+  if (authorization) headers.set('proxy-authorization', authorization)
+  const target = absoluteForm ? url.href : `${url.pathname}${url.search}`
+  const lines = [`GET ${target} HTTP/1.1`]
+  for (const [name, value] of headers) lines.push(`${name}: ${value}`)
+  return new TextEncoder().encode(`${lines.join('\r\n')}\r\n\r\n`)
+}
+
+async function readHttpResponse(
+  reader: SocketReader,
+  maxBytes: number,
+): Promise<Response> {
+  const decoder = new TextDecoder()
+  let headEnd = -1
+  while (headEnd < 0) {
+    if (reader.peek().byteLength > MAX_PROXY_HEAD_BYTES + maxBytes) throw new Error('Response too large')
+    const buffered = reader.peek()
+    for (let i = 0; i + 3 < buffered.byteLength; i++) {
+      if (buffered[i] === 0x0d && buffered[i + 1] === 0x0a && buffered[i + 2] === 0x0d && buffered[i + 3] === 0x0a) {
+        headEnd = i
+        break
+      }
+    }
+    if (headEnd >= 0) break
+    if (!await reader.fill()) throw new Error('Proxy closed before response head')
+  }
+  const head = decoder.decode(reader.consume(headEnd))
+  reader.consume(4) // CRLFCRLF
+  const lines = head.split('\r\n')
+  const statusMatch = /^HTTP\/\d(?:\.\d)?\s+(\d{3})/i.exec(lines[0] ?? '')
+  if (!statusMatch) throw new Error('Invalid proxy response status line')
+  const status = Number(statusMatch[1])
+  const headers = new Headers()
+  for (const line of lines.slice(1)) {
+    const separator = line.indexOf(':')
+    if (separator <= 0) continue
+    headers.append(line.slice(0, separator).trim().toLowerCase(), line.slice(separator + 1).trim())
+  }
+  const transferEncoding = (headers.get('transfer-encoding') ?? '').toLowerCase()
+  const contentLength = headers.get('content-length')
+  let body: Uint8Array
+  if (transferEncoding.includes('chunked')) {
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const line = await readChunkLine(reader, decoder)
+      const chunkSize = Number.parseInt(line.split(';')[0], 16)
+      if (!Number.isFinite(chunkSize) || chunkSize < 0) throw new Error('Invalid chunk size')
+      if (chunkSize === 0) break
+      const chunk = await reader.readExactly(chunkSize)
+      await reader.readExactly(2) // CRLF after the chunk
+      size += chunk.byteLength
+      if (size > maxBytes) throw new Error('Body too large')
+      chunks.push(chunk)
+    }
+    body = concatBytes(chunks)
+  } else if (contentLength !== null) {
+    const length = Number(contentLength)
+    if (!Number.isFinite(length) || length < 0) throw new Error('Invalid content length')
+    if (length > maxBytes) throw new Error('Body too large')
+    body = await reader.readExactly(length)
+  } else {
+    // Read until EOF (Connection: close).
+    const chunks: Uint8Array[] = [reader.consume(reader.peek().byteLength)]
+    let size = chunks[0].byteLength
+    if (size > maxBytes) throw new Error('Body too large')
+    while (await reader.fill()) {
+      const chunk = reader.consume(reader.peek().byteLength)
+      size += chunk.byteLength
+      if (size > maxBytes) throw new Error('Body too large')
+      chunks.push(chunk)
+    }
+    body = concatBytes(chunks)
+  }
+  const responseHeaders = new Headers()
+  for (const name of ['location', 'etag', 'last-modified', 'content-type']) {
+    const value = headers.get(name)
+    if (value !== null) responseHeaders.set(name, value)
+  }
+  return new Response(body, { status, headers: responseHeaders })
+}
+
+function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0)
+  const merged = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return merged
+}
+
+async function readChunkLine(reader: SocketReader, decoder: TextDecoder): Promise<string> {
+  for (;;) {
+    const text = decoder.decode(reader.peek())
+    const lineEnd = text.indexOf('\r\n')
+    if (lineEnd >= 0) {
+      const line = text.slice(0, lineEnd)
+      reader.consume(lineEnd + 2)
+      return line
+    }
+    if (!await reader.fill()) throw new Error('Proxy closed inside chunked body')
+  }
+}
+
+async function exchangeThroughProxy(
+  node: Node,
+  url: URL,
+  requestHeaders: Headers,
+  options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes'>> & { signal: AbortSignal },
+): Promise<Response> {
+  assertProxyServerAllowed(node)
+  const socket = options.connect(
+    { hostname: node.server, port: node.port },
+    { secureTransport: node.protocol === 'https' ? 'on' : 'off', allowHalfOpen: false },
+  )
+  try {
+    const socketReader = new SocketReader(socket.readable.getReader(), options.signal)
+    const writer = socket.writable.getWriter()
+    try {
+      if (node.protocol === 'socks5') {
+        await socks5Handshake(socketReader, writer, node, url, options.signal)
+        await withAbort(writer.write(requestHead(node, url, requestHeaders, false)), options.signal)
+      } else {
+        await withAbort(writer.write(requestHead(node, url, requestHeaders, true)), options.signal)
+      }
+      return await readHttpResponse(socketReader, options.maxBytes)
+    } finally {
+      writer.releaseLock()
+      socketReader.release()
+    }
+  } finally {
+    await socket.close().catch(() => {})
+  }
+}
+
+// A Fetcher that tunnels a single http target through the given proxy node.
+// Redirects are returned unfollowed so the caller revalidates every hop; any
+// failure is fail-closed and there is deliberately no internal retry loop.
+export function createProxyEgressFetcher(node: Node, options: ProxyEgressOptions = {}): Fetcher {
+  if (!isProxyEgressNode(node)) throw new Error('Unsupported proxy egress protocol')
+  const fetcher = options.fetcher ?? fetch
+  const connectFn = options.connect ?? defaultConnect
+  const timeoutMs = options.timeoutMs ?? PROXY_EGRESS_TIMEOUT_MS
+  const maxBytes = options.maxBytes ?? MAX_REMOTE_BYTES
+  return {
+    async fetch(input: RequestInfo | URL): Promise<Response> {
+      const request = input instanceof Request ? input : new Request(input)
+      let url: URL
+      try {
+        url = validateRemoteUrl(request.url, { allowHttp: true })
+      } catch {
+        return new Response('Invalid proxy target', { status: 400 })
+      }
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
+      if (url.protocol !== 'http:') {
+        return new Response('Proxy egress supports http targets only', { status: 502 })
+      }
+      const controller = new AbortController()
+      const signal = AbortSignal.any([request.signal, controller.signal])
+      const timer = setTimeout(() => controller.abort(), timeoutMs)
+      try {
+        // Same per-hop DoH validation as the direct gateway path.
+        await verifyPublicDns(url.hostname, fetcher, signal)
+        return await exchangeThroughProxy(node, url, request.headers, { connect: connectFn, maxBytes, signal })
+      } catch {
+        return new Response('Proxy egress fetch failed', { status: 502 })
+      } finally {
+        clearTimeout(timer)
+        controller.abort()
+      }
+    },
+  } as Fetcher
+}
+
+function normalizeAddress(value: string): string | null {
+  const host = value.trim().replace(/^\[|\]$/gu, '').toLowerCase()
+  if (host.includes(':')) {
+    const words = parseIpv6(host)
+    return words ? words.map(word => word.toString(16)).join(':') : null
+  }
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/u.test(host) ? host : null
+}
+
+// "User actual access node": the egress node whose server address matches the
+// triggering request's client address (the egress IP seen when the triggering
+// user reaches the panel through that node). Exactly one match is required;
+// anything else fails closed.
+export async function resolveUserEgressNode(
+  nodes: readonly Node[],
+  clientIp: string | undefined,
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+): Promise<Node | undefined> {
+  const wanted = clientIp ? normalizeAddress(clientIp) : null
+  if (!wanted) return undefined
+  const candidates = nodes
+    .filter(node => node.enabled && isProxyEgressNode(node))
+    .slice(0, MAX_USER_EGRESS_CANDIDATES)
+  const matches: Node[] = []
+  for (const node of candidates) {
+    if (isIpLiteral(node.server)) {
+      if (normalizeAddress(node.server) === wanted) matches.push(node)
+      continue
+    }
+    try {
+      const addresses = await resolveHostAddresses(node.server, fetcher, signal)
+      for (const address of addresses) {
+        if (normalizeAddress(address) === wanted) {
+          matches.push(node)
+          break
+        }
+      }
+    } catch {
+      // Unresolvable candidate is skipped, never selected.
+    }
+  }
+  return matches.length === 1 ? matches[0] : undefined
+}

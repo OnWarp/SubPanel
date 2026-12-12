@@ -4,14 +4,17 @@ import {
   type ImportFormat,
   type formatOverrideSchema,
   type Source,
+  type SourceEgress,
   type SourceId,
+  type Node,
   type NodeId,
   type SourceWarning,
 } from './schema.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
-import { fetchRemoteTextWithPolicy as fetchRemoteTextWithMetadata } from './egress-policy.js'
-import { RemoteFetchError, validateRemoteHeaders, validateRemoteUrl } from './remote.js'
+import { fetchRemoteTextWithPolicy } from './egress-policy.js'
+import { fetchRemoteTextWithMetadata, RemoteFetchError, validateRemoteHeaders, validateRemoteUrl } from './remote.js'
+import { createProxyEgressFetcher, isProxyEgressNode, resolveUserEgressNode, type EgressConnect } from './proxy-egress.js'
 import {
   decryptText,
   encryptText,
@@ -46,6 +49,10 @@ export type ImportServiceOptions = {
   refreshAttemptId?: string
   retry?: boolean
   requireEnabled?: boolean
+  // Client address of the triggering request; only used to resolve a
+  // "user access node" egress and never used as a fetch target.
+  clientIp?: string
+  connect?: EgressConnect
 }
 
 export type SourceSummary = {
@@ -62,6 +69,7 @@ export type SourceSummary = {
   lastSuccessAt?: string
   lastErrorCode?: string
   remoteHost?: string
+  egress?: SourceEgress
   createdAt: string
   updatedAt: string
 }
@@ -138,6 +146,52 @@ function sourceById(snapshot: CatalogSnapshot, sourceId: string): Source {
   return source
 }
 
+// Fetch a remote source through its configured egress: direct (default, the
+// strict allowlist + in-process gateway path), a chosen proxy node, or the
+// triggering request's actual access node. Proxy egress keeps the same target
+// validation, DoH verification, timeout, size cap and per-hop redirect
+// revalidation as direct fetches.
+async function fetchSourceText(
+  snapshot: CatalogSnapshot,
+  source: Source,
+  request: { url: string; headers: Record<string, string> },
+  options: ImportServiceOptions,
+  signal: AbortSignal,
+) {
+  const egress = source.egress
+  if (!egress || egress.mode === 'direct') {
+    return fetchRemoteTextWithPolicy(request, options.fetcher, undefined, signal)
+  }
+  const fetcher = options.fetcher ?? fetch
+  let node: Node | undefined
+  if (egress.mode === 'node') {
+    node = snapshot.nodes.find(candidate => candidate.id === egress.nodeId)
+    if (!node || !isProxyEgressNode(node) || !node.enabled) throw new RemoteFetchError('REMOTE_EGRESS_UNAVAILABLE')
+  } else {
+    node = await resolveUserEgressNode(snapshot.nodes, options.clientIp, fetcher, signal)
+    if (!node) throw new RemoteFetchError('REMOTE_EGRESS_UNAVAILABLE')
+  }
+  const proxy = createProxyEgressFetcher(node, { fetcher, connect: options.connect })
+  return fetchRemoteTextWithMetadata(request, fetcher, undefined, signal, undefined, {
+    origins: new Set<string>(), proxy, allowHttp: true,
+  })
+}
+
+export async function setSourceEgress(
+  env: DataEnv,
+  sourceId: string,
+  egress: SourceEgress | null,
+  options: ImportServiceOptions = {},
+): Promise<SourceOperationResult> {
+  const now = options.now ?? new Date().toISOString()
+  const snapshot = await readCatalog(env)
+  const current = sourceById(snapshot, sourceId)
+  if (current.type !== 'remote') fail('CATALOG_SOURCE_TYPE_INVALID')
+  const source: Source = { ...current, egress: egress ?? undefined, updatedAt: now }
+  const saved = await writeCatalog(env, replaceSource(snapshot, source), now)
+  return { success: true, source: summarizeSource(sourceById(saved, current.id)) }
+}
+
 function maskRemoteHost(url: string | undefined): string | undefined {
   if (!url) return undefined
   try {
@@ -167,6 +221,7 @@ export function summarizeSource(source: Source, remoteUrl?: string): SourceSumma
     lastSuccessAt: source.lastSuccessAt,
     lastErrorCode: source.lastErrorCode,
     remoteHost: maskRemoteHost(remoteUrl),
+    egress: source.egress,
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
   }
@@ -404,7 +459,7 @@ export async function createSource(
   const started = Date.now()
   try {
     const result = await boundedSourceSync(env, id, async (signal, checkCancelled) => {
-      const response = await fetchRemoteTextWithMetadata({ url: safeUrl, headers: safeHeaders }, options.fetcher, undefined, signal)
+      const response = await fetchSourceText(snapshot, source, { url: safeUrl, headers: safeHeaders }, options, signal)
       await checkCancelled()
       return response
     })
@@ -661,7 +716,7 @@ async function prepareSync(env: DataEnv, snapshot: CatalogSnapshot, source: Sour
   const material = await readCryptoMaterial(env.DATA)
   const url = await decryptText(source.encryptedUrl!, material.encryptionKey)
   const headers = parsedHeaders(await decryptText(source.encryptedHeaders!, material.encryptionKey))
-  const result = await fetchRemoteTextWithMetadata({ url, headers }, options.fetcher, undefined, signal)
+  const result = await fetchSourceText(snapshot, source, { url, headers }, options, signal)
   if (result.notModified) fail('IMPORT_FAILED')
   let parsed: ImportResult
   let diff: SyncDiff

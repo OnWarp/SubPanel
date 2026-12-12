@@ -79,6 +79,7 @@ type SourceSql = {
   last_attempt_at: string | null
   last_success_at: string | null
   last_error_code: string | null
+  egress: string | null
   created_at: string
   updated_at: string
 }
@@ -349,6 +350,7 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
         assignOptional(source, 'lastAttemptAt', row.last_attempt_at)
         assignOptional(source, 'lastSuccessAt', row.last_success_at)
         assignOptional(source, 'lastErrorCode', row.last_error_code)
+        assignOptional(source, 'egress', optionalJson(row.egress ?? null))
         return source
       }),
       nodes: await Promise.all(orderedNodes.map(async (row) => {
@@ -405,9 +407,9 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       id, name, type, enabled, keep_on_failure,
       encrypted_content, encrypted_url, encrypted_headers,
       refresh_interval_minutes, detected_format, warnings,
-      last_attempt_at, last_success_at, last_error_code,
+      last_attempt_at, last_success_at, last_error_code, egress,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       type = excluded.type,
@@ -422,6 +424,7 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       last_attempt_at = excluded.last_attempt_at,
       last_success_at = excluded.last_success_at,
       last_error_code = excluded.last_error_code,
+      egress = excluded.egress,
       created_at = excluded.created_at,
       updated_at = excluded.updated_at`,
   ).bind(
@@ -439,6 +442,7 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
     row.last_attempt_at,
     row.last_success_at,
     row.last_error_code,
+    row.egress,
     row.created_at,
     row.updated_at,
   )

@@ -9,7 +9,6 @@ declare global {
     PUBLIC_FETCH_GLOBAL_LIMIT?: string
     REQUIRE_WORKER_SECRETS?: string
     REMOTE_FETCH_ORIGINS?: string
-    REMOTE_FETCH_GATEWAY?: Fetcher
     REDEMPTION_ROLLOUT_PERCENT?: string
   }
 
@@ -34,7 +33,6 @@ declare global {
     interface Env {
       CATALOG_ENCRYPT_AT_REST?: string
       REMOTE_FETCH_ORIGINS?: string
-      REMOTE_FETCH_GATEWAY?: Fetcher
     }
     interface Env {
       DB: D1Database

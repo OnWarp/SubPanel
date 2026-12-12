@@ -2352,6 +2352,61 @@
     }
   },
   {
+    "id": "catalog_sources_egress_update",
+    "title": "设置来源抓取出口",
+    "description": "为远程订阅来源设置抓取出口：直连（默认）、指定代理节点或触发用户实际访问节点。代理节点仅支持 http、https、socks5 协议，目标地址仍只来自来源配置",
+    "permission": "catalog.sources.egress",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string"
+        },
+        "egress": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "direct",
+                    "node",
+                    "user"
+                  ]
+                },
+                "nodeId": {
+                  "type": "string",
+                  "pattern": "^node_[1-9]\\d*$"
+                }
+              },
+              "required": [
+                "mode"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sourceId",
+        "egress"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {}
+    }
+  },
+  {
     "id": "catalog_sources_preview_diff_create",
     "title": "预览来源同步差异",
     "description": "读取已保存远程来源的同步差异。地址和凭据不进入工具参数",

@@ -263,13 +263,13 @@ async function assertRefreshRetry(db: D1Database, id: string, sourceId: string) 
   return { ...existing, claimed: false }
 }
 
-export async function retryRefreshSource(env: DataEnv, id: string, sourceId: string, fetcher?: typeof fetch) {
+export async function retryRefreshSource(env: DataEnv, id: string, sourceId: string, fetcher?: typeof fetch, clientIp?: string) {
   const operation = await assertRefreshRetry(env.DB, id, sourceId)
   if (operation.claimed) {
     try {
       await refreshSource(env, sourceId, {
         refreshJobId: id, retry: true, requireEnabled: true, refreshAttemptId: operation.id,
-        now: operation.startedAt, fetcher,
+        now: operation.startedAt, fetcher, clientIp,
       })
     } catch (error) {
       const code = error instanceof ApiError ? error.code

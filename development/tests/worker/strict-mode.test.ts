@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { expect, it, vi } from 'vitest'
 import { fetchRemoteTextWithPolicy } from '../../../worker/catalog/egress-policy.js'
+import { fetchRemoteTextWithMetadata } from '../../../worker/catalog/remote.js'
 import { createToken } from '../../../worker/delivery/service.js'
 import { decryptText, getOrCreateCryptoMaterial, randomToken, readCryptoMaterial } from '../../../worker/platform/crypto.js'
 
@@ -39,21 +40,25 @@ it('checks the origin allowlist again after a gateway redirect', async () => {
   const bindings = {
     REQUIRE_WORKER_SECRETS: env.REQUIRE_WORKER_SECRETS,
     REMOTE_FETCH_ORIGINS: env.REMOTE_FETCH_ORIGINS,
-    REMOTE_FETCH_GATEWAY: env.REMOTE_FETCH_GATEWAY,
   }
   try {
     Object.assign(env, {
       REQUIRE_WORKER_SECRETS: 'true',
       REMOTE_FETCH_ORIGINS: 'https://allowed.example',
-      REMOTE_FETCH_GATEWAY: { fetch: gatewayFetch },
     })
     const headers = {}
+    // The merged in-process gateway keeps the fail-closed allowlist: a
+    // non-whitelisted origin is rejected before any upstream fetch happens.
     await expect(fetchRemoteTextWithPolicy({ url: 'https://blocked.example/feed', headers }))
       .rejects.toMatchObject({ code: 'REMOTE_FETCH_FAILED' })
     expect(gatewayFetch).not.toHaveBeenCalled()
+    // Per-hop re-check after a redirect still applies at the remote fetch layer.
+    const egress = { origins: new Set(['https://allowed.example']), gateway: { fetch: gatewayFetch } }
     const request = { url: 'https://allowed.example/feed', headers }
-    await expect(fetchRemoteTextWithPolicy(request)).rejects.toMatchObject({ code: 'REMOTE_FETCH_FAILED' })
-    await expect(fetchRemoteTextWithPolicy(request)).resolves.toMatchObject({ text: 'gateway fixture' })
+    await expect(fetchRemoteTextWithMetadata(request, fetch, undefined, undefined, undefined, egress))
+      .rejects.toMatchObject({ code: 'REMOTE_FETCH_FAILED' })
+    await expect(fetchRemoteTextWithMetadata(request, fetch, undefined, undefined, undefined, egress))
+      .resolves.toMatchObject({ text: 'gateway fixture' })
     expect(gatewayFetch).toHaveBeenCalledTimes(2)
   } finally {
     Object.assign(env, bindings)

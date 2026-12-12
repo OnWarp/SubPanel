@@ -17,6 +17,7 @@ const expanded = [
   ['apps_list', 'content.apps.read', 'read', 'safe'],
   ['apps_update', 'content.apps.write', 'write', 'safe'],
   ['audit_logs_list', 'audit.logs.read', 'read', 'safe'],
+  ['catalog_sources_egress_update', 'catalog.sources.egress', 'write', 'safe'],
   ['email_domains_create', 'registration.email_domains.create', 'write', 'idempotency_key'],
   ['email_domains_delete', 'registration.email_domains.delete', 'write', 'safe'],
   ['email_domains_list', 'registration.read', 'read', 'safe'],
@@ -120,7 +121,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(114)
+    expect(expanded).toHaveLength(115)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

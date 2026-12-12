@@ -10,14 +10,15 @@ import { CLIENT_IDS, prepareClientRender, renderClient } from '../renderers/inde
 import { detectImport } from '../import/detect.js'
 import {
   CatalogImportError, cancelSourceSync, createSource, deleteSource, previewImportDiff, previewSourceSync,
-  refreshSource, summarizeSources, syncPreviewIdentity, updateSource,
+  refreshSource, setSourceEgress, summarizeSources, syncPreviewIdentity, updateSource,
 } from './import-service.js'
+import { isProxyEgressNode } from './proxy-egress.js'
 import { resolveGroupCandidates, resolveGroupNodes } from './groups.js'
 import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
 import { RemoteFetchError } from './remote.js'
 import {
   catalogSnapshotSchema, groupIdSchema, groupRulesSchema, formatOverrideSchema, nodeIdSchema, nodeSchema,
-  sourceIdSchema, tagsSchema, type Group, type Node,
+  sourceIdSchema, tagsSchema, type Group, type Node, type SourceEgress,
 } from './schema.js'
 
 const sourceName = z.string().trim().min(1).max(128)
@@ -183,6 +184,7 @@ function mapCatalogError(error: unknown): never {
     const message = error.code === 'REMOTE_CANCELLED' ? '同步已取消'
       : error.code === 'REMOTE_TIMEOUT' ? '同步请求超时，请检查来源响应后重试'
       : error.code === 'REMOTE_HTTP_ERROR' ? '来源返回 HTTP 错误，请检查地址和鉴权设置'
+      : error.code === 'REMOTE_EGRESS_UNAVAILABLE' ? '抓取出口不可用：指定节点不存在、协议不受支持，或无法从触发请求解析用户实际访问节点'
       : '远程来源请求失败，请检查 HTTPS 地址和响应内容'
     throw apiError(422, error.code, message)
   }
@@ -321,22 +323,39 @@ export async function deleteCatalogSource(env: Env, sourceId: string) {
   return { state: 'deleted' as const, sourceId: id.data }
 }
 
-export async function refreshCatalogSource(env: Env, sourceId: string, refreshJobId?: string) {
+export async function refreshCatalogSource(env: Env, sourceId: string, refreshJobId?: string, options: { clientIp?: string } = {}) {
   const id = sourceIdSchema.safeParse(sourceId)
   if (!id.success) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '来源不存在')
   if (refreshJobId !== undefined) {
     if (!z.uuid().safeParse(refreshJobId).success) throw apiError(400, 'REFRESH_JOB_INVALID', '拉取任务编号无效')
-    return retryRefreshSource(env, refreshJobId, id.data)
+    return retryRefreshSource(env, refreshJobId, id.data, undefined, options.clientIp)
   }
-  return run(() => previewSourceSync(env, id.data))
+  return run(() => previewSourceSync(env, id.data, { clientIp: options.clientIp }))
 }
 
-export function previewSourceDiff(env: Env, sourceId: string) {
-  return run(() => previewSourceSync(env, sourceId))
+export async function updateCatalogSourceEgress(env: Env, sourceId: string, egress: SourceEgress | null) {
+  const id = sourceIdSchema.safeParse(sourceId)
+  if (!id.success) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '来源不存在')
+  const snapshot = await readCatalog(env)
+  const source = snapshot.sources.find((item) => item.id === id.data)
+  if (!source) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '来源不存在')
+  if (source.type !== 'remote') throw apiError(409, 'CATALOG_SOURCE_TYPE_INVALID', '只有远程来源可以设置抓取出口')
+  if (egress?.mode === 'node') {
+    const node = snapshot.nodes.find((item) => item.id === egress.nodeId)
+    if (!node) throw apiError(422, 'EGRESS_NODE_NOT_FOUND', '出口节点不存在')
+    if (!isProxyEgressNode(node)) {
+      throw apiError(422, 'EGRESS_NODE_UNSUPPORTED', '该节点协议不支持作为抓取出口，仅支持 http、https、socks5 节点')
+    }
+  }
+  return run(() => setSourceEgress(env, id.data, egress))
 }
 
-export function confirmSourceSync(env: Env, sourceId: string, previewId: string) {
-  return run(() => refreshSource(env, sourceId, { previewId }))
+export function previewSourceDiff(env: Env, sourceId: string, options: { clientIp?: string } = {}) {
+  return run(() => previewSourceSync(env, sourceId, { clientIp: options.clientIp }))
+}
+
+export function confirmSourceSync(env: Env, sourceId: string, previewId: string, options: { clientIp?: string } = {}) {
+  return run(() => refreshSource(env, sourceId, { previewId, clientIp: options.clientIp }))
 }
 
 export async function cancelCatalogSync(env: Env, sourceId: string, previewId?: string) {

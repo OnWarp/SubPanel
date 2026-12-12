@@ -98,6 +98,7 @@ export type CatalogSource = {
   lastSuccessAt?: string
   lastErrorCode?: string
   remoteHost?: string
+  egress?: { mode: 'direct' | 'node' | 'user'; nodeId?: string } | null
   createdAt: string
   updatedAt: string
 }

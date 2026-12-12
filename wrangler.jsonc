@@ -13,12 +13,6 @@
     "REMOTE_FETCH_ORIGINS": "https://raw.githubusercontent.com,https://cdn.jsdelivr.net,https://niva.fyi",
     "REDEMPTION_ROLLOUT_PERCENT": "100"
   },
-  "services": [
-    {
-      "binding": "REMOTE_FETCH_GATEWAY",
-      "service": "subpanel-fetch-gateway"
-    }
-  ],
   "kv_namespaces": [
     {
       "binding": "DATA",
