@@ -53,6 +53,14 @@ function DiffCounts({ diff }: { diff: SyncPreview['diff'] }) {
 type SyncRun = { id: string; started_at: string; status: string; details: { errorCode?: string; added?: number; missing?: number; updated?: number; durationMs?: number; httpStatus?: number } }
 const syncFormats = ['uri-list', 'base64-uri-list', 'mihomo', 'sing-box', 'sip008', 'loon', 'surge', 'quantumultx']
 
+type SourceEgress = NonNullable<CatalogSource['egress']>
+const EGRESS_MODES: Array<{ value: SourceEgress['mode']; label: string }> = [
+  { value: 'direct', label: '直连' },
+  { value: 'node', label: '指定节点' },
+  { value: 'user', label: '用户访问节点' },
+]
+const EGRESS_NODE_PROTOCOLS = ['http', 'https', 'socks5']
+
 type SourceForm = {
   formatOverride: string
   name: string
@@ -128,6 +136,11 @@ function statusTone(source: CatalogSource): StatusBadgeTone {
   return source.enabled ? 'success' : 'muted'
 }
 
+function egressLabel(egress: CatalogSource['egress']): string {
+  if (!egress || egress.mode === 'direct') return '直连'
+  return egress.mode === 'node' ? '指定节点' : '用户访问节点'
+}
+
 export function SourcesPage() {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(() => peekApi<CatalogResponse>('/api/admin/catalog') ?? null)
   const [loading, setLoading] = useState(() => catalog === null)
@@ -150,6 +163,7 @@ export function SourcesPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
   const [form, setForm] = useState<SourceForm>(emptyForm)
+  const [egress, setEgress] = useState<SourceEgress | null>(null)
   const [previewWarnings, setPreviewWarnings] = useState<PreviewWarning[]>([])
   const [previewContent, setPreviewContent] = useState('')
   const [preview, setPreview] = useState<PreviewResult | null>(null)
@@ -222,6 +236,7 @@ export function SourcesPage() {
   const openCreate = (event: React.MouseEvent<HTMLButtonElement>) => {
     editorTrigger.current = event.currentTarget
     setForm(emptyForm())
+    setEgress(null)
     setPreview(null)
     setPreviewWarnings([])
     setPreviewContent('')
@@ -232,6 +247,7 @@ export function SourcesPage() {
   const openEdit = (source: CatalogSource, trigger: HTMLButtonElement | null) => {
     editorTrigger.current = trigger ?? createButton.current
     setForm(sourceForm(source))
+    setEgress(source.egress ?? null)
     setPreview(null)
     setPreviewWarnings([])
     setPreviewContent('')
@@ -344,6 +360,15 @@ export function SourcesPage() {
           if (form.formatOverride || editor.sync?.formatOverride) payload.formatOverride = form.formatOverride || null
         } else if (form.content.trim()) payload.content = form.content
         await api(`/api/admin/catalog/sources/${sourceId}`, { method: 'PUT', body: jsonBody(payload) })
+        const currentEgress = editor.egress ?? null
+        const desiredEgress: SourceEgress | null = !egress || egress.mode === 'direct'
+          ? null
+          : egress.mode === 'node'
+            ? { mode: 'node', ...(egress.nodeId ? { nodeId: egress.nodeId } : {}) }
+            : { mode: 'user' }
+        if (JSON.stringify(currentEgress ?? null) !== JSON.stringify(desiredEgress)) {
+          await api(`/api/admin/catalog/sources/${sourceId}/egress`, { method: 'POST', body: jsonBody({ egress: desiredEgress }) })
+        }
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
@@ -430,7 +455,7 @@ export function SourcesPage() {
       header: '名称',
       render: (source) => <span className="resource-card-name"><strong>{source.name}</strong><span className="cell-note">{source.remoteHost || source.id}</span></span>,
     },
-    { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => sourceTypeLabel(source.type) },
+    { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
     { key: 'nodes', width: '12%', header: '节点', render: (source) => sourceNodeCounts.get(source.id) ?? 0 },
     { key: 'status', width: '19%', header: '状态', render: (source) => <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge> },
@@ -490,6 +515,17 @@ export function SourcesPage() {
               <label className="field"><span>导入格式</span><FormSelect value={form.formatOverride} onChange={(event) => updateForm('formatOverride', event.currentTarget.value)}><option value="">自动识别</option>{syncFormats.map((format) => <option key={format} value={format}>{formatLabel(format)}</option>)}</FormSelect></label>
               <label className="field"><span>请求 Headers（JSON）</span><Textarea aria-label="请求 Headers" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder={editor === 'create' ? '{"User-Agent":"SubPanel"}' : '留空保持当前 Headers；填写 {} 可清空'} rows={3} /></label>
               <label className="field"><span>刷新周期（分钟）</span><Input aria-label="刷新周期" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required /></label>
+              {editor !== 'create' && <>
+                <label className="field"><span>抓取出口</span><FormSelect aria-label="抓取出口" value={egress?.mode ?? 'direct'} onChange={(event) => {
+                  const mode = event.currentTarget.value as SourceEgress['mode']
+                  setEgress(mode === 'direct' ? null : mode === 'node' ? { mode, nodeId: egress?.nodeId } : { mode })
+                }}>{EGRESS_MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+                {egress?.mode === 'node' && <label className="field"><span>出口节点</span><FormSelect aria-label="出口节点" value={egress.nodeId ?? ''} onChange={(event) => setEgress({ mode: 'node', nodeId: event.currentTarget.value || undefined })}>
+                  <option value="">选择节点</option>
+                  {nodes.filter((node) => EGRESS_NODE_PROTOCOLS.includes(node.protocol)).map((node) => <option key={node.id} value={node.id}>{node.displayName}</option>)}
+                </FormSelect></label>}
+                <HintTip text="经节点抓取时目标地址仍只来自来源配置，仅支持 http、https、socks5 节点" />
+              </>}
               <HintTip text="同步失败时保留上次成功导入的节点" />
             </details>
           </> : <>

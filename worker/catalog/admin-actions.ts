@@ -13,13 +13,14 @@ import { CLIENT_IDS } from '../renderers/index.js'
 import { syncPreviewIdentity } from './import-service.js'
 import { readCatalog } from './repository.js'
 import { getRefreshJob, listRefreshJobs, readRefreshAttempts, readRefreshDetails, submitRefreshJob } from './refresh-jobs.js'
-import { formatOverrideSchema, groupRulesSchema, tagsSchema } from './schema.js'
+import { formatOverrideSchema, groupRulesSchema, sourceEgressSchema, tagsSchema } from './schema.js'
 import {
   auditCatalog, cancelCatalogSync, catalogResult, confirmSourceSync, createCatalogGroup, createCatalogNode,
   createCatalogSource, createSourceSchema, deleteCatalogGroup, deleteCatalogSource, listCatalog, listGroupPlans,
   listSourceSyncRuns, nodeCreateSchema, nodePatchSchema, openCatalogApproval, previewCatalogContent,
   previewCatalogGroup, previewSourceDiff, readCatalogGroup, readNodeDetails, refreshCatalogSource, renderNodeTest,
-  sourceRemovalPlan, takeMaterial, updateCatalogGroup, updateCatalogNode, updateCatalogSource, updateSourceSchema,
+  sourceRemovalPlan, takeMaterial, updateCatalogGroup, updateCatalogNode, updateCatalogSource,
+  updateCatalogSourceEgress, updateSourceSchema,
 } from './admin-service.js'
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
@@ -37,6 +38,15 @@ const batchImpact = '按预览提交批量订阅变更，未完成项可取消'
 
 function requireCatalogScope(context: ActionContext) {
   if (context.userScope !== 'all') throw apiError(403, 'FORBIDDEN', '操作未获授权')
+}
+
+// Web-only request context: the triggering client address, used solely to
+// resolve a "user access node" egress for the source being synced.
+function webClientIp(context: ActionContext): string | undefined {
+  const input = context.webInput
+  if (input === null || typeof input !== 'object') return undefined
+  const clientIp = (input as { clientIp?: unknown }).clientIp
+  return typeof clientIp === 'string' && clientIp.trim() ? clientIp.trim() : undefined
 }
 
 function picked(value: object, keys: readonly string[]) {
@@ -210,6 +220,26 @@ export const updateCatalogSourceAction = defineAdminAction({
   },
 })
 
+export const updateCatalogSourceEgressAction = defineAdminAction({
+  id: 'catalog_sources_egress_update',
+  title: '设置来源抓取出口',
+  description: '为远程订阅来源设置抓取出口：直连（默认）、指定代理节点或触发用户实际访问节点。代理节点仅支持 http、https、socks5 协议，目标地址仍只来自来源配置',
+  permission: 'catalog.sources.egress',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({
+    sourceId: z.string(),
+    egress: sourceEgressSchema.nullable(),
+  }),
+  output: catalogResult,
+  async handler(context, { sourceId, egress }) {
+    requireCatalogScope(context)
+    const result = await updateCatalogSourceEgress(context.env, sourceId, egress)
+    await auditCatalog(context, 'catalog.source.egress', 'catalog_source', result.source.id, { egress: egress ?? { mode: 'direct' } })
+    return result
+  },
+})
+
 export const deleteCatalogSourceAction = defineAdminAction({
   id: 'catalog_sources_delete',
   title: '删除节点来源',
@@ -259,7 +289,7 @@ export const refreshCatalogSourceAction = defineAdminAction({
   output: catalogResult,
   async handler(context, { sourceId, refreshJobId }) {
     requireCatalogScope(context)
-    const result = await refreshCatalogSource(context.env, sourceId, refreshJobId)
+    const result = await refreshCatalogSource(context.env, sourceId, refreshJobId, { clientIp: webClientIp(context) })
     await auditCatalog(context, 'catalog.source.refresh', 'catalog_source', sourceId, { pending: Boolean(result && typeof result === 'object' && 'pending' in result && result.pending) })
     return result
   },
@@ -276,7 +306,7 @@ export const previewSourceDiffAction = defineAdminAction({
   output: catalogResult,
   handler: async (context, { sourceId }) => {
     requireCatalogScope(context)
-    const result = await previewSourceDiff(context.env, sourceId)
+    const result = await previewSourceDiff(context.env, sourceId, { clientIp: webClientIp(context) })
     await auditCatalog(context, 'catalog.source.preview_diff', 'catalog_source', sourceId)
     return result
   },
@@ -294,7 +324,7 @@ export const confirmCatalogSyncAction = defineAdminAction({
   async handler(context, { sourceId, previewId, approvalId }) {
     requireCatalogScope(context)
     if (!context.grantId) {
-      const result = await confirmSourceSync(context.env, sourceId, previewId)
+      const result = await confirmSourceSync(context.env, sourceId, previewId, { clientIp: webClientIp(context) })
       await auditCatalog(context, 'catalog.source.confirm_sync', 'catalog_source', sourceId)
       return result
     }

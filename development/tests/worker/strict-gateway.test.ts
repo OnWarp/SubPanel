@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchThroughGateway } from '../../../gateway/index.js'
+import { fetchThroughGateway } from '../../../worker/catalog/gateway.js'
 import { MAX_REMOTE_BYTES } from '../../../worker/catalog/remote.js'
 
 const host = 'source.example'

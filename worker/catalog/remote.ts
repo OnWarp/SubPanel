@@ -14,6 +14,7 @@ export type RemoteErrorCode =
   | 'REMOTE_CANCELLED'
   | 'REMOTE_BODY_INVALID'
   | 'REMOTE_FETCH_FAILED'
+  | 'REMOTE_EGRESS_UNAVAILABLE'
 
 export class RemoteFetchError extends Error {
   readonly code: RemoteErrorCode
@@ -102,14 +103,18 @@ function normalizedHostname(url: URL): string {
   return url.hostname.replace(/^\[|\]$/gu, '').replace(/\.+$/u, '').toLowerCase()
 }
 
-export function validateRemoteUrl(value: string | URL): URL {
+export function validateRemoteUrl(value: string | URL, options?: { allowHttp?: boolean }): URL {
   let url: URL
   try {
     url = value instanceof URL ? new URL(value.href) : new URL(value)
   } catch {
     fail('REMOTE_URL_INVALID')
   }
-  if (url.protocol !== 'https:' || url.username || url.password) fail('REMOTE_URL_INVALID')
+  const allowHttp = options?.allowHttp === true
+  if ((!allowHttp && url.protocol !== 'https:') || (allowHttp && url.protocol !== 'https:' && url.protocol !== 'http:')) {
+    fail('REMOTE_URL_INVALID')
+  }
+  if (url.username || url.password) fail('REMOTE_URL_INVALID')
 
   const host = normalizedHostname(url)
   if (!host) fail('REMOTE_URL_INVALID')
@@ -221,23 +226,36 @@ export async function fetchRemoteTextWithMetadata(
   timeoutMs = REMOTE_TIMEOUT_MS,
   cancellation?: AbortSignal,
   limits = { maxBytes: MAX_REMOTE_BYTES, maxRedirects: MAX_REDIRECTS },
-  egress?: { origins: Set<string>; gateway?: Fetcher },
+  egress?: { origins: Set<string>; gateway?: Fetcher; proxy?: Fetcher; allowHttp?: boolean },
 ): Promise<RemoteTextResult> {
-  let current = validateRemoteUrl(encryptedSafeRequest.url)
+  let current = validateRemoteUrl(encryptedSafeRequest.url, { allowHttp: egress?.allowHttp === true })
   let headers = validateRemoteHeaders(encryptedSafeRequest.headers)
   const deadline = AbortSignal.timeout(timeoutMs)
   const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline
 
   for (let redirects = 0; ; redirects += 1) {
-    if (egress && (!egress.gateway || current.protocol !== 'https:' || !egress.origins.has(current.origin))) {
-      console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
-      fail('REMOTE_FETCH_FAILED')
+    if (egress) {
+      if (egress.proxy) {
+        // Proxy egress: the origin allowlist does not apply (the target still comes
+        // from an admin-configured source), but only http/https targets are allowed.
+        if (current.protocol !== 'https:' && !(egress.allowHttp === true && current.protocol === 'http:')) {
+          console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
+          fail('REMOTE_FETCH_FAILED')
+        }
+      } else if (!egress.gateway || current.protocol !== 'https:' || !egress.origins.has(current.origin)) {
+        console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
+        fail('REMOTE_FETCH_FAILED')
+      }
     }
     let response: Response
     try {
       if (signal.aborted) fail('REMOTE_TIMEOUT')
       const init = { headers, redirect: 'manual' as const, signal }
-      const pending = egress?.gateway ? egress.gateway.fetch(new Request(current.href, init)) : fetcher(current.href, init)
+      const pending = egress?.proxy
+        ? egress.proxy.fetch(new Request(current.href, init))
+        : egress?.gateway
+          ? egress.gateway.fetch(new Request(current.href, init))
+          : fetcher(current.href, init)
       response = await withDeadline(signal, pending)
     } catch (error) {
       if (cancellation?.aborted) fail('REMOTE_CANCELLED')
@@ -257,7 +275,7 @@ export async function fetchRemoteTextWithMetadata(
         fail('REMOTE_REDIRECT_INVALID')
       }
       const previousOrigin = current.origin
-      current = validateRemoteUrl(target)
+      current = validateRemoteUrl(target, { allowHttp: egress?.allowHttp === true })
       if (current.origin !== previousOrigin) headers = {}
       continue
     }

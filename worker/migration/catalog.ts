@@ -42,6 +42,7 @@ export interface SourceRow {
   last_attempt_at: string | null
   last_success_at: string | null
   last_error_code: string | null
+  egress: string | null
   created_at: string
   updated_at: string
 }
@@ -127,6 +128,7 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
     last_attempt_at: source.lastAttemptAt ?? null,
     last_success_at: source.lastSuccessAt ?? null,
     last_error_code: source.lastErrorCode ?? null,
+    egress: source.egress ? JSON.stringify(source.egress) : null,
     created_at: source.createdAt,
     updated_at: source.updatedAt,
   }))

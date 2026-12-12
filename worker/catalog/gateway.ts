@@ -1,13 +1,13 @@
 import {
   isReservedIpv4, MAX_REMOTE_BYTES, parseIpv6, validateRemoteUrl,
-} from '../worker/catalog/remote.js'
+} from './remote.js'
 
 const DNS_ENDPOINT = 'https://cloudflare-dns.com/dns-query'
 const MAX_ALIASES = 8
 const MAX_DNS_BYTES = 64 * 1024
 const TIMEOUT_MS = 12_000
 
-function dnsName(value: unknown): string {
+export function dnsName(value: unknown): string {
   if (typeof value !== 'string') throw new Error('Invalid DNS name')
   const name = value.toLowerCase().replace(/\.$/u, '')
   if (name.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(name)) {
@@ -85,7 +85,7 @@ async function queryDns(name: string, type: 'A' | 'AAAA', fetcher: typeof fetch,
   return result.Answer ?? []
 }
 
-async function verifyPublicDns(hostname: string, fetcher: typeof fetch, signal: AbortSignal) {
+export async function verifyPublicDns(hostname: string, fetcher: typeof fetch, signal: AbortSignal) {
   let name = dnsName(hostname)
   const seen = new Set<string>()
   for (let depth = 0; depth <= MAX_ALIASES; depth++) {
@@ -114,6 +114,20 @@ async function verifyPublicDns(hostname: string, fetcher: typeof fetch, signal: 
     name = alias
   }
   throw new Error('DNS alias limit exceeded')
+}
+
+// Best-effort address set for egress-node matching; never used to authorize a fetch.
+export async function resolveHostAddresses(hostname: string, fetcher: typeof fetch, signal: AbortSignal): Promise<Set<string>> {
+  const name = dnsName(hostname)
+  const answers = await Promise.all([
+    queryDns(name, 'A', fetcher, signal).catch(() => [] as DnsRecord[]),
+    queryDns(name, 'AAAA', fetcher, signal).catch(() => [] as DnsRecord[]),
+  ])
+  const addresses = new Set<string>()
+  for (const record of answers.flat()) {
+    if ((record.type === 1 || record.type === 28) && typeof record.data === 'string') addresses.add(record.data.toLowerCase())
+  }
+  return addresses
 }
 
 const redirectStatuses = new Set([301, 302, 303, 307, 308])
@@ -175,8 +189,11 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
   }
 }
 
-export default {
-  fetch(request: Request) {
-    return fetchThroughGateway(request)
-  },
+// In-process replacement for the former REMOTE_FETCH_GATEWAY service binding:
+// same per-hop validation and fail-closed behavior, executed inside this Worker.
+export function createGatewayFetcher(fetcher: typeof fetch = fetch, timeoutMs = TIMEOUT_MS): Fetcher {
+  return {
+    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+      fetchThroughGateway(input instanceof Request ? input : new Request(input, init), fetcher, timeoutMs),
+  } as Fetcher
 }

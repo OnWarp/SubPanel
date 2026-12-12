@@ -83,6 +83,19 @@ export const syncMetadataSchema = z.object({
   etag: z.string().max(1024).optional(),
 })
 
+export const sourceEgressModeSchema = z.enum(['direct', 'node', 'user'])
+export const sourceEgressSchema = z.object({
+  mode: sourceEgressModeSchema,
+  nodeId: nodeIdSchema.optional(),
+}).superRefine((value, ctx) => {
+  if (value.mode === 'node' && !value.nodeId) {
+    ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'Node egress requires a node' })
+  }
+  if (value.mode !== 'node' && value.nodeId !== undefined) {
+    ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'nodeId is only valid for node egress' })
+  }
+})
+
 export const tagsSchema = z.array(z.string().trim().min(1).max(64)).max(32)
 export const groupRulesSchema = z.object({
   tags: tagsSchema.optional(),
@@ -104,6 +117,7 @@ const sourceBaseSchema = z.object({
   encryptedHeaders: encryptedValueSchema.optional(),
   keepOnFailure: z.boolean().default(true),
   refreshIntervalMinutes: z.number().int().positive().optional(),
+  egress: sourceEgressSchema.optional(),
   detectedFormat: importFormatSchema.optional(),
   sync: syncMetadataSchema.optional(),
   warnings: z.array(sourceWarningSchema),
@@ -126,8 +140,8 @@ export const sourceSchema = sourceBaseSchema.superRefine((source, ctx) => {
       ctx.addIssue({ code: 'custom', path: ['refreshIntervalMinutes'], message: 'Refresh interval must be a positive 15-minute multiple' })
     }
   } else {
-    if (source.encryptedUrl || source.encryptedHeaders || source.refreshIntervalMinutes !== undefined) {
-      ctx.addIssue({ code: 'custom', message: 'Only remote sources may store URL, headers, or refresh interval' })
+    if (source.encryptedUrl || source.encryptedHeaders || source.refreshIntervalMinutes !== undefined || source.egress !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Only remote sources may store URL, headers, refresh interval, or egress' })
     }
   }
 })
@@ -292,6 +306,7 @@ export type SourceType = z.infer<typeof sourceTypeSchema>
 export type ImportFormat = z.infer<typeof importFormatSchema>
 export type Protocol = z.infer<typeof protocolSchema>
 export type SourceWarning = z.infer<typeof sourceWarningSchema>
+export type SourceEgress = z.infer<typeof sourceEgressSchema>
 export type RawVariant = z.infer<typeof rawVariantSchema>
 export type Source = z.infer<typeof sourceSchema>
 export type Node = z.infer<typeof nodeSchema>

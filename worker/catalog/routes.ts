@@ -9,11 +9,13 @@ import {
   listGroupPlansAction, listSourceSyncRunsAction, previewCatalogAction, previewCatalogGroupAction,
   previewSourceDiffAction, readCatalogGroupAction, readNodeDetailsAction, refreshCatalogSourceAction,
   renderNodeTestAction, updateCatalogGroupAction, updateCatalogNodeAction, updateCatalogSourceAction,
+  updateCatalogSourceEgressAction,
 } from './admin-actions.js'
 import {
   createSourceSchema, groupInputSchema, groupPreviewSchema, nodeCreateSchema, nodePatchSchema, previewSchema,
   stageCatalogPreview, stageNodeCreate, stageNodeUpdate, stageSourceCreate, stageSourceUpdate, updateSourceSchema,
 } from './admin-service.js'
+import { sourceEgressSchema } from './schema.js'
 import { CLIENT_IDS } from '../renderers/index.js'
 
 export const catalogRoutes = new Hono<AppEnv>()
@@ -48,17 +50,26 @@ catalogRoutes.post('/sources/:sourceId/refresh', async (c) => {
   const refreshJobId = c.req.query('refreshJobId')
   const result = await executeWebAction(c, refreshCatalogSourceAction, {
     sourceId: c.req.param('sourceId'), ...(refreshJobId !== undefined ? { refreshJobId } : {}),
-  })
+  }, undefined, undefined, undefined, { clientIp: c.req.header('CF-Connecting-IP') ?? undefined })
   return c.json(result, result.pending === true ? 202 : 200)
 })
 
 catalogRoutes.post('/sources/:sourceId/preview-diff', async (c) => c.json(await executeWebAction(
   c, previewSourceDiffAction, { sourceId: c.req.param('sourceId') },
+  undefined, undefined, undefined, { clientIp: c.req.header('CF-Connecting-IP') ?? undefined },
 )))
 
 catalogRoutes.post('/sources/:sourceId/confirm-sync', async (c) => {
   const { previewId } = await readJson(c, z.object({ previewId: z.uuid() }))
-  return c.json(await executeWebAction(c, confirmCatalogSyncAction, { sourceId: c.req.param('sourceId'), previewId }))
+  return c.json(await executeWebAction(c, confirmCatalogSyncAction, { sourceId: c.req.param('sourceId'), previewId },
+    undefined, undefined, undefined, { clientIp: c.req.header('CF-Connecting-IP') ?? undefined }))
+})
+
+catalogRoutes.post('/sources/:sourceId/egress', async (c) => {
+  const { egress } = await readJson(c, z.object({ egress: sourceEgressSchema.nullable() }))
+  return c.json(await executeWebAction(c, updateCatalogSourceEgressAction, {
+    sourceId: c.req.param('sourceId'), egress,
+  }))
 })
 
 catalogRoutes.post('/sources/:sourceId/cancel-sync', async (c) => {
