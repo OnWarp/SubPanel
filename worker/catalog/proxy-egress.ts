@@ -1,5 +1,5 @@
 import { connect as socketsConnect } from 'cloudflare:sockets'
-import { resolveHostAddresses, verifyPublicDns } from './gateway.js'
+import { resolveHostAddresses, resolveVerifiedAddresses, verifyPublicDns } from './gateway.js'
 import { MAX_REMOTE_BYTES, parseIpv6, validateRemoteUrl } from './remote.js'
 import type { Node } from './schema.js'
 
@@ -12,6 +12,10 @@ import type { Node } from './schema.js'
 export const PROXY_EGRESS_PROTOCOLS: ReadonlySet<string> = new Set(['http', 'https', 'socks5'])
 export const PROXY_EGRESS_TIMEOUT_MS = 12_000
 export const MAX_PROXY_HEAD_BYTES = 64 * 1024
+// F05: bounds for the chunked-transfer parser — chunk header lines, the
+// trailer section, and the socket read buffer are all capped.
+export const MAX_CHUNK_LINE_BYTES = 8 * 1024
+export const MAX_CHUNK_TRAILER_BYTES = 64 * 1024
 // Bound the per-sync scan when matching the triggering client address to nodes.
 export const MAX_USER_EGRESS_CANDIDATES = 25
 
@@ -95,20 +99,27 @@ function withAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 // Buffered reader over a socket stream: readExactly consumes exactly count
-// bytes and keeps any overflow for the next read.
+// bytes and keeps any overflow for the next read. The buffer is bounded
+// (security fix F05): a peer cannot make the Worker accumulate unbounded
+// memory by streaming without the parser consuming it.
 class SocketReader {
   private buffered = new Uint8Array(0)
   private reader: ReadableStreamDefaultReader<Uint8Array>
   private signal: AbortSignal
+  private maxBuffered: number
 
-  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
+  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal, maxBuffered: number) {
     this.reader = reader
     this.signal = signal
+    this.maxBuffered = maxBuffered
   }
 
   async fill(): Promise<boolean> {
     const part = await withAbort(this.reader.read(), this.signal)
     if (part.done) return false
+    if (this.buffered.byteLength + part.value.byteLength > this.maxBuffered) {
+      throw new Error('Proxy response buffer limit exceeded')
+    }
     const next = new Uint8Array(this.buffered.byteLength + part.value.byteLength)
     next.set(this.buffered, 0)
     next.set(part.value, this.buffered.byteLength)
@@ -252,13 +263,21 @@ async function readHttpResponse(
     let size = 0
     for (;;) {
       const line = await readChunkLine(reader, decoder)
-      const chunkSize = Number.parseInt(line.split(';')[0], 16)
-      if (!Number.isFinite(chunkSize) || chunkSize < 0) throw new Error('Invalid chunk size')
-      if (chunkSize === 0) break
+      // F05: strict hex parse, and the remaining body budget is checked
+      // BEFORE the chunk bytes are read, so an oversized chunk is rejected
+      // without allocating or buffering it.
+      const hex = line.split(';')[0].trim()
+      if (!/^[0-9a-fA-F]{1,16}$/u.test(hex)) throw new Error('Invalid chunk size')
+      const chunkSize = Number.parseInt(hex, 16)
+      if (chunkSize === 0) {
+        await readChunkTrailer(reader, decoder)
+        break
+      }
+      if (size + chunkSize > maxBytes) throw new Error('Body too large')
       const chunk = await reader.readExactly(chunkSize)
-      await reader.readExactly(2) // CRLF after the chunk
+      const crlf = await reader.readExactly(2) // CRLF after the chunk
+      if (crlf[0] !== 0x0d || crlf[1] !== 0x0a) throw new Error('Invalid chunk terminator')
       size += chunk.byteLength
-      if (size > maxBytes) throw new Error('Body too large')
       chunks.push(chunk)
     }
     body = concatBytes(chunks)
@@ -299,16 +318,31 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
   return merged
 }
 
+// F05: chunk header lines are length-capped so a peer cannot stream an
+// endless "line" to grow the buffer.
 async function readChunkLine(reader: SocketReader, decoder: TextDecoder): Promise<string> {
   for (;;) {
     const text = decoder.decode(reader.peek())
     const lineEnd = text.indexOf('\r\n')
     if (lineEnd >= 0) {
+      if (lineEnd > MAX_CHUNK_LINE_BYTES) throw new Error('Chunk line too long')
       const line = text.slice(0, lineEnd)
       reader.consume(lineEnd + 2)
       return line
     }
+    if (reader.peek().byteLength > MAX_CHUNK_LINE_BYTES) throw new Error('Chunk line too long')
     if (!await reader.fill()) throw new Error('Proxy closed inside chunked body')
+  }
+}
+
+// F05: trailer fields after the last chunk are consumed with a byte cap.
+async function readChunkTrailer(reader: SocketReader, decoder: TextDecoder): Promise<void> {
+  let total = 0
+  for (;;) {
+    const line = await readChunkLine(reader, decoder)
+    total += line.length + 2
+    if (total > MAX_CHUNK_TRAILER_BYTES) throw new Error('Chunk trailer too large')
+    if (line === '') return
   }
 }
 
@@ -353,23 +387,34 @@ async function exchangeThroughProxy(
   node: Node,
   url: URL,
   requestHeaders: Headers,
-  options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes'>> & { signal: AbortSignal },
+  options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes' | 'fetcher'>> & { signal: AbortSignal },
 ): Promise<Response> {
   assertProxyServerAllowed(node)
   const secure = url.protocol === 'https:'
   // A TLS proxy node would need TLS inside TLS, which cloudflare:sockets
   // cannot do: startTls only upgrades a plaintext ('starttls') socket.
   if (secure && node.protocol === 'https') throw new Error('TLS-in-TLS proxy egress is unsupported')
+  // F04: bind the proxy socket to an address from the DoH-verified set instead
+  // of letting the runtime re-resolve the node hostname. A TLS ('https')
+  // proxy node keeps the hostname because its own certificate is validated
+  // against it; that residual boundary is documented in the report.
+  let connectHost = node.server
+  if (!isIpLiteral(node.server) && node.protocol !== 'https') {
+    const addresses = await resolveVerifiedAddresses(node.server, options.fetcher, options.signal)
+    if (addresses.length === 0) throw new Error('Proxy node has no verified public address')
+    connectHost = addresses[0]
+  }
   const socket = options.connect(
-    { hostname: node.server, port: node.port },
+    { hostname: connectHost, port: node.port },
     {
       secureTransport: secure ? 'starttls' : node.protocol === 'https' ? 'on' : 'off',
       allowHalfOpen: false,
     },
   )
+  const maxBuffered = options.maxBytes + MAX_PROXY_HEAD_BYTES + MAX_CHUNK_LINE_BYTES + MAX_CHUNK_TRAILER_BYTES
   let active = socket
   try {
-    let socketReader = new SocketReader(socket.readable.getReader(), options.signal)
+    let socketReader = new SocketReader(socket.readable.getReader(), options.signal, maxBuffered)
     let writer = socket.writable.getWriter()
     try {
       if (node.protocol === 'socks5') {
@@ -389,7 +434,7 @@ async function exchangeThroughProxy(
         // fails the handshake on mismatch. Redirects open a fresh tunnel and
         // repeat this upgrade per hop.
         active = socket.startTls({ expectedServerHostname: url.hostname.replace(/^\[|\]$/gu, '') })
-        socketReader = new SocketReader(active.readable.getReader(), options.signal)
+        socketReader = new SocketReader(active.readable.getReader(), options.signal, maxBuffered)
         writer = active.writable.getWriter()
       }
       // Proxy credentials never ride the tunneled https request: SOCKS5
@@ -433,7 +478,7 @@ export function createProxyEgressFetcher(node: Node, options: ProxyEgressOptions
       try {
         // Same per-hop DoH validation as the direct gateway path.
         await verifyPublicDns(url.hostname, fetcher, signal)
-        return await exchangeThroughProxy(node, url, request.headers, { connect: connectFn, maxBytes, signal })
+        return await exchangeThroughProxy(node, url, request.headers, { connect: connectFn, fetcher, maxBytes, signal })
       } catch {
         return new Response('Proxy egress fetch failed', { status: 502 })
       } finally {

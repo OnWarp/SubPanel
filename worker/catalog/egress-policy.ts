@@ -11,7 +11,13 @@ export function fetchRemoteTextWithPolicy(
   cancellation?: AbortSignal,
   limits?: FetchOptions[4],
 ) {
-  const egress = fetcher === fetch && (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true'
+  // F04: the egress policy switch is decoupled from the key-compatibility
+  // switch. EGRESS_POLICY_ENFORCE enables the origin allowlist independently;
+  // the legacy REQUIRE_WORKER_SECRETS path keeps its previous behavior so
+  // existing deployments are unchanged.
+  const enforced = (workerEnv.EGRESS_POLICY_ENFORCE as string | undefined) === 'true'
+    || (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true'
+  const egress = fetcher === fetch && enforced
     ? {
         origins: new Set(workerEnv.REMOTE_FETCH_ORIGINS?.split(',').map(origin => origin.trim()) ?? []),
         // The former REMOTE_FETCH_GATEWAY service binding is merged in-process;

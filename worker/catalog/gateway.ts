@@ -86,6 +86,14 @@ async function queryDns(name: string, type: 'A' | 'AAAA', fetcher: typeof fetch,
 }
 
 export async function verifyPublicDns(hostname: string, fetcher: typeof fetch, signal: AbortSignal) {
+  await resolveVerifiedAddresses(hostname, fetcher, signal)
+}
+
+// Same CNAME-chasing validation as verifyPublicDns, but returns the verified
+// public address set of the final name. Security fix F04: callers that open
+// a raw socket bind the connection to one of these addresses instead of
+// letting the runtime re-resolve the hostname independently.
+export async function resolveVerifiedAddresses(hostname: string, fetcher: typeof fetch, signal: AbortSignal): Promise<string[]> {
   let name = dnsName(hostname)
   const seen = new Set<string>()
   for (let depth = 0; depth <= MAX_ALIASES; depth++) {
@@ -96,19 +104,19 @@ export async function verifyPublicDns(hostname: string, fetcher: typeof fetch, s
       queryDns(name, 'AAAA', fetcher, signal),
     ])
     const aliases = new Set<string>()
-    let hasAddress = false
+    const addresses: string[] = []
     for (const record of answers.flat()) {
       if (record.type === 1 || record.type === 28) {
         if (typeof record.data !== 'string' || !isPublicAddress(record.type, record.data)) {
           throw new Error('DNS address blocked')
         }
-        if (dnsName(record.name) === name) hasAddress = true
+        if (dnsName(record.name) === name) addresses.push(record.data.toLowerCase())
       } else if (record.type === 5 && dnsName(record.name) === name) {
         aliases.add(dnsName(record.data))
       }
     }
-    if (aliases.size > 1 || (aliases.size && hasAddress)) throw new Error('Conflicting DNS answers')
-    if (!aliases.size && hasAddress) return
+    if (aliases.size > 1 || (aliases.size && addresses.length)) throw new Error('Conflicting DNS answers')
+    if (!aliases.size && addresses.length) return [...new Set(addresses)]
     const [alias] = aliases
     if (!alias) throw new Error('DNS address missing')
     name = alias
