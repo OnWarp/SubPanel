@@ -21,7 +21,11 @@ function dnsFetcher(handler: (name: string, type: string) => Array<{ name: strin
   })
 }
 
-const publicDns = dnsFetcher((name, type) => name === targetHost && type === 'A' ? [dnsRecord(targetHost, 1, '93.184.216.34')] : [])
+const publicDns = dnsFetcher((name, type) => {
+  if (name === targetHost && type === 'A') return [dnsRecord(targetHost, 1, '93.184.216.34')]
+  if (name === 'proxy.example.com' && type === 'A') return [dnsRecord('proxy.example.com', 1, '93.184.216.35')]
+  return []
+})
 
 function concat(chunks: Uint8Array[]): Uint8Array {
   const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0)
@@ -352,6 +356,7 @@ describe('remote fetch through proxy egress', () => {
     const dns = dnsFetcher((name, type) => {
       if (name === targetHost && type === 'A') return [dnsRecord(targetHost, 1, '93.184.216.34')]
       if (name === secondHost && type === 'A') return [dnsRecord(secondHost, 1, '93.184.216.35')]
+      if (name === 'proxy.example.com' && type === 'A') return [dnsRecord('proxy.example.com', 1, '93.184.216.36')]
       return []
     })
     const upgradedHostnames: string[] = []
@@ -494,5 +499,122 @@ describe('admin source egress endpoint', () => {
     expect(response.status).toBe(409)
     const anonymous = await setEgress('', 'src_1', { mode: 'user' })
     expect(anonymous.status).toBe(401)
+  })
+})
+
+describe('F04 proxy socket binds to the DoH-verified address', () => {
+  it('connects to the verified IP literal instead of re-resolving the node hostname', async () => {
+    const seen: Array<{ hostname: string; port: number }> = []
+    const connect: EgressConnect = (address) => {
+      seen.push(address)
+      return fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).includes('\r\n\r\n')) api.enqueue(httpHead('bound body'))
+      }).socket
+    }
+    const fetcher = createProxyEgressFetcher(proxyNode(), { fetcher: publicDns, connect })
+    const response = await fetcher.fetch(new Request(target))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('bound body')
+    expect(seen).toEqual([{ hostname: '93.184.216.35', port: 8080 }])
+  })
+
+  it('fails closed when the proxy node hostname has no verified public address', async () => {
+    const noNodeDns = dnsFetcher((name, type) => name === targetHost && type === 'A' ? [dnsRecord(targetHost, 1, '93.184.216.34')] : [])
+    const connectSpy = vi.fn(httpProxyConnect(fakeSocket(() => {})))
+    const fetcher = createProxyEgressFetcher(proxyNode(), { fetcher: noNodeDns, connect: connectSpy })
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
+    expect(connectSpy).not.toHaveBeenCalled()
+
+    const reservedNodeDns = dnsFetcher((name, type) => {
+      if (name === targetHost && type === 'A') return [dnsRecord(targetHost, 1, '93.184.216.34')]
+      if (name === 'proxy.example.com' && type === 'A') return [dnsRecord('proxy.example.com', 1, '10.1.2.3')]
+      return []
+    })
+    const reserved = createProxyEgressFetcher(proxyNode(), { fetcher: reservedNodeDns, connect: connectSpy })
+    expect((await reserved.fetch(new Request(target))).status).toBe(502)
+    expect(connectSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps the hostname connection for TLS proxy nodes (certificate validation needs it)', async () => {
+    const seen: Array<{ hostname: string; port: number }> = []
+    const connect: EgressConnect = (address) => {
+      seen.push(address)
+      return fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).includes('\r\n\r\n')) api.enqueue(httpHead('tls proxy body'))
+      }).socket
+    }
+    const fetcher = createProxyEgressFetcher(proxyNode({ protocol: 'https' }), { fetcher: publicDns, connect })
+    const response = await fetcher.fetch(new Request(target))
+    expect(response.status).toBe(200)
+    expect(seen).toEqual([{ hostname: 'proxy.example.com', port: 8080 }])
+  })
+})
+
+describe('F05 chunked transfer parsing bounds', () => {
+  const chunkedResponse = (body: string) => `HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n${body}`
+  const chunkedFetcher = (body: string, maxBytes = 1024) => createProxyEgressFetcher(proxyNode(), {
+    fetcher: publicDns,
+    connect: () => fakeSocket((data, api) => {
+      if (new TextDecoder().decode(data).includes('\r\n\r\n')) api.enqueue(new TextEncoder().encode(chunkedResponse(body)))
+    }).socket,
+    maxBytes,
+  })
+
+  it('rejects a chunk larger than the remaining budget before reading it', async () => {
+    // Chunk header claims 100 bytes with maxBytes=16: must fail without the body.
+    const fetcher = chunkedFetcher('64\r\n' + 'x'.repeat(100) + '\r\n0\r\n\r\n', 16)
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
+  })
+
+  it('rejects non-hex and overlong chunk-size lines', async () => {
+    expect((await chunkedFetcher('zz\r\nhello\r\n0\r\n\r\n').fetch(new Request(target))).status).toBe(502)
+    const hugeHex = 'f'.repeat(17)
+    expect((await chunkedFetcher(`${hugeHex}\r\nhello\r\n0\r\n\r\n`).fetch(new Request(target))).status).toBe(502)
+  })
+
+  it('rejects an overlong chunk header line without CRLF', async () => {
+    const fetcher = createProxyEgressFetcher(proxyNode(), {
+      fetcher: publicDns,
+      connect: () => fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).includes('\r\n\r\n')) {
+          api.enqueue(new TextEncoder().encode('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'))
+          api.enqueue(new TextEncoder().encode('5'.repeat(9 * 1024))) // no CRLF, exceeds line cap
+        }
+      }).socket,
+    })
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
+  })
+
+  it('rejects an oversized trailer section after the last chunk', async () => {
+    const trailer = 'x'.repeat(70 * 1024)
+    const fetcher = chunkedFetcher(`0\r\n${trailer}\r\n\r\n`)
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
+  })
+
+  it('rejects a malformed chunk terminator', async () => {
+    const fetcher = chunkedFetcher('5\r\nhelloXX0\r\n\r\n')
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
+  })
+
+  it('accepts a well-formed chunked body with trailers within caps', async () => {
+    const fetcher = chunkedFetcher('5;ext=1\r\nhello\r\n6\r\n world\r\n0\r\nX-Check: ok\r\n\r\n')
+    const response = await fetcher.fetch(new Request(target))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('hello world')
+  })
+
+  it('bounds the socket read buffer when the parser is not consuming', async () => {
+    const fetcher = createProxyEgressFetcher(proxyNode(), {
+      fetcher: publicDns,
+      maxBytes: 16,
+      connect: () => fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).includes('\r\n\r\n')) {
+          // No content-length and no chunked: EOF body larger than the buffer cap.
+          api.enqueue(new TextEncoder().encode('HTTP/1.1 200 OK\r\n\r\n'))
+          api.enqueue(new Uint8Array(64 * 1024 + 16 * 1024))
+        }
+      }).socket,
+    })
+    expect((await fetcher.fetch(new Request(target))).status).toBe(502)
   })
 })
