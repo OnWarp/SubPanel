@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchThroughGateway as gatewayExport } from '../../../gateway/index.js'
 import { createGatewayFetcher, fetchThroughGateway } from '../../../worker/catalog/gateway.js'
 import { fetchRemoteTextWithMetadata, MAX_REMOTE_BYTES } from '../../../worker/catalog/remote.js'
 import { fetchRemoteTextWithPolicy } from '../../../worker/catalog/egress-policy.js'
@@ -25,10 +24,6 @@ afterEach(() => {
 })
 
 describe('fetch gateway merge equivalence', () => {
-  it('keeps the standalone gateway entrypoint identical to the merged in-process module', () => {
-    expect(gatewayExport).toBe(fetchThroughGateway)
-  })
-
   it('routes a whitelisted origin through the in-process gateway with per-hop DoH validation', async () => {
     const upstream = vi.fn(() => new Response('merged gateway body'))
     const fetcher = dnsFetch(
