@@ -13,14 +13,23 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob: https://www.gravatar.com https://api.dicebear.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://*/api/system/instance https://*/.well-known/subpanel-verify",
 } as const
 
-// The SPA shell served by the Worker for the home routes needs
-// 'unsafe-inline' in script-src so the Vite dev preamble (an inline
-// module script) can run. The production build has no inline scripts,
-// so this is inert there. Other responses keep the strict CSP.
-export const SHELL_CONTENT_SECURITY_POLICY = SECURITY_HEADERS['Content-Security-Policy'].replace(
-  "script-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-)
+// F14: the SPA shell gets a strict CSP in production (the built document has
+// no inline scripts). Only when the served HTML actually contains the Vite
+// dev preamble (an inline module script, development mode) is that exact
+// script allowed via its SHA-256 hash — the same implementation the share
+// fallback page already uses. 'unsafe-inline' is never emitted.
+const DEV_PREAMBLE_PATTERN = /<script type="module">([\s\S]*?injectIntoGlobalHook[\s\S]*?)<\/script>/u
+
+export async function shellContentSecurityPolicy(html: string): Promise<string> {
+  const strict = SECURITY_HEADERS['Content-Security-Policy']
+  const preamble = html.match(DEV_PREAMBLE_PATTERN)
+  if (!preamble) return strict
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(preamble[1])))
+  let binary = ''
+  for (const byte of digest) binary += String.fromCharCode(byte)
+  const hash = btoa(binary)
+  return strict.replace("script-src 'self'", `script-src 'self' 'sha256-${hash}'`)
+}
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   try {

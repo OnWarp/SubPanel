@@ -16,7 +16,7 @@ import { publicAccountRoutes } from './accounts/public-routes.js'
 import { adminRegistrationRoutes, registrationRoutes } from './accounts/registration-routes.js'
 import { catalogRoutes } from './catalog/routes.js'
 import { ApiError } from './platform/api-error.js'
-import { noStore, originGuard, securityHeaders, SHELL_CONTENT_SECURITY_POLICY } from './platform/http.js'
+import { noStore, originGuard, securityHeaders, shellContentSecurityPolicy } from './platform/http.js'
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
@@ -165,15 +165,17 @@ app.notFound(async (c) => {
     if (shell.ok) {
       const headers = new Headers(shell.headers)
       // The Worker supplies CSP for this document, including the browser domain probe.
-      // Set it explicitly: the global securityHeaders middleware only adds
-      // a CSP when the response has none, so deleting it here would let the
-      // strict script-src 'self' come back and block the Vite dev preamble.
-      headers.set('Content-Security-Policy', SHELL_CONTENT_SECURITY_POLICY)
+      // F14: set it explicitly from the served HTML — strict script-src 'self' for the
+      // production build, a hash allowance only for the Vite dev preamble. The global
+      // securityHeaders middleware only adds a CSP when the response has none.
+      const html = await shell.text()
+      headers.set('Content-Security-Policy', await shellContentSecurityPolicy(html))
       const publicAuthPage = /^\/(login|register)\/?$/u.test(pathname)
       const isIndexable = publicAuthPage && (await new PublicSiteConfigService(c.env.DB).get()).indexingEnabled
       headers.set('X-Robots-Tag', isIndexable ? 'index' : 'noindex')
       if (publicAuthPage) headers.set('Cache-Control', 'no-cache')
-      return new Response(shell.body, { status: shell.status, headers })
+      headers.delete('content-length')
+      return new Response(html, { status: shell.status, headers })
     }
   }
   return c.json({ error: { code: 'NOT_FOUND', message: '请求的资源不存在' } }, 404)
