@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { apiError } from '../platform/api-error.js'
 import { changeUsernameAllowedSql, changeUsernameKey } from './permissions.js'
+import { hasOtherActiveAdmin } from './user-mutations.js'
 
 export const displayNameSchema = z.string().trim().max(80).transform(value => value || null).nullable()
 export const adminNoteSchema = z.string().trim().max(2000).transform(value => value || null).nullable()
@@ -29,7 +30,7 @@ export async function updateD1Profile(
   db: D1Database, userId: string, actorId: string, input: ProfileUpdate, selfService = false,
 ) {
   const now = new Date().toISOString()
-  const guardParams: string[] = [userId]
+  const guardParams: (string | number | null)[] = [userId]
   let guard = 'id=? AND deleted_at IS NULL'
   if (selfService) {
     guard += ' AND enabled=1'
@@ -37,6 +38,22 @@ export async function updateD1Profile(
       guard += ` AND ${changeUsernameAllowedSql}`
       guardParams.push(userId, changeUsernameKey)
     }
+  }
+  // F02: when the write can demote or disable an administrator, the last
+  // active administrator (role='admin' AND enabled=1 AND deleted_at IS NULL)
+  // is protected inside this same UPDATE statement, so a concurrent
+  // disposal of the other admin cannot slip past a read-before-check.
+  const writesStatus = input.enabled !== undefined || input.role !== undefined
+  if (writesStatus) {
+    guard += ` AND NOT (
+      role = 'admin'
+      AND (COALESCE(?, enabled) = 0 OR COALESCE(?, role) = 'user')
+      AND NOT EXISTS (
+        SELECT 1 FROM users other
+        WHERE other.id <> users.id AND other.role = 'admin' AND other.enabled = 1 AND other.deleted_at IS NULL
+      )
+    )`
+    guardParams.push(input.enabled === undefined ? null : Number(input.enabled), input.role ?? null)
   }
 
   const assignments = ['updated_at=?']
@@ -90,6 +107,14 @@ export async function updateD1Profile(
   if (!results[updateIndex].meta.changes) {
     if (selfService && input.username !== undefined) {
       throw apiError(403, 'USERNAME_CHANGE_FORBIDDEN', '没有修改用户名的权限')
+    }
+    if (writesStatus) {
+      const target = await db.prepare('SELECT role, deleted_at FROM users WHERE id=?').bind(userId)
+        .first<{ role: string, deleted_at: string | null }>()
+      if (target && target.role === 'admin' && target.deleted_at === null
+        && (input.role === 'user' || input.enabled === false) && !await hasOtherActiveAdmin(db, userId)) {
+        throw apiError(409, 'LAST_ADMIN', '不能停用或降级最后一个管理员')
+      }
     }
     throw apiError(409, 'PROFILE_UNAVAILABLE', '用户资料暂不可修改')
   }
