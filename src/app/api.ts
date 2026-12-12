@@ -262,18 +262,17 @@ export function errorMessage(cause: unknown, fallback: string) {
 }
 
 const subscriptionRoutes = [
-  '/api/admin/subscriptions', '/api/admin/delivery', '/api/admin/entitlements',
-  '/api/account/subscriptions', '/api/account/delivery', '/api/subscriptions', '/api/user/subscriptions',
+  '/api/admin/subscriptions', '/api/account/subscriptions',
 ]
 const shareRoutes = ['/api/admin/shares', '/api/shares']
 const subscriptionTemplatesPath = '/api/admin/system/subscription-templates'
 const subscriptionFamilies = [
   ...subscriptionRoutes, ...shareRoutes, subscriptionTemplatesPath,
-  '/api/account/entitlement', '/api/user/nodes', '/api/admin/users',
+  '/api/user/nodes', '/api/admin/users',
 ]
 const writeFamilies: Array<[string[], string[]]> = [
   [['/api/admin/catalog'], ['/api/admin/catalog', ...subscriptionFamilies]],
-  [['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes'], ['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes', '/api/account/plans', ...subscriptionFamilies]],
+  [['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes'], ['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes', ...subscriptionFamilies]],
   // A redemption creates a new instance the user must see everywhere at once:
   // the overview counts, the plan list, each plan detail, the subscription
   // page and the node list.

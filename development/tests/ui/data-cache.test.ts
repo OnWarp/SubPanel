@@ -87,9 +87,8 @@ describe('frontend response cache', () => {
     '/api/bootstrap', '/api/account', '/api/account/profile', '/api/login', '/api/setup',
     '/api/register/config', '/api/register/send-code', '/api/password/forgot', '/api/password/reset',
     '/api/invites/token', '/api/admin/invites', '/api/admin/invitations',
-    '/api/admin/subscriptions?page=2', '/api/admin/delivery', '/api/admin/delivery/subscriptions',
-    '/api/account/subscriptions', '/api/account/delivery', '/api/account/delivery/subscriptions',
-    '/api/subscriptions', '/api/user/subscriptions', '/api/me/plans/instance-id',
+    '/api/admin/subscriptions?page=2', '/api/account/subscriptions',
+    '/api/me/plans/instance-id',
     '/api/shares/token/meta', '/api/shares/token/verify', '/api/shares/token/export?type=link',
     '/api/s/token', '/s/token', '/sub/token', '/sub/token/mihomo',
   ])('bypasses the cache for %s', async (url) => {

@@ -19,9 +19,7 @@ const excludedPaths = [
   '/api/admin/system/notifications', '/api/admin/system/user-navigation', '/api/admin/system/user-settings', '/api/user/navigation', '/api/user/settings',
   '/api/admin/overview', '/api/admin/catalog/refresh-jobs',
   '/api/admin/invites', '/api/admin/invitations',
-  '/api/admin/subscriptions', '/api/admin/delivery', '/api/admin/delivery/subscriptions',
-  '/api/account/subscriptions', '/api/account/delivery', '/api/account/delivery/subscriptions',
-  '/api/subscriptions', '/api/user/subscriptions',
+  '/api/admin/subscriptions', '/api/account/subscriptions',
   '/api/me/plans', '/api/me/home-shortcuts', '/api/admin/system/home-shortcuts',
   // Permission-gated content is displayed only after a fresh server decision.
   '/api/kb', '/api/apps',

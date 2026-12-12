@@ -129,11 +129,7 @@ describe('navigation ownership and route compatibility', () => {
   })
   it.each([
     ['/system', '/system/registration'],
-    ['/delivery/subscriptions', '/users'],
-    ['/delivery/subscriptions/old', '/users'],
     ['/delivery/templates', '/plans'],
-    ['/delivery/conversions', '/plans'],
-    ['/redeem-codes', '/delivery/redemptions'],
     ['/system?section=admin-mail&keep=1', '/system/mail?keep=1'],
     ['/system?tab=domain&subscription=sub_1', '/system/distribution?subscription=sub_1'],
     ['/system#share', '/system/distribution'],
