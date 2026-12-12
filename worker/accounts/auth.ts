@@ -3,7 +3,7 @@ import type { AppEnv, Principal } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
 import { findAccountUserById } from './repository.js'
-import { readSessionCookie, verifySessionToken } from './session.js'
+import { readSessionCookie, sessionRevoked, verifySessionToken } from './session.js'
 import type { User } from './schema.js'
 
 export async function resolveSessionUser(c: Context<AppEnv>): Promise<User | null> {
@@ -19,6 +19,9 @@ export async function resolveSessionUser(c: Context<AppEnv>): Promise<User | nul
   const user = await findAccountUserById(c.env, payload.subject)
   if (!user || !user.enabled || user.deletedAt) return null
   if (user.role !== payload.role || user.sessionVersion !== payload.sessionVersion) return null
+  // F13: a session id revoked server-side (single-device logout) is dead even
+  // while the HMAC signature and the account-level version are still valid.
+  if (payload.sid && await sessionRevoked(c.env.DB, payload.sid)) return null
   return user
 }
 

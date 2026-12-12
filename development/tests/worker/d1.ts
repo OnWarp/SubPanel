@@ -8,6 +8,7 @@ import policyPrioritySql from '../../../migrations/0064_notification_policy_prio
 import notificationCenterP4Sql from '../../../migrations/0065_notification_center_p4.sql?raw'
 import adminEventsRequiredSql from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
 import sourceEgressSql from '../../../migrations/0067_catalog_source_egress.sql?raw'
+import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -127,6 +128,7 @@ export const D1_TABLES = [
   'redemption_batches',
   'redemption_codes',
   'redemption_records',
+  'revoked_sessions',
   'shares',
   'sources',
   'subscription_creation',
@@ -454,6 +456,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0065_notification_center_p4.sql', queries: splitSqlStatements(notificationCenterP4Sql) },
     { name: '0066_notification_policy_admin_events_required.sql', queries: splitSqlStatements(adminEventsRequiredSql) },
     { name: '0067_catalog_source_egress.sql', queries: splitSqlStatements(sourceEgressSql) },
+    { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
   ])
 }
 
