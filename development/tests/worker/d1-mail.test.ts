@@ -14,7 +14,8 @@ import {
   verifyVerificationCode,
 } from '../../../worker/accounts/email-verification'
 import { hashPassword } from '../../../worker/accounts/password'
-import { readAccounts, writeAccounts } from '../../../worker/accounts/repository'
+import { readAccounts } from '../../../worker/accounts/repository'
+import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migration/accounts'
 import type { AccountUser } from '../../../worker/accounts/schema'
 import { setUserEmail } from '../../../worker/accounts/d1-repository'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'

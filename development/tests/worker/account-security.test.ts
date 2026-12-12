@@ -1,21 +1,19 @@
-import { applyMigrations } from './d1'
-import { createFixtureAccount } from './helpers'
+import { createFixtureAccount, setupContractedPlansAdmin } from './helpers'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ADMIN_PASSWORD,
   jsonRequest,
   login,
-  resetData,
-  setupAdmin,
   TEST_ORIGIN,
   withCookie,
 } from './helpers'
 
 beforeEach(async () => {
-  await applyMigrations()
-  await resetData()
-  await setupAdmin()
+  // Account mutations (password change/reset) are single-row D1 updates since
+  // the F01 security fix; the contracted fixture runs the same D1 mode as
+  // production, with the full schema the admin user list joins against.
+  await setupContractedPlansAdmin()
 })
 
 describe('account security', () => {

@@ -3,7 +3,8 @@ import { bindFixtureTemplate, setupContractedPlansAdmin } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../../worker/accounts/password'
-import { readAccounts, writeAccounts } from '../../../worker/accounts/repository'
+import { readAccounts } from '../../../worker/accounts/repository'
+import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migration/accounts'
 import type { AccountUser } from '../../../worker/accounts/schema'
 import {
   ACCOUNTS_D1_READY_KEY,
@@ -517,49 +518,23 @@ describe('KV account fallback', () => {
     await setupAdmin()
   })
 
-  it('soft delete, restore and purge behave the same on the KV snapshot', async () => {
+  it('account mutations refuse cleanly on the KV snapshot instead of whole-snapshot writes (F01)', async () => {
     const admin = await login()
     const ivan = await createAccountUser('ivan', 'ivan password 12')
-    const kvTokenHash = 'Q'.repeat(43)
-    await writeDeliveryKv(env.DATA, {
-      schemaVersion: 1,
-      revision: 0,
-      updatedAt: NOW,
-      nextSubscriptionId: 42,
-      subscriptions: [{
-        id: 'sub_41',
-        userId: ivan.id,
-        name: 'Ivan KV sub',
-        groupIds: [],
-        tokenHash: kvTokenHash,
-        tokenPrefix: 'KvPrefx2',
-        encryptedToken: { version: 1, algorithm: 'AES-GCM', iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'A'.repeat(24) },
-        enabled: true,
-        defaultClient: 'mihomo',
-        revision: 1,
-        startsAt: null,
-        expiresAt: null,
-        createdAt: NOW,
-        updatedAt: NOW,
-      }],
-    }, NOW)
-    await env.DATA.put(`compiled:${kvTokenHash}:mihomo`, 'compiled-body')
 
-    const listed = await listUsers(admin)
-    expect(listed.body.users.find((user) => user.username === 'ivan')!.subscriptionCount).toBe(0)
+    // User-reachable account mutations are single-row D1 updates; the legacy
+    // KV snapshot mode has no conditional write, so these refuse with 409.
+    expect((await deleteCall(admin, `/api/admin/users/${ivan.id}`)).status).toBe(409)
+    expect((await adminCall(admin, `/api/admin/users/${ivan.id}/restore`, jsonRequest({}))).status).toBe(409)
+    expect((await adminCall(admin, `/api/admin/users/${ivan.id}/purge`, jsonRequest({}))).status).toBe(409)
+    const patch = await adminCall(admin, `/api/admin/users/${ivan.id}`, jsonRequest({ enabled: false }, { method: 'PATCH' }))
+    expect(patch.status).toBe(409)
+    expect((await patch.json() as { error: { code: string } }).error.code).toBe('ACCOUNTS_MIGRATION_REQUIRED')
 
-    expect((await deleteCall(admin, `/api/admin/users/${ivan.id}`)).status).toBe(200)
+    // The KV snapshot is untouched: ivan stays active and can log in.
     const loginResponse = await fetchApi('/api/login', jsonRequest({ username: 'ivan', password: 'ivan password 12' }))
-    expect(loginResponse.status).toBe(401)
-    const trash = await listUsers(admin, '?deleted=only')
-    expect(trash.body.users.map((user) => user.username)).toEqual(['ivan'])
-
-    const purged = await adminCall(admin, `/api/admin/users/${ivan.id}/purge`, jsonRequest({}))
-    expect(purged.status).toBe(200)
-    const delivery = await readDeliveryKv(env.DATA)
-    expect(delivery.subscriptions).toHaveLength(0)
-    expect(await env.DATA.get(`compiled:${kvTokenHash}:mihomo`)).toBeNull()
-    const after = await listUsers(admin, '?deleted=all')
-    expect(after.body.users.some((user) => user.username === 'ivan')).toBe(false)
+    expect(loginResponse.status).toBe(200)
+    const listed = await listUsers(admin)
+    expect(listed.body.users.find((user) => user.username === 'ivan')!.enabled).toBe(true)
   })
 })
