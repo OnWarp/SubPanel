@@ -2,13 +2,14 @@ import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, versionInput } from './admin-input.js'
-import { definitionUsersResult, planDefinitionResult, planInstanceResult } from './admin-result.js'
+import { definitionUsersResult, pageMetaResult, planDefinitionResult, planInstanceResult } from './admin-result.js'
 import { listDefinitionUsers } from './definition-users.js'
 import { assignmentPreview, listAssignmentVersions, previewAssignment } from './assignments.js'
 import { assignmentInput } from './assignment-input.js'
 import type { UserPlanRow } from './repository.js'
 import { previewInput, previewResult, previewSavedDefinition } from './definition-preview.js'
-import { assignPlan, definitionDetail, listDefinitions, mutateInstance, previewDefinitionGroups, requireInBatch, updateDefinition } from './service.js'
+import { assignPlan, countDefinitions, definitionDetail, listDefinitions, mutateInstance, previewDefinitionGroups, requireInBatch, updateDefinition } from './service.js'
+import { pageMeta } from '../../shared/pagination.js'
 
 const assignmentResult = z.strictObject({
   assignmentId: z.string(),
@@ -149,15 +150,16 @@ function requireGlobalScope(userScope: 'all' | readonly string[]) {
 export const listPlanDefinitions = defineAdminAction({
   id: 'plan_definitions_list',
   title: '列出套餐定义',
-  description: '按状态、搜索词及分页参数读取套餐定义，包含节点组和使用统计',
+  description: '按状态、搜索词及分页参数读取套餐定义，包含节点组、使用统计及总数',
   permission: 'plan_definitions.list',
   risk: 'read',
   retry: 'safe',
   input: z.strictObject(definitionFilters.shape),
-  output: z.strictObject({ plans: z.array(planDefinitionResult) }),
+  output: z.strictObject({ plans: z.array(planDefinitionResult), ...pageMetaResult.shape }),
   async handler({ env, userScope }, page) {
     requireGlobalScope(userScope)
-    return { plans: await listDefinitions(env.DB, page) }
+    const [plans, total] = await Promise.all([listDefinitions(env.DB, page), countDefinitions(env.DB, page)])
+    return { plans, ...pageMeta(page, total, plans.length) }
   },
 })
 
@@ -183,7 +185,7 @@ export const readPlanDefinition = defineAdminAction({
 export const listPlanDefinitionUsers = defineAdminAction({
   id: 'plan_definitions_users_list',
   title: '列出套餐关联用户',
-  description: '按状态、搜索词及分页参数读取指定套餐的实例及用户名',
+  description: '按状态、搜索词及分页参数读取指定套餐的实例及用户名，返回总数与是否还有更多',
   permission: 'plan_definitions.users',
   risk: 'read',
   retry: 'safe',

@@ -288,17 +288,29 @@ function insertGroups(db: D1Database, id: string, groupIds: string[]) {
     .bind(id, JSON.stringify([...new Set(groupIds)]))
 }
 
+// Definition search/status predicate shared by the list and count queries.
+const definitionFilters = `WHERE (? IS NULL OR instr(lower(name), lower(?))>0 OR instr(lower(description), lower(?))>0
+      OR instr(lower(coalesce(remark, '')), lower(?))>0)
+    AND (? IS NULL OR ?=CASE WHEN archived_at IS NOT NULL THEN 'archived'
+      WHEN enabled=1 THEN 'enabled' ELSE 'disabled' END)`
+
 export async function listDefinitions(db: D1Database, page: { limit: number; offset: number; search?: string;
   status?: 'enabled' | 'disabled' | 'archived' }) {
   const search = page.search ? page.search : null
   const status = page.status ?? null
   const rows = await db.prepare(`SELECT * FROM plan_definitions
-    WHERE (? IS NULL OR instr(lower(name), lower(?))>0 OR instr(lower(description), lower(?))>0
-      OR instr(lower(coalesce(remark, '')), lower(?))>0)
-    AND (? IS NULL OR ?=CASE WHEN archived_at IS NOT NULL THEN 'archived'
-      WHEN enabled=1 THEN 'enabled' ELSE 'disabled' END)
+    ${definitionFilters}
     ORDER BY id LIMIT ? OFFSET ?`).bind(search, search, search, search, status, status, page.limit, page.offset).all<PlanDefinitionRow>()
   return describeDefinitions(db, rows.results)
+}
+
+export async function countDefinitions(db: D1Database, page: { search?: string;
+  status?: 'enabled' | 'disabled' | 'archived' }) {
+  const search = page.search ? page.search : null
+  const status = page.status ?? null
+  const row = await db.prepare(`SELECT count(*) AS count FROM plan_definitions ${definitionFilters}`)
+    .bind(search, search, search, search, status, status).first<number>('count')
+  return row ?? 0
 }
 
 async function validateGroups(db: D1Database, ids: string[]) {

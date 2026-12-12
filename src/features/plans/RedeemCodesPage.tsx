@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
+import { pageCountOf, type PageMeta } from '../../../shared/pagination'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { CopyButton } from '../../ui/CopyButton'
@@ -21,7 +22,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import {
-  DAY_SECONDS, errorText, formatInstant, formatStamp, pageCountFor, redeemDuration, redeemStatus, redeemStatusLabel,
+  DAY_SECONDS, errorText, formatInstant, formatStamp, redeemDuration, redeemStatus, redeemStatusLabel,
   type CodeRedemption, type PlanDefinition, type RedeemCode, type RedeemPurpose, type RedeemStatus,
 } from './model'
 
@@ -51,6 +52,7 @@ export function RedeemCodesPage() {
   const [status, setStatus] = useState<'all' | RedeemStatus>('all')
   const [page, setPage] = useState(1)
   const [codes, setCodes] = useState<RedeemCode[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -67,6 +69,8 @@ export function RedeemCodesPage() {
   const [busy, setBusy] = useState(false)
   const [detail, setDetail] = useState<RedeemCode | null>(null)
   const [redemptions, setRedemptions] = useState<CodeRedemption[]>([])
+  const [redemptionPage, setRedemptionPage] = useState(1)
+  const [redemptionTotal, setRedemptionTotal] = useState(0)
   const [disablingBatch, setDisablingBatch] = useState<string | null>(null)
   const [removing, setRemoving] = useState<RedeemCode | null>(null)
 
@@ -78,8 +82,8 @@ export function RedeemCodesPage() {
       if (purposeFilter !== 'all') params.set('purpose', purposeFilter)
       if (status !== 'all') params.set('status', status)
       setLoading(true)
-      void api<{ codes: RedeemCode[] }>(`/api/admin/redeem-codes?${params}`, { signal: controller.signal })
-        .then((result) => { if (!controller.signal.aborted) { setCodes(result.codes); setError('') } })
+      void api<{ codes: RedeemCode[] } & PageMeta>(`/api/admin/redeem-codes?${params}`, { signal: controller.signal })
+        .then((result) => { if (!controller.signal.aborted) { setCodes(result.codes); setTotal(result.total); setError('') } })
         .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载兑换码失败')) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
@@ -167,7 +171,8 @@ export function RedeemCodesPage() {
       const response = await api<{ archived?: boolean } | null>(`/api/admin/redeem-codes/${encodeURIComponent(removing.id)}`, { method: 'DELETE' })
       toast.notify(response && typeof response === 'object' && response.archived ? '已停用并保留记录' : '兑换码已删除')
       setRemoving(null)
-      reload()
+      if (codes.length === 1 && page > 1) setPage(page - 1)
+      else reload()
     } catch (cause) {
       toast.notifyError(errorText(cause, '删除兑换码失败'))
     } finally {
@@ -193,10 +198,19 @@ export function RedeemCodesPage() {
   const openDetail = (code: RedeemCode) => {
     setDetail(code)
     setRedemptions([])
-    void api<{ redemptions: CodeRedemption[] }>(`/api/admin/redeem-codes/${encodeURIComponent(code.id)}/redemptions?limit=50`)
-      .then((result) => setRedemptions(result.redemptions))
-      .catch((cause) => toast.notifyError(errorText(cause, '加载兑换记录失败')))
+    setRedemptionPage(1)
+    setRedemptionTotal(0)
   }
+
+  useEffect(() => {
+    if (!detail) return
+    const controller = new AbortController()
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((redemptionPage - 1) * PAGE_SIZE) })
+    void api<{ redemptions: CodeRedemption[] } & PageMeta>(`/api/admin/redeem-codes/${encodeURIComponent(detail.id)}/redemptions?${params}`, { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) { setRedemptions(result.redemptions); setRedemptionTotal(result.total) } })
+      .catch((cause) => { if (!controller.signal.aborted) toast.notifyError(errorText(cause, '加载兑换记录失败')) })
+    return () => controller.abort()
+  }, [detail, redemptionPage, toast])
 
   const revokeGrant = async () => {
     if (!revocation || !revokeReason.trim()) return
@@ -256,8 +270,8 @@ export function RedeemCodesPage() {
           rowKey={(code) => code.id}
           loadingLabel={loading ? '正在加载兑换码' : undefined}
           empty="暂无兑换码"
-          summary={!loading ? `本页 ${codes.length} 个兑换码` : undefined}
-          pagination={!loading ? { compact: true, page, pageCount: pageCountFor(page, codes.length, PAGE_SIZE), onPageChange: setPage } : undefined}
+          summary={!loading ? `共 ${total} 个兑换码` : undefined}
+          pagination={!loading ? { compact: true, page, pageCount: pageCountOf(total, PAGE_SIZE), onPageChange: setPage } : undefined}
           rowActions={(code) => (
             <RowActions label={`${code.masked} 的操作`} actions={[
               { label: '兑换记录', disabled: busy, onClick: () => openDetail(code) },
@@ -339,6 +353,8 @@ export function RedeemCodesPage() {
           rows={redemptions}
           rowKey={(row) => row.id}
           empty="暂无兑换记录"
+          summary={`共 ${redemptionTotal} 条记录`}
+          pagination={{ compact: true, page: redemptionPage, pageCount: pageCountOf(redemptionTotal, PAGE_SIZE), onPageChange: setRedemptionPage }}
           columns={[
             { key: 'user', header: '用户', render: (row) => row.username ? <Link to={`/users/${encodeURIComponent(row.userId)}?tab=subscription`}>{row.username}</Link> : row.userId },
             { key: 'plan', header: '套餐', render: (row) => row.planName || '—' },

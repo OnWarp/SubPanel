@@ -25,6 +25,7 @@ export default defineConfig({
             'development/tests/controls/design-v2-p2.test.tsx',
             'development/tests/ui/hint-tip-position.test.ts',
             'development/tests/ui/page-patterns.test.tsx',
+            'development/tests/ui/pagination.test.ts',
             'development/tests/ui/review-pr4.test.tsx',
             'development/tests/ui/users-page.test.tsx',
             'development/tests/ui/design-tokens.test.ts',

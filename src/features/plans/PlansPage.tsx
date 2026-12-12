@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
+import type { PageMeta } from '../../../shared/pagination'
+import { pageCountOf } from '../../../shared/pagination'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Button } from '../../ui/Button'
@@ -24,8 +26,8 @@ import { AssignPlanDialog } from './AssignPlanDialog'
 import { PlanEditor } from './PlanEditor'
 import './plans.css'
 import {
-  errorText, formatDuration, formatInstant, groupSummary, instanceStatus, instanceStatusLabel, pageCountFor,
-  planDeletion, planStatusLabel, sourceLabel, type PlanDefinition, type PlanInstance, type PlanStatus,
+  errorText, formatDuration, formatInstant, groupSummary, instanceStatus, instanceStatusLabel,
+  planDeletion, planStatusLabel, sourceLabel, type InstanceStatus, type PlanDefinition, type PlanInstance, type PlanStatus,
 } from './model'
 
 const PAGE_SIZE = 50
@@ -52,6 +54,7 @@ export function PlansPage() {
   const [status, setStatus] = useState<'all' | PlanStatus>('all')
   const [page, setPage] = useState(1)
   const [plans, setPlans] = useState<PlanDefinition[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -67,10 +70,11 @@ export function PlansPage() {
       if (query.trim()) params.set('search', query.trim())
       if (status !== 'all') params.set('status', status)
       setLoading(true)
-      void api<{ plans: PlanDefinition[] }>(`/api/admin/plans?${params}`, { signal: controller.signal })
+      void api<{ plans: PlanDefinition[] } & PageMeta>(`/api/admin/plans?${params}`, { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
           setPlans(result.plans)
+          setTotal(result.total)
           setError('')
         })
         .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
@@ -136,8 +140,8 @@ export function PlansPage() {
           rowKey={(plan) => plan.id}
           loadingLabel={loading ? '正在加载套餐' : undefined}
           empty="暂无匹配套餐"
-          summary={!loading ? `本页 ${plans.length} 个套餐` : undefined}
-          pagination={!loading ? { compact: true, page, pageCount: pageCountFor(page, plans.length, PAGE_SIZE), onPageChange: setPage } : undefined}
+          summary={!loading ? `共 ${total} 个套餐` : undefined}
+          pagination={!loading ? { compact: true, page, pageCount: pageCountOf(total, PAGE_SIZE), onPageChange: setPage } : undefined}
           rowActions={(plan) => {
             const deletion = planDeletion(plan)
             return <RowActions label={`${plan.name} 的操作`} actions={[
@@ -194,6 +198,10 @@ function PlanDetail({ id }: { id: string }) {
   const tab = params.get('tab') === 'groups' ? 'groups' : params.get('tab') === 'instances' ? 'instances' : 'overview'
   const [plan, setPlan] = useState<PlanDefinition | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
+  const [instanceTotal, setInstanceTotal] = useState(0)
+  const [instancePage, setInstancePage] = useState(1)
+  const [instanceQuery, setInstanceQuery] = useState('')
+  const [instanceStatusFilter, setInstanceStatusFilter] = useState<'all' | InstanceStatus>('all')
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -217,11 +225,28 @@ function PlanDetail({ id }: { id: string }) {
   useEffect(() => {
     if (tab !== 'instances') return
     const controller = new AbortController()
-    void api<{ instances: PlanInstance[] }>(`/api/admin/plans/${encodeURIComponent(id)}/users?limit=50`, { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setInstances(result.instances) })
-      .catch((cause) => { if (!controller.signal.aborted) toast.notifyError(errorText(cause, '加载实例失败')) })
-    return () => controller.abort()
-  }, [id, revision, tab, toast])
+    const timer = window.setTimeout(() => {
+      const pageParams = new URLSearchParams({
+        limit: String(PAGE_SIZE), offset: String((instancePage - 1) * PAGE_SIZE),
+      })
+      if (instanceQuery.trim()) pageParams.set('search', instanceQuery.trim())
+      if (instanceStatusFilter !== 'all') pageParams.set('status', instanceStatusFilter)
+      void api<{ instances: PlanInstance[] } & PageMeta>(`/api/admin/plans/${encodeURIComponent(id)}/users?${pageParams}`, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return
+          setInstances(result.instances)
+          setInstanceTotal(result.total)
+        })
+        .catch((cause) => { if (!controller.signal.aborted) toast.notifyError(errorText(cause, '加载实例失败')) })
+    }, 200)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [id, revision, tab, instancePage, instanceQuery, instanceStatusFilter, toast])
+
+  // Filters reduce the total: step back when the current page no longer exists.
+  useEffect(() => {
+    const pageCount = pageCountOf(instanceTotal, PAGE_SIZE)
+    if (instancePage > pageCount) setInstancePage(pageCount)
+  }, [instanceTotal, instancePage])
 
   const activeTo = tabs[tab === 'groups' ? 1 : tab === 'instances' ? 2 : 0].to
   return (
@@ -256,10 +281,27 @@ function PlanDetail({ id }: { id: string }) {
           ) : tab === 'instances' ? (
             <>
               <BatchAssignment planId={id} onAssigned={refreshAssignments} />
+              <FilterBar onReset={instanceQuery || instanceStatusFilter !== 'all' ? () => { setInstanceQuery(''); setInstanceStatusFilter('all'); setInstancePage(1) } : undefined}>
+                <SearchInput label="搜索用户" placeholder="搜索用户 ID 或备注" value={instanceQuery} onChange={(value) => { setInstanceQuery(value); setInstancePage(1) }} />
+                <label className="filter-field">
+                  <span>状态</span>
+                  <FormSelect aria-label="实例状态" value={instanceStatusFilter} onChange={(event) => { setInstanceStatusFilter(event.currentTarget.value as typeof instanceStatusFilter); setInstancePage(1) }}>
+                    <option value="all">全部状态</option>
+                    <option value="pending">未生效</option>
+                    <option value="active">有效</option>
+                    <option value="paused">已暂停</option>
+                    <option value="expired">已过期</option>
+                    <option value="revoked">已撤销</option>
+                    <option value="plan_disabled">套餐停用</option>
+                  </FormSelect>
+                </label>
+              </FilterBar>
               <DataTable
                 rows={instances}
                 rowKey={(row) => row.id}
                 empty="暂无分配"
+                summary={`共 ${instanceTotal} 个实例`}
+                pagination={{ compact: true, page: instancePage, pageCount: pageCountOf(instanceTotal, PAGE_SIZE), onPageChange: setInstancePage }}
                 columns={[
                   { key: 'user', header: '用户', render: (row) => <Link to={`/users/${encodeURIComponent(row.user_id)}?tab=subscription`}>{row.username || row.user_id}</Link> },
                   { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
