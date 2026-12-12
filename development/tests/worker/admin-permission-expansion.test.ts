@@ -64,7 +64,7 @@ const expanded = [
   ['notification_center_template_reset', 'notifications.templates.write', 'write', 'safe'],
   ['notification_center_template_update', 'notifications.templates.write', 'write', 'safe'],
   ['notification_center_templates_list', 'notifications.read', 'read', 'safe'],
-  ['notification_center_telegram_webhook_register', 'notifications.channels.write', 'write', 'safe'],
+  ['notification_center_telegram_webhook_register', 'notifications.webhook.register', 'write', 'safe'],
   ['overview_list', 'overview.read', 'read', 'safe'],
   ['share_settings_list', 'shares.settings.read', 'read', 'safe'],
   ['share_settings_update', 'shares.settings.write', 'write', 'safe'],
