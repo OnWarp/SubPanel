@@ -2,14 +2,17 @@ import { PlanMembers } from './PlanMembers'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
+import { pageCountOf, type PageMeta } from '../../../shared/pagination'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { CopyButton } from '../../ui/CopyButton'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
-import { DateTimeInput, Input } from '../../ui/Controls'
+import { Checkbox, DateTimeInput, FormSelect, Input } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
+import { FilterBar } from '../../ui/FilterBar'
 import { FormField } from '../../ui/FormField'
 import { RowActions } from '../../ui/RowActions'
+import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
 import {
@@ -19,6 +22,24 @@ import {
 
 type LinkResult = { token: string; subscriptionUrl: string }
 type ExpiryDraft = { instance: PlanInstance; permanent: boolean; local: string }
+type BatchRevokeTask = {
+  taskId: string
+  state: 'queued' | 'running' | 'completed' | 'cancelled'
+  counts: { queued: number; success: number; failed: number; cancelled: number }
+}
+const batchStateLabels: Record<BatchRevokeTask['state'], string> = {
+  queued: '排队中', running: '进行中', completed: '已完成', cancelled: '已取消',
+}
+const PAGE_SIZE = 50
+
+const instanceStatusOptions: Array<{ value: InstanceStatus; label: string }> = [
+  { value: 'pending', label: '未生效' },
+  { value: 'active', label: '有效' },
+  { value: 'paused', label: '已暂停' },
+  { value: 'expired', label: '已过期' },
+  { value: 'revoked', label: '已撤销' },
+  { value: 'plan_disabled', label: '套餐停用' },
+]
 
 function tone(status: InstanceStatus) {
   if (status === 'active') return 'success' as const
@@ -39,6 +60,10 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
   const toast = useToast()
   const [aggregate, setAggregate] = useState<AggregateSubscription | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | InstanceStatus>('all')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -49,21 +74,92 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
   const [expiry, setExpiry] = useState<ExpiryDraft | null>(null)
   const [confirm, setConfirm] = useState<{ kind: 'pause' | 'revoke' | 'reset' | 'reset-aggregate'; instance?: PlanInstance } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [batchConfirm, setBatchConfirm] = useState(false)
+  const [batchTask, setBatchTask] = useState<BatchRevokeTask | null>(null)
+  const [batchTick, setBatchTick] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    void api<{ aggregate: AggregateSubscription; instances: PlanInstance[] }>(`/api/admin/users/${encodeURIComponent(userId)}/plans?limit=50`, { signal: controller.signal })
-      .then((result) => {
-        if (controller.signal.aborted) return
-        setAggregate(result.aggregate)
-        setInstances(result.instances)
-        setError('')
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
+      if (query.trim()) params.set('search', query.trim())
+      if (statusFilter !== 'all') params.set('status', statusFilter)
+      setLoading(true)
+      void api<{ aggregate: AggregateSubscription; instances: PlanInstance[] } & PageMeta>(`/api/admin/users/${encodeURIComponent(userId)}/plans?${params}`, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return
+          setAggregate(result.aggregate)
+          setInstances(result.instances)
+          setTotal(result.total)
+          setError('')
+        })
+        .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 200)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [revision, assignRevision, userId, page, query, statusFilter])
+
+  // Revoking under an active filter can empty the page: step back to the last page.
+  useEffect(() => {
+    const pageCount = pageCountOf(total, PAGE_SIZE)
+    if (page > pageCount) setPage(pageCount)
+  }, [total, page])
+
+  const selectableInstances = instances.filter(row => instanceStatus(row) !== 'revoked')
+
+  // Batch revoke tasks finish asynchronously: poll the task until it leaves the
+  // queue. The tick keeps polling even when an unchanged response reuses the
+  // cached object reference.
+  useEffect(() => {
+    if (!batchTask || (batchTask.state !== 'queued' && batchTask.state !== 'running')) return
+    const timer = window.setTimeout(() => {
+      void api<BatchRevokeTask>(`/api/admin/user-plans/batch-revoke/${encodeURIComponent(batchTask.taskId)}?limit=100`)
+        .then((result) => {
+          setBatchTask(result)
+          if (result.state === 'completed' || result.state === 'cancelled') setRevision(value => value + 1)
+        })
+        .catch(() => { /* keep the last known state; the next poll retries */ })
+        .finally(() => setBatchTick(value => value + 1))
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [batchTask, batchTick])
+
+  const startBatchRevoke = async () => {
+    if (!selected.size) return
+    if (selected.size > 100) {
+      toast.notifyError('一次最多撤销 100 个实例')
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await api<{ taskId: string; state: 'queued'; count: number }>('/api/admin/user-plans/batch-revoke', {
+        method: 'POST', body: jsonBody({ instanceIds: [...selected] }),
       })
-      .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [revision, assignRevision, userId])
+      setSelected(new Set())
+      setBatchConfirm(false)
+      setBatchTask({ taskId: result.taskId, state: result.state, counts: { queued: result.count, success: 0, failed: 0, cancelled: 0 } })
+      setRevision(value => value + 1)
+    } catch (cause) {
+      toast.notifyError(errorText(cause, '批量撤销失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cancelBatchRevoke = async () => {
+    if (!batchTask) return
+    setBusy(true)
+    try {
+      await api(`/api/admin/user-plans/batch-revoke/${encodeURIComponent(batchTask.taskId)}/cancel`, { method: 'POST', body: jsonBody({}) })
+      setBatchTask(task => task ? { ...task, state: 'cancelled' } : task)
+      setRevision(value => value + 1)
+    } catch (cause) {
+      toast.notifyError(errorText(cause, '取消批量撤销失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const reload = () => setRevision((value) => value + 1)
 
@@ -100,6 +196,22 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
   }
 
   const columns: Array<DataTableColumn<PlanInstance>> = [
+    { key: 'select', header: <Checkbox aria-label="选择本页实例" checked={selectableInstances.length > 0 && selectableInstances.every(row => selected.has(row.id))}
+      onChange={() => setSelected(current => {
+        const next = new Set(current)
+        if (selectableInstances.every(row => next.has(row.id))) selectableInstances.forEach(row => next.delete(row.id))
+        else selectableInstances.forEach(row => next.add(row.id))
+        return next
+      })} />, width: '0.1%', render: row => {
+      const current = instanceStatus(row)
+      return <Checkbox aria-label={`选择 ${row.name}`} disabled={busy || current === 'revoked'} checked={selected.has(row.id)}
+        onChange={() => setSelected(current => {
+          const next = new Set(current)
+          if (next.has(row.id)) next.delete(row.id)
+          else next.add(row.id)
+          return next
+        })} />
+    } },
     { key: 'name', header: '套餐', render: row => <div>
       <Link to={`/plans/${encodeURIComponent(row.plan_id)}`}>{row.name}</Link>
       <div><small>{sourceLabel(row.source)} · {row.nodeCount} 个节点</small></div>
@@ -127,12 +239,28 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           <button className="button secondary" type="button" disabled={busy} onClick={() => void reveal(`/api/admin/users/${encodeURIComponent(userId)}/aggregate-subscription-link`)}>复制链接</button>
           <button className="button ghost" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
         </div>
+        <FilterBar className="user-plans-filter" onReset={query || statusFilter !== 'all' ? () => { setQuery(''); setStatusFilter('all'); setPage(1) } : undefined}>
+          <SearchInput label="搜索套餐" placeholder="搜索套餐或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+          <label className="filter-field">
+            <span>状态</span>
+            <FormSelect aria-label="实例状态" value={statusFilter} onChange={(event) => { setStatusFilter(event.currentTarget.value as typeof statusFilter); setPage(1) }}>
+              <option value="all">全部状态</option>
+              {instanceStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FormSelect>
+          </label>
+        </FilterBar>
+        <div className="content-toolbar-actions" aria-label="批量操作">
+          <span>已选 {selected.size} 个</span>
+          <button className="button danger" type="button" disabled={busy || !selectableInstances.length || !selected.size} onClick={() => setBatchConfirm(true)}>批量撤销</button>
+        </div>
         <DataTable
           className="user-plan-table"
           columns={columns}
           rows={instances}
           rowKey={(row) => row.id}
           empty="暂无套餐"
+          summary={`共 ${total} 个实例`}
+          pagination={{ compact: true, page, pageCount: pageCountOf(total, PAGE_SIZE), onPageChange: setPage }}
           rowActions={(row) => {
             const current = instanceStatus(row)
             return (
@@ -181,6 +309,27 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
         {expiry ? <div className="form-stack">
           <label className="choice-row"><input type="checkbox" checked={expiry.permanent} onChange={(event) => setExpiry({ ...expiry, permanent: event.currentTarget.checked })} />永久</label>
           {expiry.permanent ? null : <DateTimeInput aria-label="到期时间" value={expiry.local} onChange={(event) => setExpiry({ ...expiry, local: event.currentTarget.value })} />}
+        </div> : null}
+      </Dialog>
+      <ConfirmDialog
+        appearance="content"
+        open={batchConfirm}
+        danger
+        busy={busy}
+        title="批量撤销套餐"
+        description={`将撤销选中的 ${selected.size} 个套餐实例，撤销后不能再恢复`}
+        confirmLabel="批量撤销"
+        onClose={() => { if (!busy) setBatchConfirm(false) }}
+        onConfirm={() => void startBatchRevoke()}
+      />
+      <Dialog open={batchTask !== null} appearance="content" size="s" title="批量撤销" busy={busy} onClose={() => { if (!busy) setBatchTask(null) }} footer={(close) => batchTask && (batchTask.state === 'queued' || batchTask.state === 'running')
+        ? <button className="button danger" type="button" disabled={busy} onClick={() => void cancelBatchRevoke()}>取消剩余撤销</button>
+        : <button className="button primary" type="button" onClick={close}>知道了</button>}>
+        {batchTask ? <div className="form-stack">
+          <p><StatusBadge tone={batchTask.state === 'completed' ? 'success' : batchTask.state === 'cancelled' ? 'muted' : 'info'} size="sm">{batchStateLabels[batchTask.state]}</StatusBadge></p>
+          <p>{`已撤销 ${batchTask.counts.success} 个`}
+            {batchTask.counts.failed ? ` · 失败 ${batchTask.counts.failed} 个` : ''}
+            {batchTask.counts.queued ? ` · 待处理 ${batchTask.counts.queued} 个` : ''}</p>
         </div> : null}
       </Dialog>
       <ConfirmDialog
