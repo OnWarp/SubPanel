@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { auditStatement } from '../admin/audit.js'
 import { apiError, ApiError } from '../platform/api-error.js'
+import { encryptText, readCryptoMaterial } from '../platform/crypto.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { DomainService } from '../domains/domain-service.js'
 import { isModuleReady, CATALOG_D1_READY_KEY } from '../db/module-switch.js'
@@ -440,18 +441,21 @@ export const createRedeemCodes = defineAdminAction({
         let redacted: z.infer<typeof issuedResult> | undefined
         const issued = await generateRedeemCodes(context.env, context.principal.id, params, Date.now(), context.requestId, {
           auditDetail: planAudit(context),
-          statements: ({ batchId, codes }) => {
+          // F08: the MCP delivery payload is stored AES-GCM encrypted, exactly
+          // like invite-code deliveries; plaintext codes never land in D1.
+          statements: async ({ batchId, codes }) => {
             redacted = {
               batchId, quantity: codes.length, tails: codes.map(code => code.tail), deliveryId,
               deliveryUrl: grant ? approvalAddress(grant.resource, deliveryId, 'delivery') : '',
             }
+            if (!context.grantId) return [...activePlanGuard(context)]
+            const material = await readCryptoMaterial(context.env.DATA)
+            const encrypted = await encryptText(JSON.stringify({ batchId, codes }), material.encryptionKey)
             return [
               ...activePlanGuard(context),
-              ...(context.grantId ? [
-                ...insert(redacted),
-                db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
-                  VALUES (?, ?, 'redeem_codes_create', ?, ?, ?)`).bind(deliveryId, context.grantId, JSON.stringify({ batchId, codes }), Date.now() + 600_000, Date.now()),
-              ] : []),
+              ...insert(redacted),
+              db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
+                VALUES (?, ?, 'redeem_codes_create', ?, ?, ?)`).bind(deliveryId, context.grantId, JSON.stringify({ encrypted }), Date.now() + 600_000, Date.now()),
             ]
           },
         })
