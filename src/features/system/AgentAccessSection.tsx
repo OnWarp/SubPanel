@@ -13,7 +13,10 @@ import { Switch } from '../../ui/Switch'
 const path = '/api/admin/system/agent'
 const labels = { active: '有效', paused: '已暂停', revoked: '已撤销', expired: '已过期' }
 const permissions: Record<string, string> = {
-  'users.read': '读取用户', 'users.purge': '永久删除用户', 'user_plans.assign': '分配套餐',
+  'users.read': '读取用户', 'users.update': '更新用户资料', 'users.email.update': '更新用户邮箱',
+  'users.role.update': '更新用户角色', 'users.enabled.update': '更新用户启用状态',
+  'users.admin.grant': '提升管理员', 'users.admin.email.update': '变更管理员邮箱',
+  'users.purge': '永久删除用户', 'user_plans.assign': '分配套餐',
   'plan_definitions.delete': '永久删除套餐', 'user_plans.batch_revoke': '批量撤销套餐', 'redeem_codes.create': '生成兑换码',
   'catalog.sources.delete': '删除节点来源', 'catalog.sources.confirm': '提交来源同步', 'compile_jobs.batch': '提交批量订阅变更',
 }

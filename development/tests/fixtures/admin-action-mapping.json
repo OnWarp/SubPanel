@@ -629,9 +629,24 @@
       "action": "user_update"
     },
     {
+      "endpoint": "PATCH /api/admin/users/:id/email",
+      "module": "用户与账户",
+      "action": "user_update_email"
+    },
+    {
+      "endpoint": "PATCH /api/admin/users/:id/enabled",
+      "module": "用户与账户",
+      "action": "user_update_enabled"
+    },
+    {
       "endpoint": "PATCH /api/admin/users/:id/permissions",
       "module": "用户与账户",
       "action": "users_permissions_update"
+    },
+    {
+      "endpoint": "PATCH /api/admin/users/:id/role",
+      "module": "用户与账户",
+      "action": "user_update_role"
     },
     {
       "endpoint": "POST /api/admin/apps",

@@ -29,7 +29,7 @@ import { bindingInput, replaceInput } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
 import { entitlementTemplateRoutes } from './entitlement-template-routes.js'
 import { templateInputSchema } from './entitlement-templates.js'
-import { allowSubscriptionFetch, allowSubscriptionFetchBatch, subscriptionFetchAllowed, subscriptionFetchStatement } from './public-rate-limit.js'
+import { allowSubscriptionFetch, allowSubscriptionFetchBatch, chargeGlobalSubscriptionFetch, chargeInvalidSubscriptionCredential, subscriptionFetchAllowed, subscriptionFetchStatement } from './public-rate-limit.js'
 import { clientIdSchema } from './schema.js'
 import { enforceUnifiedOutputLimit } from './unified-artifacts.js'
 import { accountAvailable, readUserAccess, readUserAccessStatement, requireUnifiedSubscription, subscriptionNotFound, type UserAccess } from './user-access.js'
@@ -231,19 +231,23 @@ async function shareShell(c: Context<AppEnv>): Promise<Response> {
   return new Response(html, { status: shell.status, headers })
 }
 
+function publicFetchGlobalLimit(env: Env): number {
+  const configured = Number(env.PUBLIC_FETCH_GLOBAL_LIMIT)
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : 2400
+}
+
 async function limitPublicFetch(c: Context<AppEnv>, next: () => Promise<void>) {
   c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
   const address = c.req.header('CF-Connecting-IP') ?? 'no-edge-address'
-  const configured = Number(c.env.PUBLIC_FETCH_GLOBAL_LIMIT)
-  const globalLimit = Number.isSafeInteger(configured) && configured > 0 ? configured : 2400
-  // One batched write round trip for both scopes: D1 serializes writes, so
-  // paying per-scope round trips here queued every public fetch behind them.
-  const [addressAllowed, globalAllowed] = await allowSubscriptionFetchBatch(c.env.DB, [
+  // N02: source admission happens here, before any shared-window charge. The
+  // global bucket is only written after the credential passes basic checks
+  // in the route handler, so a source past its own limit (or flooding invalid
+  // credentials) no longer drains the quota shared with valid clients.
+  const [addressAllowed] = await allowSubscriptionFetchBatch(c.env.DB, [
     { scope: 'address', subject: address },
-    { scope: 'global', subject: 'all', override: globalLimit },
   ], 'unified_subscription')
-  if (!addressAllowed || !globalAllowed) throw publicRateLimited(c)
+  if (!addressAllowed) throw publicRateLimited(c)
   await next()
 }
 
@@ -365,6 +369,7 @@ unifiedPublicRoutes.get('/sub/:token/:client?', async c => {
       const attributed = c.req.method === 'GET' ? await readMemberAttribution(c.env.DB, digest) : null
       if (!attributed) {
         if (!tokenAllowed) throw publicRateLimited(c)
+        await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))
         return c.notFound()
       }
       return await trackSubscription(c, attributed.ownerId, attributed.instanceId, attributed.memberId, async event => {
@@ -375,12 +380,16 @@ unifiedPublicRoutes.get('/sub/:token/:client?', async c => {
           event.details.expiresAt = instance.expires_at
           if (instanceDisplayStatus(instance, Date.now()) === 'expired') event.details.reason = 'expired'
         }
+        await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))
         throw subscriptionNotFound()
       })
     }
     return await trackSubscription(c, target.userId, target.instanceId, member?.memberId, async event => {
       if (!tokenAllowed) throw publicRateLimited(c)
       await requireUnifiedSubscription(c.env.DB, true)
+      // N02: charge the shared global window only now that the credential is
+      // known valid and a download will actually be attempted.
+      if (!await chargeGlobalSubscriptionFetch(c.env.DB, publicFetchGlobalLimit(c.env))) throw publicRateLimited(c)
       return renderPlanLink(c, target.userId, target.instanceId, event, member ? { memberId: member.memberId, digest } : undefined)
     })
   } catch (error) {
@@ -417,16 +426,26 @@ unifiedPublicRoutes.get('/s/:token/:client?', async c => {
       if (!tokenAllowed) throw publicRateLimited(c)
       if (planToken.revoked_at !== null) {
         event.details.reason = 'revoked'
+        await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))
         throw subscriptionNotFound()
       }
       await requireUnifiedSubscription(c.env.DB, true)
-      if (planToken.scope === 'package' && instanceId === null) throw subscriptionNotFound()
+      if (planToken.scope === 'package' && instanceId === null) {
+        await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))
+        throw subscriptionNotFound()
+      }
+      // N02: charge the shared global window only now that the credential is
+      // known valid and a download will actually be attempted.
+      if (!await chargeGlobalSubscriptionFetch(c.env.DB, publicFetchGlobalLimit(c.env))) throw publicRateLimited(c)
       return renderPlanLink(c, planToken.user_id, instanceId, event)
     })
   }
   if (!tokenAllowed) throw publicRateLimited(c)
   if (document && await readShare(c.env, tokenHash)) return shareShell(c)
   if (legacyDocument || document && !planStorage) return shareShell(c)
+  // N02: invalid credentials are billed to their own window, never to the
+  // global download quota shared with valid clients.
+  await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))
   throw subscriptionNotFound()
 })
 

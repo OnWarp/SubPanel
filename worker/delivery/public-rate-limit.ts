@@ -1,7 +1,7 @@
 import { windowStartFor } from '../accounts/rate-limit.js'
 import { hashToken } from '../platform/crypto.js'
 
-export type SubscriptionFetchScope = 'address' | 'subscription' | 'global'
+export type SubscriptionFetchScope = 'address' | 'subscription' | 'global' | 'invalid'
 export type SubscriptionFetchCheck = {
   scope: SubscriptionFetchScope
   subject: string
@@ -40,6 +40,20 @@ export function subscriptionFetchAllowed(result: D1Result, check: SubscriptionFe
 
 export async function allowSubscriptionFetch(db: D1Database, scope: SubscriptionFetchScope, subject: string, override?: number, namespace = 'subscription') {
   const [allowed] = await allowSubscriptionFetchBatch(db, [{ scope, subject, override }], namespace)
+  return allowed
+}
+
+// N02: the shared global window is charged only after source admission and
+// basic credential validation succeeded, so one scraping source or a flood
+// of invalid credentials can no longer drain the quota that valid clients
+// rely on. Invalid credentials are billed to their own global window.
+export async function chargeGlobalSubscriptionFetch(db: D1Database, override?: number, namespace = 'unified_subscription') {
+  const [allowed] = await allowSubscriptionFetchBatch(db, [{ scope: 'global', subject: 'all', override }], namespace)
+  return allowed
+}
+
+export async function chargeInvalidSubscriptionCredential(db: D1Database, override?: number, namespace = 'unified_subscription') {
+  const [allowed] = await allowSubscriptionFetchBatch(db, [{ scope: 'invalid', subject: 'all', override }], namespace)
   return allowed
 }
 

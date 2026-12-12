@@ -96,11 +96,45 @@ it('rate limits a scraping address through the batched middleware check', async 
   expect(await response.json()).toMatchObject({ error: { code: 'SUBSCRIPTION_RATE_LIMITED' } })
 })
 
-it('rate limits the shared global window through the batched middleware check', async () => {
+it('rate limits valid pulls through the shared global window once it is exhausted', async () => {
   await seedWindow('unified_subscription_global', 'all', 2400)
-  const response = await call(`/s/${'C'.repeat(43)}/clash`, { headers: { 'CF-Connecting-IP': '192.0.2.43' } })
+  const response = await call(`/s/${token}/clash`, { headers: { 'CF-Connecting-IP': '192.0.2.43' } })
   expect(response.status).toBe(429)
   expect(await response.json()).toMatchObject({ error: { code: 'SUBSCRIPTION_RATE_LIMITED' } })
+})
+
+const bucketCount = async (bucket: string, subject?: string) => {
+  const window = windowStartFor(Math.floor(Date.now() / 1000), 60)
+  const row = subject === undefined
+    ? await db.prepare('SELECT count FROM rate_limits WHERE bucket=? AND window_start=? ORDER BY count DESC')
+      .bind(bucket, window).first<{ count: number }>()
+    : await db.prepare('SELECT count FROM rate_limits WHERE bucket=? AND subject=? AND window_start=?')
+      .bind(bucket, subject, window).first<{ count: number }>()
+  return row?.count ?? 0
+}
+
+it('N02: a source past its own limit is rejected without consuming the shared global window', async () => {
+  const address = '192.0.2.50'
+  const bucket = 'unified_subscription_address'
+  const subject = await hashToken(`${bucket}:${address}`)
+  await seedWindow(bucket, subject, 240)
+  const blocked = await call(`/s/${token}/clash`, { headers: { 'CF-Connecting-IP': address } })
+  expect(blocked.status).toBe(429)
+  expect(await bucketCount('unified_subscription_global', 'all')).toBe(0)
+  const other = await call(`/s/${token}/clash`, { headers: { 'CF-Connecting-IP': '192.0.2.51' } })
+  expect(other.status).toBe(200)
+  expect(await bucketCount('unified_subscription_global', 'all')).toBe(1)
+})
+
+it('N02: invalid credentials are billed to their own window, never the global download quota', async () => {
+  const response = await call(`/s/${'D'.repeat(43)}/clash`, { headers: { 'CF-Connecting-IP': '192.0.2.52' } })
+  expect(response.status).toBe(404)
+  expect(await bucketCount('unified_subscription_global', 'all')).toBe(0)
+  expect(await bucketCount('unified_subscription_invalid')).toBe(1)
+  const valid = await call(`/s/${token}/clash`, { headers: { 'CF-Connecting-IP': '192.0.2.53' } })
+  expect(valid.status).toBe(200)
+  expect(await bucketCount('unified_subscription_global', 'all')).toBe(1)
+  expect(await bucketCount('unified_subscription_invalid')).toBe(1)
 })
 
 it('rate limits an over-fetched token even when address and global windows are fine', async () => {

@@ -436,7 +436,10 @@ it('preserves user account web responses and records one source-specific audit',
   expect(mcpDeleted.structuredContent).toMatchObject({ user: { id: userId, deletedAt: expect.any(String) } })
   const mcpRestored = await result(await call('user_restore', { userId }))
   expect(mcpRestored.structuredContent).toMatchObject({ user: { id: userId, deletedAt: null } })
-  expect((await result(await call('user_update', { userId: outsideId, enabled: false }))).content?.[0].text).toContain('OBJECT_NOT_FOUND')
+  await grantPermissions([
+    'users.update', 'users.enabled.update', 'users.recycle', 'users.restore', 'users.permissions.read', 'users.permissions.update',
+  ], [userId])
+  expect((await result(await call('user_update_enabled', { userId: outsideId, enabled: false }))).content?.[0].text).toContain('OBJECT_NOT_FOUND')
 
   const audits = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source, count(*) AS count
     FROM audit_logs WHERE action IN (

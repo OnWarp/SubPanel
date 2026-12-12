@@ -20,13 +20,26 @@ import { z } from 'zod'
 
 const MIGRATION_REQUIRED = () => apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才支持该操作')
 
+// N01: general profile fields stay under users.update; the identity factor
+// (email), role and enabled state are split into their own permissions.
+// Promotion to administrator and administrator email changes additionally
+// require the independent permissions below, so a grant holding only the old
+// users.update write can no longer escalate itself or hijack an admin's
+// recovery channel. Web administrators hold a global grant and are unaffected.
+export const adminGrantPermission = 'users.admin.grant'
+export const adminEmailChangePermission = 'users.admin.email.update'
+
+export const adminProfileUpdateFields = {
+  username: usernameInputSchema.optional(),
+  display_name: displayNameSchema.optional(),
+  admin_note: adminNoteSchema.optional(),
+}
+
 export const adminUserUpdateFields = {
   email: emailInputSchema.optional(),
   enabled: z.boolean().optional(),
   role: roleSchema.optional(),
-  username: usernameInputSchema.optional(),
-  display_name: displayNameSchema.optional(),
-  admin_note: adminNoteSchema.optional(),
+  ...adminProfileUpdateFields,
 }
 
 export const adminUserUpdateSchema = z.object(adminUserUpdateFields)

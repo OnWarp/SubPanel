@@ -1,5 +1,6 @@
 import { mailTestCreate } from './mail-test-action.js'
-import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserPermissions, usersPassword, usersResetPassword } from './admin-actions.js'
+import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserEmail, updateUserRole, updateUserEnabled, updateUserPermissions, usersPassword, usersResetPassword } from './admin-actions.js'
+import type { AdminAction } from '../admin/actions/registry.js'
 import { stagePasswordMaterial } from './password-material.js'
 import { adminUserUpdateSchema } from './admin-service.js'
 import { executeWebAction } from '../admin/actions/web.js'
@@ -18,6 +19,7 @@ import { preparePurgeUserFromD1 } from './d1-repository.js'
 import {
   emailInputSchema,
   passwordInputSchema,
+  roleSchema,
 } from './schema.js'
 import { scrubKvDelivery, scrubKvShares } from './purge-cleanup.js'
 import { permissionUpdateSchema } from './permissions.js'
@@ -39,9 +41,42 @@ adminAccountRoutes.get('/users/:id', async c => {
   return c.json(body)
 })
 
+// N01: the combined endpoint dispatches each field group to the action that
+// owns its permission. Web administrators hold a global grant and keep the
+// full form; MCP grants are limited to the permissions they actually hold.
 adminAccountRoutes.patch('/users/:id', async (c) => {
   const input = await readJson(c, adminUserUpdateSchema)
-  return c.json(await executeWebAction(c, updateUser, { userId: c.req.param('id'), ...input }))
+  const userId = c.req.param('id')
+  const steps: [AdminAction, Record<string, unknown>][] = []
+  if (input.enabled !== undefined) steps.push([updateUserEnabled, { enabled: input.enabled }])
+  if (input.role !== undefined) steps.push([updateUserRole, { role: input.role }])
+  if (input.email !== undefined) steps.push([updateUserEmail, { email: input.email }])
+  const profile: Record<string, unknown> = {}
+  for (const key of ['username', 'display_name', 'admin_note'] as const) {
+    if (input[key] !== undefined) profile[key] = input[key]
+  }
+  if (Object.keys(profile).length) steps.push([updateUser, profile])
+  if (!steps.length) throw apiError(400, 'EMPTY_UPDATE', '没有可更新的字段')
+  let result: unknown
+  for (const [action, fields] of steps) {
+    result = await executeWebAction(c, action, { userId, ...fields })
+  }
+  return c.json(result)
+})
+
+adminAccountRoutes.patch('/users/:id/enabled', async (c) => {
+  const input = await readJson(c, z.strictObject({ enabled: z.boolean() }))
+  return c.json(await executeWebAction(c, updateUserEnabled, { userId: c.req.param('id'), ...input }))
+})
+
+adminAccountRoutes.patch('/users/:id/role', async (c) => {
+  const input = await readJson(c, z.strictObject({ role: roleSchema }))
+  return c.json(await executeWebAction(c, updateUserRole, { userId: c.req.param('id'), ...input }))
+})
+
+adminAccountRoutes.patch('/users/:id/email', async (c) => {
+  const input = await readJson(c, z.strictObject({ email: emailInputSchema }))
+  return c.json(await executeWebAction(c, updateUserEmail, { userId: c.req.param('id'), ...input }))
 })
 
 adminAccountRoutes.get('/users/:id/permissions', async (c) => {
