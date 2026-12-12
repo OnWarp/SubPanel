@@ -5,7 +5,10 @@ import type { Node } from './schema.js'
 
 // Proxy egress for subscription fetches. Only plain proxy protocols that a
 // Worker can speak over cloudflare:sockets are supported; anything else is
-// rejected instead of being silently tunneled.
+// rejected instead of being silently tunneled. http targets stay plaintext
+// through the tunnel; https targets upgrade the tunnel to end-to-end TLS via
+// socket.startTls(), which validates the certificate chain and hostname
+// against expectedServerHostname and fails closed on mismatch.
 export const PROXY_EGRESS_PROTOCOLS: ReadonlySet<string> = new Set(['http', 'https', 'socks5'])
 export const PROXY_EGRESS_TIMEOUT_MS = 12_000
 export const MAX_PROXY_HEAD_BYTES = 64 * 1024
@@ -21,6 +24,9 @@ export type EgressSocket = {
   writable: WritableStream<Uint8Array>
   closed: Promise<unknown>
   close: () => Promise<void>
+  // Present on sockets created with secureTransport: 'starttls'; upgrades the
+  // plaintext tunnel to TLS toward the final target host.
+  startTls?: (options: { expectedServerHostname?: string }) => EgressSocket
 }
 
 export type EgressConnect = (
@@ -134,6 +140,11 @@ class SocketReader {
   }
 }
 
+function targetPort(url: URL): number {
+  if (url.port !== '') return Number(url.port)
+  return url.protocol === 'https:' ? 443 : 80
+}
+
 async function socks5Handshake(
   reader: SocketReader,
   writer: WritableStreamDefaultWriter<Uint8Array>,
@@ -167,7 +178,7 @@ async function socks5Handshake(
   const hostBytes = new TextEncoder().encode(host)
   if (hostBytes.byteLength > 255) throw new Error('Target host too long')
   if (host.includes(':')) throw new Error('IPv6 target not supported through SOCKS5')
-  const port = url.port === '' ? 80 : Number(url.port)
+  const port = targetPort(url)
   const request = new Uint8Array(5 + hostBytes.byteLength + 2)
   request[0] = 0x05
   request[1] = 0x01
@@ -185,7 +196,7 @@ async function socks5Handshake(
   await reader.readExactly(addressLength + 2)
 }
 
-function requestHead(node: Node, url: URL, requestHeaders: Headers, absoluteForm: boolean): Uint8Array {
+function requestHead(node: Node, url: URL, requestHeaders: Headers, absoluteForm: boolean, proxyAuth: boolean): Uint8Array {
   const headers = new Headers(requestHeaders)
   for (const name of [...headers.keys()]) {
     if (scrubbedHeader.test(name)) headers.delete(name)
@@ -193,8 +204,10 @@ function requestHead(node: Node, url: URL, requestHeaders: Headers, absoluteForm
   headers.set('host', url.host)
   headers.set('accept-encoding', 'identity')
   headers.set('connection', 'close')
-  const authorization = authorizationHeader(node)
-  if (authorization) headers.set('proxy-authorization', authorization)
+  if (proxyAuth) {
+    const authorization = authorizationHeader(node)
+    if (authorization) headers.set('proxy-authorization', authorization)
+  }
   const target = absoluteForm ? url.href : `${url.pathname}${url.search}`
   const lines = [`GET ${target} HTTP/1.1`]
   for (const [name, value] of headers) lines.push(`${name}: ${value}`)
@@ -299,6 +312,43 @@ async function readChunkLine(reader: SocketReader, decoder: TextDecoder): Promis
   }
 }
 
+// Establish an HTTP CONNECT tunnel through a plain http proxy. The reply head
+// is bounded; anything the proxy sends past the head before the TLS upgrade is
+// treated as protocol corruption and fails closed.
+async function connectHandshake(
+  reader: SocketReader,
+  writer: WritableStreamDefaultWriter<Uint8Array>,
+  node: Node,
+  url: URL,
+  signal: AbortSignal,
+): Promise<void> {
+  const host = url.hostname.replace(/^\[|\]$/gu, '')
+  const port = targetPort(url)
+  const lines = [`CONNECT ${host}:${port} HTTP/1.1`, `host: ${host}:${port}`]
+  const authorization = authorizationHeader(node)
+  if (authorization) lines.push(`proxy-authorization: ${authorization}`)
+  await withAbort(writer.write(new TextEncoder().encode(`${lines.join('\r\n')}\r\n\r\n`)), signal)
+  let headEnd = -1
+  while (headEnd < 0) {
+    const buffered = reader.peek()
+    for (let i = 0; i + 3 < buffered.byteLength; i++) {
+      if (buffered[i] === 0x0d && buffered[i + 1] === 0x0a && buffered[i + 2] === 0x0d && buffered[i + 3] === 0x0a) {
+        headEnd = i
+        break
+      }
+    }
+    if (headEnd >= 0) break
+    if (buffered.byteLength > MAX_PROXY_HEAD_BYTES) throw new Error('Proxy response head too large')
+    if (!await reader.fill()) throw new Error('Proxy closed before response head')
+  }
+  const statusLine = new TextDecoder().decode(reader.consume(headEnd)).split('\r\n')[0] ?? ''
+  reader.consume(4) // CRLFCRLF
+  const statusMatch = /^HTTP\/\d(?:\.\d)?\s+(\d{3})/i.exec(statusLine)
+  if (!statusMatch) throw new Error('Invalid proxy response status line')
+  const status = Number(statusMatch[1])
+  if (status < 200 || status >= 300) throw new Error('Proxy CONNECT failed')
+}
+
 async function exchangeThroughProxy(
   node: Node,
   url: URL,
@@ -306,33 +356,61 @@ async function exchangeThroughProxy(
   options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes'>> & { signal: AbortSignal },
 ): Promise<Response> {
   assertProxyServerAllowed(node)
+  const secure = url.protocol === 'https:'
+  // A TLS proxy node would need TLS inside TLS, which cloudflare:sockets
+  // cannot do: startTls only upgrades a plaintext ('starttls') socket.
+  if (secure && node.protocol === 'https') throw new Error('TLS-in-TLS proxy egress is unsupported')
   const socket = options.connect(
     { hostname: node.server, port: node.port },
-    { secureTransport: node.protocol === 'https' ? 'on' : 'off', allowHalfOpen: false },
+    {
+      secureTransport: secure ? 'starttls' : node.protocol === 'https' ? 'on' : 'off',
+      allowHalfOpen: false,
+    },
   )
+  let active = socket
   try {
-    const socketReader = new SocketReader(socket.readable.getReader(), options.signal)
-    const writer = socket.writable.getWriter()
+    let socketReader = new SocketReader(socket.readable.getReader(), options.signal)
+    let writer = socket.writable.getWriter()
     try {
       if (node.protocol === 'socks5') {
         await socks5Handshake(socketReader, writer, node, url, options.signal)
-        await withAbort(writer.write(requestHead(node, url, requestHeaders, false)), options.signal)
-      } else {
-        await withAbort(writer.write(requestHead(node, url, requestHeaders, true)), options.signal)
+      } else if (secure) {
+        await connectHandshake(socketReader, writer, node, url, options.signal)
       }
+      if (secure) {
+        // TLS never has the server speak first, so any buffered bytes here are
+        // proxy-injected and would be dropped by the upgrade: fail closed.
+        if (socketReader.peek().byteLength > 0) throw new Error('Unexpected proxy data before TLS upgrade')
+        socketReader.release()
+        writer.releaseLock()
+        if (typeof socket.startTls !== 'function') throw new Error('Proxy socket cannot upgrade to TLS')
+        // End-to-end TLS to the target host; the runtime validates the
+        // certificate chain and hostname against expectedServerHostname and
+        // fails the handshake on mismatch. Redirects open a fresh tunnel and
+        // repeat this upgrade per hop.
+        active = socket.startTls({ expectedServerHostname: url.hostname.replace(/^\[|\]$/gu, '') })
+        socketReader = new SocketReader(active.readable.getReader(), options.signal)
+        writer = active.writable.getWriter()
+      }
+      // Proxy credentials never ride the tunneled https request: SOCKS5
+      // carries them in its handshake and CONNECT already sent its own.
+      await withAbort(writer.write(requestHead(node, url, requestHeaders, node.protocol !== 'socks5' && !secure, !secure)), options.signal)
       return await readHttpResponse(socketReader, options.maxBytes)
     } finally {
       writer.releaseLock()
       socketReader.release()
     }
   } finally {
-    await socket.close().catch(() => {})
+    await active.close().catch(() => {})
+    if (active !== socket) await socket.close().catch(() => {})
   }
 }
 
-// A Fetcher that tunnels a single http target through the given proxy node.
-// Redirects are returned unfollowed so the caller revalidates every hop; any
-// failure is fail-closed and there is deliberately no internal retry loop.
+// A Fetcher that tunnels a single http or https target through the given proxy
+// node. https targets upgrade the tunnel to end-to-end TLS with certificate
+// validation. Redirects are returned unfollowed so the caller revalidates
+// every hop; any failure is fail-closed and there is deliberately no internal
+// retry loop.
 export function createProxyEgressFetcher(node: Node, options: ProxyEgressOptions = {}): Fetcher {
   if (!isProxyEgressNode(node)) throw new Error('Unsupported proxy egress protocol')
   const fetcher = options.fetcher ?? fetch
@@ -349,9 +427,6 @@ export function createProxyEgressFetcher(node: Node, options: ProxyEgressOptions
         return new Response('Invalid proxy target', { status: 400 })
       }
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
-      if (url.protocol !== 'http:') {
-        return new Response('Proxy egress supports http targets only', { status: 502 })
-      }
       const controller = new AbortController()
       const signal = AbortSignal.any([request.signal, controller.signal])
       const timer = setTimeout(() => controller.abort(), timeoutMs)
