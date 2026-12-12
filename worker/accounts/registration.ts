@@ -181,15 +181,10 @@ export async function registerUser(
   if (!(await isEmailDomainAllowed(db, email))) {
     throw apiError(403, 'EMAIL_DOMAIN_NOT_ALLOWED', '该邮箱域名不在允许注册范围内')
   }
-  // Advisory uniqueness checks for clear messages; the database unique
-  // indexes are the actual guard inside the atomic batch below.
-  if (await findUserByUsername(db, input.username)) {
-    throw apiError(409, 'USERNAME_TAKEN', '用户名已存在')
-  }
-  if (await findUserByEmailNormalized(db, email)) {
-    throw apiError(409, 'EMAIL_TAKEN', '该邮箱已被注册')
-  }
 
+  // F12: the registration proof (invite code or email verification code) is
+  // verified BEFORE any uniqueness probe, so an unauthenticated caller cannot
+  // use the conflict response to enumerate retained usernames or emails.
   let invite: InviteCodeRow | null = null
   if (mode === 'invite' || (input.inviteCode !== undefined && input.inviteCode !== '')) {
     if (!input.inviteCode) throw apiError(400, 'INVITE_CODE_REQUIRED', '请输入邀请码')
@@ -206,6 +201,13 @@ export async function registerUser(
     if (verification.reason === 'expired') throw apiError(410, 'CODE_EXPIRED', '验证码已过期')
     if (verification.reason === 'locked') throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码尝试次数过多，请重新获取')
     throw apiError(401, 'INVALID_CODE', '验证码错误')
+  }
+
+  // Advisory uniqueness check AFTER the proof is verified; the database
+  // unique indexes remain the actual guard inside the atomic batch below.
+  // F12: one non-distinguishing conflict for username and email alike.
+  if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
+    throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
   }
 
   const snapshot = await readAccountsFromD1(db)
@@ -302,11 +304,10 @@ export async function registerUser(
       const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
       if (fresh) assertInviteUsable(fresh, nowIso)
     }
-    if (await findUserByUsername(db, input.username)) {
-      throw apiError(409, 'USERNAME_TAKEN', '用户名已存在')
-    }
-    if (await findUserByEmailNormalized(db, email)) {
-      throw apiError(409, 'EMAIL_TAKEN', '该邮箱已被注册')
+    // F12: a unique-constraint race reports the same non-distinguishing
+    // conflict as the advisory check above.
+    if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
+      throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
     }
     throw error
   }
@@ -324,6 +325,11 @@ export async function registerUser(
     if (invite) {
       const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
       if (fresh) assertInviteUsable(fresh, nowIso)
+    }
+    // F12: the losing race on the unique indexes is a non-distinguishing
+    // conflict, never a field-specific one.
+    if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
+      throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
     }
     throw apiError(401, 'INVALID_CODE', '验证码无效')
   }

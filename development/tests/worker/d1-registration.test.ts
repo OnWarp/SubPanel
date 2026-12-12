@@ -124,7 +124,7 @@ describe('registration modes', () => {
     expect(byEmail.status).toBe(200)
   })
 
-  it('rejects duplicate username and duplicate email with clear errors', async () => {
+  it('rejects duplicate username and duplicate email with one non-distinguishing conflict (F12)', async () => {
     await setupAdmin()
     await putRegistrationMode(env.DB, 'open')
     await sendCode('first@example.com')
@@ -144,16 +144,64 @@ describe('registration modes', () => {
       code: codeFor('second@example.com'),
     })
     expect(dupeUsername.status).toBe(409)
-    expect((await dupeUsername.json() as { error: { code: string } }).error.code).toBe('USERNAME_TAKEN')
+    expect((await dupeUsername.json() as { error: { code: string } }).error.code).toBe('REGISTRATION_CONFLICT')
 
+    // F12 regression: a taken email is indistinguishable from a taken
+    // username, and no conflict is revealed before the proof is verified —
+    // a bad code for a taken email still gets the code error, not a conflict.
+    await sendCode('third@example.com')
     const dupeEmail = await register({
       username: 'another',
       password: PASSWORD,
       email: 'first@example.com',
-      code: codeFor('second@example.com'),
+      code: codeFor('third@example.com'),
     })
+    expect(dupeEmail.status).toBe(400)
+    expect((await dupeEmail.json() as { error: { code: string } }).error.code).toBe('NO_PENDING_CODE')
+
+    const takenUsernameBadCode = await register({
+      username: 'taken',
+      password: PASSWORD,
+      email: 'third@example.com',
+      code: '000000',
+    })
+    expect(takenUsernameBadCode.status).toBe(401)
+    expect((await takenUsernameBadCode.json() as { error: { code: string } }).error.code).toBe('INVALID_CODE')
+  })
+
+  it('returns the same conflict for a taken username and a taken email in invite mode (F12)', async () => {
+    await setupAdmin()
+    const adminCookie = await login()
+    await putRegistrationMode(env.DB, 'invite')
+    const invitations = await adminInvitations(adminCookie, { type: 'multi', maxUses: 10 })
+    const code = ((await invitations.json()) as { invitations: Array<{ code: string }> }).invitations[0].code
+
+    const first = await register({
+      username: 'taken',
+      password: PASSWORD,
+      email: 'first@example.com',
+      inviteCode: code,
+    })
+    expect(first.status).toBe(201)
+
+    const dupeUsername = await register({
+      username: 'taken',
+      password: PASSWORD,
+      email: 'second@example.com',
+      inviteCode: code,
+    })
+    const dupeEmail = await register({
+      username: 'another',
+      password: PASSWORD,
+      email: 'first@example.com',
+      inviteCode: code,
+    })
+    expect(dupeUsername.status).toBe(409)
     expect(dupeEmail.status).toBe(409)
-    expect((await dupeEmail.json() as { error: { code: string } }).error.code).toBe('EMAIL_TAKEN')
+    const usernameBody = await dupeUsername.json() as { error: { code: string; message: string } }
+    const emailBody = await dupeEmail.json() as { error: { code: string; message: string } }
+    expect(usernameBody.error).toEqual(emailBody.error)
+    expect(usernameBody.error.code).toBe('REGISTRATION_CONFLICT')
   })
 
   it('does not reveal that an email is already registered when sending a code', async () => {
