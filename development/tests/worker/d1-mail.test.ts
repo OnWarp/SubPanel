@@ -550,3 +550,54 @@ it('sends a broadcast through both entries with one source-specific audit each',
   expect(audit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
 })
 
+
+describe('F06 atomic reset and F10 concurrent quota regressions', () => {
+  beforeEach(async () => {
+    await setupAdmin()
+    await createAccountUser('member2', 'old-password-1', { address: 'member2@example.com', verified: true })
+  })
+
+  it('lets only one of two concurrent resets with the same code succeed', async () => {
+    const forgot = await SELF.fetch(`${TEST_ORIGIN}/api/password/forgot`, jsonRequest({ email: 'member2@example.com' }))
+    expect(forgot.status).toBe(200)
+    expect(captured).toHaveLength(1)
+    const code = captured[0].code
+    const attempt = () => SELF.fetch(`${TEST_ORIGIN}/api/password/reset`,
+      jsonRequest({ email: 'member2@example.com', code, newPassword: 'new-password-2' }))
+    const [first, second] = await Promise.all([attempt(), attempt()])
+    expect([first.status, second.status].sort()).toEqual([200, 401])
+    const row = await env.DB.prepare(
+      "SELECT consumed_at FROM email_verifications WHERE purpose = 'reset_password'",
+    ).first<{ consumed_at: string | null }>()
+    expect(row?.consumed_at).not.toBeNull()
+    const oldLogin = await SELF.fetch(`${TEST_ORIGIN}/api/login`, jsonRequest({ username: 'member2', password: 'old-password-1' }))
+    expect(oldLogin.status).toBe(401)
+    const newLogin = await SELF.fetch(`${TEST_ORIGIN}/api/login`, jsonRequest({ username: 'member2', password: 'new-password-2' }))
+    expect(newLogin.status).toBe(200)
+  })
+
+  it('counts concurrent wrong-code attempts atomically and locks at five', async () => {
+    await issueVerificationCode(env.DB, { email: 'lock@example.com', purpose: 'reset_password' })
+    const code = captured[captured.length - 1].code
+    const wrong = otherCode(code)
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () =>
+      verifyVerificationCode(env.DB, { email: 'lock@example.com', purpose: 'reset_password', code: wrong })))
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    const fulfilled = results.filter((r): r is PromiseFulfilledResult<boolean> => r.status === 'fulfilled')
+    expect(fulfilled).toHaveLength(5)
+    expect(fulfilled.every(r => r.value === false)).toBe(true)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0].reason).toMatchObject({ status: 429, code: 'TOO_MANY_ATTEMPTS' })
+  })
+
+  it('reserves the login quota atomically under concurrent wrong passwords', async () => {
+    const attempts = await Promise.all(Array.from({ length: 12 }, () =>
+      SELF.fetch(`${TEST_ORIGIN}/api/login`, jsonRequest({ username: 'member2', password: 'wrong-password' }))))
+    const statuses = attempts.map((response) => response.status)
+    expect(statuses.filter((status) => status === 401)).toHaveLength(10)
+    expect(statuses.filter((status) => status === 429)).toHaveLength(2)
+    // The correct password is still refused while the failure window is full.
+    const correct = await SELF.fetch(`${TEST_ORIGIN}/api/login`, jsonRequest({ username: 'member2', password: 'old-password-1' }))
+    expect(correct.status).toBe(429)
+  })
+})
