@@ -33,14 +33,15 @@ import {
 import { changeMembership, listMembers } from './memberships.js'
 import { planDefinitions } from './repository.js'
 import {
-  archiveRedeemCode, disableRedeemBatch, generateRedeemCodes, generateRedeemInput, listCodeRedemptions, listRedeemCodes,
-  redeemPurposes, updateRedeemCode, updateRedeemInput,
+  archiveRedeemCode, countCodeRedemptions, countRedeemCodes, disableRedeemBatch, generateRedeemCodes, generateRedeemInput,
+  listCodeRedemptions, listRedeemCodes, redeemPurposes, updateRedeemCode, updateRedeemInput,
 } from './redeem.js'
 import { readPlanUser } from './entitlements.js'
 import {
   changeToken, conflict, createDefinition, definitionDetail, duplicateDefinition, hardDeleteDefinition, planBatchAborted, readOwnedInstance,
 } from './service.js'
 import { revokeTrafficGrant } from './traffic-grants.js'
+import { pageMeta } from '../../shared/pagination.js'
 
 const id = z.string().min(1).max(512)
 const key = z.uuid()
@@ -402,7 +403,7 @@ const redeemFilters = pagination.extend({
 export const listRedeemCodesAction = defineAdminAction({
   id: 'redeem_codes_list',
   title: '列出兑换码',
-  description: '按套餐、用途和状态分页列出兑换码。输出只含尾号，不含明文兑换码',
+  description: '按套餐、用途和状态分页列出兑换码，返回总数与是否还有更多。输出只含尾号，不含明文兑换码',
   permission: 'redeem_codes.list',
   risk: 'read',
   retry: 'safe',
@@ -410,7 +411,8 @@ export const listRedeemCodesAction = defineAdminAction({
   output: loose,
   handler: async ({ env, userScope }, page) => {
     requireGlobalScope(userScope)
-    return { codes: await listRedeemCodes(env.DB, page) }
+    const [codes, total] = await Promise.all([listRedeemCodes(env.DB, page), countRedeemCodes(env.DB, page)])
+    return { codes, ...pageMeta(page, total, codes.length) }
   },
 })
 
@@ -504,7 +506,7 @@ export const deleteRedeemCode = defineAdminAction({
 export const listRedeemCodeRedemptions = defineAdminAction({
   id: 'redeem_codes_redemptions_list',
   title: '列出兑换记录',
-  description: '分页读取一张兑换码的兑换记录',
+  description: '分页读取一张兑换码的兑换记录，返回总数与是否还有更多',
   permission: 'redeem_codes.redemptions',
   risk: 'read',
   retry: 'safe',
@@ -513,7 +515,11 @@ export const listRedeemCodeRedemptions = defineAdminAction({
   async handler(context, { codeId, ...page }) {
     requireGlobalScope(context.userScope)
     try {
-      return { redemptions: await listCodeRedemptions(context.env.DB, codeId, page) }
+      const [redemptions, total] = await Promise.all([
+        listCodeRedemptions(context.env.DB, codeId, page),
+        countCodeRedemptions(context.env.DB, codeId, page),
+      ])
+      return { redemptions, ...pageMeta(page, total, redemptions.length) }
     } catch (error) {
       rethrowPlanError(error, context.grantId)
     }
@@ -719,7 +725,7 @@ export const resetAggregateSubscriptionToken = defineAdminAction({
 export const listUserPlans = defineAdminAction({
   id: 'users_plans_list',
   title: '列出用户套餐',
-  description: '读取用户的聚合订阅摘要和套餐实例。链接已掩码',
+  description: '分页读取用户的聚合订阅摘要和套餐实例，返回总数与是否还有更多。链接已掩码',
   permission: 'users.plans',
   risk: 'read',
   retry: 'safe',

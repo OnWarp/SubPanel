@@ -28,6 +28,10 @@ export const planInstanceResult = z.strictObject({
   p5_snapshot_id: nullableText.optional(),
 })
 
+export const pageMetaResult = z.strictObject({
+  total: z.number().int(), limit: z.number().int(), offset: z.number().int(), hasMore: z.boolean(),
+})
+
 export const definitionUsersResult = z.strictObject({
   plan: planSummary,
   instances: z.array(planInstanceResult.extend({
@@ -35,4 +39,5 @@ export const definitionUsersResult = z.strictObject({
     activation_redemption_id: nullableText.optional(), activationDeadline: z.number().optional(), activatedAt: nullableNumber.optional(),
     activationStatus: z.enum(['activated', 'activationExpired', 'pending']).optional(), nodeCount: z.number(), username: z.string(),
   })),
+  ...pageMetaResult.shape,
 })

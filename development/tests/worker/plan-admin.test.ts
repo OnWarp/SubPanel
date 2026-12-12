@@ -293,7 +293,9 @@ it('preserves definition and instance responses through the web executor', async
   expect(patch.status).toBe(200)
   const detail = await patch.json<{ plan: { id: string; version: number } }>()
   expect(detail).toEqual(await (await get(path)).json())
-  expect(await (await get('/api/admin/plan-definitions?search=迁移套餐')).json()).toEqual({ plans: [detail.plan] })
+  expect(await (await get('/api/admin/plan-definitions?search=迁移套餐')).json()).toEqual({
+    plans: [detail.plan], total: 1, limit: 50, offset: 0, hasMore: false,
+  })
   expect(await (await get('/api/admin/plans/' + id)).json()).toEqual(detail)
 
   const assign = await call('/api/admin/users/' + member.id + '/plans', adminCookie, {

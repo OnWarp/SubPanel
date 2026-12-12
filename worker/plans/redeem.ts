@@ -227,26 +227,43 @@ export async function generateRedeemCodes(env: RedeemEnv, actor: string, input: 
   return { batchId, codes: issued.map(code => ({ id: code.id, code: formatCode(code.canonical), tail: code.tail })) }
 }
 
-export async function listRedeemCodes(db: D1Database, page: { limit: number; offset: number; planId?: string; search?: string;
-  purpose?: Purpose; status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now = Date.now()) {
-  const planId = page.planId ?? null
-  const search = page.search ? page.search : null
-  const status = page.status ?? null
-  const rows = await db.prepare(`SELECT c.id, c.tail, c.plan_id, c.duration_mode, c.duration_seconds, c.valid_from, c.valid_until,
-    c.max_uses, c.used_count, c.per_user_limit, c.enabled, c.remark, c.batch_id, c.p5_snapshot_id, b.purpose, b.renew_months, b.traffic_bytes, b.activation_window_seconds, b.disabled_at, p.name AS plan_name
-    FROM redeem_codes c LEFT JOIN plan_definitions p ON p.id=c.plan_id
-    LEFT JOIN p5_redeem_batches b ON b.id=c.p5_batch_id
-    WHERE (? IS NULL OR c.plan_id=?) AND (? IS NULL OR coalesce(b.purpose,'create')=?)
+// Code search/filter predicate shared by the list and count queries so the
+// reported total matches the filtered set.
+const codeFilters = `WHERE (? IS NULL OR c.plan_id=?) AND (? IS NULL OR coalesce(b.purpose,'create')=?)
     AND (? IS NULL OR instr(lower(coalesce(p.name, '')), lower(?))>0 OR instr(c.tail, ?)>0 OR instr(lower(coalesce(c.remark, '')), lower(?))>0)
     AND (? IS NULL OR ?=CASE
       WHEN c.enabled=0 OR b.disabled_at IS NOT NULL THEN 'disabled'
       WHEN c.valid_until IS NOT NULL AND c.valid_until<=? THEN 'expired'
       WHEN c.used_count>=c.max_uses THEN 'exhausted'
-      ELSE 'active' END)
+      ELSE 'active' END)`
+
+const codeJoins = `FROM redeem_codes c LEFT JOIN plan_definitions p ON p.id=c.plan_id
+    LEFT JOIN p5_redeem_batches b ON b.id=c.p5_batch_id`
+
+function codeFilterBinds(page: { planId?: string; search?: string; purpose?: Purpose; status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now: number) {
+  const planId = page.planId ?? null
+  const search = page.search ? page.search : null
+  return [planId, planId, page.purpose ?? null, page.purpose ?? null, search, search, search, search,
+    page.status ?? null, page.status ?? null, now] as const
+}
+
+export async function listRedeemCodes(db: D1Database, page: { limit: number; offset: number; planId?: string; search?: string;
+  purpose?: Purpose; status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now = Date.now()) {
+  const rows = await db.prepare(`SELECT c.id, c.tail, c.plan_id, c.duration_mode, c.duration_seconds, c.valid_from, c.valid_until,
+    c.max_uses, c.used_count, c.per_user_limit, c.enabled, c.remark, c.batch_id, c.p5_snapshot_id, b.purpose, b.renew_months, b.traffic_bytes, b.activation_window_seconds, b.disabled_at, p.name AS plan_name
+    ${codeJoins}
+    ${codeFilters}
     ORDER BY c.id LIMIT ? OFFSET ?`)
-    .bind(planId, planId, page.purpose ?? null, page.purpose ?? null, search, search, search, search, status, status, now, page.limit, page.offset)
+    .bind(...codeFilterBinds(page, now), page.limit, page.offset)
     .all<RedeemCodeRow & CodeMetadata & { plan_name: string | null }>()
   return rows.results.map(row => ({ ...maskRedeemCode(row), planName: row.plan_name }))
+}
+
+export async function countRedeemCodes(db: D1Database, page: { planId?: string; search?: string;
+  purpose?: Purpose; status?: 'active' | 'disabled' | 'expired' | 'exhausted' }, now = Date.now()) {
+  const row = await db.prepare(`SELECT count(*) AS count ${codeJoins} ${codeFilters}`)
+    .bind(...codeFilterBinds(page, now)).first<number>('count')
+  return row ?? 0
 }
 
 export async function updateRedeemCode(db: D1Database, id: string, input: z.infer<typeof updateRedeemInput>, actor: string,
@@ -330,6 +347,15 @@ export async function listCodeRedemptions(db: D1Database, codeId: string, page: 
     redeemedAt: row.redeemed_at, requestId: row.request_id,
     username: row.username, instanceStatus: row.instance_status, expiresAt: row.expires_at, planName: row.plan_name,
   }))
+}
+
+export async function countCodeRedemptions(db: D1Database, codeId: string, page: { purpose?: Purpose }) {
+  if (!await redeemCodes.get(db, codeId)) throw subscriptionNotFound()
+  const row = await db.prepare(`SELECT count(*) AS count FROM redemptions r
+    LEFT JOIN p5_redemption_effects e ON e.redemption_id=r.id
+    WHERE r.code_id=? AND (? IS NULL OR coalesce(e.purpose,'create')=?)`)
+    .bind(codeId, page.purpose ?? null, page.purpose ?? null).first<number>('count')
+  return row ?? 0
 }
 
 export type LoadedCode = RedeemCodeRow & CodeMetadata & { config_json: string | null; plan_duration_seconds: number | null; plan_name: string; plan_enabled: number }

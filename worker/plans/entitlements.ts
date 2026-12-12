@@ -38,21 +38,38 @@ const instanceJoin = `FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_i
   WHERE (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)`
 const ownedInstances = `${instanceJoin} AND i.user_id=?`
 
-export async function listInstances(db: D1Database, by: { userId: string } | { planId: string },
-  page: InstancePage, now = Date.now()) {
-  const search = page.search ?? null
-  const rows = await db.prepare(`SELECT i.*, p.name, p.enabled AS plan_enabled,a.deadline_at,a.activated_at,a.redemption_id AS activation_redemption_id ${instanceJoin}
-    AND ${'userId' in by ? 'i.user_id' : 'i.plan_id'}=?
-    AND (? IS NULL OR instr(lower(p.name), lower(?))>0 OR instr(lower(i.user_id), lower(?))>0
+// Search, status filter and page binds shared by the list and count queries so
+// the reported total always matches the filtered set.
+const instanceFilters = `AND (? IS NULL OR instr(lower(p.name), lower(?))>0 OR instr(lower(i.user_id), lower(?))>0
       OR instr(lower(coalesce(i.remark, '')), lower(?))>0)
     AND (? IS NULL OR ?=CASE
       WHEN i.status='revoked' THEN 'revoked' WHEN p.enabled=0 THEN 'plan_disabled'
       WHEN i.expires_at<=? OR (a.activated_at IS NULL AND a.deadline_at<=?) THEN 'expired' WHEN i.status='paused' THEN 'paused'
-      WHEN i.starts_at>? OR (a.deadline_at IS NOT NULL AND a.activated_at IS NULL) THEN 'pending' ELSE 'active' END)
-    ORDER BY i.id LIMIT ? OFFSET ?`).bind('userId' in by ? by.userId : by.planId,
-      search, search, search, search, page.status ?? null, page.status ?? null, now, now, now, page.limit, page.offset)
+      WHEN i.starts_at>? OR (a.deadline_at IS NOT NULL AND a.activated_at IS NULL) THEN 'pending' ELSE 'active' END)`
+
+function instanceFilterBinds(search: string | null, status: InstanceStatus | undefined, now: number) {
+  return [search, search, search, search, status ?? null, status ?? null, now, now, now] as const
+}
+
+export async function listInstances(db: D1Database, by: { userId: string } | { planId: string },
+  page: InstancePage, now = Date.now()) {
+  const rows = await db.prepare(`SELECT i.*, p.name, p.enabled AS plan_enabled,a.deadline_at,a.activated_at,a.redemption_id AS activation_redemption_id ${instanceJoin}
+    AND ${'userId' in by ? 'i.user_id' : 'i.plan_id'}=?
+    ${instanceFilters}
+    ORDER BY i.id LIMIT ? OFFSET ?`)
+    .bind('userId' in by ? by.userId : by.planId, ...instanceFilterBinds(page.search ?? null, page.status, now), page.limit, page.offset)
     .all<PlanInstance>()
   return rows.results
+}
+
+export async function countInstances(db: D1Database, by: { userId: string } | { planId: string },
+  page: Pick<InstancePage, 'search' | 'status'>, now = Date.now()) {
+  const row = await db.prepare(`SELECT count(*) AS count ${instanceJoin}
+    AND ${'userId' in by ? 'i.user_id' : 'i.plan_id'}=?
+    ${instanceFilters}`)
+    .bind('userId' in by ? by.userId : by.planId, ...instanceFilterBinds(page.search ?? null, page.status, now))
+    .first<number>('count')
+  return row ?? 0
 }
 
 type EffectivePlan = { instance_id: string; kind: 'plan'; id: string; expires_at: number | null }

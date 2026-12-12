@@ -3,15 +3,17 @@ import { DomainService } from '../domains/domain-service.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { instanceFilters } from './admin-input.js'
 import { activationView, hasOnlyActivationGatedPlans } from './activation-state.js'
-import { listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
+import { countInstances, listInstances, planUserEnabled, readPlanUser } from './entitlements.js'
 import { resolveForApi } from './resolve-api.js'
 import { listActiveTokens, nodeCountsForPlans, readOwnedInstance } from './service.js'
+import { pageMeta } from '../../shared/pagination.js'
 
 export async function readAdminUserPlans(db: D1Database, userId: string, page: z.infer<typeof instanceFilters>) {
   const user = await readPlanUser(db, userId)
   if (!user || user.deleted_at !== null) throw subscriptionNotFound()
   const now = Date.now()
   const instances = await listInstances(db, { userId: user.id }, page, now)
+  const total = await countInstances(db, { userId: user.id }, page, now)
   const nodeCounts = await nodeCountsForPlans(db, instances.map(row => row.plan_id))
   const tokens = await listActiveTokens(db, user.id)
   const links = new Map(tokens.map(token => [token.user_plan_id, token.token_ciphertext !== null]))
@@ -26,6 +28,7 @@ export async function readAdminUserPlans(db: D1Database, userId: string, page: z
     instances: instances.map(row => ({ ...row, ...activationView(row, now),
       nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : nodeCounts.get(row.plan_id) ?? 0,
       copyable: (row.deadline_at == null || row.activated_at != null) && (links.get(row.id) ?? true) })),
+    ...pageMeta(page, total, instances.length),
   }
 }
 
