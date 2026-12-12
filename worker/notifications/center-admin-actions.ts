@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { auditStatement } from '../admin/audit.js'
 import { apiError } from '../platform/api-error.js'
+import { requireGlobalScope } from '../plans/admin-runtime.js'
 import { getChannelProvider, getNotificationEvent, listChannelProviders, listNotificationEvents, policyPriorities, type PolicyPriority } from './core/registry.js'
 import { listPolicies, setAdminPolicy } from './core/policy.js'
 import { DEFAULT_LOCALE, listTemplates, renderTemplateText, resetTemplate, saveTemplateVersion, TemplateValidationError, validateTemplateDraft, type TemplateDraft } from './core/templates.js'
@@ -272,6 +273,10 @@ export const centerDeliveriesList = defineAdminAction({
     items: z.array(z.looseObject({})), total: z.number(), page: z.number(), pageSize: z.number(),
   }),
   async handler(context, input) {
+    // Defense-in-depth: these queries span the whole notification center, so a
+    // (currently unreachable) narrow user-scope grant must not read them.
+    // Global grants ({"users":"all"}) are unaffected.
+    requireGlobalScope(context.userScope)
     const db = context.env.DB
     const where: string[] = []
     const args: (string | number)[] = []
@@ -299,6 +304,7 @@ export const centerDeliveryRetry = defineAdminAction({
   input: z.strictObject({ id: z.string().min(1).max(64) }),
   output: z.strictObject({ ok: z.boolean() }),
   async handler(context, { id }) {
+    requireGlobalScope(context.userScope)
     const changed = await retryDelivery(context.env.DB, id)
     if (!changed) throw deliveryNotFound()
     await audit(context, 'notification_center_delivery_retry', id).run()
