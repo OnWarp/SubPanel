@@ -37,7 +37,10 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 type FakeSocket = { socket: EgressSocket; writtenText: () => string }
 type FakeSocketApi = { enqueue: (chunk: Uint8Array) => void; close: () => void }
 
-function fakeSocket(respond: (data: Uint8Array, api: FakeSocketApi) => void): FakeSocket {
+function fakeSocket(
+  respond: (data: Uint8Array, api: FakeSocketApi) => void,
+  startTls?: (options: { expectedServerHostname?: string }) => EgressSocket,
+): FakeSocket {
   const chunks: Uint8Array[] = []
   let controller!: ReadableStreamDefaultController<Uint8Array>
   const readable = new ReadableStream<Uint8Array>({ start(c) { controller = c } })
@@ -56,6 +59,7 @@ function fakeSocket(respond: (data: Uint8Array, api: FakeSocketApi) => void): Fa
     writable,
     closed: Promise.resolve(),
     close: async () => api.close(),
+    ...(startTls ? { startTls } : {}),
   }
   return { socket, writtenText: () => new TextDecoder().decode(concat(chunks)) }
 }
@@ -158,7 +162,7 @@ describe('proxy egress fetcher constraints', () => {
     expect((await cappedStream.fetch(new Request(target))).status).toBe(502)
   })
 
-  it('fails closed on timeout, https targets, non-GET methods, bad URLs, blocked DNS and reserved proxy IPs', async () => {
+  it('fails closed on timeout, non-GET methods, bad URLs, blocked DNS and reserved proxy IPs', async () => {
     const hanging: EgressConnect = () => ({
       readable: new ReadableStream({ start() {} }),
       writable: new WritableStream({ write() {} }),
@@ -169,7 +173,6 @@ describe('proxy egress fetcher constraints', () => {
     expect((await timedOut.fetch(new Request(target))).status).toBe(502)
 
     const ok = createProxyEgressFetcher(proxyNode(), { fetcher: publicDns, connect: httpProxyConnect(fakeSocket(() => {})) })
-    expect((await ok.fetch(new Request(`https://${targetHost}/feed`))).status).toBe(502)
     expect((await ok.fetch(new Request(target, { method: 'POST' }))).status).toBe(405)
     expect((await ok.fetch(new Request('ftp://example.com/x'))).status).toBe(400)
 
@@ -188,6 +191,109 @@ describe('proxy egress fetcher constraints', () => {
     expect(isProxyEgressNode(proxyNode({ protocol: 'vmess' }))).toBe(false)
     expect(isProxyEgressNode(proxyNode({ protocol: 'socks5' }))).toBe(true)
     expect(() => createProxyEgressFetcher(proxyNode({ protocol: 'shadowsocks' }))).toThrow('Unsupported proxy egress protocol')
+  })
+})
+
+describe('proxy egress https targets', () => {
+  const httpsTarget = `https://${targetHost}/feed`
+  const connectEstablished = 'HTTP/1.1 200 Connection established\r\n\r\n'
+
+  const socks5Tunnel = (upgrade: (options: { expectedServerHostname?: string }) => EgressSocket) =>
+    // Cumulative write sizes: greeting 3, auth 14, then the CONNECT request.
+    fakeSocket((data, api) => {
+      if (data.byteLength === 3) { api.enqueue(new Uint8Array([0x05, 0x02])); return }
+      if (data.byteLength === 14) { api.enqueue(new Uint8Array([0x01, 0x00])); return }
+      if (data.byteLength > 14) { api.enqueue(new Uint8Array([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])) }
+    }, upgrade)
+
+  it('upgrades a SOCKS5 tunnel to TLS for https targets with certificate hostname validation', async () => {
+    const tls = fakeSocket((data, api) => {
+      if (new TextDecoder().decode(data).includes('\r\n\r\n')) api.enqueue(httpHead('encrypted body'))
+    })
+    const seenHostnames: Array<string | undefined> = []
+    const fetcher = createProxyEgressFetcher(proxyNode({ protocol: 'socks5' }), {
+      fetcher: publicDns,
+      connect: () => socks5Tunnel((options) => {
+        seenHostnames.push(options.expectedServerHostname)
+        if (options.expectedServerHostname !== targetHost) throw new Error('certificate not valid for name')
+        return tls.socket
+      }).socket,
+    })
+    const response = await fetcher.fetch(new Request(httpsTarget))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('encrypted body')
+    expect(seenHostnames).toEqual([targetHost])
+    const inner = tls.writtenText()
+    expect(inner).toContain('GET /feed HTTP/1.1')
+    expect(inner).toContain(`host: ${targetHost}`)
+    // Proxy credentials stay in the SOCKS5 handshake, never on the tunneled request.
+    expect(inner).not.toContain('proxy-authorization')
+  })
+
+  it('tunnels https through an http proxy via CONNECT with auth on the CONNECT only', async () => {
+    const tls = fakeSocket((data, api) => {
+      if (new TextDecoder().decode(data).includes('\r\n\r\n')) api.enqueue(httpHead('connect body'))
+    })
+    const fake = fakeSocket((data, api) => {
+      if (new TextDecoder().decode(data).startsWith('CONNECT')) api.enqueue(new TextEncoder().encode(connectEstablished))
+    }, () => tls.socket)
+    const fetcher = createProxyEgressFetcher(proxyNode(), { fetcher: publicDns, connect: () => fake.socket })
+    const response = await fetcher.fetch(new Request(httpsTarget))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('connect body')
+    const sent = fake.writtenText()
+    expect(sent).toContain(`CONNECT ${targetHost}:443 HTTP/1.1`)
+    expect(sent).toContain('proxy-authorization: Basic dXNlcjpwYXNz')
+    const inner = tls.writtenText()
+    expect(inner).toContain('GET /feed HTTP/1.1')
+    expect(inner).not.toContain('proxy-authorization')
+  })
+
+  it('fails closed when the certificate does not match the target hostname', async () => {
+    const fetcher = createProxyEgressFetcher(proxyNode({ protocol: 'socks5' }), {
+      fetcher: publicDns,
+      connect: () => socks5Tunnel(() => { throw new Error('certificate not valid for name') }).socket,
+    })
+    expect((await fetcher.fetch(new Request(httpsTarget))).status).toBe(502)
+  })
+
+  it('fails closed when the proxy rejects CONNECT', async () => {
+    const fetcher = createProxyEgressFetcher(proxyNode(), {
+      fetcher: publicDns,
+      connect: () => fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).startsWith('CONNECT')) {
+          api.enqueue(new TextEncoder().encode('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n'))
+        }
+      }).socket,
+    })
+    expect((await fetcher.fetch(new Request(httpsTarget))).status).toBe(502)
+  })
+
+  it('fails closed when the tunnel socket cannot upgrade to TLS', async () => {
+    const fetcher = createProxyEgressFetcher(proxyNode(), {
+      fetcher: publicDns,
+      connect: () => fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).startsWith('CONNECT')) api.enqueue(new TextEncoder().encode(connectEstablished))
+      }).socket,
+    })
+    expect((await fetcher.fetch(new Request(httpsTarget))).status).toBe(502)
+  })
+
+  it('fails closed on https targets through TLS proxy nodes and on data pipelined ahead of the upgrade', async () => {
+    const connectSpy = vi.fn(() => { throw new Error('unexpected connect') })
+    const tlsProxyNode = createProxyEgressFetcher(proxyNode({ protocol: 'https' }), { fetcher: publicDns, connect: connectSpy })
+    expect((await tlsProxyNode.fetch(new Request(httpsTarget))).status).toBe(502)
+    expect(connectSpy).not.toHaveBeenCalled()
+
+    const pipelined = createProxyEgressFetcher(proxyNode(), {
+      fetcher: publicDns,
+      connect: () => fakeSocket((data, api) => {
+        if (new TextDecoder().decode(data).startsWith('CONNECT')) {
+          api.enqueue(new TextEncoder().encode(`${connectEstablished}EXTRA`))
+        }
+      }, () => { throw new Error('upgrade must not run') }).socket,
+    })
+    expect((await pipelined.fetch(new Request(httpsTarget))).status).toBe(502)
   })
 })
 
@@ -239,6 +345,38 @@ describe('remote fetch through proxy egress', () => {
     const result = await fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined, egress)
     expect(result).toMatchObject({ notModified: false, text: 'second hop' })
     expect(connects).toHaveLength(2)
+  })
+
+  it('revalidates https redirect hops with a fresh tunnel and TLS upgrade per hop', async () => {
+    const secondHost = 'redirect-target.example'
+    const dns = dnsFetcher((name, type) => {
+      if (name === targetHost && type === 'A') return [dnsRecord(targetHost, 1, '93.184.216.34')]
+      if (name === secondHost && type === 'A') return [dnsRecord(secondHost, 1, '93.184.216.35')]
+      return []
+    })
+    const upgradedHostnames: string[] = []
+    const connect: EgressConnect = () => fakeSocket((data, api) => {
+      if (data.byteLength === 3) { api.enqueue(new Uint8Array([0x05, 0x02])); return }
+      if (data.byteLength === 14) { api.enqueue(new Uint8Array([0x01, 0x00])); return }
+      if (data.byteLength > 14) { api.enqueue(new Uint8Array([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])) }
+    }, (options) => {
+      const hostname = options.expectedServerHostname ?? ''
+      upgradedHostnames.push(hostname)
+      return fakeSocket((data, api) => {
+        if (!new TextDecoder().decode(data).includes('\r\n\r\n')) return
+        if (hostname === targetHost) {
+          api.enqueue(new TextEncoder().encode(`HTTP/1.1 302 Found\r\nLocation: https://${secondHost}/next\r\nContent-Length: 0\r\n\r\n`))
+        } else {
+          api.enqueue(httpHead('second hop'))
+        }
+      }).socket
+    }).socket
+    const proxy = createProxyEgressFetcher(proxyNode({ protocol: 'socks5' }), { fetcher: dns, connect })
+    const egress = { origins: new Set<string>(), proxy, allowHttp: true }
+    const result = await fetchRemoteTextWithMetadata({ url: `https://${targetHost}/feed`, headers: {} }, fetch, undefined, undefined, undefined, egress)
+    expect(result).toMatchObject({ notModified: false, text: 'second hop' })
+    // Every hop gets its own tunnel and its own hostname-validated TLS.
+    expect(upgradedHostnames).toEqual([targetHost, secondHost])
   })
 
   it('blocks redirect hops to reserved targets, non-http(s) schemes and enforces the redirect cap', async () => {
