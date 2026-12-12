@@ -30,7 +30,7 @@ import {
   type SystemMailSettings,
   type SystemStatus,
 } from './api'
-import { DomainSettingsSection } from './DomainSettingsSection'
+import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 import { ShareSettingsSection } from './ShareSettingsSection'
 
 

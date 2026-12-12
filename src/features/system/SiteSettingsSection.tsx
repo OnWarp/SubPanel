@@ -11,7 +11,7 @@ import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
 import { DetailTabs } from '../../ui/SectionTabs'
 import { useToast } from '../../ui/Toast'
-import { DomainSettingsSection } from './DomainSettingsSection'
+import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 import './site-settings.css'
 
 const settingsUrl = '/api/admin/site/settings'
