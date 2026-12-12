@@ -15754,8 +15754,8 @@
   },
   {
     "id": "user_update",
-    "title": "更新用户账户",
-    "description": "修改授权范围内用户的角色、启用状态、用户名、邮箱或资料。停用或降级会保留最后一名管理员，并在角色或启用状态变化时使会话失效",
+    "title": "更新用户资料",
+    "description": "修改授权范围内用户的用户名、显示名或备注。角色、启用状态和邮箱由各自独立权限的操作负责",
     "permission": "users.update",
     "risk": "write",
     "retry": "safe",
@@ -15767,19 +15767,6 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 512
-        },
-        "email": {
-          "type": "string"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "role": {
-          "type": "string",
-          "enum": [
-            "admin",
-            "user"
-          ]
         },
         "username": {
           "type": "string"
@@ -15809,6 +15796,355 @@
       },
       "required": [
         "userId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "user"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "deletedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "emailVerifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "display_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "last_login_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "admin_note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "username",
+            "role",
+            "enabled",
+            "deletedAt",
+            "createdAt",
+            "updatedAt",
+            "email",
+            "emailVerifiedAt",
+            "display_name",
+            "last_login_at",
+            "admin_note"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "user_update_email",
+    "title": "更新用户邮箱",
+    "description": "修改授权范围内用户的认证邮箱并立即标记为已验证。修改管理员的认证邮箱还需要独立的管理员邮箱变更权限",
+    "permission": "users.email.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "email"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "user"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "deletedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "emailVerifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "display_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "last_login_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "admin_note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "username",
+            "role",
+            "enabled",
+            "deletedAt",
+            "createdAt",
+            "updatedAt",
+            "email",
+            "emailVerifiedAt",
+            "display_name",
+            "last_login_at",
+            "admin_note"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "user_update_enabled",
+    "title": "更新用户启用状态",
+    "description": "启用或停用授权范围内的用户并在状态变化时使会话失效。停用最后一名管理员会被拒绝",
+    "permission": "users.enabled.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "userId",
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "user"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "deletedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "emailVerifiedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "display_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "last_login_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "admin_note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "username",
+            "role",
+            "enabled",
+            "deletedAt",
+            "createdAt",
+            "updatedAt",
+            "email",
+            "emailVerifiedAt",
+            "display_name",
+            "last_login_at",
+            "admin_note"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "user_update_role",
+    "title": "更新用户角色",
+    "description": "修改授权范围内用户的角色并在变化时使会话失效。提升为管理员还需要独立的提权权限，降级保留最后一名管理员",
+    "permission": "users.role.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "user"
+          ]
+        }
+      },
+      "required": [
+        "userId",
+        "role"
       ],
       "additionalProperties": false
     },

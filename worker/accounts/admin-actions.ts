@@ -10,9 +10,10 @@ import { defineAdminAction, type ActionContext } from '../admin/actions/registry
 import { searchAdminUsers } from './admin-search.js'
 import { readAdminUserDetail } from './admin-detail.js'
 import {
-  adminUserUpdateFields, recycleAdminUser, restoreAdminUser, saveAdminUserPermissions, updateAdminUser,
-  type UserAdminAudit,
+  adminEmailChangePermission, adminGrantPermission, adminProfileUpdateFields, recycleAdminUser, restoreAdminUser,
+  saveAdminUserPermissions, updateAdminUser, type UserAdminAudit,
 } from './admin-service.js'
+import { emailInputSchema, roleSchema } from './schema.js'
 import { permissionKeys, permissionUpdateSchema, readUserPermissions } from './permissions.js'
 import { takePasswordMaterial } from './password-material.js'
 import { applyUserPassword } from './password-service.js'
@@ -189,19 +190,96 @@ const permissionsResult = z.strictObject({
   })),
 })
 
+// N01: web administrators hold a global grant (empty grantId) and pass every
+// split permission; MCP grants must hold the independent permission
+// explicitly, so legacy users.update grants can no longer escalate.
+async function grantAllows(env: Env, grantId: string, permission: string): Promise<boolean> {
+  if (!grantId) return true
+  const row = await env.DB.prepare('SELECT permissions FROM mcp_grants WHERE id=? AND revoked_at IS NULL AND paused_at IS NULL AND expires_at>?')
+    .bind(grantId, Date.now()).first<{ permissions: string }>()
+  return row !== null && (JSON.parse(row.permissions) as string[]).includes(permission)
+}
+
 export const updateUser = defineAdminAction({
   id: 'user_update',
-  title: '更新用户账户',
-  description: '修改授权范围内用户的角色、启用状态、用户名、邮箱或资料。停用或降级会保留最后一名管理员，并在角色或启用状态变化时使会话失效',
+  title: '更新用户资料',
+  description: '修改授权范围内用户的用户名、显示名或备注。角色、启用状态和邮箱由各自独立权限的操作负责',
   permission: 'users.update',
   risk: 'write',
   retry: 'safe',
-  input: z.strictObject({ userId: userIdInput, ...adminUserUpdateFields }),
+  input: z.strictObject({ userId: userIdInput, ...adminProfileUpdateFields }),
   output: z.strictObject({ user: adminUserResult }),
   async handler(context, { userId, ...input }) {
     requireUserScope(context.userScope, userId)
     try {
       return await updateAdminUser(context.env, userId, input, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const updateUserEmail = defineAdminAction({
+  id: 'user_update_email',
+  title: '更新用户邮箱',
+  description: '修改授权范围内用户的认证邮箱并立即标记为已验证。修改管理员的认证邮箱还需要独立的管理员邮箱变更权限',
+  permission: 'users.email.update',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput, email: emailInputSchema }),
+  output: z.strictObject({ user: adminUserResult }),
+  async handler(context, { userId, email }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      const target = await findAccountUserById(context.env, userId)
+      if (!target) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
+      if (target.role === 'admin' && !await grantAllows(context.env, context.grantId, adminEmailChangePermission)) {
+        throw apiError(403, 'FORBIDDEN', '操作未获授权')
+      }
+      return await updateAdminUser(context.env, userId, { email }, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const updateUserRole = defineAdminAction({
+  id: 'user_update_role',
+  title: '更新用户角色',
+  description: '修改授权范围内用户的角色并在变化时使会话失效。提升为管理员还需要独立的提权权限，降级保留最后一名管理员',
+  permission: 'users.role.update',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput, role: roleSchema }),
+  output: z.strictObject({ user: adminUserResult }),
+  async handler(context, { userId, role }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      const target = await findAccountUserById(context.env, userId)
+      if (!target) throw apiError(404, 'USER_NOT_FOUND', '用户不存在')
+      if (role === 'admin' && target.role === 'user' && !await grantAllows(context.env, context.grantId, adminGrantPermission)) {
+        throw apiError(403, 'FORBIDDEN', '操作未获授权')
+      }
+      return await updateAdminUser(context.env, userId, { role }, userAudit(context))
+    } catch (error) {
+      rethrowMissingUser(error, context.grantId)
+    }
+  },
+})
+
+export const updateUserEnabled = defineAdminAction({
+  id: 'user_update_enabled',
+  title: '更新用户启用状态',
+  description: '启用或停用授权范围内的用户并在状态变化时使会话失效。停用最后一名管理员会被拒绝',
+  permission: 'users.enabled.update',
+  risk: 'write',
+  retry: 'safe',
+  input: z.strictObject({ userId: userIdInput, enabled: z.boolean() }),
+  output: z.strictObject({ user: adminUserResult }),
+  async handler(context, { userId, enabled }) {
+    requireUserScope(context.userScope, userId)
+    try {
+      return await updateAdminUser(context.env, userId, { enabled }, userAudit(context))
     } catch (error) {
       rethrowMissingUser(error, context.grantId)
     }
