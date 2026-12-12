@@ -394,7 +394,7 @@ async function exchangeThroughProxy(
       }
       // Proxy credentials never ride the tunneled https request: SOCKS5
       // carries them in its handshake and CONNECT already sent its own.
-      await withAbort(writer.write(requestHead(node, url, requestHeaders, node.protocol === 'http' && !secure, !secure)), options.signal)
+      await withAbort(writer.write(requestHead(node, url, requestHeaders, node.protocol !== 'socks5' && !secure, !secure)), options.signal)
       return await readHttpResponse(socketReader, options.maxBytes)
     } finally {
       writer.releaseLock()
