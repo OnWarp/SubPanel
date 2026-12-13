@@ -9,6 +9,8 @@ import tasksMigration from '../../../migrations/0052_plan_mcp_tasks.sql?raw'
 import navMigration from '../../../migrations/0048_user_mobile_navigation.sql?raw'
 import shortcutsMigration from '../../../migrations/0049_home_shortcuts.sql?raw'
 import snapshotsMigration from '../../../migrations/0060_user_settings_snapshots.sql?raw'
+import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
+import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
 import { tokenDigest } from '../../../worker/mcp/oauth'
 import { hashToken } from '../../../worker/platform/crypto'
 import { clearAccountsStorage } from '../../../worker/accounts/d1-repository'
@@ -35,6 +37,10 @@ beforeEach(async () => {
     { name: '0008_entitlements.sql', queries: splitSqlStatements(entitlementsSql) },
     { name: '0010_stage3_admin.sql', queries: splitSqlStatements(auditSql) },
     domainBindingsMigration, siteDomainsP1Migration, platformRendererMigration, userProfilesMigration,
+    // Session auth fails closed when the revocation table is missing (F13),
+    // so this partial schema must include 0068 + 0070 like the real one.
+    { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
+    { name: '0070_retention_indexes.sql', queries: splitSqlStatements(retentionIndexesSql) },
   ])
   // Redemptions reference users and invite codes, so they go first.
   await env.DB.prepare('DELETE FROM invite_code_redemptions').run()

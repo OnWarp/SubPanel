@@ -21,7 +21,10 @@ export async function resolveSessionUser(c: Context<AppEnv>): Promise<User | nul
   if (user.role !== payload.role || user.sessionVersion !== payload.sessionVersion) return null
   // F13: a session id revoked server-side (single-device logout) is dead even
   // while the HMAC signature and the account-level version are still valid.
-  if (payload.sid && await sessionRevoked(c.env.DB, payload.sid)) return null
+  // The lookup fails closed: a query error rejects the session (transient
+  // false positive, holder re-logs in) instead of letting a revoked cookie
+  // through.
+  if (await sessionRevoked(c.env.DB, payload.sid)) return null
   return user
 }
 

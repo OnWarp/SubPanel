@@ -74,16 +74,20 @@ accountRoutes.post('/password', async (c) => {
 
 accountRoutes.post('/logout', async (c) => {
   // F13: record the session id server-side so a copied cookie is revoked
-  // immediately; clearing the cookie alone is not authoritative.
+  // immediately; clearing the cookie alone is not authoritative. A failed
+  // revocation write is reported as an explicit error instead of a silent
+  // success — the session may still be alive server-side, so the caller must
+  // know the logout did not fully take effect.
   const token = readSessionCookie(c)
   if (token) {
     const material = await readCryptoMaterial(c.env.DATA)
     const payload = await verifySessionToken(token, material.sessionKey)
-    if (payload?.sid) {
+    if (payload) {
       try {
         await revokeSessionRecord(c.env.DB, payload, new Date().toISOString())
       } catch {
         console.warn(JSON.stringify({ event: 'session_revoke_failed' }))
+        throw apiError(500, 'SESSION_REVOKE_FAILED', '退出状态保存失败，请重试')
       }
     }
   }

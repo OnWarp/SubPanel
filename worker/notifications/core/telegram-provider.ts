@@ -1,6 +1,6 @@
 import { registerChannelProvider, type NotificationChannelProvider, type ResolvedTemplate, type SendInput } from './registry.js'
 import { interpolate } from './templates.js'
-import { configuredOrigin } from '../../site/urls.js'
+import { freshlyVerifiedOrigin } from '../../site/urls.js'
 import type { AppDatabase } from '../../db/db.js'
 
 // Telegram channel provider (P3, plan §8/§10): one site Bot serves all
@@ -63,9 +63,13 @@ export function parseTelegramConfig(raw: unknown): TelegramChannelConfig {
 // callers can no longer redirect it to an arbitrary address.
 export const TELEGRAM_WEBHOOK_PATH = '/api/telegram/webhook'
 
-/** Absolute HTTPS webhook URL on the server-verified panel domain, or null when none is configured. */
-export async function resolveTelegramWebhookUrl(db: AppDatabase): Promise<string | null> {
-  const origin = await configuredOrigin(db, 'panel')
+// N09: the webhook destination must be a panel domain whose verification is
+// both current (a failed re-check sets verification_status='failed' and
+// disqualifies the domain, blocking re-registration) and fresh (verified_at
+// inside DOMAIN_VERIFICATION_FRESHNESS_MS). A merely historical verified_at
+// no longer qualifies.
+export async function resolveTelegramWebhookUrl(db: AppDatabase, nowMs: number = Date.now()): Promise<string | null> {
+  const origin = await freshlyVerifiedOrigin(db, 'panel', nowMs)
   if (!origin) return null
   let host: string
   try {

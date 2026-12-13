@@ -65,7 +65,7 @@ describe('F13: single-device logout revokes the session server-side', () => {
     expect((await fetchApi('/api/account', withCookie(secondCookie))).status).toBe(401)
   })
 
-  it('still accepts pre-F13 tokens without a session id until they expire', async () => {
+  it('retires pre-F13 tokens without a session id (low-residual batch)', async () => {
     const material = await getOrCreateCryptoMaterial(env.DATA)
     const nowSeconds = Math.floor(Date.now() / 1_000)
     const payload = {
@@ -78,7 +78,9 @@ describe('F13: single-device logout revokes the session server-side', () => {
     }
     const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)))
     const legacyCookie = `subpanel_session=${encoded}.${await signHmac(encoded, material.sessionKey)}`
-    expect((await fetchApi('/api/account', withCookie(legacyCookie))).status).toBe(200)
+    // Old cookies carry no sid: after this deploy they fail schema validation
+    // and are rejected, so every pre-deploy session must log in again.
+    expect((await fetchApi('/api/account', withCookie(legacyCookie))).status).toBe(401)
   })
 
   it('ships a rollbackable migration for the revocation table', async () => {

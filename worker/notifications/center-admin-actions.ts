@@ -385,9 +385,13 @@ export const centerTelegramWebhookRegister = defineAdminAction({
     }
     // The callback address is generated server-side from the verified panel
     // domain and a fixed HTTPS path; it is never taken from caller input.
+    // N09: the destination domain must be verified now and freshly; a failed
+    // re-check (verification_status='failed') or a stale verified_at blocks
+    // re-registration here, so updates and the secret header can no longer be
+    // re-pointed at a formerly verified domain.
     const webhookUrl = await resolveTelegramWebhookUrl(context.env.DB)
     if (!webhookUrl) {
-      throw apiError(409, 'PANEL_DOMAIN_UNVERIFIED', '请先验证并启用面板域名，再注册 Webhook')
+      throw apiError(409, 'PANEL_DOMAIN_UNVERIFIED', '面板域名须当前验证通过且未过期，请重新验证并启用后再注册 Webhook')
     }
     // Both secrets are passed to Telegram over HTTPS only; neither is stored,
     // logged or returned.
