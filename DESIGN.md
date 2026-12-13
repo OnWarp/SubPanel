@@ -17,7 +17,7 @@
 | 圆角 | 统一 **10px**（卡片/按钮/输入/弹窗/底栏）；小元素 6px；`999px` 只留给头像、开关、进度条、状态点 |
 | 字体 | 无 CursorGothic 授权 → **Geist（OFL）→ Inter → 系统 CJK**，400；代码/ID/URL/订阅链接 **JetBrains Mono** |
 | 五色柔彩 | `#DB9B7F` `#94B7DF` `#99CDA7` `#BFA5E2` `#C7812B` **只用于流程/状态时间线的圆点**（拉取、同步、队列、工单进度、审计活动），不得用作按钮、背景、图表主色 |
-| 暗色 | **保留但降级为可选「暖炭」变体**，不再默认跟随系统；严禁 IDE 式纯黑底/绿字 |
+| 暗色 | **保留但降级为可选「本征灰」变体**（Eigengrau #16161D 蓝紫色相阶梯），不再默认跟随系统；严禁 IDE 式纯黑底/绿字 |
 | 字体加载 | CSP 是 `default-src 'self'`（`public/_headers`、`worker/platform/http.ts`），**不能用 Google Fonts CDN**，必须经 npm 自托管 |
 
 三条红线：① 全仓 `box-shadow` 除 `none` 外为 0；② 页面里出现的橙色实心面积 ≤ 每屏 1 个主按钮；③ 任何 `#5e6ad2 / #0071e3 / #7170ff` 蓝紫残留都算漏改。
@@ -190,36 +190,39 @@
 
 ## 4. 暗色模式立场（决策）
 
-**决策：保留，但改为"暖炭"可选变体；默认不跟随系统，默认亮色。**
+**决策：保留，但改为"本征灰"（Eigengrau）可选变体；默认不跟随系统，默认亮色。**
 
 理由：
 1. Cursor 这张卡片的核心主张就是"不走暗黑 IDE 套路"，品牌识别来自暖石底；默认暗色会直接破坏识别。
 2. 但**完全删除暗色代价高**：`ThemeProvider/ThemeMenu/theme-init.js`、按用户保存的主题偏好、`user-perm-phase1.spec.ts` 等大量 Playwright 用例跑 `colorScheme: dark`、基准截图含暗色。删除会引入一批与视觉无关的回归。
-3. 机房/夜间使用管理面板是真实场景，保留一个**柔和的暖暗**成本低（只改 token）。
+3. 机房/夜间使用管理面板是真实场景，保留一个**柔和的本征灰暗**成本低（只改 token）。
 
 规则：
 - 默认偏好从 `system` 改为 `light`（`public/theme-init.js` 的 `read()` 兜底值、`ThemeProvider.tsx` 初始值；`ThemeMenu` 仍提供 系统/浅色/深色 三项）。**这是行为变化，放在迁移 Phase 6，单独提交。**
-- 暖炭不是黑：画布 `#1A1915`、卡片 `#22211C`，文字 `#EDECE6`，**不使用 `#000/#08090a`，不使用任何绿色文字作默认文字色**。
-- 暗色同样**零阴影、1px 边框、字重 400、10px 圆角**。
+- 暗色走**本征灰（Eigengrau）#16161D** 基底：同一蓝紫色相族的深灰阶梯，四级明暗逐级分明——页面背景 `#16161D` → 卡片 `#21212E`/侧栏 `#1C1C28` → 浮层（弹窗/菜单/下拉/toast）`#2B2B3D` → 悬浮态 `#33334C`；**不使用 `#000/#08090a`，不使用任何无色相纯灰平涂，不使用任何绿色文字作默认文字色**。
+- 暗色同样**零阴影、1px 边框、字重 400、10px 圆角**；边框用带色相的 `rgb(234 234 246 / …)`，不用中性纯灰。
 - 橙色填充不变（`#F54E00` + 白字），橙色文字用 `#FF6A2B`。
 
 ```css
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-canvas: #1A1915;
-  --color-canvas-sunken: #141310;
-  --color-surface: #22211C;
+  --color-canvas: #16161D;              /* L1 页面背景（Eigengrau） */
+  --color-canvas-sunken: var(--color-shell-sidebar);
+  --color-shell-sidebar: #1C1C28;      /* 侧栏：背景与卡片之间 */
+  --color-shell-sidebar-hover: #2E2E46;
+  --color-surface: #21212E;             /* L2 卡片/顶栏 */
   --color-surface-1: var(--color-surface);
-  --color-surface-raised: #22211C;
+  --color-surface-raised: #2B2B3D;      /* L3 浮层：弹窗/菜单/下拉/toast */
   --color-surface-2: var(--color-surface-raised);
-  --color-surface-subtle: #2B2A24;
+  --color-surface-subtle: #33334C;      /* L4 悬浮态：hover 行/表头/选中项 */
   --color-code-bg: var(--color-canvas);
-  --color-text: #EDECE6;               /* 14.6:1 on canvas */
-  --color-text-muted: #A7A6A0;         /* 6.6:1 on surface */
-  --color-text-faint: #83827D;        /* 4.6:1 on canvas */
-  --color-border: rgb(237 236 230 / 0.10);
-  --color-border-strong: rgb(237 236 230 / 0.20);
-  --color-border-control: #7D7C77;     /* 3.9:1 on surface */
+  --color-site-preview-dark: #1C1C28;
+  --color-text: #ECECF4;               /* 15.3:1 on canvas */
+  --color-text-muted: #A9A9C2;         /* 6.9:1 on surface */
+  --color-text-faint: #8A8AAA;        /* 5.4:1 on canvas */
+  --color-border: rgb(234 234 246 / 0.10);
+  --color-border-strong: rgb(234 234 246 / 0.20);
+  --color-border-control: #8484A6;     /* 4.4:1 on surface */
   --color-primary: #F54E00;
   --color-primary-hover: #FF5F14;
   --color-primary-active: #DE4700;
@@ -234,8 +237,8 @@
   --color-warning-soft: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
   --color-danger-soft:  color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
   --color-focus: #FF6A2B;
-  --color-dialog-overlay: rgb(0 0 0 / 0.55);
-  /* 五彩在暗底沿用同一组 hex（亮度恰好够） */
+  --color-dialog-overlay: rgb(10 10 17 / 0.62);
+  /* 五彩在暗底沿用同一组 hex（亮度恰好够）；浮层组件（.sp-dialog-panel/.sp-select-menu/.menu/.batch-more-menu/.sp-toast）背景引用 --color-surface-raised，亮色下与 --color-surface 同值 */
 }
 ```
 
@@ -695,7 +698,7 @@ export function Timeline({ steps, 'aria-label': label }: { steps: TimelineStep[]
 4. 字：Geist→Inter→系统 CJK，标题与大数字字重 400，500 仅用于按钮/表头/徽章/激活导航，禁止 ≥600；代码/ID/URL/订阅链接用 JetBrains Mono；字体必须 npm 自托管（CSP 为 default-src 'self'）。
 5. 圆角统一 10px（徽章/菜单项 6px），pill 仅限头像/开关/进度/状态点。
 6. 五彩 #DB9B7F #94B7DF #99CDA7 #BFA5E2 #C7812B 只用于 src/ui/Timeline.tsx 的过程圆点（拉取/同步/队列/批量任务/工单进度/审计），必须带文字，不用于按钮、徽章、背景；只渲染后端已有状态。
-7. 暗色保留为「暖炭」可选变体（canvas #1A1915 / surface #22211C），不用纯黑、不用绿字；默认主题改 light 放在最后一个单独提交。
+7. 暗色保留为「本征灰」可选变体（Eigengrau：canvas #16161D / surface #21212E / 浮层 raised #2B2B3D / 悬浮 subtle #33334C，蓝紫色相四级阶梯），不用纯黑、不用绿字；默认主题改 light 放在最后一个单独提交。
 8. 底栏（.dock/.nav-dock）：白底实色、1px strong 边、10px 圆角、无阴影无模糊，激活态用 subtle 底 + 顶部 2px 橙条；不改目的地逻辑、不改 floating/inset 双模式与 --mobile-bar-* 避让。
 9. 不改路由、权限、导航目的地、文案语义。不要修改 README.md。
 按 DESIGN.md §13 的 Phase 0→7 分 PR 实施；每个 Phase 后跑 npm run check、npm run check:patterns、npm test 与相关 Playwright（user-perm-phase1、mobile-nav、user-four-pages-stage1-4、admin-frontend、modal-p1、design-system-pr3/4、button-hover-mask）。
@@ -726,4 +729,4 @@ rg -n "5e6ad2|0071e3|7170ff" src public
 ```
 
 ## 附录 C · 对比度速查（可复算）
-白 `#FFFFFF`、石 `#F7F7F4`、墨 `#26251E`：墨/白 15.4、墨/石 14.3；`#6B6A64`/白 ≈5.4；`#C43D00`/白 5.23、/石 4.87；`#F54E00`/白 3.52、/石 3.28；白/`#F54E00` 3.52；白/`#D14300` 4.65；`#8A8984`/白 3.50、/石 3.27；语义色（`*-text`）在 10% 软底上均 ≥4.5。暗色：`#EDECE6`/`#1A1915` 14.6、`#A7A6A0`/`#22211C` 6.6、`#FF6A2B`/`#22211C` 5.6。
+白 `#FFFFFF`、石 `#F7F7F4`、墨 `#26251E`：墨/白 15.4、墨/石 14.3；`#6B6A64`/白 ≈5.4；`#C43D00`/白 5.23、/石 4.87；`#F54E00`/白 3.52、/石 3.28；白/`#F54E00` 3.52；白/`#D14300` 4.65；`#8A8984`/白 3.50、/石 3.27；语义色（`*-text`）在 10% 软底上均 ≥4.5。暗色（本征灰阶梯）：`#ECECF4`/`#16161D` 15.3、`#ECECF4`/`#21212E` 13.5、`#ECECF4`/`#2B2B3D` 11.8、`#ECECF4`/`#33334C` 10.4；`#A9A9C2`/`#21212E` 6.9；`#8A8AAA`/`#16161D` 5.4、/`#21212E` 4.8；`#FF6A2B`/`#21212E` 5.6；语义色在四级表面上均 ≥4.2（正文使用面 ≥4.5）。

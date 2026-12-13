@@ -385,7 +385,7 @@
   border: 1px solid var(--color-border-strong);
   border-inline-start: 3px solid var(--toast-color, var(--color-info));
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   color: var(--color-text);
   font-size: var(--font-body);
   font-weight: var(--weight-regular);
@@ -431,7 +431,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   overflow: hidden;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   --dialog-padding: 24px;
 }
 .sp-dialog-heading, .sp-dialog-footer { flex-shrink: 0; min-width: 0; }
@@ -623,7 +623,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   min-width: 100%; max-height: 280px; overflow: auto; margin: 0; padding: 5px;
   list-style: none;
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
 }
 .sp-select-option {
   display: flex; align-items: center; gap: var(--space-2);
