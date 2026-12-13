@@ -16,12 +16,13 @@ import { consumeVerificationStatement, issueVerificationCode, verifyPendingVerif
 import { hashPassword, verifyPassword } from './password.js'
 import {
   clearLoginFailures,
-  clearWindowHits,
   countWindowHits,
-  LOGIN_ACCOUNT_LIMIT,
+  LOGIN_ACCOUNT_SOURCE_LIMIT,
   LOGIN_SOURCE_LIMIT,
   recordWindowHit,
+  refundKvWindowHit,
   refundWindowHit,
+  reserveKvWindowHit,
   reserveWindowHit,
   windowStartFor,
 } from './rate-limit.js'
@@ -125,29 +126,37 @@ publicAccountRoutes.post('/login', async (c) => {
   // failure instead of a silent fail-open; KV mode keeps no login limiter.
   const d1 = await accountsUseD1(c.env)
   const sourceStart = windowStartFor(nowSeconds, LOGIN_SOURCE_LIMIT.windowSeconds)
-  const accountStart = windowStartFor(nowSeconds, LOGIN_ACCOUNT_LIMIT.windowSeconds)
+  const pairStart = windowStartFor(nowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds)
+  // N03: the source bucket is reserved FIRST. A source that is already over
+  // its cap is rejected without charging any account bucket, so an exhausted
+  // attacker source can no longer burn the target account's quota.
   if (d1) {
-    const [sourceReserved, accountReserved] = await Promise.all([
-      reserveWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart,
-        sourceStart + LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit, { strict: true }),
-      reserveWindowHit(db, LOGIN_ACCOUNT_LIMIT.bucket, identifierKey, accountStart,
-        accountStart + LOGIN_ACCOUNT_LIMIT.windowSeconds, LOGIN_ACCOUNT_LIMIT.limit, { strict: true }),
-    ])
-    if (!sourceReserved || !accountReserved) {
+    if (!await reserveWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart,
+      sourceStart + LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit, { strict: true })) {
       throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
     }
+  } else if (!await reserveKvWindowHit(c.env.DATA, LOGIN_SOURCE_LIMIT.bucket, sourceKey, nowSeconds,
+    LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit)) {
+    throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
   }
 
   const user = await findAccountUserForLogin(c.env, identifier)
-  // Stable per-account bucket in addition to the identifier hash, so username
-  // and email logins against the same account share one quota.
-  let accountIdKey: string | null = null
-  if (user && d1) {
-    accountIdKey = await hashToken(`login_account_id:${user.id}`)
-    if (!await reserveWindowHit(db, LOGIN_ACCOUNT_LIMIT.bucket, accountIdKey, accountStart,
-      accountStart + LOGIN_ACCOUNT_LIMIT.windowSeconds, LOGIN_ACCOUNT_LIMIT.limit, { strict: true })) {
+  // N03: the per-account hard lock is replaced by a per (account, source)
+  // pair quota. The account side uses the stable user id when the identifier
+  // resolved, so username and email logins share one pair budget; a leaked
+  // identifier alone can no longer lock the account for every source, while
+  // one source still gets at most LOGIN_ACCOUNT_SOURCE_LIMIT guesses per
+  // account per window (same per-source strength as before).
+  const accountKey = await hashToken(user ? `login_account_id:${user.id}` : `login_account:${identifier.trim().toLowerCase()}`)
+  const pairKey = await hashToken(`login_pair:${accountKey}:${sourceKey}`)
+  if (d1) {
+    if (!await reserveWindowHit(db, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, pairStart,
+      pairStart + LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.limit, { strict: true })) {
       throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
     }
+  } else if (!await reserveKvWindowHit(c.env.DATA, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, nowSeconds,
+    LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.limit)) {
+    throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
   }
   let valid = false
   if (!user) {
@@ -162,9 +171,12 @@ publicAccountRoutes.post('/login', async (c) => {
   if (!user) throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   if (d1) {
     // The reservation was only a placeholder: successful attempts do not
-    // count against the failure quotas, so refund/clear them.
+    // count against the failure quotas, so refund them.
     await refundWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart)
-    if (accountIdKey) await clearWindowHits(db, LOGIN_ACCOUNT_LIMIT.bucket, accountIdKey)
+    await refundWindowHit(db, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, pairStart)
+  } else {
+    await refundKvWindowHit(c.env.DATA, LOGIN_SOURCE_LIMIT.bucket, sourceKey, nowSeconds, LOGIN_SOURCE_LIMIT.windowSeconds)
+    await refundKvWindowHit(c.env.DATA, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, nowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds)
   }
 
   if (user.role !== 'admin') {
@@ -262,13 +274,16 @@ publicAccountRoutes.post('/password/reset', async (c) => {
   if (verification.userId === null) throw apiError(401, 'INVALID_CODE', '验证码错误')
   const current = await findUserById(db, verification.userId)
   if (!current || current.deletedAt) throw apiError(401, 'INVALID_CODE', '验证码错误')
+  // F06: hash first, then capture the clock, so the submit-time expiry check
+  // in the batch cannot run on a timestamp taken before the PBKDF2 work.
+  const password = await hashPassword(input.newPassword)
   const now = new Date().toISOString()
   const results = await batch(db, [
     consumeVerificationStatement(db, verification.id, now),
     resetPasswordWithVerificationStatement(db, {
       userId: current.id,
       expectedSessionVersion: current.sessionVersion,
-      password: await hashPassword(input.newPassword),
+      password,
       now,
       verificationId: verification.id,
       consumedAt: now,

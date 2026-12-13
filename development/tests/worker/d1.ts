@@ -9,6 +9,7 @@ import notificationCenterP4Sql from '../../../migrations/0065_notification_cente
 import adminEventsRequiredSql from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
 import sourceEgressSql from '../../../migrations/0067_catalog_source_egress.sql?raw'
 import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
+import sensitiveDeliveryPurgeSql from '../../../migrations/0069_sensitive_delivery_plaintext_purge.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
 import adminTestDeliveriesSql from '../../../migrations/0056_admin_test_deliveries.sql?raw'
 import deliveryArchiveBackfill from '../../../docs/d1/0043-delivery-archive-backfill.sql?raw'
@@ -458,6 +459,13 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0067_catalog_source_egress.sql', queries: splitSqlStatements(sourceEgressSql) },
     { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
   ])
+  // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
+  // have not applied 0052 yet must skip it, mirroring deployment order.
+  if ((await listTables(db)).includes('mcp_sensitive_deliveries')) {
+    await applyD1Migrations(db, [
+      { name: '0069_sensitive_delivery_plaintext_purge.sql', queries: splitSqlStatements(sensitiveDeliveryPurgeSql) },
+    ])
+  }
 }
 
 export async function listTables(db: D1Database = env.DB): Promise<string[]> {

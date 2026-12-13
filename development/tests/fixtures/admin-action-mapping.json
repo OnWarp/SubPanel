@@ -310,11 +310,11 @@
       "action": "plan_definitions_users_list"
     },
     {
-      "endpoint": "GET /api/admin/plan-deliveries/:id",
+      "endpoint": "POST /api/admin/plan-deliveries/:id",
       "module": "套餐与订阅",
       "action": null,
       "reason": "download",
-      "detail": "一次性兑换码交付，明文只在面板领取一次"
+      "detail": "一次性兑换码交付，POST 领取一次，明文只在面板展示一次"
     },
     {
       "endpoint": "GET /api/admin/plan-templates",

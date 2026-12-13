@@ -91,22 +91,34 @@ accountRoutes.post('/logout', async (c) => {
   return c.json({ ok: true })
 })
 
-const bindEmailSchema = z.object({ email: emailInputSchema })
-const changeEmailSchema = bindEmailSchema.extend({ currentPassword: passwordInputSchema })
-const confirmBindSchema = z.object({ code: z.string().regex(/^\d{6}$/) })
+const bindEmailSchema = z.object({ email: emailInputSchema, currentPassword: passwordInputSchema })
+const changeEmailSchema = bindEmailSchema
+const confirmBindSchema = z.object({ code: z.string().regex(/^\d{6}$/), currentPassword: passwordInputSchema })
+
+// N04: both steps of a first-time bind require a recent re-authentication
+// (the current password), the same condition the change-email flow already
+// uses. Password re-auth keeps an admin without a bound email (e.g. the
+// initial usr_1) able to bind instead of locking her out.
+async function reauthenticate(c: Context<AppEnv>, input: { currentPassword: string }) {
+  const user = await findAccountUserById(c.env, c.get('principal').id)
+  if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  if (user.sessionVersion !== c.get('principal').sessionVersion) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  if (!(await verifyPassword(input.currentPassword, user.password))) {
+    throw apiError(401, 'INVALID_PASSWORD', '当前密码错误')
+  }
+  return user
+}
 
 accountRoutes.post('/email/bind', async (c) => {
   const input = await readJson(c, bindEmailSchema)
-  const user = await findAccountUserById(c.env, c.get('principal').id)
-  if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  const user = await reauthenticate(c, input)
   const result = await requestEmailBind(c.env, user, input.email)
   return c.json(result)
 })
 
 accountRoutes.post('/email/bind/confirm', async (c) => {
   const input = await readJson(c, confirmBindSchema)
-  const user = await findAccountUserById(c.env, c.get('principal').id)
-  if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  const user = await reauthenticate(c, input)
   const updated = await confirmEmailBind(c.env, user, input.code)
   return c.json({ user: toPublicAccountUser(updated) })
 })

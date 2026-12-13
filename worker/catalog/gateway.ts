@@ -161,7 +161,13 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
   })
   try {
     return await Promise.race([timeout, (async () => {
-      await verifyPublicDns(url.hostname, fetcher, signal)
+      // F04: resolve through DoH first and pin the connection to a verified
+      // address via cf.resolveOverride, keeping the URL hostname for TLS SNI,
+      // Host and certificate validation. Platform boundary: Workers ignores
+      // resolveOverride for hosts outside the request's own zone, so for
+      // arbitrary third-party origins the runtime may still re-resolve; that
+      // residual is documented and is why proxy-egress sockets bind instead.
+      const addresses = await resolveVerifiedAddresses(url.hostname, fetcher, signal)
       signal.throwIfAborted()
       const headers = new Headers(request.headers)
       for (const name of [...headers.keys()]) {
@@ -170,8 +176,10 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
         }
       }
       headers.set('accept-encoding', 'identity')
-      // Workers fetch keeps TLS tied to the URL hostname and performs its own resolution.
-      const upstream = await fetcher(url, { headers, redirect: 'manual', cache: 'no-store', signal })
+      const upstream = await fetcher(url, {
+        headers, redirect: 'manual', cache: 'no-store', signal,
+        cf: { resolveOverride: addresses[0] },
+      })
       const responseHeaders = new Headers()
       for (const name of ['location', 'etag', 'last-modified', 'content-type']) {
         const value = upstream.headers.get(name)

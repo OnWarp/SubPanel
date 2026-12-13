@@ -582,12 +582,12 @@ it('keeps redeem codes out of the tool result and reveals them once', async () =
   const replay = await (await mcpRequest({ ...input, key })).json<{ result: { structuredContent?: { deliveryId: string } } }>()
   expect(replay.result.structuredContent?.deliveryId).toBe(first.result.structuredContent?.deliveryId)
   const deliveryId = first.result.structuredContent!.deliveryId
-  const reveal = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie)), bindings)
+  const reveal = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie, { method: 'POST', headers: { origin: TEST_ORIGIN } })), bindings)
   expect(reveal.status).toBe(200)
   const payload = await reveal.json<{ codes: Code[] }>()
   expect(payload.codes[0].code).toEqual(expect.any(String))
   expect(JSON.stringify(first.result)).not.toContain(payload.codes[0].code)
-  const repeat = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie)), bindings)
+  const repeat = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie, { method: 'POST', headers: { origin: TEST_ORIGIN } })), bindings)
   expect(repeat.status).toBe(409)
   const audit = await db.prepare("SELECT detail FROM audit_logs WHERE action='plan.redeem_code.create'").all<{ detail: string }>()
   expect(audit.results.some(row => row.detail.includes(payload.codes[0].code))).toBe(false)
@@ -668,22 +668,29 @@ it('stores MCP redeem-code deliveries AES-GCM encrypted and purges expired paylo
   // F08: the stored payload is an AES-GCM envelope, never plaintext codes.
   expect(JSON.parse(stored!.payload)).toMatchObject({ encrypted: { algorithm: 'AES-GCM' } })
 
-  const reveal = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie)), bindings)
+  const reveal = await app.fetch(new Request(TEST_ORIGIN + '/api/admin/plan-deliveries/' + deliveryId, withCookie(cookie, { method: 'POST', headers: { origin: TEST_ORIGIN } })), bindings)
   expect(reveal.status).toBe(200)
   const payload = await reveal.json<{ codes: Array<{ code: string }> }>()
   expect(payload.codes[0].code).toEqual(expect.any(String))
   expect(stored!.payload).not.toContain(payload.codes[0].code)
 
-  // F08: expired unclaimed payloads are wiped by the cron cleanup; live ones stay.
+  // F08: expired unclaimed payloads are wiped by the cron cleanup, and any
+  // leftover legacy plaintext payload is wiped on every sweep regardless of
+  // expiry (matching migration 0069); a live AES-GCM envelope stays intact.
   await db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
     VALUES ('dl_expired', ?, 'redeem_codes_create', ?, ?, ?)`)
     .bind(grant, JSON.stringify({ secret: 'expired-secret' }), Date.now() - 1_000, Date.now() - 600_000).run()
   await db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
-    VALUES ('dl_live', ?, 'redeem_codes_create', ?, ?, ?)`)
-    .bind(grant, JSON.stringify({ secret: 'live-secret' }), Date.now() + 600_000, Date.now()).run()
+    VALUES ('dl_live_legacy', ?, 'redeem_codes_create', ?, ?, ?)`)
+    .bind(grant, JSON.stringify({ secret: 'live-legacy-plaintext' }), Date.now() + 600_000, Date.now()).run()
+  await db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
+    VALUES ('dl_live_encrypted', ?, 'redeem_codes_create', ?, ?, ?)`)
+    .bind(grant, JSON.stringify({ encrypted: { algorithm: 'AES-GCM', value: 'opaque' } }), Date.now() + 600_000, Date.now()).run()
   await runMcpCleanup(env)
   const expiredRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_expired').first<{ payload: string }>()
-  const liveRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_live').first<{ payload: string }>()
+  const legacyRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_live_legacy').first<{ payload: string }>()
+  const encryptedRow = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?').bind('dl_live_encrypted').first<{ payload: string }>()
   expect(expiredRow?.payload).toBe('null')
-  expect(liveRow?.payload).toBe(JSON.stringify({ secret: 'live-secret' }))
+  expect(legacyRow?.payload).toBe('null')
+  expect(encryptedRow?.payload).toBe(JSON.stringify({ encrypted: { algorithm: 'AES-GCM', value: 'opaque' } }))
 })

@@ -169,12 +169,14 @@ export async function findPendingVerification(
 }
 
 // Statement pair that issues a code atomically (security fix F07/F09): the
-// DELETE only removes leftovers that are expired or past the resend cooldown,
-// and the INSERT only lands when no still-valid, freshly-issued code exists
-// for the same mailbox and purpose. The cooldown check and the write are
-// therefore one commit point — concurrent re-issues cannot both land. The
-// insert is the last statement of the returned array; meta.changes !== 1 on
-// it means the cooldown blocked the issue.
+// DELETE only removes leftovers that are expired, past the resend cooldown,
+// or attempt-locked (security fix N03: a code whose attempt budget was burned
+// by someone else is superseded on resend, so the legitimate recipient keeps a
+// path to a fresh code), and the INSERT only lands when no still-valid,
+// freshly-issued code exists for the same mailbox and purpose. The cooldown
+// check and the write are therefore one commit point — concurrent re-issues
+// cannot both land. The insert is the last statement of the returned array;
+// meta.changes !== 1 on it means the cooldown blocked the issue.
 export function issueVerificationStatements(
   db: AppDatabase,
   input: {
@@ -188,14 +190,30 @@ export function issueVerificationStatements(
   },
 ): { statements: D1PreparedStatement[]; insertIndex: number } {
   const cooldownCutoffIso = new Date(Date.parse(input.nowIso) - RESEND_COOLDOWN_MS).toISOString()
+  // A row whose attempt budget is exhausted (N03) is superseded on resend.
+  // The locked rows are deleted FIRST (while their attempt counters still
+  // exist), then the orphaned counters are removed — SQLite may reuse the row
+  // id after the DELETE, and a stale counter would lock the fresh code too.
+  const lockedCondition = `EXISTS (
+    SELECT 1 FROM rate_limits r
+    WHERE r.bucket = ? AND r.subject = CAST(email_verifications.id AS TEXT)
+      AND r.window_start = CAST(strftime('%s', email_verifications.created_at) AS INTEGER)
+      AND r.count >= ?
+  )`
   const statements = [
     db
       .prepare(
         `DELETE FROM email_verifications
          WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL
-           AND (expires_at <= ? OR created_at <= ?)`,
+           AND (expires_at <= ? OR created_at <= ? OR ${lockedCondition})`,
       )
-      .bind(input.email, input.purpose, input.nowIso, cooldownCutoffIso),
+      .bind(input.email, input.purpose, input.nowIso, cooldownCutoffIso, ATTEMPT_BUCKET, MAX_CODE_ATTEMPTS),
+    db
+      .prepare(
+        `DELETE FROM rate_limits
+         WHERE bucket = ? AND subject NOT IN (SELECT CAST(id AS TEXT) FROM email_verifications)`,
+      )
+      .bind(ATTEMPT_BUCKET),
     db
       .prepare(
         `INSERT INTO email_verifications (user_id, email, email_normalized, purpose, token_hash, expires_at, consumed_at, created_at)
@@ -211,7 +229,7 @@ export function issueVerificationStatements(
         input.email, input.purpose, input.nowIso, cooldownCutoffIso,
       ),
   ]
-  return { statements, insertIndex: 1 }
+  return { statements, insertIndex: 2 }
 }
 
 export async function issueVerificationCode(
@@ -243,7 +261,17 @@ export async function issueVerificationCode(
     )
     username = owner?.username
   }
-  await sendEmailVerificationCode({ to: email, code, purpose: input.purpose, username })
+  try {
+    await sendEmailVerificationCode({ to: email, code, purpose: input.purpose, username })
+  } catch (error) {
+    // F07: if the mail never went out, remove the just-issued row again so
+    // the resend cooldown does not block the recipient after a send failure.
+    await db
+      .prepare('DELETE FROM email_verifications WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL AND created_at = ?')
+      .bind(email, input.purpose, nowIso)
+      .run()
+    throw error
+  }
   return { expiresAt }
 }
 
@@ -277,7 +305,9 @@ export async function verifyPendingVerification(
   // so the caller can ask for a fresh one.
   const windowStart = Math.floor(Date.parse(row.created_at) / 1_000)
   const windowEnd = Math.floor(Date.parse(row.expires_at) / 1_000)
-  const reserved = await reserveWindowHit(db, ATTEMPT_BUCKET, String(row.id), windowStart, windowEnd, MAX_CODE_ATTEMPTS)
+  // F10: strict — a missing rate_limits table is a monitorable failure, never a
+  // silent fail-open on the code attempt budget.
+  const reserved = await reserveWindowHit(db, ATTEMPT_BUCKET, String(row.id), windowStart, windowEnd, MAX_CODE_ATTEMPTS, { strict: true })
   if (!reserved) return { ok: false, reason: 'locked' }
   if ((await hashVerificationCode(input.purpose, email, input.code)) !== row.token_hash) {
     return { ok: false, reason: 'mismatch' }

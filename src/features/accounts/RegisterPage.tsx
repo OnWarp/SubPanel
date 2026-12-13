@@ -90,7 +90,9 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
           username: String(form.get('username')),
           password,
           email,
-          code: invited ? undefined : String(form.get('code')),
+          // N05: an invite code only proves registration qualification; the
+          // email verification code is always required.
+          code: String(form.get('code')),
           inviteCode: invited ? inviteCode.trim() : undefined,
         }),
       })
@@ -145,18 +147,16 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
         <FormField label="邮箱" htmlFor="register-email" error={errorField === 'email' ? error : undefined}>
           {control => <Input {...control} name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />}
         </FormField>
-        {!invited ? <>
-          <FormField label="验证码" htmlFor="register-code" error={errorField === 'code' ? error : undefined}>
-            {control => <Input {...control} name="code" inputMode="numeric" autoComplete="one-time-code" required />}
-          </FormField>
-          <button className="button" type="button" disabled={sending || countdown > 0 || email === ''} onClick={sendCode}>
-            {countdown > 0 ? `${countdown} 秒后可重新发送` : sending ? '正在发送' : '发送验证码'}
-          </button>
-        </> : null}
+        <FormField label="验证码" htmlFor="register-code" error={errorField === 'code' ? error : undefined}>
+          {control => <Input {...control} name="code" inputMode="numeric" autoComplete="one-time-code" required />}
+        </FormField>
+        <button className="button" type="button" disabled={sending || countdown > 0 || email === ''} onClick={sendCode}>
+          {countdown > 0 ? `${countdown} 秒后可重新发送` : sending ? '正在发送' : '发送验证码'}
+        </button>
         <FormField label={mode === 'invite' ? "邀请码" : "邀请码（选填）"} htmlFor="register-invite-code" error={errorField === 'inviteCode' ? error : undefined}>
           {control => <Input {...control} name="inviteCode" autoComplete="off" required={mode === 'invite'} value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} />}
         </FormField>
-        {invited ? <p className="profile-hint">请填写符合面板注册限制的邮箱。使用有效邀请码注册时无需邮件验证码</p> : null}
+        {invited ? <p className="profile-hint">邀请码仅用于验证注册资格，邮箱仍需通过验证码确认</p> : null}
         <FormField label="密码" htmlFor="register-password" error={errorField === 'password' ? error : undefined}>
           {control => <>
             <PasswordInput {...control} name="password" autoComplete="new-password" minLength={12} maxLength={128} required />

@@ -8,7 +8,7 @@ import { tokenDigest } from '../../../worker/mcp/oauth'
 import { enqueueNotification } from '../../../worker/notifications/delivery'
 import { telegramChannel } from '../../../worker/notifications/telegram'
 import { orderedMigrationQueries } from './d1'
-import { ADMIN_PASSWORD, ADMIN_USERNAME, jsonRequest, TEST_ORIGIN, withCookie } from './helpers'
+import { ADMIN_PASSWORD, ADMIN_USERNAME, codeForEmail, installCodeCapture, jsonRequest, TEST_ORIGIN, uninstallCodeCapture, withCookie } from './helpers'
 
 const db = env.DB
 const root = '/api/admin/system/notifications'
@@ -16,7 +16,7 @@ const reference = 'TELEGRAM_BOT_TEST'
 const migrations = import.meta.glob('../../../migrations/*.sql', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
 const rule = { enabled: true, mode: 'immediate', outcome: 'success', interval_minutes: 0, time_zone: 'UTC', template: null } as const
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); uninstallCodeCapture() })
 
 it('validates Bot identity and chat and sends plain text using a fake transport', async () => {
   const calls: Array<{ method: string; body: unknown }> = []
@@ -142,9 +142,13 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
   expect((await call('/api/admin/system/registration', { mode: 'invite' }, 'PUT', admin)).status).toBe(200)
   const invitation = await call('/api/admin/invites', {}, 'POST', admin)
   const { invite } = await invitation.json<{ invite: { code: string } }>()
+  installCodeCapture()
+  // N05: the email OTP is required even with an invite code.
+  const sent = await call('/api/register/send-code', { email: 'member@example.com' })
+  expect(sent.status).toBe(200)
   const registered = await call('/api/register', {
     username: 'notification-member', password: 'notification member password',
-    email: 'member@example.com', inviteCode: invite.code,
+    email: 'member@example.com', inviteCode: invite.code, code: codeForEmail('member@example.com'),
   })
   expect(registered.status).toBe(201)
   expect(outbound).toHaveLength(3)

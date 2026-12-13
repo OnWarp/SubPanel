@@ -175,7 +175,9 @@ export function AgentAccessSection() {
   useEffect(() => {
     if (!deliveryId) return
     const controller = new AbortController()
-    void api<Delivery>(`/api/admin/plan-deliveries/${encodeURIComponent(deliveryId)}`, { signal: controller.signal })
+    // N06: claiming a one-time delivery is a POST; the plaintext stays in
+    // this component's state only and never enters the generic cache.
+    void api<Delivery>(`/api/admin/plan-deliveries/${encodeURIComponent(deliveryId)}`, { method: 'POST', signal: controller.signal })
       .then(setDelivery)
       .catch(() => { if (!controller.signal.aborted) setNotice('无法加载交付') })
     return () => controller.abort()
