@@ -133,12 +133,71 @@ export async function refundWindowHit(
   }
 }
 
-// Login throttling (D1 mode only; KV mode keeps the previous behaviour of
-// no login limiter). Failed attempts count against both the account
-// (identifier) and the source address; a successful login clears the
-// account counter.
+// Login throttling. Failed attempts count against the source address and
+// against the (account, source) pair. Security fix N03: the pair bucket
+// replaces the old per-account hard lock that any anonymous source could
+// trigger, so a leaked identifier no longer locks the victim out from every
+// address; a single source still gets at most LOGIN_ACCOUNT_SOURCE_LIMIT
+// guesses per account per window, and the per-source cap across all accounts
+// is unchanged, so the overall brute-force strength does not drop.
 export const LOGIN_ACCOUNT_LIMIT = { bucket: 'login_account', limit: 10, windowSeconds: 15 * 60 } as const
 export const LOGIN_SOURCE_LIMIT = { bucket: 'login_source', limit: 30, windowSeconds: 15 * 60 } as const
+export const LOGIN_ACCOUNT_SOURCE_LIMIT = { bucket: 'login_account_source', limit: 10, windowSeconds: 15 * 60 } as const
+
+// Best-effort fixed-window limiter on KV (security fix F10): D1 mode keeps
+// the atomic SQL reservations above; the legacy KV account store has no
+// transactional counter, so this is a read-modify-write window keyed under
+// `rl:` with a TTL. It is not atomic across concurrent requests, but it does
+// stop the previously unlimited KV-mode login spraying. Keys expire with the
+// window via expirationTtl.
+const KV_RL_PREFIX = 'rl:login:v1:'
+
+export async function reserveKvWindowHit(
+  kv: KVNamespace,
+  bucket: string,
+  subject: string,
+  nowSeconds: number,
+  windowSeconds: number,
+  limit: number,
+): Promise<boolean> {
+  const windowStart = windowStartFor(nowSeconds, windowSeconds)
+  const key = `${KV_RL_PREFIX}${bucket}:${subject}`
+  const raw = await kv.get(key)
+  let count = 0
+  if (raw !== null) {
+    try {
+      const parsed = JSON.parse(raw) as { start?: unknown; count?: unknown }
+      if (parsed.start === windowStart && typeof parsed.count === 'number') count = parsed.count
+    } catch {
+      count = 0
+    }
+  }
+  if (count >= limit) return false
+  await kv.put(key, JSON.stringify({ start: windowStart, count: count + 1 }), { expirationTtl: windowSeconds })
+  return true
+}
+
+export async function refundKvWindowHit(
+  kv: KVNamespace,
+  bucket: string,
+  subject: string,
+  nowSeconds: number,
+  windowSeconds: number,
+): Promise<void> {
+  const windowStart = windowStartFor(nowSeconds, windowSeconds)
+  const key = `${KV_RL_PREFIX}${bucket}:${subject}`
+  const raw = await kv.get(key)
+  if (raw === null) return
+  try {
+    const parsed = JSON.parse(raw) as { start?: unknown; count?: unknown }
+    if (parsed.start === windowStart && typeof parsed.count === 'number' && parsed.count > 0) {
+      await kv.put(key, JSON.stringify({ start: windowStart, count: parsed.count - 1 }), { expirationTtl: windowSeconds })
+    }
+  } catch {
+    // Corrupt counter: drop it so the next attempt starts a clean window.
+    await kv.delete(key)
+  }
+}
 
 export async function loginRateLimited(
   db: AppDatabase,

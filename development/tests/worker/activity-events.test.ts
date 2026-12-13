@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { activityContext, activityDay, cleanActivity, writeActivity, type ActivityEvent } from '../../../worker/activity/events'
 import { app } from '../../../worker/app'
 import { putRegistrationMode, putSetting } from '../../../worker/db/settings-repository'
@@ -7,7 +7,7 @@ import { putDomainRestrictionEnabled } from '../../../worker/domains/domain-serv
 import { hashToken, randomToken } from '../../../worker/platform/crypto'
 import { changeToken } from '../../../worker/plans/service'
 import { installActivitySchema } from './d1'
-import { ADMIN_PASSWORD, ADMIN_USERNAME, createFixtureAccount, jsonRequest, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { ADMIN_PASSWORD, ADMIN_USERNAME, createFixtureAccount, installCodeCapture, jsonRequest, registerWithEmailCode, setupContractedPlansAdmin, TEST_ORIGIN, uninstallCodeCapture, withCookie } from './helpers'
 
 const db = env.DB
 const bindings = {
@@ -47,6 +47,7 @@ const subscription: ActivityEvent = {
 }
 
 beforeEach(async () => {
+  installCodeCapture()
   await setupContractedPlansAdmin()
   await installActivitySchema()
   await putDomainRestrictionEnabled(db, false)
@@ -91,9 +92,9 @@ it('records one attributed event per user login, admin login and registration', 
   const invited = await post('/api/admin/invitations', { type: 'batch', count: 1 })
   expect(invited.status).toBe(201)
   const { invitations: [{ code: inviteCode }] } = await invited.json<{ invitations: { code: string }[] }>()
-  const registered = await call('/api/register', jsonRequest({
+  const registered = await registerWithEmailCode({
     username: 'activity-register', password, email: 'activity-register@example.com', inviteCode,
-  }))
+  })
   expect(registered.status).toBe(201)
   const { user } = await registered.json<{ user: { id: string } }>()
   await expectSingleActorEvent('user.registered', 'user', user.id, user.id)
@@ -305,3 +306,5 @@ it('still serves the subscription when its activity write fails once', async () 
   expect(failed).toBe(true)
   expect(await fetchEvents()).toHaveLength(1)
 })
+
+afterEach(() => uninstallCodeCapture())

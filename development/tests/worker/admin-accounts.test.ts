@@ -3,18 +3,22 @@ import { applyMigrations, emptyDatabase, splitSqlStatements } from './d1'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
 import { putRegistrationMode } from '../../../worker/db/settings-repository'
 import { env, exports } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hashToken } from '../../../worker/platform/crypto'
 import {
+  installCodeCapture,
   jsonRequest,
   login,
+  registerWithEmailCode,
   resetData,
   setupAdmin,
   TEST_ORIGIN,
+  uninstallCodeCapture,
   withCookie,
 } from './helpers'
 
 beforeEach(async () => {
+  installCodeCapture()
   await resetData()
   await emptyDatabase()
   await applyMigrations()
@@ -37,10 +41,7 @@ describe('administrator account controls', () => {
     const row = await env.DB.prepare('SELECT used_count FROM invite_codes WHERE token_hash = ?').bind(await hashToken(token)).first()
     expect(row).toMatchObject({ used_count: 0 })
 
-    const redeemed = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/register`,
-      jsonRequest({ username: 'alice', email: 'alice@example.com', inviteCode: token, password: 'alice correct password' }),
-    )
+    const redeemed = await registerWithEmailCode({ username: 'alice', email: 'alice@example.com', inviteCode: token, password: 'alice correct password' })
     expect(redeemed.status).toBe(201)
     expect((await redeemed.json() as { user: { role: string } }).user.role).toBe('user')
 
@@ -84,3 +85,5 @@ describe('administrator account controls', () => {
     expect(response.status).toBe(410)
   })
 })
+
+afterEach(() => uninstallCodeCapture())

@@ -3,6 +3,7 @@ import { createEntitlementTemplate } from '../../../worker/delivery/entitlement-
 import { mutateBinding, readBindingRevision } from '../../../worker/delivery/bindings'
 import { savePlan } from '../../../worker/delivery/plans'
 import { getOrCreateCryptoMaterial } from '../../../worker/platform/crypto'
+import { setEmailVerificationDeliverer } from '../../../worker/accounts/email'
 import { hashPassword } from '../../../worker/accounts/password'
 import { readAccounts } from '../../../worker/accounts/repository'
 import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migration/accounts'
@@ -92,6 +93,34 @@ export const withCookie = (cookie: string, init: RequestInit = {}): RequestInit 
   ...init,
   headers: { cookie, ...init.headers },
 })
+
+// Email verification code capture for registration flows (N05: an invite code
+// alone no longer registers — the email OTP is always required).
+export const sentVerificationCodes: Array<{ to: string; code: string }> = []
+
+export function installCodeCapture(): void {
+  setEmailVerificationDeliverer(async (message) => {
+    sentVerificationCodes.push({ to: message.to, code: message.code })
+  })
+}
+
+export function uninstallCodeCapture(): void {
+  setEmailVerificationDeliverer(null)
+  sentVerificationCodes.length = 0
+}
+
+export function codeForEmail(email: string): string {
+  const sent = sentVerificationCodes.filter((entry) => entry.to === email)
+  if (sent.length === 0) throw new Error(`No code was sent to ${email}`)
+  return sent[sent.length - 1].code
+}
+
+export async function registerWithEmailCode(body: Record<string, unknown>): Promise<Response> {
+  const email = String(body.email)
+  const sent = await exports.default.fetch(`${TEST_ORIGIN}/api/register/send-code`, jsonRequest({ email }))
+  if (sent.status !== 200) return sent
+  return exports.default.fetch(`${TEST_ORIGIN}/api/register`, jsonRequest({ ...body, code: codeForEmail(email) }))
+}
 
 // Delivery fixtures attach a plan to each subscription that can serve nodes.
 export async function createDeliveryFixturePlan(groupIds: string[]) {

@@ -25,9 +25,20 @@ const excludedPaths = [
   '/api/kb', '/api/apps',
 ]
 
+// One-time sensitive deliveries (N06): the response is a plaintext secret that
+// must never enter the generic cache — not the in-memory map, not the
+// sessionStorage persistence, and not the restore path.
+const sensitiveFamilies = ['/api/admin/plan-deliveries']
+
+export function sensitivePath(path: string) {
+  const url = requestPath(path)
+  return sensitiveFamilies.some((family) => inFamily(url, family))
+}
+
 export function cacheable(path: string) {
   if (!path.startsWith('/api/')) return false
   const url = requestPath(path)
+  if (sensitivePath(url)) return false
   // The overview and list display snapshots via watchApi while revalidating
   // on every mount, since plan state can flip at expiry.
   if (url === '/api/me/plans') return true
@@ -98,6 +109,9 @@ function writePersisted(store: Record<string, PersistedEntry>) {
 
 function persistEntry(key: string, value: unknown) {
   if (!persistIdentity) return
+  // N06: sensitive deliveries are never persisted, even if a future caller
+  // routes them through the generic cache.
+  if (sensitivePath(requestPath(JSON.parse(key)[0]))) return
   const store = readPersisted()
   store[key] = { identity: persistIdentity, at: Date.now(), value }
   const keys = Object.keys(store)
@@ -110,6 +124,9 @@ function persistEntry(key: string, value: unknown) {
 
 export function restorePersistedCache(identity: string) {
   if (!identity) return
+  // N06: purge persisted copies of sensitive deliveries written by older
+  // versions before restoring anything.
+  dropPersisted((key) => sensitivePath(requestPath(JSON.parse(key)[0])))
   const store = readPersisted()
   const now = Date.now()
   for (const [key, entry] of Object.entries(store)) {

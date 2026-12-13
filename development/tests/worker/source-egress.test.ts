@@ -113,12 +113,14 @@ describe('proxy egress fetcher constraints', () => {
   })
 
   it('speaks SOCKS5 with username auth and origin-form requests', async () => {
-    // Cumulative write sizes: greeting 3, auth 2+4+1+4=11 (total 14), connect 5+20+2 (total 41).
+    // Cumulative write sizes: greeting 3, auth 2+4+1+4=11 (total 14), then the
+    // F04-pinned connect request 4+4+2=10 bytes (total 24) carrying the verified
+    // IPv4 target instead of the hostname.
     const fake = fakeSocket((data, api) => {
       const text = new TextDecoder().decode(data)
       if (data.byteLength === 3) { api.enqueue(new Uint8Array([0x05, 0x02])); return }
       if (data.byteLength === 14) { api.enqueue(new Uint8Array([0x01, 0x00])); return }
-      if (data.byteLength === 41) { api.enqueue(new Uint8Array([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])); return }
+      if (data.byteLength === 24) { api.enqueue(new Uint8Array([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])); return }
       if (text.includes('\r\n\r\n')) api.enqueue(httpHead('socks body'))
     })
     const fetcher = createProxyEgressFetcher(proxyNode({ protocol: 'socks5', credentials: { username: 'user', password: 'pass' } }),
@@ -246,7 +248,9 @@ describe('proxy egress https targets', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('connect body')
     const sent = fake.writtenText()
-    expect(sent).toContain(`CONNECT ${targetHost}:443 HTTP/1.1`)
+    // F04: CONNECT goes to the DoH-verified address, not the re-resolvable hostname.
+    expect(sent).toContain('CONNECT 93.184.216.34:443 HTTP/1.1')
+    expect(sent).not.toContain(`CONNECT ${targetHost}:443`)
     expect(sent).toContain('proxy-authorization: Basic dXNlcjpwYXNz')
     const inner = tls.writtenText()
     expect(inner).toContain('GET /feed HTTP/1.1')

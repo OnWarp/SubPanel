@@ -1,5 +1,5 @@
 import { connect as socketsConnect } from 'cloudflare:sockets'
-import { resolveHostAddresses, resolveVerifiedAddresses, verifyPublicDns } from './gateway.js'
+import { resolveHostAddresses, resolveVerifiedAddresses } from './gateway.js'
 import { MAX_REMOTE_BYTES, parseIpv6, validateRemoteUrl } from './remote.js'
 import type { Node } from './schema.js'
 
@@ -156,12 +156,43 @@ function targetPort(url: URL): number {
   return url.protocol === 'https:' ? 443 : 80
 }
 
+// F04: the tunnel target is pinned to an address from the DoH-verified set
+// instead of letting the proxy re-resolve the hostname. TLS SNI, certificate
+// validation and the HTTP Host header still use the original hostname, so
+// virtual hosting and end-to-end TLS are unaffected.
+type PinnedTarget = { atyp: 0x01 | 0x03 | 0x04; address: string; bytes: Uint8Array }
+
+function ipv6Bytes(address: string): Uint8Array {
+  const words = parseIpv6(address)
+  if (!words) throw new Error('Invalid IPv6 address')
+  const bytes = new Uint8Array(16)
+  words.forEach((word, index) => { bytes[index * 2] = word >> 8; bytes[index * 2 + 1] = word & 0xff })
+  return bytes
+}
+
+function pinTarget(hostname: string, addresses: readonly string[]): PinnedTarget {
+  const host = hostname.replace(/^\[|\]$/gu, '')
+  const asIp = normalizeAddress(host)
+  if (asIp) {
+    if (asIp.includes(':')) return { atyp: 0x04, address: asIp, bytes: ipv6Bytes(asIp) }
+    return { atyp: 0x01, address: asIp, bytes: new Uint8Array(asIp.split('.').map(Number)) }
+  }
+  const ipv4 = addresses.find(address => !address.includes(':'))
+  if (ipv4) return { atyp: 0x01, address: ipv4, bytes: new Uint8Array(ipv4.split('.').map(Number)) }
+  const ipv6 = addresses.find(address => address.includes(':'))
+  if (ipv6) return { atyp: 0x04, address: ipv6, bytes: ipv6Bytes(ipv6) }
+  const hostBytes = new TextEncoder().encode(host)
+  if (hostBytes.byteLength > 255) throw new Error('Target host too long')
+  return { atyp: 0x03, address: host, bytes: hostBytes }
+}
+
 async function socks5Handshake(
   reader: SocketReader,
   writer: WritableStreamDefaultWriter<Uint8Array>,
   node: Node,
   url: URL,
   signal: AbortSignal,
+  pinned: PinnedTarget,
 ): Promise<void> {
   const { username, password } = proxyCredentials(node)
   const auth = username !== undefined
@@ -185,20 +216,21 @@ async function socks5Handshake(
   } else if (auth) {
     throw new Error('SOCKS5 server does not offer username auth')
   }
-  const host = url.hostname.replace(/^\[|\]$/gu, '')
-  const hostBytes = new TextEncoder().encode(host)
-  if (hostBytes.byteLength > 255) throw new Error('Target host too long')
-  if (host.includes(':')) throw new Error('IPv6 target not supported through SOCKS5')
   const port = targetPort(url)
-  const request = new Uint8Array(5 + hostBytes.byteLength + 2)
+  const request = new Uint8Array(4 + (pinned.atyp === 0x03 ? 1 + pinned.bytes.byteLength : pinned.bytes.byteLength) + 2)
   request[0] = 0x05
   request[1] = 0x01
   request[2] = 0x00
-  request[3] = 0x03
-  request[4] = hostBytes.byteLength
-  request.set(hostBytes, 5)
-  request[5 + hostBytes.byteLength] = port >> 8
-  request[6 + hostBytes.byteLength] = port & 0xff
+  request[3] = pinned.atyp
+  let offset = 4
+  if (pinned.atyp === 0x03) {
+    request[offset] = pinned.bytes.byteLength
+    offset += 1
+  }
+  request.set(pinned.bytes, offset)
+  offset += pinned.bytes.byteLength
+  request[offset] = port >> 8
+  request[offset + 1] = port & 0xff
   await withAbort(writer.write(request), signal)
   const reply = await reader.readExactly(4)
   if (reply[0] !== 0x05 || reply[1] !== 0x00) throw new Error('SOCKS5 connect failed')
@@ -355,8 +387,11 @@ async function connectHandshake(
   node: Node,
   url: URL,
   signal: AbortSignal,
+  pinned: PinnedTarget,
 ): Promise<void> {
-  const host = url.hostname.replace(/^\[|\]$/gu, '')
+  // F04: CONNECT to the pinned verified address; the original hostname
+  // still travels in TLS SNI / the HTTP Host header.
+  const host = pinned.address
   const port = targetPort(url)
   const lines = [`CONNECT ${host}:${port} HTTP/1.1`, `host: ${host}:${port}`]
   const authorization = authorizationHeader(node)
@@ -387,7 +422,7 @@ async function exchangeThroughProxy(
   node: Node,
   url: URL,
   requestHeaders: Headers,
-  options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes' | 'fetcher'>> & { signal: AbortSignal },
+  options: Required<Pick<ProxyEgressOptions, 'connect' | 'maxBytes' | 'fetcher'>> & { signal: AbortSignal; targetAddresses: string[] },
 ): Promise<Response> {
   assertProxyServerAllowed(node)
   const secure = url.protocol === 'https:'
@@ -412,15 +447,18 @@ async function exchangeThroughProxy(
     },
   )
   const maxBuffered = options.maxBytes + MAX_PROXY_HEAD_BYTES + MAX_CHUNK_LINE_BYTES + MAX_CHUNK_TRAILER_BYTES
+  // F04: pin the proxy-side connection to a DoH-verified address of the
+  // target; the original hostname remains in TLS SNI and the Host header.
+  const pinned = pinTarget(url.hostname, options.targetAddresses)
   let active = socket
   try {
     let socketReader = new SocketReader(socket.readable.getReader(), options.signal, maxBuffered)
     let writer = socket.writable.getWriter()
     try {
       if (node.protocol === 'socks5') {
-        await socks5Handshake(socketReader, writer, node, url, options.signal)
+        await socks5Handshake(socketReader, writer, node, url, options.signal, pinned)
       } else if (secure) {
-        await connectHandshake(socketReader, writer, node, url, options.signal)
+        await connectHandshake(socketReader, writer, node, url, options.signal, pinned)
       }
       if (secure) {
         // TLS never has the server speak first, so any buffered bytes here are
@@ -476,9 +514,10 @@ export function createProxyEgressFetcher(node: Node, options: ProxyEgressOptions
       const signal = AbortSignal.any([request.signal, controller.signal])
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       try {
-        // Same per-hop DoH validation as the direct gateway path.
-        await verifyPublicDns(url.hostname, fetcher, signal)
-        return await exchangeThroughProxy(node, url, request.headers, { connect: connectFn, fetcher, maxBytes, signal })
+        // Same per-hop DoH validation as the direct gateway path; the
+        // verified address set also pins the proxy-side connection (F04).
+        const targetAddresses = await resolveVerifiedAddresses(url.hostname, fetcher, signal)
+        return await exchangeThroughProxy(node, url, request.headers, { connect: connectFn, fetcher, maxBytes, signal, targetAddresses })
       } catch {
         return new Response('Proxy egress fetch failed', { status: 502 })
       } finally {

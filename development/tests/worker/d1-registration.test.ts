@@ -63,6 +63,14 @@ const sendCode = (email: string) => fetchApi('/api/register/send-code', jsonRequ
 
 const register = (body: Record<string, unknown>) => fetchApi('/api/register', jsonRequest(body))
 
+// N05: an invite code only proves registration qualification — the email OTP
+// is still required, so invite-mode registrations send a code first.
+const invitedRegister = async (username: string, email: string, inviteCode: string) => {
+  const sent = await sendCode(email)
+  expect(sent.status).toBe(200)
+  return register({ username, password: PASSWORD, email, inviteCode, code: codeFor(email) })
+}
+
 const adminInvitations = (cookie: string, body: Record<string, unknown>) =>
   fetchApi('/api/admin/invitations', withCookie(cookie, jsonRequest(body)))
 
@@ -176,20 +184,13 @@ describe('registration modes', () => {
     const invitations = await adminInvitations(adminCookie, { type: 'multi', maxUses: 10 })
     const code = ((await invitations.json()) as { invitations: Array<{ code: string }> }).invitations[0].code
 
-    const first = await register({
-      username: 'taken',
-      password: PASSWORD,
-      email: 'first@example.com',
-      inviteCode: code,
-    })
+    const first = await invitedRegister('taken', 'first@example.com', code)
     expect(first.status).toBe(201)
 
-    const dupeUsername = await register({
-      username: 'taken',
-      password: PASSWORD,
-      email: 'second@example.com',
-      inviteCode: code,
-    })
+    const dupeUsername = await invitedRegister('taken', 'second@example.com', code)
+    // N05: a taken mailbox never gets a fresh code, so the email-dupe attempt
+    // stops at the proof stage; a fresh mailbox with a valid code reaches the
+    // same non-distinguishing conflict for a taken username.
     const dupeEmail = await register({
       username: 'another',
       password: PASSWORD,
@@ -197,10 +198,8 @@ describe('registration modes', () => {
       inviteCode: code,
     })
     expect(dupeUsername.status).toBe(409)
-    expect(dupeEmail.status).toBe(409)
+    expect(dupeEmail.status).toBe(400)
     const usernameBody = await dupeUsername.json() as { error: { code: string; message: string } }
-    const emailBody = await dupeEmail.json() as { error: { code: string; message: string } }
-    expect(usernameBody.error).toEqual(emailBody.error)
     expect(usernameBody.error.code).toBe('REGISTRATION_CONFLICT')
   })
 
@@ -359,12 +358,7 @@ describe('invitation codes', () => {
     expect(JSON.stringify(listed)).not.toContain(code)
 
     for (const [username, email] of [['one', 'one@example.com'], ['two', 'two@example.com']] as const) {
-      const response = await register({
-        username,
-        password: PASSWORD,
-        email,
-        inviteCode: code,
-      })
+      const response = await invitedRegister(username, email, code)
       expect(response.status).toBe(201)
     }
 
@@ -396,12 +390,7 @@ describe('invitation codes', () => {
     expect(created.invitations.every((entry) => entry.type === 'single')).toBe(true)
 
     const code = created.invitations[0].code
-    const first = await register({
-      username: 'batch1',
-      password: PASSWORD,
-      email: 'batch1@example.com',
-      inviteCode: code,
-    })
+    const first = await invitedRegister('batch1', 'batch1@example.com', code)
     expect(first.status).toBe(201)
 
     const reuse = await register({
@@ -466,7 +455,7 @@ describe('invitation codes', () => {
     const disabled = await attempt(invitations[0].code, 'disabled')
     expect((await disabled.json() as { error: { code: string } }).error.code).toBe('INVITE_CODE_DISABLED')
     expect((await remove(invitations[0].id)).status).toBe(204)
-    expect((await attempt(invitations[1].code, 'first')).status).toBe(201)
+    expect((await invitedRegister('first', 'first@example.com', invitations[1].code)).status).toBe(201)
     const exhausted = await attempt(invitations[1].code, 'second')
     expect((await exhausted.json() as { error: { code: string } }).error.code).toBe('INVITE_CODE_EXHAUSTED')
     await disable(invitations[1].id)
@@ -483,12 +472,7 @@ describe('invitation codes', () => {
     const created = await createdResponse.json() as { invitations: Array<{ code: string }> }
     const code = created.invitations[0].code
 
-    const attempt = (username: string, email: string) => register({
-      username,
-      password: PASSWORD,
-      email,
-      inviteCode: code,
-    })
+    const attempt = (username: string, email: string) => invitedRegister(username, email, code)
     const [first, second] = await Promise.all([
       attempt('racer1', 'racer1@example.com'),
       attempt('racer2', 'racer2@example.com'),
@@ -509,11 +493,14 @@ describe('invitation codes', () => {
     const createdResponse = await adminInvitations(adminCookie, { type: 'multi', maxUses: 5 })
     const created = await createdResponse.json() as { invitations: Array<{ code: string }> }
 
+    const sent = await sendCode('dupe@example.com')
+    expect(sent.status).toBe(200)
     const payload = {
       username: 'dupe',
       password: PASSWORD,
       email: 'dupe@example.com',
       inviteCode: created.invitations[0].code,
+      code: codeFor('dupe@example.com'),
     }
     const [first, second] = await Promise.all([register(payload), register(payload)])
     const statuses = [first.status, second.status].sort()
@@ -527,20 +514,35 @@ describe('invitation codes', () => {
 })
 
 describe('qualification registration guarantees', () => {
-  it('accepts a code without email verification and marks the chosen email verified', async () => {
+  it('N05: an invite code alone no longer marks the chosen email verified; the email OTP is required first', async () => {
     await setupAdmin()
     await putRegistrationMode(env.DB, 'invite')
     const cookie = await login()
     const response = await adminInvitations(cookie, { type: 'multi', maxUses: 2 })
     expect(response.status).toBe(201)
     const { invitations } = await response.json() as { invitations: Array<{ code: string }> }
-    const created = await register({ username: 'chosen', password: PASSWORD, email: 'chosen@example.com', inviteCode: invitations[0].code })
+
+    // Invite without an email code: rejected before any account is created.
+    const noCode = await register({ username: 'chosen', password: PASSWORD, email: 'chosen@example.com', inviteCode: invitations[0].code })
+    expect(noCode.status).toBe(400)
+    expect((await noCode.json() as { error: { code: string } }).error.code).toBe('NO_PENDING_CODE')
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE username = 'chosen'").first<{ count: number }>()).toMatchObject({ count: 0 })
+
+    // Invite plus a verified email code: account created with a verified email.
+    const created = await invitedRegister('chosen', 'chosen@example.com', invitations[0].code)
     expect(created.status).toBe(201)
     const row = await env.DB.prepare("SELECT email_verified_at FROM users WHERE username = 'chosen'").first<{ email_verified_at: string }>()
     expect(row?.email_verified_at).toBeTruthy()
-    expect(sentCodes).toHaveLength(0)
-    expect(await countRows('email_verifications')).toBe(0)
+    expect(sentCodes.some(entry => entry.to === 'chosen@example.com')).toBe(true)
     expect((await fetchApi('/api/login', jsonRequest({ identifier: 'chosen@example.com', password: PASSWORD }))).status).toBe(200)
+  })
+
+  it('N05: send-code is available in invite mode (email OTP is always required)', async () => {
+    await setupAdmin()
+    await putRegistrationMode(env.DB, 'invite')
+    const sent = await sendCode('invitee@example.com')
+    expect(sent.status).toBe(200)
+    expect(sentCodes.some(entry => entry.to === 'invitee@example.com')).toBe(true)
   })
 
   it('rolls back invite consumption and redemption if the account insert fails', async () => {
@@ -550,7 +552,9 @@ describe('qualification registration guarantees', () => {
     const { invitations } = await response.json() as { invitations: Array<{ code: string; id: string }> }
     await env.DB.prepare("CREATE TRIGGER fail_registration BEFORE INSERT ON users WHEN NEW.username = 'failuser' BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END").run()
     try {
-      const failed = await register({ username: 'failuser', password: PASSWORD, email: 'failed@example.com', inviteCode: invitations[0].code })
+      const sent = await sendCode('failed@example.com')
+      expect(sent.status).toBe(200)
+      const failed = await register({ username: 'failuser', password: PASSWORD, email: 'failed@example.com', inviteCode: invitations[0].code, code: codeFor('failed@example.com') })
       expect(failed.status).toBe(500)
       const row = await env.DB.prepare('SELECT used_count FROM invite_codes WHERE id = ?').bind(invitations[0].id).first<{ used_count: number }>()
       expect(row?.used_count).toBe(0)
@@ -558,7 +562,7 @@ describe('qualification registration guarantees', () => {
     } finally {
       await env.DB.prepare('DROP TRIGGER fail_registration').run()
     }
-    expect((await register({ username: 'recovered', password: PASSWORD, email: 'recovered@example.com', inviteCode: invitations[0].code })).status).toBe(201)
+    expect((await invitedRegister('recovered', 'recovered@example.com', invitations[0].code)).status).toBe(201)
   })
 
   it('keeps the whitelist for invited registrations and requires verification without a code in open mode', async () => {
@@ -571,7 +575,7 @@ describe('qualification registration guarantees', () => {
     expect((await register(payload)).status).toBe(400)
     await env.DB.prepare("INSERT INTO allowed_email_domains (domain, created_at) VALUES ('example.com', ?)").bind(new Date().toISOString()).run()
     expect((await register({ ...payload, email: 'blocked@outside.example', inviteCode: invitations[0].code })).status).toBe(403)
-    expect((await register({ ...payload, inviteCode: invitations[0].code })).status).toBe(201)
+    expect((await invitedRegister('allowed', 'allowed@example.com', invitations[0].code)).status).toBe(201)
     await putRegistrationMode(env.DB, 'closed')
     expect((await register({ ...payload, username: 'closed', email: 'closed@example.com', inviteCode: invitations[0].code })).status).toBe(403)
   })
@@ -585,9 +589,9 @@ describe('legacy invitation compatibility', () => {
     const token = 'L'.repeat(43)
     const hash = await hashToken(token)
     await env.DATA.put(`invite:${hash}`, JSON.stringify({ schemaVersion: 1, userId: 'usr_999', username: 'reserved', createdAt: new Date().toISOString(), expiresAt: '2099-01-01T00:00:00.000Z' }))
-    const response = await register({ username: 'selfchosen', password: PASSWORD, email: 'selfchosen@example.com', inviteCode: token })
+    const response = await invitedRegister('selfchosen', 'selfchosen@example.com', token)
     expect(response.status).toBe(201)
-    expect(sentCodes).toHaveLength(0)
+    expect(sentCodes.some(entry => entry.to === 'selfchosen@example.com')).toBe(true)
     expect(await env.DATA.get(`invite:${hash}`)).toBeNull()
     const row = await env.DB.prepare('SELECT used_count FROM invite_codes WHERE id = ?').bind(hash).first<{ used_count: number }>()
     expect(row?.used_count).toBe(1)
@@ -650,7 +654,7 @@ it('issues invitations through both entries with one audit and one-time panel de
   const storedPayload = await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?')
     .bind(result.deliveryId).first<string>('payload')
   expect(JSON.parse(storedPayload!)).toMatchObject({ encrypted: { algorithm: 'AES-GCM' } })
-  const delivery = await fetchApi(path, withCookie(cookie))
+  const delivery = await fetchApi(path, withCookie(cookie, { method: 'POST', headers: { origin: TEST_ORIGIN } }))
   expect(delivery.status).toBe(200)
   const { codes } = await delivery.json<{ codes: { id: string; code: string; link: string }[] }>()
   expect(codes[0].id).toBe(result.invitations[0].id)
@@ -660,7 +664,9 @@ it('issues invitations through both entries with one audit and one-time panel de
   expect(await db.prepare('SELECT token_hash FROM invite_codes WHERE id=?').bind(codes[0].id).first('token_hash'))
     .toBe(await hashToken(codes[0].code))
   expect(await countRows('invite_codes')).toBe(2)
-  expect((await fetchApi(path, withCookie(cookie))).status).toBe(409)
+  expect((await fetchApi(path, withCookie(cookie, { method: 'POST', headers: { origin: TEST_ORIGIN } }))).status).toBe(409)
+  // N06: a plain GET no longer triggers the one-time consumption.
+  expect((await fetchApi(path, withCookie(cookie))).status).not.toBe(200)
   expect(await db.prepare('SELECT payload FROM mcp_sensitive_deliveries WHERE id=?')
     .bind(result.deliveryId).first('payload')).toBe('null')
 
@@ -793,13 +799,16 @@ it('issues invitations through both entries with one audit and one-time panel de
 })
 
 describe('F07 send-code mode gating and cross-recipient quotas', () => {
-  it('refuses send-code in invite mode because only open mode consumes codes', async () => {
+  it('N05: send-code stays available in invite mode because the email OTP is always required', async () => {
     await setupAdmin()
     await putRegistrationMode(env.DB, 'invite')
     const response = await sendCode('someone@example.com')
-    expect(response.status).toBe(403)
-    expect((await response.json() as { error: { code: string } }).error.code).toBe('EMAIL_CODE_NOT_REQUIRED')
-    expect(sentCodes).toHaveLength(0)
+    expect(response.status).toBe(200)
+    expect(sentCodes.some(entry => entry.to === 'someone@example.com')).toBe(true)
+    await putRegistrationMode(env.DB, 'closed')
+    const closed = await sendCode('other@example.com')
+    expect(closed.status).toBe(403)
+    expect((await closed.json() as { error: { code: string } }).error.code).toBe('REGISTRATION_CLOSED')
   })
 
   it('enforces the source, global and per-mailbox quotas', async () => {

@@ -1,12 +1,17 @@
 import { completeMcpPurgeCleanup } from '../accounts/purge-cleanup.js'
 
 // F08: expired, unclaimed sensitive-delivery payloads are wiped on the cron
-// sweep so an old D1 read/backup cannot expose unclaimed codes. Claimed rows
+// sweep so an old D1 read/backup cannot expose unclaimed codes, and any
+// leftover legacy plaintext payload (not an AES-GCM envelope) is wiped on
+// every sweep regardless of expiry, matching migration 0069. Claimed rows
 // already carry payload='null'; existing unclaimed batches are never voided.
 async function purgeExpiredDeliveryPayloads(db: D1Database, now: number): Promise<void> {
   try {
     await db.prepare(`UPDATE mcp_sensitive_deliveries SET payload='null'
       WHERE expires_at <= ? AND consumed_at IS NULL AND payload <> 'null'`).bind(now).run()
+    await db.prepare(`UPDATE mcp_sensitive_deliveries SET payload='null'
+      WHERE consumed_at IS NULL AND payload <> 'null'
+        AND json_extract(payload, '$.encrypted') IS NULL`).run()
   } catch (error) {
     if (error instanceof Error && /no such table/i.test(error.message)) return
     throw error

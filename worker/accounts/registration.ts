@@ -15,7 +15,7 @@ import {
 import { sendEmailVerificationCode } from './email.js'
 import { findUserByEmailNormalized, findUserById, findUserByUsername, readAccountsFromD1 } from './d1-repository.js'
 import { hashPassword } from './password.js'
-import { reserveWindowHitStatement } from './rate-limit.js'
+import { countWindowHits, refundWindowHit, reserveWindowHitStatement } from './rate-limit.js'
 import { accountsUseD1 } from './repository.js'
 import { emailInputSchema, normalizeEmail, type AccountUser } from './schema.js'
 import type { DataEnv as DbDataEnv } from '../db/module-switch.js'
@@ -105,9 +105,10 @@ export async function sendRegisterCode(
   const db = await requireAccountsD1(env)
   const mode = await getRegistrationMode(db)
   if (mode === 'closed') throw apiError(403, 'REGISTRATION_CLOSED', '当前未开放注册')
-  // F07: only the 'open' mode verifies by email code; 'invite' registrations
-  // redeem an invite code instead, so sending a code there is refused.
-  if (mode !== 'open') throw apiError(403, 'EMAIL_CODE_NOT_REQUIRED', '当前注册模式无需邮箱验证码')
+  // N05: an invite code only proves registration qualification; the mailbox
+  // still has to pass an email OTP in every open mode, so send-code stays
+  // available in 'invite' mode too.
+  if (mode !== 'open' && mode !== 'invite') throw apiError(403, 'EMAIL_CODE_NOT_REQUIRED', '当前注册模式无需邮箱验证码')
   const parsed = emailInputSchema.safeParse(rawEmail)
   if (!parsed.success) throw apiError(400, 'INVALID_EMAIL', '邮箱格式不正确')
   const email = parsed.data
@@ -127,11 +128,22 @@ export async function sendRegisterCode(
   const windowStart = Math.floor(now.getTime() / 1_000 / SEND_CODE_WINDOW_SECONDS) * SEND_CODE_WINDOW_SECONDS
   const windowEnd = windowStart + SEND_CODE_WINDOW_SECONDS
   const sourceKey = options?.sourceIp ?? 'unknown'
-  const reservations = [
-    reserveWindowHitStatement(db, SEND_CODE_SOURCE_BUCKET, sourceKey, windowStart, windowEnd, SEND_CODE_SOURCE_LIMIT),
-    reserveWindowHitStatement(db, SEND_CODE_BUCKET, email, windowStart, windowEnd, SEND_CODE_LIMIT),
-    reserveWindowHitStatement(db, SEND_CODE_GLOBAL_BUCKET, 'global', windowStart, windowEnd, SEND_CODE_GLOBAL_LIMIT),
+  // F07: read-check the quotas first so the common refusal paths write nothing,
+  // then reserve atomically with the code row in ONE batch. A 0-change
+  // statement does not roll a D1 batch back by itself, so each refusal path
+  // below explicitly refunds the reservations or removes the issued row.
+  const quotas: Array<[bucket: string, subject: string, limit: number]> = [
+    [SEND_CODE_SOURCE_BUCKET, sourceKey, SEND_CODE_SOURCE_LIMIT],
+    [SEND_CODE_BUCKET, email, SEND_CODE_LIMIT],
+    [SEND_CODE_GLOBAL_BUCKET, 'global', SEND_CODE_GLOBAL_LIMIT],
   ]
+  for (const [bucket, subject, limit] of quotas) {
+    if ((await countWindowHits(db, bucket, subject, windowStart)) >= limit) {
+      throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码发送过于频繁，请稍后再试')
+    }
+  }
+  const reservations = quotas.map(([bucket, subject, limit]) =>
+    reserveWindowHitStatement(db, bucket, subject, windowStart, windowEnd, limit))
   const code = generateVerificationCode()
   const expiresAt = new Date(now.getTime() + CODE_TTL_MS).toISOString()
   const tokenHash = await hashVerificationCodeForIssue('register', email, code)
@@ -139,13 +151,40 @@ export async function sendRegisterCode(
     email, purpose: 'register', code, tokenHash, expiresAt, nowIso,
   })
   const results = await batch(db, [...reservations, ...issuance.statements])
-  if (reservations.some((_, index) => results[index].meta.changes !== 1)) {
+  const quotaAdmitted = reservations.every((_, index) => results[index].meta.changes === 1)
+  const issued = results[reservations.length + issuance.insertIndex].meta.changes === 1
+  const refundQuotas = async () => {
+    for (const [index, [bucket, subject]] of quotas.entries()) {
+      if (results[index].meta.changes === 1) await refundWindowHit(db, bucket, subject, windowStart)
+    }
+  }
+  if (!quotaAdmitted) {
+    // Quota lost the race: no mail is sent; remove the code row if the insert
+    // landed anyway, and refund whatever reservations did land.
+    if (issued) {
+      await db.prepare('DELETE FROM email_verifications WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL AND created_at = ?')
+        .bind(email, 'register', nowIso).run()
+    } else {
+      await refundQuotas()
+    }
     throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码发送过于频繁，请稍后再试')
   }
-  if (results[reservations.length + issuance.insertIndex].meta.changes !== 1) {
+  if (!issued) {
+    // Cooldown refusal must not consume quota.
+    await refundQuotas()
     throw apiError(429, 'CODE_TOO_SOON', '验证码发送过于频繁，请稍后再试')
   }
-  await sendEmailVerificationCode({ to: email, code, purpose: 'register' })
+  try {
+    await sendEmailVerificationCode({ to: email, code, purpose: 'register' })
+  } catch (error) {
+    // F07: if the mail never went out, remove the just-issued row again so
+    // the resend cooldown does not block the recipient after a send failure.
+    await db
+      .prepare('DELETE FROM email_verifications WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL AND created_at = ?')
+      .bind(email, 'register', nowIso)
+      .run()
+    throw error
+  }
   return { email }
 }
 
@@ -195,8 +234,11 @@ export async function registerUser(
     assertInviteUsable(invite, nowIso)
   }
 
-  const verification = invite ? null : await verifyPendingVerification(db, { email, purpose: 'register', code: input.code ?? '' })
-  if (verification && !verification.ok) {
+  // N05: the invite code only proves registration qualification. The email
+  // OTP is required in every mode, and only its verified row earns
+  // email_verified_at — an invite alone never marks the mailbox verified.
+  const verification = await verifyPendingVerification(db, { email, purpose: 'register', code: input.code ?? '' })
+  if (!verification.ok) {
     if (verification.reason === 'none') throw apiError(400, 'NO_PENDING_CODE', '请先获取验证码')
     if (verification.reason === 'expired') throw apiError(410, 'CODE_EXPIRED', '验证码已过期')
     if (verification.reason === 'locked') throw apiError(429, 'TOO_MANY_ATTEMPTS', '验证码尝试次数过多，请重新获取')
@@ -213,13 +255,17 @@ export async function registerUser(
   const snapshot = await readAccountsFromD1(db)
   const userId = `usr_${snapshot.nextUserId}`
   const password = await hashPassword(input.password)
+  // F09: re-read the clock AFTER the PBKDF2 work, so the policy and expiry
+  // checks that run at submit time do not use a timestamp captured before
+  // hashing.
+  const commitIso = new Date().toISOString()
 
-  // One D1 batch consumes either the invitation or email code, then inserts
+  // One D1 batch consumes the email code and the invitation, then inserts
   // the user guarded by changes(). Unique failures roll back consumption.
   // Keep redemption immediately after the user insert: trial grants also
   // change SQLite's changes() value. Both are guarded against losing races.
   const statements: D1PreparedStatement[] = []
-  if (verification?.ok) statements.push(consumeVerificationStatement(db, verification.verification.id, nowIso))
+  statements.push(consumeVerificationStatement(db, verification.verification.id, commitIso))
   if (invite) {
     statements.push(
       db
@@ -229,7 +275,7 @@ export async function registerUser(
              AND (expires_at IS NULL OR expires_at > ?)
              AND (max_uses IS NULL OR used_count < max_uses)`,
         )
-        .bind(invite.id, nowIso),
+        .bind(invite.id, commitIso),
     )
   }
   const userInsertIndex = statements.length
@@ -252,7 +298,7 @@ export async function registerUser(
            AND (SELECT value FROM system_settings WHERE key = ?) = ?
            AND ((SELECT count(*) FROM allowed_email_domains) = 0
              OR EXISTS (SELECT 1 FROM allowed_email_domains WHERE domain = ?))
-           ${invite ? '' : 'AND EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND consumed_at = ?)'}`,
+           AND EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND consumed_at = ?)`,
       )
       .bind(
         userId,
@@ -263,13 +309,14 @@ export async function registerUser(
         password.hash,
         email,
         email,
-        nowIso,
-        nowIso,
-        nowIso,
+        commitIso,
+        commitIso,
+        commitIso,
         REGISTRATION_MODE_KEY,
         JSON.stringify(mode),
         emailDomain,
-        ...(verification?.ok ? [verification.verification.id, nowIso] : []),
+        verification.verification.id,
+        commitIso,
       ),
   )
   if (invite) {
@@ -284,14 +331,14 @@ export async function registerUser(
            SELECT ?, ?, ?
            WHERE (SELECT changes()) = 1`,
         )
-        .bind(invite.id, userId, nowIso),
+        .bind(invite.id, userId, commitIso),
     )
   }
-  statements.push(...await trialSubscriptionStatements(env, userId, nowIso))
+  statements.push(...await trialSubscriptionStatements(env, userId, commitIso))
   statements.push(
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.nextUserId, snapshot.nextUserId + 1, nowIso),
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.revision, snapshot.revision + 1, nowIso),
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.updatedAt, nowIso, nowIso),
+    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.nextUserId, snapshot.nextUserId + 1, commitIso),
+    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.revision, snapshot.revision + 1, commitIso),
+    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.updatedAt, commitIso, commitIso),
   )
 
   let results: D1Result[]

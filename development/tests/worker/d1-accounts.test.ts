@@ -61,12 +61,13 @@ async function createUser(username: string, password: string): Promise<User> {
   return user
 }
 
-async function bindEmail(cookie: string, email: string): Promise<Response> {
-  return fetchApi('/api/account/email/bind', withCookie(cookie, jsonRequest({ email })))
+// N04: both bind steps require the current password as recent re-authentication.
+async function bindEmail(cookie: string, email: string, password: string): Promise<Response> {
+  return fetchApi('/api/account/email/bind', withCookie(cookie, jsonRequest({ email, currentPassword: password })))
 }
 
-async function confirmBind(cookie: string, code: string): Promise<Response> {
-  return fetchApi('/api/account/email/bind/confirm', withCookie(cookie, jsonRequest({ code })))
+async function confirmBind(cookie: string, code: string, password: string): Promise<Response> {
+  return fetchApi('/api/account/email/bind/confirm', withCookie(cookie, jsonRequest({ code, currentPassword: password })))
 }
 
 describe('accounts on D1', () => {
@@ -75,12 +76,12 @@ describe('accounts on D1', () => {
     await createUser('alice', 'alice-password-1')
     const cookie = await login('alice', 'alice-password-1')
 
-    const bind = await bindEmail(cookie, ' Alice@Example.com ')
+    const bind = await bindEmail(cookie, ' Alice@Example.com ', 'alice-password-1')
     expect(bind.status).toBe(200)
     expect(sentCodes).toHaveLength(1)
     expect(sentCodes[0].to).toBe('alice@example.com')
 
-    const confirm = await confirmBind(cookie, sentCodes[0].code)
+    const confirm = await confirmBind(cookie, sentCodes[0].code, 'alice-password-1')
     expect(confirm.status).toBe(200)
     const confirmed = (await confirm.json()) as { user: { email: string | null; emailVerifiedAt: string | null } }
     expect(confirmed.user.email).toBe('alice@example.com')
@@ -125,36 +126,36 @@ describe('accounts on D1', () => {
     await createUser('erin', 'erin-password-12')
     const daveCookie = await login('dave', 'dave-password-12')
 
-    expect((await bindEmail(daveCookie, 'dave@example.com')).status).toBe(200)
+    expect((await bindEmail(daveCookie, 'dave@example.com', 'dave-password-12')).status).toBe(200)
     const code = sentCodes.at(-1)?.code as string
     const wrong = code === '000000' ? '000001' : '000000'
-    expect((await confirmBind(daveCookie, wrong)).status).toBe(401)
+    expect((await confirmBind(daveCookie, wrong, 'dave-password-12')).status).toBe(401)
 
     await env.DB
       .prepare('UPDATE email_verifications SET expires_at = ? WHERE user_id = ?')
       .bind('2000-01-01T00:00:00.000Z', dave.id)
       .run()
-    expect((await confirmBind(daveCookie, code)).status).toBe(410)
+    expect((await confirmBind(daveCookie, code, 'dave-password-12')).status).toBe(410)
 
-    expect((await bindEmail(daveCookie, 'dave@example.com')).status).toBe(200)
-    expect((await confirmBind(daveCookie, sentCodes.at(-1)?.code as string)).status).toBe(200)
+    expect((await bindEmail(daveCookie, 'dave@example.com', 'dave-password-12')).status).toBe(200)
+    expect((await confirmBind(daveCookie, sentCodes.at(-1)?.code as string, 'dave-password-12')).status).toBe(200)
 
-    expect((await bindEmail(daveCookie, 'other@example.com')).status).toBe(409)
+    expect((await bindEmail(daveCookie, 'other@example.com', 'dave-password-12')).status).toBe(409)
     const erinCookie = await login('erin', 'erin-password-12')
-    expect((await bindEmail(erinCookie, 'dave@example.com')).status).toBe(409)
+    expect((await bindEmail(erinCookie, 'dave@example.com', 'erin-password-12')).status).toBe(409)
   })
 
   it('locks a verification code after five wrong attempts', async () => {
     await setupAdmin()
     await createUser('frank', 'frank-password-1')
     const cookie = await login('frank', 'frank-password-1')
-    expect((await bindEmail(cookie, 'frank@example.com')).status).toBe(200)
+    expect((await bindEmail(cookie, 'frank@example.com', 'frank-password-1')).status).toBe(200)
     const code = sentCodes.at(-1)?.code as string
     const wrong = code === '000000' ? '000001' : '000000'
     for (let attempt = 0; attempt < 5; attempt++) {
-      expect((await confirmBind(cookie, wrong)).status).toBe(401)
+      expect((await confirmBind(cookie, wrong, 'frank-password-1')).status).toBe(401)
     }
-    expect((await confirmBind(cookie, code)).status).toBe(429)
+    expect((await confirmBind(cookie, code, 'frank-password-1')).status).toBe(429)
   })
 
   it('verifies passwords against migrated legacy hash rows and binds their email', async () => {
@@ -179,8 +180,8 @@ describe('accounts on D1', () => {
     const response = await loginResponse({ username: 'legacy' }, 'legacy-password-123')
     expect(response.status).toBe(200)
     const cookie = cookieOf(response)
-    expect((await bindEmail(cookie, 'legacy@example.com')).status).toBe(200)
-    expect((await confirmBind(cookie, sentCodes.at(-1)?.code as string)).status).toBe(200)
+    expect((await bindEmail(cookie, 'legacy@example.com', 'legacy-password-123')).status).toBe(200)
+    expect((await confirmBind(cookie, sentCodes.at(-1)?.code as string, 'legacy-password-123')).status).toBe(200)
     expect((await loginResponse({ identifier: 'legacy@example.com' }, 'legacy-password-123')).status).toBe(200)
   })
 })

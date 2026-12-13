@@ -233,7 +233,9 @@ adminPhase3Routes.get('/redeem-codes/:id/redemptions', async c => {
   const page = parsePage(redeemPurposeFilters, c.req.query())
   return c.json(await executeWebAction(c, listRedeemCodeRedemptions, { codeId: c.req.param('id'), ...page }))
 })
-adminPhase3Routes.get('/plan-deliveries/:id', async c =>
+// N06: consuming a one-time sensitive delivery is a state-changing POST, so
+// no GET method, prefetch or same-site navigation can trigger it.
+adminPhase3Routes.post('/plan-deliveries/:id', async c =>
   c.json(await consumeSensitiveDelivery(c.env.DB, c.req.param('id'), c.get('principal').id, c.env.DATA)))
 
 adminPhase3Routes.get(`${instance}/preview`, async c =>

@@ -321,7 +321,9 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const deliveredCode = page.locator('li code')
   await expect(deliveredCode).toHaveCount(1)
   await page.screenshot({ path: `${screenshots}/stage3-r2-redeem-delivery.png`, mask: [deliveredCode] })
-  expect((await page.request.get(`/api/admin/plan-deliveries/${codes.structuredContent?.deliveryId}`)).status()).toBe(409)
+  // N06: the one-time delivery is claimed with POST; a GET no longer consumes it.
+  expect((await page.request.get(`/api/admin/plan-deliveries/${codes.structuredContent?.deliveryId}`)).status()).not.toBe(200)
+  expect((await page.request.post(`/api/admin/plan-deliveries/${codes.structuredContent?.deliveryId}`)).status()).toBe(409)
 
   const { source } = await post('/api/admin/catalog/sources', {
     type: 'manual', name: `${username}-source`,

@@ -116,11 +116,16 @@ export async function consumeSensitiveDelivery(db: D1Database, id: string, admin
     }>()
   if (!row) throw apiError(404, 'OBJECT_NOT_FOUND', '交付不存在')
   if (row.consumed_at !== null || row.expires_at <= now) throw apiError(409, 'APPROVAL_EXPIRED', '交付已失效')
+  // F08: only AES-GCM wrapped payloads are accepted; the legacy plaintext
+  // compatibility path is removed, so an old cleartext row fails closed
+  // instead of being handed out. Legacy rows are destroyed by migration
+  // 0069 and the cron sweep.
   let payload = JSON.parse(row.payload) as unknown
-  if (data && payload && typeof payload === 'object' && 'encrypted' in payload) {
-    const material = await readCryptoMaterial(data)
-    payload = JSON.parse(await decryptText(encryptedValueSchema.parse(payload.encrypted), material.encryptionKey)) as unknown
+  if (!data || !payload || typeof payload !== 'object' || !('encrypted' in payload)) {
+    throw apiError(409, 'APPROVAL_EXPIRED', '交付已失效')
   }
+  const material = await readCryptoMaterial(data)
+  payload = JSON.parse(await decryptText(encryptedValueSchema.parse(payload.encrypted), material.encryptionKey)) as unknown
   const consumedAt = Date.now()
   const updated = await db.prepare(`UPDATE mcp_sensitive_deliveries SET consumed_at=?, payload='null'
     WHERE id=? AND consumed_at IS NULL AND expires_at>?`).bind(consumedAt, id, consumedAt).run()

@@ -1,4 +1,4 @@
-import { windowStartFor } from '../accounts/rate-limit.js'
+import { refundWindowHit, windowStartFor } from '../accounts/rate-limit.js'
 import { apiError } from '../platform/api-error.js'
 import { sha256Base64Url } from '../platform/hash.js'
 
@@ -34,15 +34,37 @@ export async function limitPlanRedeem(db: D1Database, user: string, address: str
   const now = Math.floor(Date.now() / 1000)
   const [bucket, subject, limit, seconds] = failures
   const source = await sha256Base64Url(address ? `ip:${address}` : `session:${user}:${sessionVersion}`)
-  const [userHit, sourceHit, globalHit, failureCount] = await db.batch<{ count?: number }>([
-    consume(db, ['plan_redeem_user', user, planRedeemLimits.user, planRedeemLimits.userWindow], now),
-    consume(db, ['plan_redeem_source', source, 80, 600], now),
-    consume(db, ['plan_redeem_attempt', 'global', 1200, 60], now),
-    db.prepare('SELECT count FROM rate_limits WHERE bucket=? AND subject=? AND window_start=?')
-      .bind(bucket, subject, windowStartFor(now, seconds)),
+  // N07: the global attempt bucket is only reserved AFTER the user and
+  // source buckets both admit the request. A locally limited (or abusive)
+  // account therefore fails without consuming the shared global quota that
+  // legitimate users depend on. Reservations that lose the race are refunded.
+  const userRule: Rule = ['plan_redeem_user', user, planRedeemLimits.user, planRedeemLimits.userWindow]
+  const sourceRule: Rule = ['plan_redeem_source', source, 80, 600]
+  const [userHit, sourceHit] = await db.batch([
+    consume(db, userRule, now),
+    consume(db, sourceRule, now),
   ])
-  if ([userHit, sourceHit, globalHit].some(result => result.meta.changes !== 1)
-    || (Number(failureCount.results[0]?.count) >= limit)) throw limited(planRedeemLimits.userWindow - now % planRedeemLimits.userWindow)
+  const userAdmitted = userHit.meta.changes === 1
+  const sourceAdmitted = sourceHit.meta.changes === 1
+  const refund = async () => {
+    if (userAdmitted) await refundWindowHit(db, userRule[0], userRule[1], windowStartFor(now, userRule[3]))
+    if (sourceAdmitted) await refundWindowHit(db, sourceRule[0], sourceRule[1], windowStartFor(now, sourceRule[3]))
+  }
+  if (!userAdmitted || !sourceAdmitted) {
+    await refund()
+    throw limited(planRedeemLimits.userWindow - now % planRedeemLimits.userWindow)
+  }
+  const failureCount = await db.prepare('SELECT count FROM rate_limits WHERE bucket=? AND subject=? AND window_start=?')
+    .bind(bucket, subject, windowStartFor(now, seconds)).first<{ count?: number }>()
+  if (Number(failureCount?.count) >= limit) {
+    await refund()
+    throw limited(planRedeemLimits.userWindow - now % planRedeemLimits.userWindow)
+  }
+  const globalHit = await consume(db, ['plan_redeem_attempt', 'global', 1200, 60], now).run()
+  if (globalHit.meta.changes !== 1) {
+    await refund()
+    throw limited(planRedeemLimits.userWindow - now % planRedeemLimits.userWindow)
+  }
   if (crypto.getRandomValues(new Uint8Array(1))[0] === 0) {
     await db.prepare(`DELETE FROM rate_limits WHERE rowid IN (
       SELECT rowid FROM rate_limits WHERE expires_at < ? AND bucket GLOB 'plan_redeem_*' LIMIT 512

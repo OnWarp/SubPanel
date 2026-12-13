@@ -10,7 +10,7 @@ import { writeAccountsSnapshot as writeAccounts } from '../../../worker/migratio
 import type { AccountUser, User } from '../../../worker/accounts/schema'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
 import { applyMigrations } from './d1'
-import { jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { ADMIN_PASSWORD, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch(`${TEST_ORIGIN}${path}`, init)
 
@@ -61,12 +61,13 @@ async function createUser(username: string, password: string): Promise<User> {
   return user
 }
 
-async function bindEmail(cookie: string, email: string): Promise<void> {
-  const bind = await fetchApi('/api/account/email/bind', withCookie(cookie, jsonRequest({ email })))
+// N04: both bind steps require the current password as recent re-authentication.
+async function bindEmail(cookie: string, email: string, password: string): Promise<void> {
+  const bind = await fetchApi('/api/account/email/bind', withCookie(cookie, jsonRequest({ email, currentPassword: password })))
   expect(bind.status).toBe(200)
   const confirm = await fetchApi(
     '/api/account/email/bind/confirm',
-    withCookie(cookie, jsonRequest({ code: sentCodes.at(-1)?.code as string })),
+    withCookie(cookie, jsonRequest({ code: sentCodes.at(-1)?.code as string, currentPassword: password })),
   )
   expect(confirm.status).toBe(200)
 }
@@ -147,7 +148,7 @@ describe('account profile center', () => {
   it('serves the admin Gravatar branch through the profile endpoint', async () => {
     await setupAdmin()
     const cookie = await login()
-    await bindEmail(cookie, 'MyEmailAddress@example.com')
+    await bindEmail(cookie, 'MyEmailAddress@example.com', ADMIN_PASSWORD)
 
     const profile = (await (await profileOf(cookie)).json()) as ProfileBody
     expect(profile.user.role).toBe('admin')
@@ -160,7 +161,7 @@ describe('account profile center', () => {
     await setupAdmin()
     const user = await createUser('henry', 'henry-password-1')
     const cookie = await login('henry', 'henry-password-1')
-    await bindEmail(cookie, 'henry.old@example.com')
+    await bindEmail(cookie, 'henry.old@example.com', 'henry-password-1')
 
     expect((await changeEmail(cookie, 'henry.new@example.com', 'wrong-password')).status).toBe(401)
     const request = await changeEmail(cookie, ' Henry.New@Example.com ', 'henry-password-1')
@@ -193,8 +194,8 @@ describe('account profile center', () => {
     // No bound email yet: the change flow refuses and points at binding.
     expect((await changeEmail(ivanCookie, 'ivan@example.com', 'ivan-password-12')).status).toBe(409)
 
-    await bindEmail(ivanCookie, 'ivan@example.com')
-    await bindEmail(judyCookie, 'judy@example.com')
+    await bindEmail(ivanCookie, 'ivan@example.com', 'ivan-password-12')
+    await bindEmail(judyCookie, 'judy@example.com', 'judy-password-12')
 
     // Same address, another account's address: both refused at request time.
     expect((await changeEmail(ivanCookie, ' IVAN@example.com ', 'ivan-password-12')).status).toBe(409)
