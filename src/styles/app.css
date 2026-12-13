@@ -71,7 +71,7 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 
 /* Menus */
 .theme-control { position: relative; }
-.menu { width: 180px; margin: 7px 0 0; padding: 5px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); }
+.menu { width: 180px; margin: 7px 0 0; padding: 5px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface-raised); color: var(--color-text); }
 .menu:popover-open { inset: calc(var(--space-shell) + var(--size-topbar)) 16px auto auto; }
 .menu button { display: grid; grid-template-columns: 20px 1fr 18px; width: 100%; min-height: 32px; padding: 7px 9px; align-items: center; gap: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; }
 @media (hover: hover) {
@@ -224,7 +224,7 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: var(--space-1);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
 }
 .batch-more-menu:popover-open { display: grid; }
 @supports not (position-area: bottom) {
