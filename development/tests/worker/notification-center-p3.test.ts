@@ -366,10 +366,12 @@ describe('notification center P3: telegram channel', () => {
     expect(telegramCalls).toHaveLength(0)
 
     // Seed a verified, enabled primary panel domain: the callback URL is
-    // generated server-side as a fixed HTTPS path on that domain.
+    // generated server-side as a fixed HTTPS path on that domain. N09: the
+    // webhook requires a *fresh* verification, so verified_at must be recent.
+    const freshNow = new Date().toISOString()
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO domains (id, hostname, verification_status, verified_at, last_checked_at, created_at, updated_at)
-        VALUES ('dom_test', 'subpanel.test', 'verified', ?, ?, ?, ?)`).bind(NOW, NOW, NOW, NOW),
+        VALUES ('dom_test', 'subpanel.test', 'verified', ?, ?, ?, ?)`).bind(freshNow, freshNow, freshNow, freshNow),
       env.DB.prepare(`INSERT INTO domain_bindings (id, domain_id, purpose, enabled, is_primary, created_at, updated_at)
         VALUES ('dom_panel_test', 'dom_test', 'panel', 1, 1, ?, ?)`).bind(NOW, NOW),
     ])

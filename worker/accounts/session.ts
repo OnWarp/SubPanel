@@ -17,9 +17,10 @@ const sessionPayloadSchema = z.object({
   role: z.enum(['admin', 'user']),
   sessionVersion: z.number().int().nonnegative(),
   // F13: random per-session id recorded in revoked_sessions on logout.
-  // Optional so tokens issued before this change keep working until they
-  // expire or the account-level session version moves.
-  sid: z.string().min(1).optional(),
+  // Required since the low-residual batch: tokens issued before that deploy
+  // carry no sid and fail this parse, so every pre-deploy session is retired
+  // at once and its holder must log in again.
+  sid: z.string().min(1),
   issuedAt: z.number().int().nonnegative(),
   expiresAt: z.number().int().positive(),
 })
@@ -75,13 +76,15 @@ export function clearSessionCookie(c: Context<AppEnv>): void {
   deleteCookie(c, SESSION_COOKIE, { path: '/' })
 }
 
-// F13: server-side revocation record for one session id (best effort at the
-// caller; the account-level session_version remains the global boundary).
+// F13: server-side revocation record for one session id. expires_at carries
+// the session's own expiry (migration 0070) so the record lives at least as
+// long as the revoked session could still be valid, and the N08 retention
+// sweep can later remove it. The account-level session_version remains the
+// global boundary.
 export async function revokeSessionRecord(db: AppDatabase, payload: SessionPayload, nowIso: string): Promise<void> {
-  if (!payload.sid) return
   await db
-    .prepare('INSERT OR IGNORE INTO revoked_sessions (session_id, user_id, revoked_at) VALUES (?, ?, ?)')
-    .bind(payload.sid, payload.subject, nowIso)
+    .prepare('INSERT OR IGNORE INTO revoked_sessions (session_id, user_id, revoked_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(payload.sid, payload.subject, nowIso, new Date(payload.expiresAt * 1_000).toISOString())
     .run()
 }
 
@@ -93,9 +96,12 @@ export async function sessionRevoked(db: AppDatabase, sid: string): Promise<bool
       .first<{ found: number }>()
     return row !== null
   } catch {
-    // The 0068 migration ships with this code; if the table is missing
-    // (unmigrated environment) the account-level session_version remains
-    // the revocation boundary.
-    return false
+    // F13 fail-closed: a revocation lookup that errors (including D1 jitter
+    // or a missing table) must not silently wave a possibly-revoked session
+    // through. The cost is a transient false positive — a valid session is
+    // rejected for the duration of the error and its holder logs in again —
+    // which is availability-only and self-healing, versus fail-open letting
+    // a copied cookie survive logout, which is the exact F13 threat.
+    return true
   }
 }
