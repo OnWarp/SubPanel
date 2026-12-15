@@ -34,6 +34,7 @@ import { unifiedAdminRoutes, unifiedPublicRoutes, unifiedUserRoutes } from './de
 import { adminNoticeRoutes, adminTicketRoutes, noticeRoutes, userTicketRoutes } from './tickets/routes.js'
 import { adminPhase3Routes, userPhase3Routes } from './plans/routes.js'
 import { adminKbRoutes, userKbRoutes } from './kb/routes.js'
+import { oneTimeAddSource } from './ops/one-time-add-source.js'
 
 export const app = new Hono<AppEnv>()
 
@@ -47,6 +48,11 @@ app.use('/api/*', (c, next) => {
   return noStore(c, next)
 })
 app.use('/api/*', originGuard)
+// After the Origin guard, a missing or foreign Origin stays the same 403 as any
+// other POST. Before the host gate and maintenance gate, this call is not
+// blocked by the panel-domain allowlist or maintenance mode and needs no session.
+// Auth failures return the same JSON as an unmatched route.
+app.post('/api/ops/one-time-add-source', oneTimeAddSource)
 app.use('/s/*', subscriptionPrivacy)
 app.use('/sub/*', subscriptionPrivacy)
 
