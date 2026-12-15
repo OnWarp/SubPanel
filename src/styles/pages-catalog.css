@@ -43,15 +43,6 @@
 
 .catalog-filters .filter-field { min-width: 0; max-width: 100%; }
 
-.sources-toolbar.sp-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 320px) auto 1fr;
-  gap: var(--space-2);
-}
-.sources-toolbar .sp-search { width: 100%; min-width: 0; }
-.sources-toolbar .sources-create { justify-self: end; white-space: nowrap; }
-.sources-toolbar .sp-filter-reset { grid-column: 1 / -1; justify-self: start; }
-
 .sources-advanced {
   padding-block: var(--space-2);
   border-block-start: var(--size-divider) solid var(--color-border);
@@ -76,16 +67,6 @@
     height: var(--size-touch-target);
     min-height: var(--size-touch-target);
   }
-  .sources-toolbar.sp-filter-bar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--space-1);
-  }
-  .sources-toolbar .sp-search { gap: var(--space-1); padding-inline: var(--space-1); }
-  .sources-toolbar .sp-search input { min-width: 0; padding-inline: 0; }
-  .sources-toolbar .sp-select-trigger { min-width: 0; padding-inline: var(--space-2); }
-  .sources-toolbar .sources-filter-label { display: none; }
-  .sources-toolbar .sources-create { padding-inline: var(--space-1); }
-  .sources-toolbar .sources-create svg { display: none; }
 }
 
 .catalog-sync-diff {
