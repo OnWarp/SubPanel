@@ -16,10 +16,10 @@
 }
 
 .sidebar-nav.nav-sidebar a.active {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
+  background: var(--color-primary-soft);
+  border-color: transparent;
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
 }
 
 .sidebar-nav.nav-sidebar a span {
@@ -40,7 +40,7 @@
   height: 54px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-nav);
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--font-xs);
@@ -56,9 +56,9 @@
 }
 
 .nav-dock .dock-item.active {
-  background: var(--color-surface-subtle);
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
+  background: var(--color-primary-soft);
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
 }
 
 .nav-dock .dock-item.active::before {
@@ -356,7 +356,7 @@
 }
 
 /* Mine: danger menu rows and the bottom sign-out text action (plan 8). */
-.nav-menu-item.danger { color: var(--color-danger); }
+.nav-menu-item.danger { color: var(--color-danger-text); }
 
 .nav-session-row { cursor: default; }
 @media (hover: hover) {
@@ -369,7 +369,7 @@
   padding: var(--space-3) var(--space-5);
   border: 0;
   background: none;
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font: inherit;
   font-size: var(--font-body);
   font-weight: var(--weight-semibold);

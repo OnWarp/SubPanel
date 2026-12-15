@@ -30,7 +30,7 @@
 }
 
 .admin-sidebar-nav a {
-  flex: 0 0 32px;
+  flex: 0 0 34px;
 }
 
 .admin-layout .admin-account {
@@ -87,7 +87,7 @@
 .section-tabs a[aria-current="page"] {
   border-bottom-color: var(--color-primary);
   color: var(--color-text);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-heading);
 }
 
 .section-tabs a:focus-visible {

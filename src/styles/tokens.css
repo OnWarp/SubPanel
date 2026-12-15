@@ -1,73 +1,76 @@
 /*
  * Stripe financial-precision tokens.
- * Light: ice canvas #F6F9FC, porcelain cards #FFFFFF, border #E3E8EE,
+ * Light: ice canvas #F6F9FC, white cards #FFFFFF, border #E3E8EE,
  * indigo #635BFF. The shell paints a faint vertical grid and a diagonal
  * violet-to-cyan band from --shell-atmosphere (pure CSS, no image).
- * Dark keeps the Eigengrau ladder (#16161D → #21212E → #2B2B3D → #33334C).
- * Accent on dark is lifted so text stays readable. No grid and no aurora.
+ * Dark keeps the Eigengrau ladder (#16161D → #21212E → #2B2B3D → #33334C)
+ * and the same atmosphere at the dark opacities. v1 locks the accent to
+ * #635BFF; a stored legacy orange is not allowed to override these values.
  */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* 背景：内容区 canvas、卡片 surface、侧栏略深一档的冰蓝；悬停为冷灰蓝 */
   --color-canvas: #F6F9FC;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #EEF3F8;
+  --color-surface-subtle: #F2F6FA;
+  --color-surface-sunken: #E8EFF6;
   --color-site-preview-dark: #16161D;
   --color-surface-1: var(--color-surface);
-  --color-surface-raised: var(--color-surface);
+  --color-surface-raised: #FFFFFF;
   --color-surface-2: var(--color-surface-raised);
-  --color-canvas-sunken: var(--color-shell-sidebar);
-  --color-code-bg: var(--color-canvas);
+  --color-canvas-sunken: var(--color-surface-sunken);
+  --color-code-bg: #F6F9FC;
 
-  --color-shell-sidebar: #E8EEF6;
-  --color-shell-sidebar-hover: #D9E4F0;
+  --color-shell-sidebar: #FFFFFF;
+  --color-shell-sidebar-hover: #F2F6FA;
 
   --color-text: #0A2540;
   --color-text-muted: #425466;
-  --color-text-faint: #546275;
+  --color-text-faint: #697386;
   --color-border: #E3E8EE;
-  --color-border-strong: #C5CED8;
-  --color-border-control: #7A8BA0;
+  --color-border-strong: #D0D9E3;
+  --color-border-control: #7A8699;
 
-  --color-primary: var(--site-accent, #635BFF);
+  --color-primary: #635BFF;
   --color-accent: var(--color-primary);
-  --color-accent-text: #524BE0;
-  --color-primary-hover: var(--site-accent-hover, #5851EB);
-  --color-primary-active: var(--site-accent-active, #4F46E5);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  --color-accent-text: #5851DF;
+  --color-primary-hover: #5851DF;
+  --color-primary-active: #4F46D9;
+  --color-primary-soft: #ECEBFF;
   --color-primary-contrast: #FFFFFF;
 
-  --color-info: #2F6DB5;
-  --color-info-text: #285C9C;
-  --color-success: #1A7F5A;
-  --color-success-text: #17694B;
-  --color-warning: #946200;
-  --color-warning-text: #7A5200;
-  --color-danger: #C42A4F;
-  --color-danger-text: #A81F40;
-  --color-info-soft: color-mix(in srgb, var(--color-info) 10%, var(--color-surface));
-  --color-success-soft: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
-  --color-warning-soft: color-mix(in srgb, var(--color-warning) 11%, var(--color-surface));
-  --color-danger-soft: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
+  --color-info: #2E90FA;
+  --color-info-text: #1849A9;
+  --color-success: #12B76A;
+  --color-success-text: #067647;
+  --color-warning: #F79009;
+  --color-warning-text: #B54708;
+  --color-danger: #F04438;
+  --color-danger-text: #B42318;
+  --color-info-soft: #EFF8FF;
+  --color-success-soft: #ECFDF3;
+  --color-warning-soft: #FFFAEB;
+  --color-danger-soft: #FEF3F2;
 
   --color-focus: #635BFF;
-  --shadow-focus: none;
+  --focus-ring: color-mix(in srgb, var(--color-focus) 24%, transparent);
+  --shadow-focus: 0 0 0 3px rgb(99 91 255 / 0.24);
 
-  --tl-thinking: #DB9B7F;
-  --tl-read: #94B7DF;
-  --tl-grep: #99CDA7;
-  --tl-edit: #BFA5E2;
-  --tl-done: #C7812B;
+  /* Cold process marks: indigo, cyan, blue-gray, green, amber. */
+  --tl-thinking: #635BFF;
+  --tl-read: #00A3C7;
+  --tl-grep: #7A8699;
+  --tl-edit: #12B76A;
+  --tl-done: #F79009;
 
-  --color-dialog-overlay: rgb(10 37 64 / 0.45);
+  --color-dialog-overlay: rgb(10 37 64 / 0.38);
   --dialog-size-s: 400px;
   --dialog-size-m: 520px;
   --dialog-size-l: 720px;
   --dialog-size-xl: 960px;
 
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
   --font-xs: 12px;
   --font-sm: 12px;
@@ -88,9 +91,11 @@
 
   --weight-regular: 400;
   --weight-medium: 500;
-  --weight-semibold: 500;
+  --weight-semibold: 600;
   --weight-strong: 500;
-  --weight-heading: 400;
+  --weight-heading: 650;
+  --weight-display: 750;
+  --weight-metric: 700;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -100,9 +105,14 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* 圆角三档：小元素 6px；卡片/面板/控件/输入/按钮/菜单/壳 10px；999px 只留头像、开关、进度条、状态点 */
+  /* 6 badges, 9 nav, 10 controls, 12 menus, 14 cards, 16 floating shell/dialog, 18 auth */
   --radius-sm: 6px;
+  --radius-nav: 9px;
   --radius-md: 10px;
+  --radius-menu: 12px;
+  --radius-lg: 14px;
+  --radius-overlay: 16px;
+  --radius-xl: 18px;
   --radius-pill: 999px;
 
   --size-sidebar: 216px;
@@ -110,24 +120,22 @@
   --size-bar: 36px;
   --size-content-max: 1080px;
 
-  /* 冷蓝弥散阴影。浮层用 --shadow-panel，卡片用 --shadow-float */
-  --shadow-float: 0 18px 40px -16px rgb(10 37 64 / 0.16), 0 8px 18px -10px rgb(50 50 93 / 0.12);
-  --shadow-panel: 0 28px 56px -18px rgb(10 37 64 / 0.22), 0 12px 28px -12px rgb(50 50 93 / 0.16);
+  --shadow-card: 0 1px 2px rgb(10 37 64 / 0.04), 0 4px 16px rgb(50 50 93 / 0.05);
+  --shadow-panel: 0 1px 2px rgb(10 37 64 / 0.04), 0 8px 24px rgb(50 50 93 / 0.07);
+  --shadow-float: 0 8px 16px rgb(10 37 64 / 0.06), 0 24px 56px rgb(50 50 93 / 0.16);
+  --shadow-primary: 0 1px 2px rgb(10 37 64 / 0.10), 0 6px 16px rgb(99 91 255 / 0.22);
   --space-shell: 14px;
-  --shadow-shell: var(--shadow-float);
+  --shadow-shell: var(--shadow-panel);
 
-  --shell-grid-size: 80px;
+  --shell-grid-size: 120px;
+  --shell-grid-major: 480px;
   --shell-atmosphere:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent calc(var(--shell-grid-size) - 1px),
-      rgb(10 37 64 / 0.07) calc(var(--shell-grid-size) - 1px),
-      rgb(10 37 64 / 0.07) var(--shell-grid-size)
-    ),
-    radial-gradient(78% 58% at 16% 6%, rgb(99 91 255 / 0.16), transparent 60%),
-    radial-gradient(68% 52% at 90% 16%, rgb(56 189 248 / 0.18), transparent 62%),
-    linear-gradient(118deg, rgb(99 91 255 / 0.05) 0%, rgb(125 211 252 / 0.13) 46%, rgb(45 212 191 / 0.09) 74%, transparent 100%);
+    repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-size) - 1px), rgb(10 37 64 / 0.035) calc(var(--shell-grid-size) - 1px), rgb(10 37 64 / 0.035) var(--shell-grid-size)),
+    repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-major) - 1px), rgb(10 37 64 / 0.045) calc(var(--shell-grid-major) - 1px), rgb(10 37 64 / 0.045) var(--shell-grid-major)),
+    radial-gradient(52% 46% at 82% 6%, rgb(99 91 255 / 0.11), transparent 62%),
+    radial-gradient(46% 42% at 12% 26%, rgb(0 196 255 / 0.085), transparent 64%),
+    radial-gradient(42% 40% at 66% 86%, rgb(99 91 255 / 0.06), transparent 62%),
+    linear-gradient(118deg, transparent 22%, rgb(99 91 255 / 0.045) 40%, rgb(0 196 255 / 0.055) 54%, transparent 70%);
 
   --duration-ui: 160ms;
   --ease-out: cubic-bezier(.2, .7, .3, 1);
@@ -143,33 +151,34 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* 本征灰四级阶梯，同一蓝紫色相族逐级提亮。暗色不铺网格、不铺渐变光带。 */
+  /* 本征灰四级阶梯。侧栏与卡片同为第二级，不另加第五级灰。 */
   --color-canvas: #16161D;
   --color-surface: #21212E;
   --color-surface-subtle: #33334C;
+  --color-surface-sunken: #1B1B26;
   --color-surface-1: var(--color-surface);
   --color-surface-raised: #2B2B3D;
   --color-surface-2: var(--color-surface-raised);
-  --color-canvas-sunken: var(--color-shell-sidebar);
-  --color-code-bg: var(--color-canvas);
+  --color-canvas-sunken: var(--color-surface-sunken);
+  --color-code-bg: #16161D;
 
-  --color-shell-sidebar: #1C1C28;
-  --color-shell-sidebar-hover: #2E2E46;
-  --color-site-preview-dark: #1C1C28;
+  --color-shell-sidebar: #21212E;
+  --color-shell-sidebar-hover: #33334C;
+  --color-site-preview-dark: #21212E;
 
   --color-text: #ECECF4;
   --color-text-muted: #A9A9C2;
-  --color-text-faint: #A0A0BE;
+  --color-text-faint: #9494B8;
   --color-border: rgb(234 234 246 / 0.10);
   --color-border-strong: rgb(234 234 246 / 0.20);
   --color-border-control: #8484A6;
 
-  --color-primary: var(--site-accent, #635BFF);
+  --color-primary: #635BFF;
   --color-accent: var(--color-primary);
-  --color-accent-text: #9D99FF;
-  --color-primary-hover: var(--site-accent-hover, #5851EB);
-  --color-primary-active: var(--site-accent-active, #4F46E5);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+  --color-accent-text: #9A95FF;
+  --color-primary-hover: #5851DF;
+  --color-primary-active: #4F46D9;
+  --color-primary-soft: #2D2B52;
   --color-primary-contrast: #FFFFFF;
 
   --color-info: #7CA9E0;
@@ -178,22 +187,29 @@
   --color-success-text: #4FBF93;
   --color-warning: #E0A84A;
   --color-warning-text: #E0A84A;
-  --color-danger: #F47896;
-  --color-danger-text: #F47896;
-  --color-info-soft: color-mix(in srgb, var(--color-info) 16%, var(--color-surface));
-  --color-success-soft: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
-  --color-warning-soft: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
-  --color-danger-soft: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
+  --color-danger: #F26B8A;
+  --color-danger-text: #F26B8A;
+  --color-info-soft: color-mix(in srgb, var(--color-info) 14%, #21212E);
+  --color-success-soft: color-mix(in srgb, var(--color-success) 14%, #21212E);
+  --color-warning-soft: color-mix(in srgb, var(--color-warning) 14%, #21212E);
+  --color-danger-soft: color-mix(in srgb, var(--color-danger) 14%, #21212E);
 
-  --color-focus: #9D99FF;
-  --shadow-focus: none;
+  --color-focus: #8B85FF;
+  --focus-ring: color-mix(in srgb, var(--color-focus) 32%, transparent);
+  --shadow-focus: 0 0 0 3px rgb(139 133 255 / 0.32);
 
-  --color-dialog-overlay: rgb(10 10 17 / 0.62);
-
-  --shadow-float: 0 16px 36px -16px rgb(0 0 0 / 0.55), 0 4px 12px -6px rgb(0 0 0 / 0.40);
-  --shadow-panel: 0 28px 56px -18px rgb(0 0 0 / 0.62), 0 10px 24px -12px rgb(0 0 0 / 0.48);
-  --shadow-shell: var(--shadow-float);
-  --shell-atmosphere: none;
+  --shadow-card: 0 1px 2px rgb(6 6 12 / 0.28), 0 6px 20px rgb(6 6 12 / 0.28);
+  --shadow-panel: 0 1px 2px rgb(6 6 12 / 0.34), 0 10px 28px rgb(6 6 12 / 0.34);
+  --shadow-float: 0 12px 24px rgb(6 6 12 / 0.42), 0 28px 64px rgb(6 6 12 / 0.50);
+  --shadow-primary: 0 1px 2px rgb(6 6 12 / 0.30), 0 8px 20px rgb(99 91 255 / 0.24);
+  --shadow-shell: var(--shadow-panel);
+  --shell-atmosphere:
+    repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.045) calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.045) var(--shell-grid-size)),
+    repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-major) - 1px), rgb(180 184 255 / 0.06) calc(var(--shell-grid-major) - 1px), rgb(180 184 255 / 0.06) var(--shell-grid-major)),
+    radial-gradient(52% 46% at 82% 6%, rgb(99 91 255 / 0.18), transparent 62%),
+    radial-gradient(46% 42% at 12% 26%, rgb(56 189 248 / 0.08), transparent 64%),
+    radial-gradient(42% 40% at 66% 86%, rgb(99 91 255 / 0.10), transparent 62%),
+    linear-gradient(118deg, transparent 22%, rgb(99 91 255 / 0.085) 40%, rgb(0 196 255 / 0.055) 54%, transparent 70%);
 }
 
 /* Page and data-view dimensions. Existing component tokens remain available. */
@@ -215,6 +231,24 @@
     --space-page-inline: var(--space-4);
     --font-title: 22px;
     --font-display: 28px;
+    --shell-grid-size: 72px;
+    --shell-grid-major: 288px;
+    --shell-atmosphere:
+      repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-size) - 1px), rgb(10 37 64 / 0.028) calc(var(--shell-grid-size) - 1px), rgb(10 37 64 / 0.028) var(--shell-grid-size)),
+      repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-major) - 1px), rgb(10 37 64 / 0.036) calc(var(--shell-grid-major) - 1px), rgb(10 37 64 / 0.036) var(--shell-grid-major)),
+      radial-gradient(52% 46% at 82% 6%, rgb(99 91 255 / 0.088), transparent 62%),
+      radial-gradient(40% 40% at 90% 4%, rgb(0 196 255 / 0.068), transparent 64%),
+      radial-gradient(42% 40% at 66% 86%, rgb(99 91 255 / 0.048), transparent 62%),
+      linear-gradient(108deg, transparent 22%, rgb(99 91 255 / 0.036) 40%, rgb(0 196 255 / 0.044) 54%, transparent 70%);
+  }
+  :root[data-theme='dark'] {
+    --shell-atmosphere:
+      repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.036) calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.036) var(--shell-grid-size)),
+      repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-major) - 1px), rgb(180 184 255 / 0.048) calc(var(--shell-grid-major) - 1px), rgb(180 184 255 / 0.048) var(--shell-grid-major)),
+      radial-gradient(52% 46% at 82% 6%, rgb(99 91 255 / 0.144), transparent 62%),
+      radial-gradient(40% 40% at 90% 4%, rgb(56 189 248 / 0.064), transparent 64%),
+      radial-gradient(42% 40% at 66% 86%, rgb(99 91 255 / 0.08), transparent 62%),
+      linear-gradient(108deg, transparent 22%, rgb(99 91 255 / 0.068) 40%, rgb(0 196 255 / 0.044) 54%, transparent 70%);
   }
 }
 
@@ -227,12 +261,12 @@
  * only opt in by class. Surfaces that a page flattens reset with box-shadow: none.
  */
 :is(
-  .auth-panel,
   .data-section,
   .object-card,
   .content-section,
   .sp-notice-carousel,
-  .dock,
+  .sp-stat-card,
+  .sp-quick-entry,
   .user-qr,
   .admin-overview > section,
   .admin-overview-metrics > div,
@@ -243,7 +277,17 @@
   .upd-mine-panel,
   .upd-mine-menu
 ) {
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-card);
+}
+
+@media (hover: hover) {
+  :is(.object-card, .sp-stat-card, .sp-quick-entry, .admin-overview-metrics > div):hover {
+    box-shadow: var(--shadow-panel);
+  }
+}
+
+:is(.sidebar, .auth-panel) {
+  box-shadow: var(--shadow-panel);
 }
 
 :is(
@@ -255,7 +299,12 @@
   .user-center nav,
   .admin-account nav,
   .usr-menu-panel,
-  .ops-action-popover
+  .ops-action-popover,
+  .dock
 ) {
-  box-shadow: var(--shadow-panel);
+  box-shadow: var(--shadow-float);
+}
+
+.button.primary:not(:disabled) {
+  box-shadow: var(--shadow-primary);
 }

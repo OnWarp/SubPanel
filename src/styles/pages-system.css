@@ -249,7 +249,7 @@
 .sys-domain-hint-button:hover { color: var(--color-text); background: var(--color-surface-subtle); }
 
 .sys-domain-hint-button:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -328,13 +328,13 @@
 }
 
 .sys-domain-mark-verified,
-.sys-domain-probe-ok { color: var(--color-success); }
+.sys-domain-probe-ok { color: var(--color-success-text); }
 .sys-domain-mark-pending,
-.sys-domain-probe-pending { color: var(--color-warning); }
+.sys-domain-probe-pending { color: var(--color-warning-text); }
 .sys-domain-mark-failed,
 .sys-domain-mark-unknown,
 .sys-domain-probe-failed,
-.sys-domain-error { color: var(--color-danger); }
+.sys-domain-error { color: var(--color-danger-text); }
 .sys-domain-probe-unchecked { color: var(--color-text-muted); }
 
 .sys-domain-controls {
@@ -358,11 +358,11 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--color-text);
+  accent-color: var(--color-primary);
 }
 
 .sys-domain-primary-choice input:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

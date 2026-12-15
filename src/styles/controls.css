@@ -15,7 +15,7 @@
 .sp-textarea { resize: vertical; }
 .sp-input:focus, .sp-textarea:focus, .sp-select-trigger:focus-visible {
   border-color: var(--color-focus);
-  outline: 2px solid var(--color-focus);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 0;
 }
 .sp-input:disabled, .sp-textarea:disabled { opacity: 0.55; cursor: default; }
@@ -30,10 +30,10 @@ input.sp-checkbox {
   margin: 0;
   flex: 0 0 18px;
   vertical-align: middle;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
-input.sp-checkbox:checked { background: var(--color-text); border-color: var(--color-text); }
+input.sp-checkbox:checked { background: var(--color-primary); border-color: var(--color-primary); }
 input.sp-checkbox:checked::after {
   content: '';
   display: block;

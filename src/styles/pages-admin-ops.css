@@ -130,7 +130,7 @@
 .ops-action-popover .button.danger:hover:not(:disabled) {
     border: 0;
     background: transparent;
-    color: var(--color-danger);
+    color: var(--color-danger-text);
   }
 }
 
@@ -342,7 +342,7 @@
   padding: var(--space-3);
 }
 
-.ops-template [aria-pressed="true"] { border-color: var(--color-accent); color: var(--color-accent); }
+.ops-template [aria-pressed="true"] { border-color: var(--color-accent); color: var(--color-accent-text); }
 
 .template-diff {
   max-height: 20rem;

@@ -31,43 +31,50 @@ function formatRatio(value) {
   return (Math.round(value * 100) / 100).toFixed(2)
 }
 
-const lightSurfaces = ['#FFFFFF', '#F6F9FC', '#EEF3F8', '#E8EEF6', '#D9E4F0']
-const darkSurfaces = ['#16161D', '#1C1C28', '#21212E', '#2B2B3D', '#33334C']
+const lightSurfaces = ['#FFFFFF', '#F6F9FC', '#F2F6FA', '#E8EFF6', '#ECEBFF']
+const darkSurfaces = ['#16161D', '#21212E', '#2B2B3D', '#33334C', '#2D2B52']
+
+function mix(foreground, background, weight) {
+  const channel = (hex, start) => Number.parseInt(hex.slice(start, start + 2), 16)
+  const blend = (start) => Math.round(channel(foreground, start) * weight + channel(background, start) * (1 - weight))
+  const hex = (value) => value.toString(16).padStart(2, '0')
+  return `#${hex(blend(1))}${hex(blend(3))}${hex(blend(5))}`.toUpperCase()
+}
+
+const darkInfoSoft = mix('#7CA9E0', '#21212E', 0.14)
+const darkSuccessSoft = mix('#4FBF93', '#21212E', 0.14)
+const darkWarningSoft = mix('#E0A84A', '#21212E', 0.14)
 
 const pairs = [
   { name: 'light text / surface', fg: '#0A2540', bg: '#FFFFFF', min: 4.5 },
   { name: 'light text / canvas', fg: '#0A2540', bg: '#F6F9FC', min: 4.5 },
-  { name: 'light text / subtle', fg: '#0A2540', bg: '#EEF3F8', min: 4.5 },
-  { name: 'light text / sidebar', fg: '#0A2540', bg: '#E8EEF6', min: 4.5 },
+  { name: 'light text / subtle', fg: '#0A2540', bg: '#F2F6FA', min: 4.5 },
+  { name: 'light text / sunken', fg: '#0A2540', bg: '#E8EFF6', min: 4.5 },
   { name: 'light muted / surface', fg: '#425466', bg: '#FFFFFF', min: 4.5 },
   { name: 'light muted / canvas', fg: '#425466', bg: '#F6F9FC', min: 4.5 },
-  { name: 'light muted / subtle', fg: '#425466', bg: '#EEF3F8', min: 4.5 },
-  { name: 'light muted / sidebar', fg: '#425466', bg: '#E8EEF6', min: 4.5 },
-  { name: 'light faint / surface', fg: '#546275', bg: '#FFFFFF', min: 4.5 },
-  { name: 'light faint / canvas', fg: '#546275', bg: '#F6F9FC', min: 4.5 },
-  { name: 'light faint / subtle', fg: '#546275', bg: '#EEF3F8', min: 4.5 },
-  { name: 'light faint / sidebar', fg: '#546275', bg: '#E8EEF6', min: 4.5 },
-  { name: 'light faint / sidebar hover', fg: '#546275', bg: '#D9E4F0', min: 4.5 },
-  { name: 'light accent text / surface', fg: '#524BE0', bg: '#FFFFFF', min: 4.5 },
-  { name: 'light accent text / canvas', fg: '#524BE0', bg: '#F6F9FC', min: 4.5 },
-  { name: 'light accent text / sidebar', fg: '#524BE0', bg: '#E8EEF6', min: 4.5 },
+  { name: 'light muted / subtle', fg: '#425466', bg: '#F2F6FA', min: 4.5 },
+  { name: 'light faint / surface', fg: '#697386', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light faint / canvas', fg: '#697386', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light accent text / surface', fg: '#5851DF', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light accent text / canvas', fg: '#5851DF', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light accent text / soft', fg: '#5851DF', bg: '#ECEBFF', min: 4.5 },
   { name: 'white / primary button', fg: '#FFFFFF', bg: '#635BFF', min: 4.5 },
-  { name: 'white / primary hover', fg: '#FFFFFF', bg: '#5851EB', min: 4.5 },
-  { name: 'white / primary active', fg: '#FFFFFF', bg: '#4F46E5', min: 4.5 },
-  { name: 'focus ring / surface', fg: '#635BFF', bg: '#FFFFFF', min: 3 },
-  { name: 'focus ring / canvas', fg: '#635BFF', bg: '#F6F9FC', min: 3 },
-  { name: 'control border / surface', fg: '#7A8BA0', bg: '#FFFFFF', min: 3 },
-  { name: 'control border / canvas', fg: '#7A8BA0', bg: '#F6F9FC', min: 3 },
-  { name: 'info text / surface', fg: '#285C9C', bg: '#FFFFFF', min: 4.5 },
-  { name: 'success text / surface', fg: '#17694B', bg: '#FFFFFF', min: 4.5 },
-  { name: 'warning text / surface', fg: '#7A5200', bg: '#FFFFFF', min: 4.5 },
-  { name: 'danger text / surface', fg: '#A81F40', bg: '#FFFFFF', min: 4.5 },
-  { name: 'info text / canvas', fg: '#285C9C', bg: '#F6F9FC', min: 4.5 },
-  { name: 'success text / canvas', fg: '#17694B', bg: '#F6F9FC', min: 4.5 },
-  { name: 'warning text / canvas', fg: '#7A5200', bg: '#F6F9FC', min: 4.5 },
-  { name: 'danger text / canvas', fg: '#A81F40', bg: '#F6F9FC', min: 4.5 },
+  { name: 'white / primary hover', fg: '#FFFFFF', bg: '#5851DF', min: 4.5 },
+  { name: 'white / primary active', fg: '#FFFFFF', bg: '#4F46D9', min: 4.5 },
+  { name: 'white / danger fill', fg: '#FFFFFF', bg: '#B42318', min: 4.5 },
+  { name: 'focus / surface', fg: '#635BFF', bg: '#FFFFFF', min: 3 },
+  { name: 'focus / canvas', fg: '#635BFF', bg: '#F6F9FC', min: 3 },
+  { name: 'control border / surface', fg: '#7A8699', bg: '#FFFFFF', min: 3 },
+  { name: 'control border / canvas', fg: '#7A8699', bg: '#F6F9FC', min: 3 },
+  { name: 'info text / soft', fg: '#1849A9', bg: '#EFF8FF', min: 4.5 },
+  { name: 'success text / soft', fg: '#067647', bg: '#ECFDF3', min: 4.5 },
+  { name: 'warning text / soft', fg: '#B54708', bg: '#FFFAEB', min: 4.5 },
+  { name: 'danger text / soft', fg: '#B42318', bg: '#FEF3F2', min: 4.5 },
+  { name: 'info text / surface', fg: '#1849A9', bg: '#FFFFFF', min: 4.5 },
+  { name: 'success text / surface', fg: '#067647', bg: '#FFFFFF', min: 4.5 },
+  { name: 'warning text / surface', fg: '#B54708', bg: '#FFFFFF', min: 4.5 },
+  { name: 'danger text / surface', fg: '#B42318', bg: '#FFFFFF', min: 4.5 },
   { name: 'dark text / canvas', fg: '#ECECF4', bg: '#16161D', min: 4.5 },
-  { name: 'dark text / sidebar', fg: '#ECECF4', bg: '#1C1C28', min: 4.5 },
   { name: 'dark text / surface', fg: '#ECECF4', bg: '#21212E', min: 4.5 },
   { name: 'dark text / raised', fg: '#ECECF4', bg: '#2B2B3D', min: 4.5 },
   { name: 'dark text / subtle', fg: '#ECECF4', bg: '#33334C', min: 4.5 },
@@ -75,24 +82,23 @@ const pairs = [
   { name: 'dark muted / surface', fg: '#A9A9C2', bg: '#21212E', min: 4.5 },
   { name: 'dark muted / raised', fg: '#A9A9C2', bg: '#2B2B3D', min: 4.5 },
   { name: 'dark muted / subtle', fg: '#A9A9C2', bg: '#33334C', min: 4.5 },
-  { name: 'dark faint / canvas', fg: '#A0A0BE', bg: '#16161D', min: 4.5 },
-  { name: 'dark faint / surface', fg: '#A0A0BE', bg: '#21212E', min: 4.5 },
-  { name: 'dark faint / raised', fg: '#A0A0BE', bg: '#2B2B3D', min: 4.5 },
-  { name: 'dark faint / subtle', fg: '#A0A0BE', bg: '#33334C', min: 4.5 },
-  { name: 'dark accent text / canvas', fg: '#9D99FF', bg: '#16161D', min: 4.5 },
-  { name: 'dark accent text / surface', fg: '#9D99FF', bg: '#21212E', min: 4.5 },
-  { name: 'dark accent text / raised', fg: '#9D99FF', bg: '#2B2B3D', min: 4.5 },
-  { name: 'dark accent text / subtle', fg: '#9D99FF', bg: '#33334C', min: 4.5 },
-  { name: 'dark focus / surface', fg: '#9D99FF', bg: '#21212E', min: 3 },
-  { name: 'dark control border / surface', fg: '#8484A6', bg: '#21212E', min: 3 },
+  { name: 'dark faint / canvas', fg: '#9494B8', bg: '#16161D', min: 4.5 },
+  { name: 'dark faint / surface', fg: '#9494B8', bg: '#21212E', min: 4.5 },
+  { name: 'dark faint / raised', fg: '#9494B8', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark accent / canvas', fg: '#9A95FF', bg: '#16161D', min: 4.5 },
+  { name: 'dark accent / surface', fg: '#9A95FF', bg: '#21212E', min: 4.5 },
+  { name: 'dark accent / raised', fg: '#9A95FF', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark accent / soft', fg: '#9A95FF', bg: '#2D2B52', min: 4.5 },
+  { name: 'dark focus / surface', fg: '#8B85FF', bg: '#21212E', min: 3 },
+  { name: 'dark control / canvas', fg: '#8484A6', bg: '#16161D', min: 3 },
+  { name: 'dark control / surface', fg: '#8484A6', bg: '#21212E', min: 3 },
   { name: 'dark info / surface', fg: '#7CA9E0', bg: '#21212E', min: 4.5 },
   { name: 'dark success / surface', fg: '#4FBF93', bg: '#21212E', min: 4.5 },
   { name: 'dark warning / surface', fg: '#E0A84A', bg: '#21212E', min: 4.5 },
-  { name: 'dark danger / surface', fg: '#F47896', bg: '#21212E', min: 4.5 },
-  { name: 'dark info / subtle', fg: '#7CA9E0', bg: '#33334C', min: 4.5 },
-  { name: 'dark success / subtle', fg: '#4FBF93', bg: '#33334C', min: 4.5 },
-  { name: 'dark warning / subtle', fg: '#E0A84A', bg: '#33334C', min: 4.5 },
-  { name: 'dark danger / subtle', fg: '#F47896', bg: '#33334C', min: 4.5 },
+  { name: 'dark danger / surface', fg: '#F26B8A', bg: '#21212E', min: 4.5 },
+  { name: 'dark info / soft', fg: '#7CA9E0', bg: darkInfoSoft, min: 4.5 },
+  { name: 'dark success / soft', fg: '#4FBF93', bg: darkSuccessSoft, min: 4.5 },
+  { name: 'dark warning / soft', fg: '#E0A84A', bg: darkWarningSoft, min: 4.5 },
 ]
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

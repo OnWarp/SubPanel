@@ -63,9 +63,11 @@
   white-space: nowrap;
 }
 .usr-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.usr-status-success { color: var(--color-success); }
+.usr-status-success { color: var(--color-success-text); }
+.usr-status-success i { background: var(--color-success); }
 .usr-status-muted { color: var(--color-text-muted); }
-.usr-status-danger { color: var(--color-danger); }
+.usr-status-danger { color: var(--color-danger-text); }
+.usr-status-danger i { background: var(--color-danger); }
 
 .data-section .usr-table.sp-table-wrap {
   overflow: visible;
@@ -113,7 +115,7 @@
 @media (hover: hover) {
   .usr-menu-panel button:hover:not(:disabled) { background: var(--color-surface-subtle); }
 }
-.usr-menu-panel button.danger { color: var(--color-danger); }
+.usr-menu-panel button.danger { color: var(--color-danger-text); }
 .usr-menu-panel button:disabled { cursor: not-allowed; opacity: .4; }
 
 .section-footer {
