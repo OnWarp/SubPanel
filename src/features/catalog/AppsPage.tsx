@@ -1,5 +1,5 @@
 import { RelativeTime } from '../admin-resources/RelativeTime'
-import { PageContainer } from '../../ui/PageContainer'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { RowActions } from '../../ui/RowActions'
 import { Input, Textarea, FormSelect } from '../../ui/Controls'
@@ -8,7 +8,6 @@ import { SearchInput } from '../../ui/SearchInput'
 import { AppDownloadsSection } from './AppDownloadsSection'
 import { Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -17,7 +16,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHeader } from '../../ui/PageHeader'
+import { Button } from '../../ui/Button'
 import { Switch } from '../../ui/Switch'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -338,14 +337,12 @@ export function AppsPage() {
 
 
   return (
-    <PageContainer width="list">
+    <ListPage title="客户端下载" navigation={<AdminModuleTabs />}>
       <div className="page-stack app-page ops-page phase3-catalog">
-      <PageHeader placement="inline" title="客户端下载" />
-      <AdminModuleTabs />
       <section className="page-stack" aria-label="客户端列表">
         <FilterBar className="app-filters" actions={<>
-          <Link className="button secondary" to="/apps">查看用户端</Link>
-          <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
+          <Button as="link" variant="secondary" to="/apps">查看用户端</Button>
+          <Button ref={createButton} variant="primary" type="button" onClick={openCreate}>添加客户端</Button>
         </>}>
           <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
           <label className="filter-field">
@@ -438,6 +435,6 @@ export function AppsPage() {
         returnFocusRef={createButton}
       />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 }

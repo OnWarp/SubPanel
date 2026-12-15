@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, Rss, Search, Shiel
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
+import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
 import { SectionTabs } from '../ui/SectionTabs'
 import { ThemeMenu } from '../theme/ThemeMenu'
@@ -220,9 +221,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => observer.disconnect()
   }, [isAdmin, location.pathname])
 
-  const pageSearch = pageSearchAvailable && <button className="button secondary admin-page-search" type="button" onClick={() => {
+  const pageSearch = pageSearchAvailable && <Button variant="secondary" type="button" onClick={() => {
     main.current?.querySelector<HTMLInputElement>(pageSearchSelector)?.focus()
-  }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></button>
+  }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></Button>
 
   const signOut = async () => {
     await logout()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useLocation } from 'react-router-dom'
 import { api, peekApi, readData, jsonBody } from '../../../app/api'
 import { copyToClipboard } from '../../../app/clipboard'
+import { Button } from '../../../ui/Button'
 import { ConfirmDialog } from '../../../ui/ConfirmDialog'
 import { FilterBar } from '../../../ui/FilterBar'
 import { SearchInput } from '../../../ui/SearchInput'
@@ -388,7 +389,7 @@ export function DomainSettingsSection({ showPlatforms = true }: { showPlatforms?
         { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
       ]} />
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
-        <FilterBar actions={<button className="button primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</button>}>
+        <FilterBar actions={<Button variant="primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</Button>}>
           <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
             {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
           </DomainHint>

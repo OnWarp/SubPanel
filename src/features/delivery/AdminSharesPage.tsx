@@ -1,5 +1,5 @@
 import { RelativeTime } from '../admin-resources/RelativeTime'
-import { PageContainer } from '../../ui/PageContainer'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions } from '../admin-resources/ResourceCard'
 import { FormSelect } from '../../ui/Controls'
@@ -13,7 +13,7 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHeader } from '../../ui/PageHeader'
+import { Button } from '../../ui/Button'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge, type StatusBadgeTone } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
@@ -240,10 +240,8 @@ export function AdminSharesPage() {
   ], [busy, subscriptionNames, userNames])
 
   return (
-    <PageContainer width="list">
+    <ListPage title="分享管理" navigation={<AdminModuleTabs />} header={{ actions: <Button as="link" variant="secondary" to="/system/distribution">分享策略</Button> }}>
       <div className="page-stack">
-      <PageHeader placement="inline" title="分享管理" actions={<Link className="button secondary" to="/system/distribution">分享策略</Link>} />
-      <AdminModuleTabs />
       <section className="page-stack" aria-label="分享列表">
         <FilterBar className="resource-card-filters">
           <SearchInput label="搜索分享" placeholder="搜索备注、前缀或用户" value={query} onChange={setQuery} />
@@ -296,6 +294,6 @@ export function AdminSharesPage() {
         onConfirm={() => { confirmAction().catch(() => undefined) }}
       />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 }

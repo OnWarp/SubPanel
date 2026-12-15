@@ -14,8 +14,8 @@ import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
 import { FormSelect } from '../../ui/Controls'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListPage } from '../../ui/patterns/ListPage'
+import { DetailPage } from '../../ui/patterns/DetailPage'
 import { RowActions } from '../../ui/RowActions'
 import { SearchInput } from '../../ui/SearchInput'
 import { DetailTabs } from '../../ui/SectionTabs'
@@ -118,10 +118,8 @@ export function PlansPage() {
   ]
 
   return (
-    <PageContainer width="list">
-      <PageHeader placement="inline" id="plans-title" title="套餐管理" />
-      <AdminModuleTabs />
-      <FilterBar actions={<button className="button primary" type="button" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
+    <ListPage title="套餐管理" header={{ id: 'plans-title', placement: 'inline' }} navigation={<AdminModuleTabs />}>
+      <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索套餐" placeholder="搜索名称、说明或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>状态</span>
@@ -183,7 +181,7 @@ export function PlansPage() {
         onClose={() => { if (!busy) setPending(null) }}
         onConfirm={() => { if (pending) void run(pending.plan, pending.kind) }}
       />
-    </PageContainer>
+    </ListPage>
   )
 }
 
@@ -250,17 +248,15 @@ function PlanDetail({ id }: { id: string }) {
 
   const activeTo = tabs[tab === 'groups' ? 1 : tab === 'instances' ? 2 : 0].to
   return (
-    <PageContainer width="detail">
-      <PageHeader
-        placement="inline"
-        title={plan?.name || '套餐详情'}
-        leading={<Link to="/plans">← 返回套餐管理</Link>}
-        status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
-        actions={plan ? <>
-          <button className="button secondary" type="button" onClick={() => setEditing(true)}>编辑</button>
-          <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
-        </> : undefined}
-      />
+    <DetailPage
+      title={plan?.name || '套餐详情'}
+      back={<Link to="/plans">← 返回套餐管理</Link>}
+      status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
+      actions={plan ? <>
+        <button className="button secondary" type="button" onClick={() => setEditing(true)}>编辑</button>
+        <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
+      </> : undefined}
+    >
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
         : !plan ? <p role="status">正在加载套餐</p> : <>
           <DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />
@@ -325,6 +321,6 @@ function PlanDetail({ id }: { id: string }) {
         </>}
       {editing && plan ? <PlanEditor plan={plan} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setRevision((value) => value + 1); toast.notify('套餐已保存') }} /> : null}
       {assigning && plan ? <AssignPlanDialog fixedPlanId={plan.id} targets={[]} onClose={() => setAssigning(false)} onAssigned={() => setRevision((value) => value + 1)} /> : null}
-    </PageContainer>
+    </DetailPage>
   )
 }
