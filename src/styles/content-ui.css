@@ -260,3 +260,89 @@
 }
 
 .content-page .detail-page .page-header-actions { flex-wrap: wrap; }
+
+.admin-layout .workspace-content {
+  scroll-padding-block: var(--space-4);
+}
+
+.admin-layout .workspace-content:has(.content-page) {
+  padding-top: clamp(20px, 3vw, 36px);
+}
+
+.admin-layout .content-page .page-header {
+  align-items: center;
+}
+
+.admin-layout .content-page .sp-filter-bar {
+  align-items: end;
+}
+
+.admin-layout .content-page .sp-filter-bar > .sp-search {
+  flex: 1 1 220px;
+  max-width: none;
+  min-width: 0;
+}
+
+.admin-layout .content-page .sp-filter-bar > .content-toolbar-actions {
+  margin-inline-start: auto;
+}
+
+.admin-layout .content-page .content-danger-zone {
+  padding: var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-lg);
+}
+
+.admin-layout .content-page .sp-table td.empty-row {
+  height: 120px;
+}
+
+.admin-layout .content-page .content-detail-list:not([data-variant='summary']) dd {
+  text-align: end;
+}
+
+.admin-layout .content-page > .section-tabs[data-variant='settings'] {
+  align-self: start;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.admin-layout .content-page > .section-tabs[data-variant='settings'] a {
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+
+.admin-layout .content-page > .section-tabs[data-variant='settings'] a[aria-current] {
+  background: var(--color-primary-soft);
+  color: var(--color-accent-text);
+}
+
+@media (width >= 1024px) {
+  .admin-layout .content-page:has(> .section-tabs[data-variant='settings']) {
+    grid-template-columns: minmax(150px, 180px) minmax(0, 1fr);
+  }
+
+  .admin-layout .content-page:has(> .section-tabs[data-variant='settings']) > .page-header {
+    grid-column: 1 / -1;
+  }
+
+  .admin-layout .content-page > .section-tabs[data-variant='settings'] {
+    display: grid;
+    position: sticky;
+    top: 0;
+  }
+}
+
+@media (width < 768px) {
+  .admin-layout .workspace-content {
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .admin-layout .content-page .sp-filter-bar > .sp-search {
+    flex-basis: 100%;
+  }
+}

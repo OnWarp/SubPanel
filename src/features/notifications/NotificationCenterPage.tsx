@@ -8,7 +8,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
 import { Input, FormSelect, Textarea } from '../../ui/Controls'
 import { LoadingState } from '../../ui/LoadingState'
-import { ModuleTabs } from '../../ui/SectionTabs'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { Section } from '../../ui/Section'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -652,7 +652,7 @@ export function NotificationCenterPage() {
   const settingsNav = adminDomains.find(domain => domain.to === '/notifications/policies')?.section
   return (
     <SettingsPage title="通知中心" width="list" className="notification-center-page">
-      {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
+      {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {tab === 'policies' ? <PoliciesTab /> : null}
         {tab === 'channels' ? <ChannelsTab /> : null}

@@ -1,8 +1,9 @@
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { Checkbox, FormSelect, Input } from '../../ui/Controls'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Copy, Ellipsis, KeyRound, Trash2, Users, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { errorMessage, api, peekApi, watchApi, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
@@ -126,6 +127,7 @@ export function UsersDirectory({
   onBatch,
   onAssign,
   batchProgress,
+  toolbarActions,
 }: {
   phase: DirectoryPhase
   loadError: string
@@ -150,6 +152,7 @@ export function UsersDirectory({
   onBatch: (action: BatchKind) => void
   onAssign?: () => void
   batchProgress?: string
+  toolbarActions?: ReactNode
 }) {
   const allSelected = users.length > 0 && users.every((user) => selectedIds.has(user.id))
   const batchActions: BatchAction[] = [
@@ -211,7 +214,7 @@ export function UsersDirectory({
     ...(view === 'trash' ? [{
       key: 'deletedAt',
       header: '删除时间',
-      render: (user: UserSummary) => <span>{formatDate(user.deletedAt ?? undefined)}</span>,
+      render: (user: UserSummary) => <RelativeTime value={user.deletedAt} />,
     } satisfies DataTableColumn<UserSummary>] : []),
     {
       key: 'actions',
@@ -239,7 +242,7 @@ export function UsersDirectory({
     : { kind: 'ready' } as const
 
   return <ListResults className="usr-directory"
-    filters={<FilterBar className="usr-filter">
+    filters={<FilterBar className="usr-filter" actions={toolbarActions}>
       <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={onQuery} />
       <label className="filter-field">
         <span>状态</span>
@@ -272,7 +275,7 @@ export function UsersDirectory({
   />
 }
 
-export function UsersPage({ view = 'active' }: { view?: UsersView }) {
+export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersView; toolbarActions?: ReactNode }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const expiry = view === 'active' ? searchParams.get('expiry') : null
   const expiryLabel = expiry === 'plans-24h' ? '24 小时内套餐到期'
@@ -619,6 +622,7 @@ export function UsersPage({ view = 'active' }: { view?: UsersView }) {
   return (
     <>
       <UsersDirectory
+        toolbarActions={toolbarActions}
         phase={loading ? 'loading' : loadError ? 'error' : refreshing ? 'refreshing' : 'ready'}
         loadError={loadError}
         onRetry={retry}

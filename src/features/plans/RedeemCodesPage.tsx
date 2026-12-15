@@ -240,8 +240,8 @@ export function RedeemCodesPage() {
   ]
 
   return (
-    <ListPage title="兑换码" navigation={<AdminModuleTabs />} header={{ placement: 'inline', actions: <Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button> }}>
-      <FilterBar onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
+    <ListPage title="兑换码" navigation={<AdminModuleTabs />} header={{ placement: 'inline' }}>
+      <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索套餐、末四位或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>用途</span>

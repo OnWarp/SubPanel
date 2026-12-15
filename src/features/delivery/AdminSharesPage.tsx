@@ -1,3 +1,4 @@
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions } from '../admin-resources/ResourceCard'
@@ -217,7 +218,7 @@ export function AdminSharesPage() {
       ),
     },
     { key: 'expiresAt', header: '到期时间', width: 160, render: (share) => <span>{formatDate(share.expiresAt)}</span> },
-    { key: 'createdAt', header: '创建时间', width: 160, render: (share) => <span>{formatDate(share.createdAt)}</span> },
+    { key: 'createdAt', header: '创建时间', width: 160, render: (share) => <RelativeTime value={share.createdAt} /> },
     {
       key: 'actions',
       header: '操作',

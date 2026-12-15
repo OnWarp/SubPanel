@@ -427,7 +427,6 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-overlay);
     background: var(--color-surface-raised);
-    box-shadow: var(--shadow-overlay);
   }
 
   .admin-mobile-dock :is(a, button) {

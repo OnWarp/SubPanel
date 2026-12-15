@@ -1,3 +1,4 @@
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { RowActions } from '../../ui/RowActions'
@@ -21,7 +22,6 @@ import { Switch } from '../../ui/Switch'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
-import { formatDate } from './catalog-utils'
 
 type PlatformName = 'windows' | 'macos' | 'android' | 'ios' | 'linux'
 type EnabledFilter = 'all' | 'yes' | 'no'
@@ -323,7 +323,7 @@ export function AppsPage() {
       render: (app) => <StatusBadge tone={app.enabled ? 'success' : 'muted'} size="sm">{app.enabled ? '启用' : '停用'}</StatusBadge>,
     },
     { key: 'sortOrder', header: '排序', align: 'right', render: (app) => app.sortOrder },
-    { key: 'updatedAt', header: '更新时间', render: (app) => formatDate(app.updatedAt) },
+    { key: 'updatedAt', header: '更新时间', render: (app) => <RelativeTime value={app.updatedAt} /> },
     {
       key: 'actions',
       header: '操作',
@@ -340,17 +340,17 @@ export function AppsPage() {
   return (
     <PageContainer width="list">
       <div className="page-stack app-page ops-page phase3-catalog">
-      <PageHeader placement="inline" title="客户端下载" actions={<>
-        <Link className="button secondary" to="/apps">查看用户端</Link>
-        <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
-      </>} />
+      <PageHeader placement="inline" title="客户端下载" />
       <AdminModuleTabs />
       <section className="page-stack" aria-label="客户端列表">
         {loading ? <LoadingState label="正在加载客户端" /> : null}
         {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
         {!loading && !error ? (
           <>
-            <FilterBar className="app-filters">
+            <FilterBar className="app-filters" actions={<>
+        <Link className="button secondary" to="/apps">查看用户端</Link>
+        <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
+      </>}>
               <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
               <label className="filter-field">
                 <span>状态</span>

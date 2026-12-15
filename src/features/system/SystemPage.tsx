@@ -16,8 +16,9 @@ import { FormField, FormGroup } from '../../ui/FormField'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
+import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { Section } from '../../ui/Section'
-import { ModuleTabs } from '../../ui/SectionTabs'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
@@ -309,9 +310,7 @@ function MailSection() {
   }
 
   return (
-    <Section title="邮件" actions={
-      !loading && !loadError && form && settings ? <button className="button primary" type="submit" form="ops-mail-settings" disabled={saving}>{saving ? '保存中' : '保存设置'}</button> : undefined
-    }>
+    <Section title="邮件">
       {loading ? <LoadingState label="正在加载邮件设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && form && settings ? (
@@ -376,6 +375,7 @@ function MailSection() {
               </div>
             ) : null}
           </FormGroup>
+          <SettingsActionBar><Button variant="primary" type="submit" loading={saving}>保存</Button></SettingsActionBar>
         </form>
       ) : null}
     </Section>
@@ -513,7 +513,7 @@ export function SystemPage() {
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
     <SettingsPage title="系统设置" width="list" className="system-settings-page">
-      {settingsNav ? <ModuleTabs {...settingsNav} /> : null}
+      {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
         {active === 'site' ? <SiteSettingsSection /> : null}

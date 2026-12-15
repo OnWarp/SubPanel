@@ -5,7 +5,7 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo }: 
   label: string
   tabs: ReadonlyArray<SectionTab>
   preserveSearch?: boolean
-  variant?: 'module' | 'detail'
+  variant?: 'module' | 'detail' | 'settings'
   /** Pass the selected destination for routes that differ only by query string. */
   activeTo?: string
 }) {
@@ -32,4 +32,8 @@ export function ModuleTabs(props: ContentTabsProps) {
 
 export function DetailTabs(props: ContentTabsProps) {
   return <SectionTabs {...props} variant="detail" />
+}
+
+export function SettingsTabs(props: ContentTabsProps) {
+  return <SectionTabs {...props} variant="settings" />
 }
