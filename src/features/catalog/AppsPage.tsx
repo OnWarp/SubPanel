@@ -343,33 +343,31 @@ export function AppsPage() {
       <PageHeader placement="inline" title="客户端下载" />
       <AdminModuleTabs />
       <section className="page-stack" aria-label="客户端列表">
+        <FilterBar className="app-filters" actions={<>
+          <Link className="button secondary" to="/apps">查看用户端</Link>
+          <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
+        </>}>
+          <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
+          <label className="filter-field">
+            <span>状态</span>
+            <FormSelect aria-label="按启用筛选" value={enabledFilter} onChange={(event) => setEnabledFilter(event.currentTarget.value as EnabledFilter)}>
+              <option value="all">全部状态</option>
+              <option value="yes">启用</option>
+              <option value="no">停用</option>
+            </FormSelect>
+          </label>
+        </FilterBar>
         {loading ? <LoadingState label="正在加载客户端" /> : null}
         {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
         {!loading && !error ? (
-          <>
-            <FilterBar className="app-filters" actions={<>
-        <Link className="button secondary" to="/apps">查看用户端</Link>
-        <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
-      </>}>
-              <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
-              <label className="filter-field">
-                <span>状态</span>
-                <FormSelect aria-label="按启用筛选" value={enabledFilter} onChange={(event) => setEnabledFilter(event.currentTarget.value as EnabledFilter)}>
-                  <option value="all">全部状态</option>
-                  <option value="yes">启用</option>
-                  <option value="no">停用</option>
-                </FormSelect>
-              </label>
-            </FilterBar>
-            <DataTable
-              columns={columns}
-              rows={visible}
-              rowKey={(app) => app.id}
-              empty={catalog?.apps.length ? '暂无匹配客户端' : '暂无客户端'}
-              summary={`共 ${filtered.length} 个客户端`}
-              pagination={{ page, pageCount, onPageChange: setPage, compact: true }}
-            />
-          </>
+          <DataTable
+            columns={columns}
+            rows={visible}
+            rowKey={(app) => app.id}
+            empty={catalog?.apps.length ? '暂无匹配客户端' : '暂无客户端'}
+            summary={`共 ${filtered.length} 个客户端`}
+            pagination={{ page, pageCount, onPageChange: setPage, compact: true }}
+          />
         ) : null}
       </section>
 
