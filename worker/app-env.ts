@@ -28,7 +28,6 @@ declare global {
     // values never enter D1, logs or API responses.
     TELEGRAM_BOT_TOKEN?: string
     TELEGRAM_WEBHOOK_SECRET?: string
-    OPS_ONE_TIME_KEY?: string
   }
 
   namespace Cloudflare {
@@ -47,7 +46,6 @@ declare global {
       MAIL_FROM?: string
       TELEGRAM_BOT_TOKEN?: string
       TELEGRAM_WEBHOOK_SECRET?: string
-      OPS_ONE_TIME_KEY?: string
     }
   }
 }
