@@ -9,10 +9,11 @@ import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
+import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import { TicketThread } from './TicketThread'
-import type { Ticket, TicketReply, TicketThreadData } from './types'
+import { ticketState, type Ticket, type TicketReply, type TicketThreadData } from './types'
 
 
 export function AdminTicketDetailPage() {
@@ -97,12 +98,14 @@ export function AdminTicketDetailPage() {
 
   const ticket = thread?.ticket ?? null
   const closed = ticket?.status === 'closed'
+  const status = ticket ? ticketState(ticket) : null
 
   return (
     <PageContainer width="detail">
       <PageHeader
         placement="inline"
         title={ticket?.title ?? '工单详情'}
+        status={status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
         leading={<Link to="/delivery/tickets">返回工单</Link>}
         actions={(
           <span className="tk-head-actions">

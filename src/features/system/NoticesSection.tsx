@@ -1,3 +1,6 @@
+import { FilterBar } from '../../ui/FilterBar'
+import { SearchInput } from '../../ui/SearchInput'
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { Dialog } from '../../ui/Dialog'
@@ -13,7 +16,7 @@ import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
-import { formatNoticeTime, type Notice } from '../notices/types'
+import { type Notice } from '../notices/types'
 
 type NoticeForm = {
   title: string
@@ -43,6 +46,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [formError, setFormError] = useState('')
   const [baseline, setBaseline] = useState(EMPTY_FORM)
+  const [query, setQuery] = useState('')
   const [items, setItems] = useState<Notice[]>(() => peekApi<{ notices: Notice[] }>('/api/admin/notices')?.notices ?? [])
   const [loading, setLoading] = useState(() => peekApi<{ notices: Notice[] }>('/api/admin/notices') === undefined)
   const [loadError, setLoadError] = useState('')
@@ -161,21 +165,26 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
     }
   }
 
+  const needle = query.trim().toLocaleLowerCase()
+  const results = items.filter(item => item.title.toLocaleLowerCase().includes(needle))
   const actions = <>
     <Button variant="ghost" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</Button>
     <Button variant="primary" disabled={loading || !!loadError || busy} onClick={() => { resetForm(); setOpen(true) }}>新建公告</Button>
   </>
 
   const content = (
-    <div className="content-section">
+    <div className="content-stack">
+      <FilterBar actions={actions}>
+        <SearchInput label="搜索公告" placeholder="搜索标题" value={query} onChange={setQuery} />
+      </FilterBar>
       {loading ? <LoadingState label="正在加载公告" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError ? (
         <DataTable
-          rows={items}
+          rows={results}
           rowKey={(notice) => notice.id}
-          empty="暂无公告"
-          summary={`共 ${items.length} 条`}
+          empty={needle ? "暂无匹配公告" : "暂无公告"}
+          summary={`共 ${results.length} 条`}
           rowActions={(notice) => (
             <RowActions label={`管理公告 ${notice.title}`} actions={[
               { label: '编辑', disabled: busy, onClick: () => startEdit(notice) },
@@ -187,7 +196,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
             { key: 'title', header: '标题', render: (notice) => <strong className="ops-main">{notice.title}</strong> },
             { key: 'visible', header: '状态', render: (notice) => <StatusBadge tone={notice.visible ? 'success' : 'muted'}>{notice.visible ? '显示中' : '已隐藏'}</StatusBadge> },
             { key: 'sortOrder', header: '排序' },
-            { key: 'publishedAt', header: '发布时间', render: (notice) => formatNoticeTime(notice.publishedAt) },
+            { key: 'publishedAt', header: '发布时间', render: (notice) => <RelativeTime value={notice.publishedAt} /> },
           ]}
         />
       ) : null}
@@ -271,7 +280,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
     </div>
   )
 
-  return <ListPage title="公告" navigation={navigation} header={{ placement: 'inline', actions }}>
+  return <ListPage title="公告" navigation={navigation}>
     {content}
   </ListPage>
 }
