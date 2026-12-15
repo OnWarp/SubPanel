@@ -5,7 +5,7 @@ import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { DAY_SECONDS, DURATION_PRESETS, errorText, type PlanDefinition, type PlanGroup } from './model'
+import { DAY_SECONDS, DURATION_PRESETS, errorText, planDisplayNote, type PlanDefinition, type PlanGroup } from './model'
 
 type DurationMode = '7' | '30' | '90' | '365' | 'custom' | 'permanent'
 type Preview = { nodeCount: number; nodeGroups: PlanGroup[]; emptyGroupIds: string[] }
@@ -36,7 +36,8 @@ export function PlanEditor({
   const initialDuration = durationState(plan ? plan.duration_seconds : 30 * DAY_SECONDS)
   const [name, setName] = useState(plan?.name ?? '')
   const [description, setDescription] = useState(plan?.description ?? '')
-  const [note, setNote] = useState(plan?.note ?? '')
+  const initialNote = plan ? planDisplayNote(plan) : ''
+  const [note, setNote] = useState(initialNote)
   const [mode, setMode] = useState<DurationMode>(plan ? initialDuration.mode : '30')
   const [customDays, setCustomDays] = useState(initialDuration.customDays)
   const [groupIds, setGroupIds] = useState<string[]>(plan?.nodeGroupIds ?? [])
@@ -47,7 +48,7 @@ export function PlanEditor({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const baseline = JSON.stringify({
-    name: plan?.name ?? '', description: plan?.description ?? '', note: plan?.note ?? '',
+    name: plan?.name ?? '', description: plan?.description ?? '', note: initialNote,
     mode: plan ? initialDuration.mode : '30',
     customDays: initialDuration.customDays, groupIds: plan?.nodeGroupIds ?? [],
   })

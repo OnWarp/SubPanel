@@ -27,7 +27,7 @@ import { PlanEditor } from './PlanEditor'
 import './plans.css'
 import {
   errorText, formatDuration, formatInstant, groupSummary, instanceStatus, instanceStatusLabel,
-  planDeletion, planStatusLabel, sourceLabel, type InstanceStatus, type PlanDefinition, type PlanInstance, type PlanStatus,
+  planDeletion, planDisplayNote, planStatusLabel, sourceLabel, type InstanceStatus, type PlanDefinition, type PlanInstance, type PlanStatus,
 } from './model'
 
 const PAGE_SIZE = 50
@@ -315,7 +315,7 @@ function PlanDetail({ id }: { id: string }) {
               { id: 'nodes', label: '去重节点', value: plan.nodeCount },
               { id: 'users', label: '用户数', value: plan.userCount },
               { id: 'instances', label: '未撤销实例', value: plan.instanceCount },
-              { id: 'note', label: '备注', value: plan.note || '—' },
+              { id: 'note', label: '备注', value: planDisplayNote(plan) || '—' },
             ]} />
           )}
         </>}
