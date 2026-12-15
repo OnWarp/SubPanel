@@ -6,7 +6,7 @@ import { DateTimeInput, Input } from '../../ui/Controls'
 import { DataTable } from '../../ui/DataTable'
 import { FilterBar } from '../../ui/FilterBar'
 import { ErrorState } from '../../ui/ErrorState'
-import { ModuleTabs } from '../../ui/SectionTabs'
+import { SettingsTabs } from '../../ui/SectionTabs'
 
 type Log = {
   id: string
@@ -52,7 +52,7 @@ export function AuditLogsPage() {
 
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <ListPage title="审计日志" className="system-settings-page" navigation={settingsNav && <ModuleTabs {...settingsNav} />}>
+    <ListPage title="审计日志" className="system-settings-page" navigation={settingsNav && <SettingsTabs {...settingsNav} />}>
       <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>

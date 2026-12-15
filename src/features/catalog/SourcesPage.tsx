@@ -1,3 +1,5 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { useSearchParams } from 'react-router-dom'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
@@ -218,6 +220,7 @@ export function SourcesPage() {
     if (statusFilter === 'error' && !source.lastErrorCode) return false
     return true
   }), [query, sources, statusFilter])
+  const [order, setOrder] = useState<ResourceOrder>('default')
 
   useEffect(() => {
     const visible = new Set(filteredSources.map((source) => source.id))
@@ -459,7 +462,7 @@ export function SourcesPage() {
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
     { key: 'nodes', width: '12%', header: '节点', render: (source) => sourceNodeCounts.get(source.id) ?? 0 },
     { key: 'status', width: '19%', header: '状态', render: (source) => <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge> },
-    { key: 'lastSync', hideBelow: 'desktop', header: '最近同步', render: (source) => source.lastSuccessAt ? formatDate(source.lastSuccessAt) : null },
+    { key: 'lastSync', hideBelow: 'desktop', header: '最近同步', render: (source) => <RelativeTime value={source.lastSuccessAt} /> },
     {
       key: 'actions',
       width: 52,
@@ -478,13 +481,14 @@ export function SourcesPage() {
   ]
 
   return (
-    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title', placement: 'inline', actions: <Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button> }}>
+    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title', placement: 'inline' }}>
       <div className="page-stack resource-pages phase3-catalog sources-page">
       <section className="catalog-data-section" aria-labelledby="sources-title">
-        <FilterBar className="catalog-filters sources-toolbar" searchRef={searchRef}
+        <FilterBar actions={<Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索名称或主机" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+          <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
         {warning ? <StatusMessage tone="warning">{warning}</StatusMessage> : null}
@@ -493,7 +497,7 @@ export function SourcesPage() {
         {!catalog && error ? null : !loading && sources.length === 0 ? (
           <EmptyState title="暂无来源" />
         ) : (
-          <DataTable columns={columns} rows={filteredSources} loadingLabel={loading && !catalog ? '正在加载来源' : undefined} rowKey={(source) => source.id} empty="暂无匹配来源"
+          <DataTable columns={columns} rows={orderByName(filteredSources, order, source => source.name)} loadingLabel={loading && !catalog ? '正在加载来源' : undefined} rowKey={(source) => source.id} empty="暂无匹配来源"
             summary={catalog && `共 ${filteredSources.length} 个来源${filteredSources.length !== sources.length ? ` · 全部 ${sources.length} 个` : ''}`} />
         )}
       </section>

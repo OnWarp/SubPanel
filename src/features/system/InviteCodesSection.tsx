@@ -1,5 +1,5 @@
 import { Dialog } from '../../ui/Dialog'
-import { Checkbox, Input, DateTimeInput } from '../../ui/Controls'
+import { Checkbox, Input, DateTimeInput, FormSelect } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage, api, jsonBody } from '../../app/api'
 import { Trash2 } from 'lucide-react'
@@ -9,6 +9,10 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { CopyButton } from '../../ui/CopyButton'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
+import { FilterBar } from '../../ui/FilterBar'
+import { SearchInput } from '../../ui/SearchInput'
+import { RowActions } from '../../ui/RowActions'
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { FilterChip } from '../../ui/FilterChip'
 import { FormField } from '../../ui/FormField'
 import { Section } from '../../ui/Section'
@@ -48,6 +52,8 @@ function inviteStatus(item: InviteCodeItem): { tone: 'success' | 'warning' | 'mu
 }
 
 export function InviteCodesSection() {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('all')
   const [items, setItems] = useState<InviteCodeItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -148,7 +154,10 @@ export function InviteCodesSection() {
     }
   }
 
-  const selectable = items.filter((item) => !item.disabled)
+  const needle = query.trim().toLocaleLowerCase()
+  const results = items.filter(item => item.prefix.toLocaleLowerCase().includes(needle)
+    && (filter === 'all' || item.disabled === (filter === 'disabled')))
+  const selectable = results.filter((item) => !item.disabled)
   const allSelected = selectable.length > 0 && selectable.every((item) => selected.has(item.id))
   const columns: Array<DataTableColumn<InviteCodeItem>> = [
     {
@@ -187,7 +196,7 @@ export function InviteCodesSection() {
       render: (item) => item.maxUses === null ? `已用 ${item.usedCount} 次（不限次数）` : `已用 ${item.usedCount} / ${item.maxUses} 次`,
     },
     { key: 'expires', header: '到期', render: (item) => item.expiresAt ? `${formatDate(item.expiresAt)} 过期` : '不过期' },
-    { key: 'created', header: '创建时间', render: (item) => formatDate(item.createdAt) },
+    { key: 'created', header: '创建时间', render: (item) => <RelativeTime value={item.createdAt} /> },
     {
       key: 'status',
       header: '状态',
@@ -200,17 +209,17 @@ export function InviteCodesSection() {
       key: 'actions',
       header: '操作',
       align: 'right',
-      render: (item) => item.disabled
-        ? (item.usedCount === 0 ? <button className="button ghost" type="button" disabled={busy} onClick={() => setPendingDelete(item)}>删除</button> : null)
-        : <button className="button ghost" type="button" disabled={busy} onClick={() => setPendingDisable([item])}>停用</button>,
+      render: (item) => item.disabled && item.usedCount > 0 ? null
+        : <RowActions label={`邀请码 ${item.prefix} 的操作`} actions={[
+          item.disabled ? { label: '删除', danger: true, disabled: busy, onClick: () => setPendingDelete(item) }
+            : { label: '停用', disabled: busy, onClick: () => setPendingDisable([item]) },
+        ]} />,
     },
   ]
 
   return (
-    <Section
-      title="注册邀请码"
-      actions={(
-        <Button variant="primary" disabled={busy || loading || !!loadError} onClick={() => {
+    <Section title="注册邀请码">
+      <FilterBar actions={<Button variant="primary" disabled={busy || loading || !!loadError} onClick={() => {
           setCreated(null)
           setCreateError('')
           setKind('multi')
@@ -218,10 +227,23 @@ export function InviteCodesSection() {
           setCount('10')
           setExpiresAt('')
           setOpen(true)
-        }}>创建邀请码</Button>
-      )}
-    >
-      <p className="sp-form-hint">邀请注册无需邮箱验证码</p>
+        }}>创建邀请码</Button>}>
+        <SearchInput label="搜索邀请码" placeholder="搜索邀请码前缀" value={query} onChange={value => {
+          setQuery(value)
+          setSelected(new Set())
+        }} />
+        <label className="filter-field">
+          <span>停用状态</span>
+          <FormSelect value={filter} onChange={event => {
+            setFilter(event.currentTarget.value)
+            setSelected(new Set())
+          }}>
+            <option value="all">全部</option>
+            <option value="enabled">未停用</option>
+            <option value="disabled">已停用</option>
+          </FormSelect>
+        </label>
+      </FilterBar>
       {loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : (
         <>
           <BatchToolbar selectedCount={selected.size} totalCount={selectable.length}
@@ -244,11 +266,11 @@ export function InviteCodesSection() {
           <DataTable
             className="usr-table"
             columns={columns}
-            rows={loading ? [] : items}
+            rows={loading ? [] : results}
             rowKey={(item) => item.id}
-            empty="暂无邀请码"
+            empty={needle || filter !== "all" ? "暂无匹配邀请码" : "暂无邀请码"}
             loadingLabel={loading ? '正在加载邀请码' : undefined}
-            summary={loading ? undefined : `共 ${items.length} 个邀请码`}
+            summary={loading ? undefined : `共 ${results.length} 个邀请码`}
           />
         </>
       )}

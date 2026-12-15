@@ -1,4 +1,5 @@
-import { PageContainer } from '../../ui/PageContainer'
+import { RelativeTime } from '../admin-resources/RelativeTime'
+import { ListPage } from '../../ui/patterns/ListPage'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { RowActions } from '../../ui/RowActions'
 import { Input, Textarea, FormSelect } from '../../ui/Controls'
@@ -7,7 +8,6 @@ import { SearchInput } from '../../ui/SearchInput'
 import { AppDownloadsSection } from './AppDownloadsSection'
 import { Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -16,12 +16,11 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHeader } from '../../ui/PageHeader'
+import { Button } from '../../ui/Button'
 import { Switch } from '../../ui/Switch'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
-import { formatDate } from './catalog-utils'
 
 type PlatformName = 'windows' | 'macos' | 'android' | 'ios' | 'linux'
 type EnabledFilter = 'all' | 'yes' | 'no'
@@ -323,7 +322,7 @@ export function AppsPage() {
       render: (app) => <StatusBadge tone={app.enabled ? 'success' : 'muted'} size="sm">{app.enabled ? '启用' : '停用'}</StatusBadge>,
     },
     { key: 'sortOrder', header: '排序', align: 'right', render: (app) => app.sortOrder },
-    { key: 'updatedAt', header: '更新时间', render: (app) => formatDate(app.updatedAt) },
+    { key: 'updatedAt', header: '更新时间', render: (app) => <RelativeTime value={app.updatedAt} /> },
     {
       key: 'actions',
       header: '操作',
@@ -338,38 +337,34 @@ export function AppsPage() {
 
 
   return (
-    <PageContainer width="list">
+    <ListPage title="客户端下载" navigation={<AdminModuleTabs />}>
       <div className="page-stack app-page ops-page phase3-catalog">
-      <PageHeader placement="inline" title="客户端下载" actions={<>
-        <Link className="button secondary" to="/apps">查看用户端</Link>
-        <button ref={createButton} className="button primary" type="button" onClick={openCreate}>添加客户端</button>
-      </>} />
-      <AdminModuleTabs />
       <section className="page-stack" aria-label="客户端列表">
+        <FilterBar className="app-filters" actions={<>
+          <Button as="link" variant="secondary" to="/apps">查看用户端</Button>
+          <Button ref={createButton} variant="primary" type="button" onClick={openCreate}>添加客户端</Button>
+        </>}>
+          <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
+          <label className="filter-field">
+            <span>状态</span>
+            <FormSelect aria-label="按启用筛选" value={enabledFilter} onChange={(event) => setEnabledFilter(event.currentTarget.value as EnabledFilter)}>
+              <option value="all">全部状态</option>
+              <option value="yes">启用</option>
+              <option value="no">停用</option>
+            </FormSelect>
+          </label>
+        </FilterBar>
         {loading ? <LoadingState label="正在加载客户端" /> : null}
         {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
         {!loading && !error ? (
-          <>
-            <FilterBar className="app-filters">
-              <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
-              <label className="filter-field">
-                <span>状态</span>
-                <FormSelect aria-label="按启用筛选" value={enabledFilter} onChange={(event) => setEnabledFilter(event.currentTarget.value as EnabledFilter)}>
-                  <option value="all">全部状态</option>
-                  <option value="yes">启用</option>
-                  <option value="no">停用</option>
-                </FormSelect>
-              </label>
-            </FilterBar>
-            <DataTable
-              columns={columns}
-              rows={visible}
-              rowKey={(app) => app.id}
-              empty={catalog?.apps.length ? '暂无匹配客户端' : '暂无客户端'}
-              summary={`共 ${filtered.length} 个客户端`}
-              pagination={{ page, pageCount, onPageChange: setPage, compact: true }}
-            />
-          </>
+          <DataTable
+            columns={columns}
+            rows={visible}
+            rowKey={(app) => app.id}
+            empty={catalog?.apps.length ? '暂无匹配客户端' : '暂无客户端'}
+            summary={`共 ${filtered.length} 个客户端`}
+            pagination={{ page, pageCount, onPageChange: setPage, compact: true }}
+          />
         ) : null}
       </section>
 
@@ -440,6 +435,6 @@ export function AppsPage() {
         returnFocusRef={createButton}
       />
     </div>
-    </PageContainer>
+    </ListPage>
   )
 }

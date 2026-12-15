@@ -133,11 +133,11 @@ describe('users directory', () => {
 })
 
 describe('user management shell', () => {
-  it('puts the invite action in the title row above the users list', () => {
+  it('puts the invite action beside the filters above the users list', () => {
     const html = shell('/users')
     expect(html).toContain('content-page')
-    expect(html).toContain('用户管理')
-    expect(html).toMatch(/<header class="page-header">.*class="page-header-actions".*邀请用户.*<\/header>/)
+    expect(html).toContain('<h1>用户</h1>')
+    expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*邀请用户/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')
     expect(html).toContain('编辑用户')
@@ -150,7 +150,7 @@ describe('user management shell', () => {
     expect(html).toContain('content-page')
     expect(html).toContain('邀请用户')
     expect(html).toContain('注册邀请码')
-    expect(html).toContain('无需邮箱验证码')
+    expect(html).toMatch(/aria-label="搜索邀请码".*class="content-toolbar-actions".*创建邀请码/)
     expect(html).toContain('正在加载邀请码')
     expect(html).not.toContain('edit-user-form')
   })

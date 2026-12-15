@@ -17,7 +17,7 @@ export function UserManagementPage() {
   const trash = pathname === '/users/recycle-bin'
   const expiry = new URLSearchParams(search).get('expiry')
   const title = pathname === '/users' && (expiry === 'plans-7d' || expiry === 'plans-24h')
-    ? '有套餐即将到期的用户' : '用户管理'
+    ? '有套餐即将到期的用户' : invite ? '邀请' : trash ? '回收站' : '用户'
   const section = adminDomains.find((domain) => domain.to === '/users')?.section
   const actions = <>
     <Button onClick={() => setJobs(true)}>批量任务</Button>
@@ -28,9 +28,8 @@ export function UserManagementPage() {
   </>
   return (
     <ListPage title={title} navigation={section && <ModuleTabs {...section} />}
-      header={invite ? undefined : { placement: 'inline', actions }}
       actions={invite ? actions : undefined}>
-      {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} />}
+      {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} toolbarActions={actions} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}
         historyOpen onCloseHistory={() => setJobs(false)} onClear={() => undefined}
         onPreviewPlan={() => undefined} onChanged={() => undefined} />}

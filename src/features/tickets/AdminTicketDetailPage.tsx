@@ -1,3 +1,4 @@
+import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
@@ -7,12 +8,12 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageContainer } from '../../ui/PageContainer'
-import { PageHeader } from '../../ui/PageHeader'
+import { DetailPage } from '../../ui/patterns/DetailPage'
+import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import { TicketThread } from './TicketThread'
-import type { Ticket, TicketReply, TicketThreadData } from './types'
+import { ticketState, type Ticket, type TicketReply, type TicketThreadData } from './types'
 
 
 export function AdminTicketDetailPage() {
@@ -97,25 +98,25 @@ export function AdminTicketDetailPage() {
 
   const ticket = thread?.ticket ?? null
   const closed = ticket?.status === 'closed'
+  const status = ticket ? ticketState(ticket) : null
 
   return (
-    <PageContainer width="detail">
-      <PageHeader
-        placement="inline"
-        title={ticket?.title ?? '工单详情'}
-        leading={<Link to="/delivery/tickets">返回工单</Link>}
-        actions={(
-          <span className="tk-head-actions">
-            {ticket ? (
-              closed ? (
-                <button className="button secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setReopenOpen(true) }}>重开工单</button>
-              ) : (
-                <button className="button secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setCloseOpen(true) }}>关闭工单</button>
-              )
-            ) : null}
-          </span>
-        )}
-      />
+    <DetailPage
+      title={ticket?.title ?? '工单详情'}
+      status={status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+      back={<Link to="/delivery/tickets">返回工单</Link>}
+      actions={(
+        <span className="tk-head-actions">
+          {ticket ? (
+            closed ? (
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setReopenOpen(true) }}>重开工单</Button>
+            ) : (
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setCloseOpen(true) }}>关闭工单</Button>
+            )
+          ) : null}
+        </span>
+      )}
+    >
 
       {loading && !thread ? <LoadingState label="正在加载工单" /> : null}
       {!loading && loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : null}
@@ -167,6 +168,6 @@ export function AdminTicketDetailPage() {
       >
         {actionError && <StatusMessage tone="error">{actionError}</StatusMessage>}
       </ConfirmDialog>
-    </PageContainer>
+    </DetailPage>
   )
 }

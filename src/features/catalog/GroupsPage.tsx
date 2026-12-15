@@ -1,3 +1,5 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
@@ -17,7 +19,7 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Dialog } from '../../ui/Dialog'
 import { useToast } from '../../ui/Toast'
-import { catalogPreview, formatDate } from './catalog-utils'
+import { catalogPreview } from './catalog-utils'
 import { groupNodeIds } from './catalog-counts'
 
 type GroupForm = {
@@ -211,6 +213,7 @@ export function GroupsPage() {
     if (!needle) return groups
     return groups.filter((group) => group.name.toLowerCase().includes(needle))
   }, [groups, query])
+  const [order, setOrder] = useState<ResourceOrder>('default')
 
   useEffect(() => {
     const visible = new Set(filteredGroups.map((group) => group.id))
@@ -364,7 +367,7 @@ export function GroupsPage() {
     { key: 'nodes', width: '17%', header: '节点数', render: (group) => groupNodeCounts.get(group.id) ?? 0 },
     { key: 'included', hideBelow: 'desktop', header: '单独包含', render: (group) => group.includedNodeIds.length },
     { key: 'excluded', hideBelow: 'desktop', header: '排除', render: (group) => group.excludedNodeIds.length },
-    { key: 'updated', hideBelow: 'tablet', header: '更新时间', render: (group) => formatDate(group.updatedAt) },
+    { key: 'updated', hideBelow: 'tablet', header: '更新时间', render: (group) => <RelativeTime value={group.updatedAt} /> },
     {
       key: 'actions',
       width: 52,
@@ -375,11 +378,12 @@ export function GroupsPage() {
   ]
 
   return (
-    <ListPage title="节点组" navigation={<AdminModuleTabs />} header={{ id: 'groups-title', placement: 'inline', actions: <Button variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加分组</Button> }}>
+    <ListPage title="节点组" navigation={<AdminModuleTabs />} header={{ id: 'groups-title', placement: 'inline' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="groups-title">
-        <FilterBar className="catalog-filters" searchRef={searchRef} onReset={query ? () => setQuery('') : undefined}>
+        <FilterBar actions={<Button variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加分组</Button>} className="catalog-filters" searchRef={searchRef} onReset={query ? () => setQuery('') : undefined}>
           <SearchInput inputRef={searchRef} label="搜索名称" placeholder="搜索分组名称" value={query} onChange={setQuery} />
+          <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
         {batchError && <ErrorState message={batchError} />}
@@ -387,7 +391,7 @@ export function GroupsPage() {
         {!catalog && error ? null : !loading && groups.length === 0 ? (
           <EmptyState title="暂无分组" />
         ) : (
-          <DataTable columns={columns} rows={filteredGroups} loadingLabel={loading && !catalog ? '正在加载节点组' : undefined} rowKey={(group) => group.id} empty="暂无匹配分组" summary={catalog && `共 ${filteredGroups.length} 个分组`} />
+          <DataTable columns={columns} rows={orderByName(filteredGroups, order, group => group.name)} loadingLabel={loading && !catalog ? '正在加载节点组' : undefined} rowKey={(group) => group.id} empty="暂无匹配分组" summary={catalog && `共 ${filteredGroups.length} 个分组`} />
         )}
       </section>
 

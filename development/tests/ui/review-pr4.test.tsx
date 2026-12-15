@@ -29,7 +29,7 @@ describe('PR 4 page layout', () => {
         refreshSummary={<h2>上次全局节点拉取</h2>} />
     </MemoryRouter>)
     const attention = html.indexOf('待处理事项')
-    const metrics = html.indexOf('关键指标')
+    const metrics = html.indexOf('资源概览')
     expect(active ? attention : metrics).toBeLessThan(active ? metrics : attention)
     expect(html.indexOf('来源刷新失败')).toBeLessThan(html.indexOf('个套餐将在 24 小时内到期'))
     expect(html).toContain(longError)

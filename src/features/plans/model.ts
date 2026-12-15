@@ -48,6 +48,20 @@ export type PlanDefinition = {
   updated_at: string
 }
 
+export function planDisplayNote({ note, remark }: Pick<PlanDefinition, 'note' | 'remark'>) {
+  if (!remark || note !== remark || !remark.trimStart().startsWith('{')) return note
+  try {
+    const value: unknown = JSON.parse(remark)
+    if (value && typeof value === 'object'
+      && (('note' in value && value.note === null) || 'old_traffic_gb' in value || 'template_version_id' in value)) {
+      return ''
+    }
+  } catch {
+    // Older plans can still contain a plain-text remark.
+  }
+  return note
+}
+
 export type PlanInstance = ActivationState & {
   activation_redemption_id?: string | null
   id: string

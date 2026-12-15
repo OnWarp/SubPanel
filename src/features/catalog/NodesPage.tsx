@@ -1,3 +1,5 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
+import { RelativeTime } from '../admin-resources/RelativeTime'
 import { useSearchParams } from 'react-router-dom'
 import { PageContainer } from '../../ui/PageContainer'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
@@ -161,9 +163,11 @@ export function NodesPage() {
     if (status === 'disabled' && node.enabled) return false
     return true
   }), [groupId, groupMembers, nodes, protocol, query, sourceId, status])
+  const [order, setOrder] = useState<ResourceOrder>('default')
   const pageCount = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
   const page = Math.min(requestedPage, pageCount)
-  const visibleNodes = useMemo(() => filteredNodes.slice((page - 1) * pageSize, page * pageSize), [filteredNodes, page, pageSize])
+  const visibleNodes = useMemo(() => orderByName(filteredNodes, order, node => node.displayName)
+    .slice((page - 1) * pageSize, page * pageSize), [filteredNodes, order, page, pageSize])
   const visibleRows = useMemo<NodeRow[]>(() => visibleNodes.map((node, index) => ({ ...node, sequence: (page - 1) * pageSize + index + 1 })), [page, pageSize, visibleNodes])
 
   useEffect(() => {
@@ -357,7 +361,7 @@ export function NodesPage() {
     { key: 'sources', hideBelow: 'tablet', header: '来源', render: (node) => node.sourceIds.map((id) => sourceNames.get(id) ?? id).join('、') || '手工保留' },
     { key: 'status', width: '17%', header: '状态', render: (node) => <StatusBadge tone={node.enabled ? 'success' : 'muted'} size="sm">{nodeStatus(node)}</StatusBadge> },
     { key: 'groups', hideBelow: 'tablet', header: '分组', render: (node) => groupNames(node) },
-    { key: 'updated', hideBelow: 'desktop', header: '最后同步', render: (node) => formatDate(node.lastSeenAt) },
+    { key: 'updated', hideBelow: 'desktop', header: '最后同步', render: (node) => <RelativeTime value={node.lastSeenAt} /> },
     {
       key: 'actions',
       width: 52,
@@ -371,10 +375,10 @@ export function NodesPage() {
   ]
 
   return (
-    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title', placement: 'inline', actions: <Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button> }}>
+    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title', placement: 'inline' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
-        <FilterBar className="catalog-filters" searchRef={searchRef}
+        <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}
           onReset={query || protocol !== 'all' || sourceId !== 'all' || groupId !== 'all' || status !== 'all'
             ? () => updateFilters({ q: '', protocol: '', source: '', group: '', status: '' })
             : undefined}
@@ -391,6 +395,7 @@ export function NodesPage() {
           </>}>
           <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索名称、服务器或协议" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="节点状态" value={status} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{NODE_STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+          <NameOrder value={order} onChange={value => { setOrder(value); setPage(1) }} />
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
         {batchError && <ErrorState message={batchError} />}

@@ -1,3 +1,4 @@
+import { ArrowUpRight, Layers3, Network, Rss, Users } from 'lucide-react'
 import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -36,10 +37,10 @@ const reasonLabels: Record<string, string> = {
 }
 
 const metrics = [
-  { id: 'enabledNodes', label: '启用节点', to: '/catalog/nodes?status=enabled' },
-  { id: 'enabledSources', label: '启用来源', to: '/catalog/sources?status=enabled' },
-  { id: 'enabledUsers', label: '有效用户', to: '/users?status=enabled' },
-  { id: 'expiringPlans', label: '7 天内到期套餐', to: '/users?expiry=plans-7d' },
+  { id: 'enabledNodes', icon: Network, label: '启用节点', to: '/catalog/nodes?status=enabled' },
+  { id: 'enabledSources', icon: Rss, label: '启用来源', to: '/catalog/sources?status=enabled' },
+  { id: 'enabledUsers', icon: Users, label: '有效用户', to: '/users?status=enabled' },
+  { id: 'expiringPlans', icon: Layers3, label: '7 天内到期套餐', to: '/users?expiry=plans-7d' },
 ] as const
 type Item = {
   sourceId: string
@@ -281,13 +282,17 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
   const attention = <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
   return <>
     {active && attention}
-    <dl className="admin-overview-metrics" aria-label="关键指标">{metrics.map(metric =>
-      <div key={metric.id}><dt>{metric.label}</dt><dd><Link to={metric.to}>{overview.metrics[metric.id] ?? '—'}</Link></dd></div>
-    )}</dl>
+    <nav className="admin-overview-metrics" aria-label="资源概览">{metrics.map(({ id, icon: Icon, label, to }) =>
+      <Link key={id} to={to} className="admin-overview-metric">
+        <span className="admin-overview-metric-icon"><Icon size={20} aria-hidden="true" /></span>
+        <ArrowUpRight className="admin-overview-metric-arrow" size={16} aria-hidden="true" />
+        <span>{label}</span>
+        <strong>{overview.metrics[id] ?? '—'}</strong>
+      </Link>
+    )}</nav>
 
     {!active && attention}
-    {refreshSummary}
-
+    <div className="admin-overview-operations">
     <section aria-labelledby="overview-system-title">
       <h2 id="overview-system-title">系统状态</h2>
       <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
@@ -302,6 +307,8 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
         </tr>)}</tbody>
       </table>
     </section>
+    {refreshSummary}
+    </div>
   </>
 }
 

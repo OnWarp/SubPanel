@@ -162,3 +162,56 @@
 
 .admin-overview-refresh-counts .is-success .admin-overview-count-track > span { background: var(--color-success); }
 .admin-overview-refresh-counts .is-danger .admin-overview-count-track > span { background: var(--color-danger); }
+
+.admin-overview-operations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.admin-overview-operations > section,
+.admin-overview-metric {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-overview-metric {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.admin-overview-metric:hover {
+  border-color: var(--color-primary);
+  color: var(--color-accent-text);
+}
+
+.admin-overview-metric-icon {
+  display: grid;
+  justify-self: start;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-accent-text);
+}
+
+.admin-overview-metric-arrow { justify-self: end; }
+
+.admin-overview-metric > :is(span:nth-child(3), strong) { grid-column: 1 / -1; }
+
+.admin-overview-metric strong {
+  color: var(--color-text);
+  font-size: var(--font-metric);
+  line-height: var(--leading-metric);
+  font-weight: var(--weight-metric);
+  font-variant-numeric: tabular-nums;
+}
