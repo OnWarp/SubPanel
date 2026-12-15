@@ -1,3 +1,4 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { useSearchParams } from 'react-router-dom'
@@ -219,6 +220,7 @@ export function SourcesPage() {
     if (statusFilter === 'error' && !source.lastErrorCode) return false
     return true
   }), [query, sources, statusFilter])
+  const [order, setOrder] = useState<ResourceOrder>('default')
 
   useEffect(() => {
     const visible = new Set(filteredSources.map((source) => source.id))
@@ -486,6 +488,7 @@ export function SourcesPage() {
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索名称或主机" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+          <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
         {warning ? <StatusMessage tone="warning">{warning}</StatusMessage> : null}
@@ -494,7 +497,7 @@ export function SourcesPage() {
         {!catalog && error ? null : !loading && sources.length === 0 ? (
           <EmptyState title="暂无来源" />
         ) : (
-          <DataTable columns={columns} rows={filteredSources} loadingLabel={loading && !catalog ? '正在加载来源' : undefined} rowKey={(source) => source.id} empty="暂无匹配来源"
+          <DataTable columns={columns} rows={orderByName(filteredSources, order, source => source.name)} loadingLabel={loading && !catalog ? '正在加载来源' : undefined} rowKey={(source) => source.id} empty="暂无匹配来源"
             summary={catalog && `共 ${filteredSources.length} 个来源${filteredSources.length !== sources.length ? ` · 全部 ${sources.length} 个` : ''}`} />
         )}
       </section>

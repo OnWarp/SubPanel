@@ -1,3 +1,4 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { useSearchParams } from 'react-router-dom'
 import { PageContainer } from '../../ui/PageContainer'
@@ -162,9 +163,11 @@ export function NodesPage() {
     if (status === 'disabled' && node.enabled) return false
     return true
   }), [groupId, groupMembers, nodes, protocol, query, sourceId, status])
+  const [order, setOrder] = useState<ResourceOrder>('default')
   const pageCount = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
   const page = Math.min(requestedPage, pageCount)
-  const visibleNodes = useMemo(() => filteredNodes.slice((page - 1) * pageSize, page * pageSize), [filteredNodes, page, pageSize])
+  const visibleNodes = useMemo(() => orderByName(filteredNodes, order, node => node.displayName)
+    .slice((page - 1) * pageSize, page * pageSize), [filteredNodes, order, page, pageSize])
   const visibleRows = useMemo<NodeRow[]>(() => visibleNodes.map((node, index) => ({ ...node, sequence: (page - 1) * pageSize + index + 1 })), [page, pageSize, visibleNodes])
 
   useEffect(() => {
@@ -392,6 +395,7 @@ export function NodesPage() {
           </>}>
           <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索名称、服务器或协议" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="节点状态" value={status} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{NODE_STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
+          <NameOrder value={order} onChange={value => { setOrder(value); setPage(1) }} />
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
         {batchError && <ErrorState message={batchError} />}

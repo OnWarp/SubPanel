@@ -1,3 +1,4 @@
+import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
@@ -212,6 +213,7 @@ export function GroupsPage() {
     if (!needle) return groups
     return groups.filter((group) => group.name.toLowerCase().includes(needle))
   }, [groups, query])
+  const [order, setOrder] = useState<ResourceOrder>('default')
 
   useEffect(() => {
     const visible = new Set(filteredGroups.map((group) => group.id))
@@ -381,6 +383,7 @@ export function GroupsPage() {
       <section className="catalog-data-section" aria-labelledby="groups-title">
         <FilterBar actions={<Button variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加分组</Button>} className="catalog-filters" searchRef={searchRef} onReset={query ? () => setQuery('') : undefined}>
           <SearchInput inputRef={searchRef} label="搜索名称" placeholder="搜索分组名称" value={query} onChange={setQuery} />
+          <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
         {batchError && <ErrorState message={batchError} />}
@@ -388,7 +391,7 @@ export function GroupsPage() {
         {!catalog && error ? null : !loading && groups.length === 0 ? (
           <EmptyState title="暂无分组" />
         ) : (
-          <DataTable columns={columns} rows={filteredGroups} loadingLabel={loading && !catalog ? '正在加载节点组' : undefined} rowKey={(group) => group.id} empty="暂无匹配分组" summary={catalog && `共 ${filteredGroups.length} 个分组`} />
+          <DataTable columns={columns} rows={orderByName(filteredGroups, order, group => group.name)} loadingLabel={loading && !catalog ? '正在加载节点组' : undefined} rowKey={(group) => group.id} empty="暂无匹配分组" summary={catalog && `共 ${filteredGroups.length} 个分组`} />
         )}
       </section>
 
