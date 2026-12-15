@@ -253,7 +253,7 @@ function PlanDetail({ id }: { id: string }) {
       back={<Link to="/plans">← 返回套餐管理</Link>}
       status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
       actions={plan ? <>
-        <button className="button secondary" type="button" onClick={() => setEditing(true)}>编辑</button>
+        <Button variant="secondary" type="button" onClick={() => setEditing(true)}>编辑</Button>
         <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
       </> : undefined}
     >

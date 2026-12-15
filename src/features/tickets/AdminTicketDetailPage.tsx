@@ -1,3 +1,4 @@
+import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
@@ -108,9 +109,9 @@ export function AdminTicketDetailPage() {
         <span className="tk-head-actions">
           {ticket ? (
             closed ? (
-              <button className="button secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setReopenOpen(true) }}>重开工单</button>
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setReopenOpen(true) }}>重开工单</Button>
             ) : (
-              <button className="button secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setCloseOpen(true) }}>关闭工单</button>
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => { setActionError(''); setCloseOpen(true) }}>关闭工单</Button>
             )
           ) : null}
         </span>
