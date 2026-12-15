@@ -6,11 +6,16 @@
 }
 
 .resource-card-filters .sp-search,
-.resource-card-filters .sp-select-trigger,
+.resource-card-filters .sp-select-trigger {
+  box-sizing: border-box;
+  height: var(--size-input);
+  min-height: var(--size-input);
+  border-radius: var(--radius-md);
+}
 .resource-card-filters .button {
   box-sizing: border-box;
-  height: var(--size-page-button);
-  min-height: var(--size-page-button);
+  height: var(--size-control);
+  min-height: var(--size-control);
   border-radius: var(--radius-md);
 }
 

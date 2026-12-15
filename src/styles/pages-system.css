@@ -105,7 +105,7 @@
 
 .sys-domain-list {
   display: grid;
-  gap: 0;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -117,11 +117,11 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3) 0;
+  min-height: 40px;
+  padding: 0 var(--space-3);
   border: 0;
-  border-top: 1px solid var(--color-border);
-  border-radius: 0;
-  background: transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
   font-size: var(--font-sm);
   overflow-wrap: anywhere;
 }
@@ -249,7 +249,7 @@
 .sys-domain-hint-button:hover { color: var(--color-text); background: var(--color-surface-subtle); }
 
 .sys-domain-hint-button:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -328,13 +328,13 @@
 }
 
 .sys-domain-mark-verified,
-.sys-domain-probe-ok { color: var(--color-success); }
+.sys-domain-probe-ok { color: var(--color-success-text); }
 .sys-domain-mark-pending,
-.sys-domain-probe-pending { color: var(--color-warning); }
+.sys-domain-probe-pending { color: var(--color-warning-text); }
 .sys-domain-mark-failed,
 .sys-domain-mark-unknown,
 .sys-domain-probe-failed,
-.sys-domain-error { color: var(--color-danger); }
+.sys-domain-error { color: var(--color-danger-text); }
 .sys-domain-probe-unchecked { color: var(--color-text-muted); }
 
 .sys-domain-controls {
@@ -358,11 +358,11 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--color-text);
+  accent-color: var(--color-primary);
 }
 
 .sys-domain-primary-choice input:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -580,9 +580,9 @@
   padding-inline: 0;
 }
 .settings-group { display: grid; gap: var(--space-3); }
-.settings-sections :is(.sp-form-field, .field, .compact-field) { width: 100%; max-width: 460px; }
+.settings-sections :is(.sp-form-field, .field, .compact-field) { width: 100%; max-width: 520px; }
 .settings-sections .sp-form-field-wide { max-width: none; }
-.settings-sections .sys-domain-add { max-width: 460px; }
+.settings-sections .sys-domain-add { max-width: 520px; }
 .settings-fields > .data-section > .sys-hint { padding: var(--space-3); }
 .settings-fields .sys-domain-row { padding: 10px 12px; }
 
@@ -621,15 +621,17 @@
 }
 
 .content-page.system-settings-page .section-heading h2 {
-  font-size: 16px;
-  font-weight: var(--weight-regular);
+  font-size: var(--font-section);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-title);
   line-height: 1.35;
 }
 
 .content-page.system-settings-page :is(.sp-form-group-title, .content-section h3) {
   font-size: 14px;
-  font-weight: var(--weight-regular);
-  line-height: 1.6;
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-title);
+  line-height: 1.35;
 }
 
 .system-settings-page :is(.sp-form-field-label, .notification-settings fieldset > label, .audit-filters .filter-field) {

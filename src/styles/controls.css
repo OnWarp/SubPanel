@@ -3,8 +3,8 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  padding: var(--space-2) var(--space-3);
+  min-height: var(--size-input);
+  padding: 0 12px;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -12,35 +12,45 @@
   font-size: var(--font-body);
   font-weight: var(--weight-regular);
 }
-.sp-textarea { resize: vertical; }
+.sp-textarea { min-height: 120px; padding: 8px 12px; resize: vertical; }
 .sp-input:focus, .sp-textarea:focus, .sp-select-trigger:focus-visible {
   border-color: var(--color-focus);
-  outline: 2px solid var(--color-focus);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 0;
 }
-.sp-input:disabled, .sp-textarea:disabled { opacity: 0.55; cursor: default; }
+.sp-input:disabled:not(.sp-checkbox), .sp-textarea:disabled, .sp-select-trigger:disabled {
+  opacity: 1;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-faint);
+  cursor: default;
+}
+input.sp-checkbox:disabled { opacity: .55; cursor: default; }
 .sp-input[aria-invalid='true'], .sp-textarea[aria-invalid='true'], .sp-select-trigger[aria-invalid='true'],
 .sp-form-field:has(.sp-form-field-error) .sp-select-trigger { border-color: var(--color-danger); }
 input.sp-checkbox {
   appearance: none;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
   padding: 0;
   margin: 0;
-  flex: 0 0 18px;
+  flex: 0 0 16px;
   vertical-align: middle;
-  border-radius: var(--radius-md);
+  border-width: 1.5px;
+  border-radius: var(--radius-check);
   cursor: pointer;
 }
-input.sp-checkbox:checked { background: var(--color-text); border-color: var(--color-text); }
+@media (hover: hover) {
+  input.sp-checkbox:hover:not(:checked, :disabled) { border-color: var(--color-text-muted); }
+}
+input.sp-checkbox:checked { background: var(--color-primary); border-color: var(--color-primary); }
 input.sp-checkbox:checked::after {
   content: '';
   display: block;
-  width: 5px;
-  height: 9px;
+  width: 4px;
+  height: 7px;
   margin: 1px 0 0 5px;
-  border: solid var(--color-surface);
+  border: solid var(--color-primary-contrast);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -73,7 +83,7 @@ input.sp-checkbox:checked::after {
 }
 
 :where(.field input, .field select, .field textarea)[aria-invalid='true'] { border-color: var(--color-danger); }
-:where(input[type='checkbox'], input[type='radio']) { accent-color: var(--color-text); }
+:where(input[type='checkbox'], input[type='radio']) { width: 16px; height: 16px; accent-color: var(--color-primary); }
 
 @media (width < 768px) {
   :where(.field input, .field select, .field textarea, .compact-field select, .invite-form input, .link-strip input, .token-strip input, .user-link-row input):not([type='checkbox'], [type='radio']) {
@@ -88,3 +98,66 @@ input.sp-checkbox:checked::after {
   font: 400 var(--font-code)/1.5 var(--font-mono);
 }
 :is(.link-strip, .token-strip, .user-link-row, .sh-manual) input[readonly]:focus { border-color: var(--color-focus); }
+
+select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
+    linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% + 1px), calc(100% - 11px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+:is(
+  .sys-form input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range']),
+  .sys-form select,
+  .sys-body input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']),
+  .ashr-settings-form select,
+  .ashr-filter-field select,
+  .app-form select,
+  .appu-field select,
+  .sh-form input,
+  .sh-manual input
+) {
+  min-height: var(--size-input);
+  padding: 0 12px;
+  border-color: var(--color-border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+}
+
+:is(.sys-form select, .ashr-settings-form select, .ashr-filter-field select, .app-form select, .appu-field select) {
+  padding-right: 28px;
+}
+
+.password-input input { padding-right: 44px; }
+
+:is(.sp-input, .sp-textarea, .sp-select-trigger)[aria-invalid='true'] {
+  background-color: var(--color-danger-soft);
+}
+
+@media (width < 768px) {
+  :is(
+    .sys-form input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range']),
+    .sys-form select,
+    .sys-body input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']),
+    .ashr-settings-form select,
+    .ashr-filter-field select,
+    .app-form select,
+    .appu-field select,
+    .sh-form input,
+    .sh-manual input
+  ) {
+    min-height: var(--size-touch-target);
+  }
+}
+
+.sp-select-validation,
+.sp-select-validation:disabled {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+}

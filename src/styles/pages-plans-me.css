@@ -5,7 +5,7 @@
  */
 
 /* Personal center: profile row, overview card, settings list. */
-.page-stack.upd-mine { gap: 0; width: 100%; max-width: 720px; margin-inline: auto; }
+.page-stack.upd-mine { gap: var(--space-4); width: 100%; max-width: 720px; margin-inline: auto; }
 
 .upd-mine-profile {
   display: flex;
@@ -294,7 +294,7 @@
 }
 
 .upd-plan-filters button:focus-visible {
-  outline: 2px solid var(--color-focus);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -513,12 +513,12 @@
   gap: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
 .upd-sub-package.is-focused {
-  border-color: var(--color-text);
+  border-color: var(--color-primary);
 }
 
 .upd-sub-package > div {
@@ -543,7 +543,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Compact orange text-link style is only for route links (查看套餐/查看节点).
+/* Compact accent text-link style is only for route links (查看套餐/查看节点).
    Real buttons (复制/导入) use the shared Button styles, same as the aggregate card. */
 .upd-sub-package a.button {
   justify-self: start;

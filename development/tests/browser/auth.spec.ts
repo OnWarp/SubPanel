@@ -129,7 +129,7 @@ test.describe.serial('SubPanel account shell', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
-  test('keeps both theme palettes readable and uses the specified orange CTA', async ({ page }) => {
+  test('keeps both theme palettes readable and uses the indigo CTA', async ({ page }) => {
     const contrast = (foreground: string, background: string) => {
       const rgb = (hex: string) => [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
       const luminance = (hex: string) => {
@@ -141,8 +141,8 @@ test.describe.serial('SubPanel account shell', () => {
     }
 
     const expected = {
-      light: { canvas: '#f7f7f4', surface: '#ffffff', text: '#26251e', muted: '#6b6a64', primary: '#f54e00', contrast: '#ffffff' },
-      dark: { canvas: '#1a1915', surface: '#22211c', text: '#edece6', muted: '#a7a6a0', primary: '#f54e00', contrast: '#ffffff' },
+      light: { canvas: '#f6f9fc', surface: '#ffffff', text: '#0a2540', muted: '#425466', primary: '#635bff', contrast: '#ffffff' },
+      dark: { canvas: '#16161d', surface: '#21212e', text: '#ececf4', muted: '#a9a9c2', primary: '#635bff', contrast: '#ffffff' },
     } as const
 
     for (const preference of ['light', 'dark'] as const) {
@@ -165,8 +165,7 @@ test.describe.serial('SubPanel account shell', () => {
       expect(colors).toEqual(expected[preference])
       expect(contrast(colors.text, colors.surface)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(colors.muted, colors.surface)).toBeGreaterThanOrEqual(4.5)
-      // DESIGN.md §11.1 specifies the orange CTA even though white text falls below 4.5.
-      expect(contrast(colors.contrast, colors.primary)).toBeGreaterThanOrEqual(3)
+      expect(contrast(colors.contrast, colors.primary)).toBeGreaterThanOrEqual(4.5)
     }
   })
 

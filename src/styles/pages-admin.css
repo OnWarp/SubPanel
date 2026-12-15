@@ -68,8 +68,8 @@
 
 .adm-stat-grid a:focus-visible {
   border-color: var(--color-focus);
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2pxpx;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .adm-stat-grid[aria-busy="true"] :is(.sp-stat-label, .sp-stat-value) {

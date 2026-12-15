@@ -7,14 +7,16 @@
 .admin-overview > section,
 .admin-overview-metrics > div {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
-  padding: var(--space-4);
+  padding: 20px var(--space-5);
   min-width: 0;
 }
 
 .admin-overview h2 {
-  font-size: 1rem;
+  font-size: var(--font-section);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-title);
   margin: 0 0 .65rem;
 }
 
@@ -23,8 +25,10 @@
 }
 
 .admin-overview-metrics dd {
-  font-size: 32px;
-  font-weight: var(--weight-regular);
+  font-size: var(--font-metric);
+  font-weight: var(--weight-metric);
+  line-height: var(--leading-metric);
+  letter-spacing: var(--tracking-title);
   font-variant-numeric: tabular-nums;
 }
 
@@ -42,9 +46,17 @@
 .admin-overview-progress progress {
   display: block;
   width: min(100%, 22rem);
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-subtle);
   accent-color: var(--color-primary);
   margin-block: .45rem;
 }
+.admin-overview-progress progress::-webkit-progress-bar { background: var(--color-surface-subtle); border-radius: var(--radius-pill); }
+.admin-overview-progress progress::-webkit-progress-value { background: var(--color-primary); border-radius: var(--radius-pill); }
+.admin-overview-progress progress::-moz-progress-bar { background: var(--color-primary); border-radius: var(--radius-pill); }
 
 .admin-overview-status {
   width: 100%;
@@ -55,9 +67,20 @@
 
 .admin-overview-status :is(th, td) {
   text-align: start;
+  min-height: var(--size-table-row);
   padding: .55rem .4rem;
   white-space: normal;
   border-bottom: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-overview-status th {
+  height: var(--size-table-head);
+  background: var(--color-table-head);
+  color: var(--color-text-muted);
+  font-size: var(--font-table-head);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-label);
 }
 
 .admin-overview-recent-label { display: none; }
@@ -132,7 +155,7 @@
 
 .admin-overview-count-track > span {
   display: block;
-  block-size: 6px;
+  block-size: 4px;
   border-radius: inherit;
   background: var(--color-text-muted);
 }

@@ -14,7 +14,7 @@
 }
 
 :is(.content-page, .content-dialog) {
-  --content-panel-radius: var(--radius-md);
+  --content-panel-radius: var(--radius-lg);
   color: var(--content-text-primary);
   font-size: 14px;
   line-height: 20px;
@@ -22,7 +22,7 @@
 
 .workspace-content:has(.content-page) {
   padding-inline: clamp(16px, 3vw, 32px);
-  background: var(--content-bg);
+  background: transparent;
 }
 
 .content-page {
@@ -30,10 +30,10 @@
   align-content: start;
   gap: 24px;
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--size-content-max);
   min-width: 0;
   margin-inline: auto;
-  background: var(--content-bg);
+  background: transparent;
   overflow-wrap: anywhere;
   container-type: inline-size;
 }
@@ -66,7 +66,7 @@
   min-width: 0;
   padding: var(--space-5);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -90,6 +90,8 @@
 .content-page .section-tabs[data-variant] a {
   border-bottom: 2px solid transparent;
   color: var(--content-text-secondary);
+  font-size: var(--font-tab);
+  font-weight: var(--weight-emphasis);
   white-space: normal;
 }
 
@@ -108,7 +110,7 @@
   border-bottom: 1px solid var(--content-border);
 }
 
-.content-detail-list dt { color: var(--content-text-secondary); font-size: 13px; }
+.content-detail-list dt { color: var(--content-text-secondary); font-size: var(--font-sm); letter-spacing: var(--tracking-label); }
 .content-detail-list dd { margin: 0; font-variant-numeric: tabular-nums; }
 .content-detail-list[data-variant='summary'] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
