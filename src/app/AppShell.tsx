@@ -1,5 +1,5 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
-import { ChevronDown, LayoutGrid, LogOut, Menu, Rss, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, Rss, Search, ShieldCheck, UserRound } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
@@ -33,7 +33,7 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
     return (
       <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
         aria-label={layout === 'sidebar' ? label : undefined}>
-        {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span></> : shortLabel ?? label}
+        {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span><ChevronRight className="admin-directory-chevron" size={16} aria-hidden="true" /></> : shortLabel ?? label}
       </Link>
     )
   }
@@ -207,6 +207,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
+  const [pageSearchAvailable, setPageSearchAvailable] = useState(false)
+  useLayoutEffect(() => {
+    const content = main.current
+    if (!isAdmin || !content) return
+    const update = () => setPageSearchAvailable(Boolean(content.querySelector('input[type="search"]:enabled')))
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'type'] })
+    return () => observer.disconnect()
+  }, [isAdmin, location.pathname])
+
+  const pageSearch = pageSearchAvailable && <button className="button secondary admin-page-search" type="button" onClick={() => {
+    main.current?.querySelector<HTMLInputElement>('input[type="search"]:enabled')?.focus()
+  }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></button>
+
   const signOut = async () => {
     await logout()
     navigate('/login', { replace: true })
@@ -230,7 +245,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
         )}
-        {isAdmin ? <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} /> : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
+        {!isAdmin && <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
@@ -242,18 +257,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MobileBarContext value={mobileBar}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
-          mainRef={hasAdminDrawer ? main : undefined}
-          leadingTools={hasAdminDrawer ? (
-            <button ref={drawerTrigger} className="icon-button admin-drawer-toggle" type="button" aria-label="打开管理菜单" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => {
-              drawerReturnFocus.current = drawerTrigger.current
-              setDrawerLocation(location)
-            }}><Menu size={20} aria-hidden="true" /></button>
-          ) : undefined}
+          mainRef={isAdmin ? main : undefined}
+          inlineHeaders={isAdmin}
+          leadingTools={isAdmin && <Link className="admin-workspace-brand" to="/dashboard">
+            {isMobile && <SiteLogo />}<strong>{isMobile ? narrowBrand : adminDomain?.label ?? '账户'}</strong>
+          </Link>}
           tools={!isAdmin && <>
             {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
             <ThemeMenu />
           </>}
-          account={isAdmin && <div className="topbar-account"><AdminAccount placement="mobile" signOut={signOut} onError={setSignOutError} /></div>}
+          account={isAdmin && <div className="admin-toolbar-account">
+            {pageSearch}
+            {!hasAdminTopbar && <AdminAccount placement={isMobile ? 'mobile' : 'sidebar'}
+              layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />}
+          </div>}
           tabs={adminDomain?.section && !contentOwnsModuleTabs(location.pathname)
             && !matchPath('/users/:id', location.pathname)
             && !matchPath('/plans/:id', location.pathname)
@@ -265,10 +282,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </PageFrame>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
-          <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title={narrowBrand} className="admin-drawer" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
-            <SiteLogo />
-            <AdminNavigation activeDomain={adminDomain} layout="sidebar" onSelect={selectDrawerDestination} />
-          </Dialog>
+          <>
+            <nav className="admin-mobile-dock" aria-label="管理快捷入口">
+              {[adminDomains[0], adminDomains[1], adminDomains[3]].map(({ to, label, shortLabel, icon: Icon }) => (
+                <Link key={to} to={to} aria-current={adminDomain?.to === to ? 'location' : undefined}>
+                  <Icon size={20} aria-hidden="true" /><span>{shortLabel ?? label}</span>
+                </Link>
+              ))}
+              <button ref={drawerTrigger} type="button" aria-label="打开管理菜单" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => {
+                drawerReturnFocus.current = drawerTrigger.current
+                setDrawerLocation(location)
+              }}><Menu size={20} aria-hidden="true" /><span>菜单</span></button>
+            </nav>
+            <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="管理菜单" className="admin-drawer admin-directory" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
+              <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped onSelect={selectDrawerDestination} />
+            </Dialog>
+          </>
         )}
       </MobileBarContext>
     </div>

@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, children }: {
+export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, inlineHeaders, children }: {
   path: string
   leadingTools?: ReactNode
   tools?: ReactNode
   account?: ReactNode
   tabs?: ReactNode
+  inlineHeaders?: boolean
   mainRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
@@ -15,7 +16,7 @@ export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, c
   const slots = useMemo(() => ({ title, actions }), [title, actions])
 
   return (
-    <PageHeaderSlots value={slots}>
+    <PageHeaderSlots value={inlineHeaders ? null : slots}>
       <div className="workspace">
         <header className="workspace-topbar">
           {leadingTools}
