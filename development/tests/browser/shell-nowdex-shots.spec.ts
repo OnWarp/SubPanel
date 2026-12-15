@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 // PC 端应用壳（Nowdex 结构重做）核对截图：总览 / 系统设置 / 通知中心 × 亮/暗，
 // 1440×900 视口。用于与 nowdex-reference.png 逐项对照：侧栏独立底色与右侧分隔、
-// 分组小标题、选中项 pill + 橙色左侧指示条、顶栏层级（白色表面底、加大标题）。
+// 分组小标题、选中项 pill + 靛紫左侧指示条、顶栏层级（白色表面底、加大标题）。
 // 输出目录由 SHELL_NOWDEX_SHOT_DIR 控制，默认 development/screenshots/shell-nowdex/。
 const shotDir = process.env.SHELL_NOWDEX_SHOT_DIR || 'development/screenshots/shell-nowdex'
 
@@ -63,10 +63,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
           groups: [...element.querySelectorAll('.sidebar .nav-label')].map(node => node.textContent?.trim()),
         }
       })
-      // 侧栏独立底色 + 右侧 1px 分隔（Nowdex 结构；亮 #EFEEE9 / 暗 #141310 token）
+      // 侧栏独立底色 + 右侧 1px 分隔。悬浮工作区背景透明，壳层光带从背后透出。
       const themes = {
-        light: { sidebar: 'rgb(239, 238, 233)', topbar: 'rgb(255, 255, 255)', content: 'rgb(247, 247, 244)' },
-        dark: { sidebar: 'rgb(20, 19, 16)', topbar: 'rgb(34, 33, 28)', content: 'rgb(26, 25, 21)' },
+        light: { sidebar: 'rgb(232, 238, 246)', topbar: 'rgb(255, 255, 255)', content: 'rgba(0, 0, 0, 0)' },
+        dark: { sidebar: 'rgb(28, 28, 40)', topbar: 'rgb(33, 33, 46)', content: 'rgba(0, 0, 0, 0)' },
       } as const
       expect(shell.sidebar.background).toBe(themes[colorScheme].sidebar)
       expect(shell.sidebar.borderRight).toBe('1px')
@@ -76,9 +76,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(shell.topbar.background).not.toBe(shell.content.background)
       expect(shell.topbar.height).toBe('48px')
       expect(shell.title.fontSize).toBe('18px')
-      // 选中项：3px 橙色左侧指示条（SubPanel 主色，非 Nowdex 蓝）
+      // 选中项：3px 靛紫左侧指示条
       expect(shell.active.indicatorWidth).toBe('3px')
-      expect(shell.active.indicatorColor).toBe('rgb(245, 78, 0)')
+      expect(shell.active.indicatorColor).toBe('rgb(99, 91, 255)')
       // 分组小标题：管理 / 运营 / 系统（概览不分组）
       expect(shell.groups).toEqual(['管理', '运营', '系统'])
     })

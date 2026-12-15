@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// DESIGN.md §4 / 附录 C dark-theme contrast check.
-// WCAG 2.2 relative luminance. No dependencies.
+// WCAG 2.2 relative luminance for the Stripe palette in src/styles/tokens.css.
 // Required pairs must meet their minimum.
 //
 //   node development/scripts/skin-phase6-contrast.mjs
@@ -29,123 +28,86 @@ export function contrast(foreground, background) {
 }
 
 function formatRatio(value) {
-  return (Math.round(value * 10) / 10).toFixed(1)
+  return (Math.round(value * 100) / 100).toFixed(2)
 }
 
+const lightSurfaces = ['#FFFFFF', '#F6F9FC', '#EEF3F8', '#E8EEF6', '#D9E4F0']
+const darkSurfaces = ['#16161D', '#1C1C28', '#21212E', '#2B2B3D', '#33334C']
+
 const pairs = [
-  {
-    name: 'text / canvas',
-    token: '--color-text / --color-canvas',
-    fg: '#EDECE6',
-    bg: '#1A1915',
-    min: 4.5,
-    claimed: 14.6,
-    gate: true,
-  },
-  {
-    name: 'muted / surface',
-    token: '--color-text-muted / --color-surface',
-    fg: '#A7A6A0',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: 6.6,
-    gate: true,
-  },
-  {
-    name: 'accent text / surface',
-    token: '--color-accent-text / --color-surface',
-    fg: '#FF6A2B',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: 5.6,
-    gate: true,
-  },
-  {
-    name: 'control border / surface',
-    token: '--color-border-control / --color-surface',
-    fg: '#7D7C77',
-    bg: '#22211C',
-    min: 3,
-    claimed: 3.9,
-    gate: true,
-  },
-  {
-    name: 'info text / surface',
-    token: '--color-info-text / --color-surface',
-    fg: '#7CA9E0',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: null,
-    gate: true,
-  },
-  {
-    name: 'success text / surface',
-    token: '--color-success-text / --color-surface',
-    fg: '#4FBF93',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: null,
-    gate: true,
-  },
-  {
-    name: 'warning text / surface',
-    token: '--color-warning-text / --color-surface',
-    fg: '#E0A84A',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: null,
-    gate: true,
-  },
-  {
-    name: 'danger text / surface',
-    token: '--color-danger-text / --color-surface',
-    fg: '#F26B8A',
-    bg: '#22211C',
-    min: 4.5,
-    claimed: null,
-    gate: true,
-  },
-  {
-    name: 'text-faint / canvas',
-    token: '--color-text-faint / --color-canvas',
-    fg: '#83827D',
-    bg: '#1A1915',
-    min: 4.5,
-    claimed: null,
-    gate: true,
-    note: 'WCAG AA normal-text target set at 4.5:1; required gate',
-  },
-  {
-    name: 'white / primary',
-    token: '--color-primary-contrast / --color-primary',
-    fg: '#FFFFFF',
-    bg: '#F54E00',
-    min: 3,
-    claimed: null,
-    gate: true,
-  },
+  { name: 'light text / surface', fg: '#0A2540', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light text / canvas', fg: '#0A2540', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light text / subtle', fg: '#0A2540', bg: '#EEF3F8', min: 4.5 },
+  { name: 'light text / sidebar', fg: '#0A2540', bg: '#E8EEF6', min: 4.5 },
+  { name: 'light muted / surface', fg: '#425466', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light muted / canvas', fg: '#425466', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light muted / subtle', fg: '#425466', bg: '#EEF3F8', min: 4.5 },
+  { name: 'light muted / sidebar', fg: '#425466', bg: '#E8EEF6', min: 4.5 },
+  { name: 'light faint / surface', fg: '#546275', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light faint / canvas', fg: '#546275', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light faint / subtle', fg: '#546275', bg: '#EEF3F8', min: 4.5 },
+  { name: 'light faint / sidebar', fg: '#546275', bg: '#E8EEF6', min: 4.5 },
+  { name: 'light faint / sidebar hover', fg: '#546275', bg: '#D9E4F0', min: 4.5 },
+  { name: 'light accent text / surface', fg: '#524BE0', bg: '#FFFFFF', min: 4.5 },
+  { name: 'light accent text / canvas', fg: '#524BE0', bg: '#F6F9FC', min: 4.5 },
+  { name: 'light accent text / sidebar', fg: '#524BE0', bg: '#E8EEF6', min: 4.5 },
+  { name: 'white / primary button', fg: '#FFFFFF', bg: '#635BFF', min: 4.5 },
+  { name: 'white / primary hover', fg: '#FFFFFF', bg: '#5851EB', min: 4.5 },
+  { name: 'white / primary active', fg: '#FFFFFF', bg: '#4F46E5', min: 4.5 },
+  { name: 'focus ring / surface', fg: '#635BFF', bg: '#FFFFFF', min: 3 },
+  { name: 'focus ring / canvas', fg: '#635BFF', bg: '#F6F9FC', min: 3 },
+  { name: 'control border / surface', fg: '#7A8BA0', bg: '#FFFFFF', min: 3 },
+  { name: 'control border / canvas', fg: '#7A8BA0', bg: '#F6F9FC', min: 3 },
+  { name: 'info text / surface', fg: '#285C9C', bg: '#FFFFFF', min: 4.5 },
+  { name: 'success text / surface', fg: '#17694B', bg: '#FFFFFF', min: 4.5 },
+  { name: 'warning text / surface', fg: '#7A5200', bg: '#FFFFFF', min: 4.5 },
+  { name: 'danger text / surface', fg: '#A81F40', bg: '#FFFFFF', min: 4.5 },
+  { name: 'info text / canvas', fg: '#285C9C', bg: '#F6F9FC', min: 4.5 },
+  { name: 'success text / canvas', fg: '#17694B', bg: '#F6F9FC', min: 4.5 },
+  { name: 'warning text / canvas', fg: '#7A5200', bg: '#F6F9FC', min: 4.5 },
+  { name: 'danger text / canvas', fg: '#A81F40', bg: '#F6F9FC', min: 4.5 },
+  { name: 'dark text / canvas', fg: '#ECECF4', bg: '#16161D', min: 4.5 },
+  { name: 'dark text / sidebar', fg: '#ECECF4', bg: '#1C1C28', min: 4.5 },
+  { name: 'dark text / surface', fg: '#ECECF4', bg: '#21212E', min: 4.5 },
+  { name: 'dark text / raised', fg: '#ECECF4', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark text / subtle', fg: '#ECECF4', bg: '#33334C', min: 4.5 },
+  { name: 'dark muted / canvas', fg: '#A9A9C2', bg: '#16161D', min: 4.5 },
+  { name: 'dark muted / surface', fg: '#A9A9C2', bg: '#21212E', min: 4.5 },
+  { name: 'dark muted / raised', fg: '#A9A9C2', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark muted / subtle', fg: '#A9A9C2', bg: '#33334C', min: 4.5 },
+  { name: 'dark faint / canvas', fg: '#A0A0BE', bg: '#16161D', min: 4.5 },
+  { name: 'dark faint / surface', fg: '#A0A0BE', bg: '#21212E', min: 4.5 },
+  { name: 'dark faint / raised', fg: '#A0A0BE', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark faint / subtle', fg: '#A0A0BE', bg: '#33334C', min: 4.5 },
+  { name: 'dark accent text / canvas', fg: '#9D99FF', bg: '#16161D', min: 4.5 },
+  { name: 'dark accent text / surface', fg: '#9D99FF', bg: '#21212E', min: 4.5 },
+  { name: 'dark accent text / raised', fg: '#9D99FF', bg: '#2B2B3D', min: 4.5 },
+  { name: 'dark accent text / subtle', fg: '#9D99FF', bg: '#33334C', min: 4.5 },
+  { name: 'dark focus / surface', fg: '#9D99FF', bg: '#21212E', min: 3 },
+  { name: 'dark control border / surface', fg: '#8484A6', bg: '#21212E', min: 3 },
+  { name: 'dark info / surface', fg: '#7CA9E0', bg: '#21212E', min: 4.5 },
+  { name: 'dark success / surface', fg: '#4FBF93', bg: '#21212E', min: 4.5 },
+  { name: 'dark warning / surface', fg: '#E0A84A', bg: '#21212E', min: 4.5 },
+  { name: 'dark danger / surface', fg: '#F47896', bg: '#21212E', min: 4.5 },
+  { name: 'dark info / subtle', fg: '#7CA9E0', bg: '#33334C', min: 4.5 },
+  { name: 'dark success / subtle', fg: '#4FBF93', bg: '#33334C', min: 4.5 },
+  { name: 'dark warning / subtle', fg: '#E0A84A', bg: '#33334C', min: 4.5 },
+  { name: 'dark danger / subtle', fg: '#F47896', bg: '#33334C', min: 4.5 },
 ]
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let requiredFailures = 0
-  process.stdout.write('skin-phase6 contrast (WCAG 2.2 relative luminance)\n\n')
-
+  process.stdout.write('stripe palette contrast (WCAG 2.2 relative luminance)\n\n')
   for (const pair of pairs) {
     const ratio = contrast(pair.fg, pair.bg)
-    const shown = formatRatio(ratio)
     const meets = ratio + 1e-9 >= pair.min
-    if (pair.gate && !meets) requiredFailures += 1
-    const status = pair.gate
-      ? (meets ? 'PASS' : 'FAIL')
-      : `REPORT ${meets ? 'meets' : 'below'} ${pair.min}:1`
-    const claimed = pair.claimed == null ? '' : `  §4 ${pair.claimed.toFixed(1)}`
-    const note = pair.note ? `  (${pair.note})` : ''
+    if (!meets) requiredFailures += 1
     process.stdout.write(
-      `${pair.name.padEnd(26)} ${pair.fg} / ${pair.bg}  ${shown}:1  need ≥${pair.min}:1  ${status}${claimed}${note}\n`
-      + `  ${pair.token}\n`,
+      `${pair.name.padEnd(32)} ${pair.fg} / ${pair.bg}  ${formatRatio(ratio)}:1  need ≥${pair.min}:1  ${meets ? 'PASS' : 'FAIL'}\n`,
     )
   }
-
+  process.stdout.write(`\nlight surfaces ${lightSurfaces.join(' ')}\n`)
+  process.stdout.write(`dark surfaces ${darkSurfaces.join(' ')}\n`)
   process.stdout.write(
     requiredFailures === 0
       ? '\nrequired pairs: all pass\n'

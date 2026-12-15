@@ -1,41 +1,41 @@
 /*
- * Cursor-inspired design tokens: warm stone canvas (#F7F7F4), white cards,
- * no shadows, and signal orange (#F54E00).
- * Dark variant is an Eigengrau (#16161D) ladder: every level shares one
- * blue-violet hue and steps up in lightness — canvas -> cards/sidebar ->
- * overlays (dialogs/menus/toasts) -> hover states. No pure black, no neutral gray.
+ * Stripe financial-precision tokens.
+ * Light: ice canvas #F6F9FC, porcelain cards #FFFFFF, border #E3E8EE,
+ * indigo #635BFF. The shell paints a faint vertical grid and a diagonal
+ * violet-to-cyan band from --shell-atmosphere (pure CSS, no image).
+ * Dark keeps the Eigengrau ladder (#16161D → #21212E → #2B2B3D → #33334C).
+ * Accent on dark is lifted so text stays readable. No grid and no aurora.
  */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* 背景三档：内容区 canvas、卡片/顶栏 surface、侧栏 shell-sidebar；悬停/按压为派生档 */
-  --color-canvas: #F7F7F4;
+  /* 背景：内容区 canvas、卡片 surface、侧栏略深一档的冰蓝；悬停为冷灰蓝 */
+  --color-canvas: #F6F9FC;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #F2F1EC;
-  --color-site-preview-dark: #22211C;
+  --color-surface-subtle: #EEF3F8;
+  --color-site-preview-dark: #16161D;
   --color-surface-1: var(--color-surface);
   --color-surface-raised: var(--color-surface);
   --color-surface-2: var(--color-surface-raised);
   --color-canvas-sunken: var(--color-shell-sidebar);
   --color-code-bg: var(--color-canvas);
 
-  /* PC 应用壳：侧栏独立底色（比内容区 canvas 深一档的暖灰）与悬停行 */
-  --color-shell-sidebar: #EFEEE9;
-  --color-shell-sidebar-hover: #E7E5DC;
+  --color-shell-sidebar: #E8EEF6;
+  --color-shell-sidebar-hover: #D9E4F0;
 
-  --color-text: #26251E;
-  --color-text-muted: #6B6A64;
-  --color-text-faint: #8A8984;
-  --color-border: rgb(38 37 30 / 0.10);
-  --color-border-strong: rgb(38 37 30 / 0.20);
-  --color-border-control: #8A8984;
+  --color-text: #0A2540;
+  --color-text-muted: #425466;
+  --color-text-faint: #546275;
+  --color-border: #E3E8EE;
+  --color-border-strong: #C5CED8;
+  --color-border-control: #7A8BA0;
 
-  --color-primary: var(--site-accent, #F54E00);
+  --color-primary: var(--site-accent, #635BFF);
   --color-accent: var(--color-primary);
-  --color-accent-text: #C43D00;
-  --color-primary-hover: var(--site-accent-hover, #DE4700);
-  --color-primary-active: var(--site-accent-active, #C43D00);
+  --color-accent-text: #524BE0;
+  --color-primary-hover: var(--site-accent-hover, #5851EB);
+  --color-primary-active: var(--site-accent-active, #4F46E5);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
   --color-primary-contrast: #FFFFFF;
 
@@ -52,7 +52,7 @@
   --color-warning-soft: color-mix(in srgb, var(--color-warning) 11%, var(--color-surface));
   --color-danger-soft: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
 
-  --color-focus: #F54E00;
+  --color-focus: #635BFF;
   --shadow-focus: none;
 
   --tl-thinking: #DB9B7F;
@@ -61,13 +61,13 @@
   --tl-edit: #BFA5E2;
   --tl-done: #C7812B;
 
-  --color-dialog-overlay: rgb(38 37 30 / 0.40);
+  --color-dialog-overlay: rgb(10 37 64 / 0.45);
   --dialog-size-s: 400px;
   --dialog-size-m: 520px;
   --dialog-size-l: 720px;
   --dialog-size-xl: 960px;
 
-  --font-sans: "Geist Variable", "Geist", "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
   --font-xs: 12px;
   --font-sm: 12px;
@@ -110,10 +110,24 @@
   --size-bar: 36px;
   --size-content-max: 1080px;
 
-  --shadow-float: none;
-  --shadow-panel: none;
+  /* 冷蓝弥散阴影。浮层用 --shadow-panel，卡片用 --shadow-float */
+  --shadow-float: 0 18px 40px -16px rgb(10 37 64 / 0.16), 0 8px 18px -10px rgb(50 50 93 / 0.12);
+  --shadow-panel: 0 28px 56px -18px rgb(10 37 64 / 0.22), 0 12px 28px -12px rgb(50 50 93 / 0.16);
   --space-shell: 14px;
-  --shadow-shell: none;
+  --shadow-shell: var(--shadow-float);
+
+  --shell-grid-size: 80px;
+  --shell-atmosphere:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent calc(var(--shell-grid-size) - 1px),
+      rgb(10 37 64 / 0.07) calc(var(--shell-grid-size) - 1px),
+      rgb(10 37 64 / 0.07) var(--shell-grid-size)
+    ),
+    radial-gradient(78% 58% at 16% 6%, rgb(99 91 255 / 0.16), transparent 60%),
+    radial-gradient(68% 52% at 90% 16%, rgb(56 189 248 / 0.18), transparent 62%),
+    linear-gradient(118deg, rgb(99 91 255 / 0.05) 0%, rgb(125 211 252 / 0.13) 46%, rgb(45 212 191 / 0.09) 74%, transparent 100%);
 
   --duration-ui: 160ms;
   --ease-out: cubic-bezier(.2, .7, .3, 1);
@@ -129,8 +143,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* 本征灰（Eigengrau）四级阶梯，同一蓝紫色相族逐级提亮：
-     背景 canvas → 卡片 surface / 侧栏 shell-sidebar → 浮层 surface-raised（弹窗/菜单/下拉/toast）→ 悬浮态 surface-subtle */
+  /* 本征灰四级阶梯，同一蓝紫色相族逐级提亮。暗色不铺网格、不铺渐变光带。 */
   --color-canvas: #16161D;
   --color-surface: #21212E;
   --color-surface-subtle: #33334C;
@@ -140,23 +153,22 @@
   --color-canvas-sunken: var(--color-shell-sidebar);
   --color-code-bg: var(--color-canvas);
 
-  /* 侧栏位于背景与卡片之间，悬停行再提亮一档 */
   --color-shell-sidebar: #1C1C28;
   --color-shell-sidebar-hover: #2E2E46;
   --color-site-preview-dark: #1C1C28;
 
   --color-text: #ECECF4;
   --color-text-muted: #A9A9C2;
-  --color-text-faint: #8A8AAA;
+  --color-text-faint: #A0A0BE;
   --color-border: rgb(234 234 246 / 0.10);
   --color-border-strong: rgb(234 234 246 / 0.20);
   --color-border-control: #8484A6;
 
-  --color-primary: var(--site-accent, #F54E00);
+  --color-primary: var(--site-accent, #635BFF);
   --color-accent: var(--color-primary);
-  --color-accent-text: #FF6A2B;
-  --color-primary-hover: var(--site-accent-hover, #FF5F14);
-  --color-primary-active: var(--site-accent-hover, #DE4700);
+  --color-accent-text: #9D99FF;
+  --color-primary-hover: var(--site-accent-hover, #5851EB);
+  --color-primary-active: var(--site-accent-active, #4F46E5);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
   --color-primary-contrast: #FFFFFF;
 
@@ -166,21 +178,22 @@
   --color-success-text: #4FBF93;
   --color-warning: #E0A84A;
   --color-warning-text: #E0A84A;
-  --color-danger: #F26B8A;
-  --color-danger-text: #F26B8A;
+  --color-danger: #F47896;
+  --color-danger-text: #F47896;
   --color-info-soft: color-mix(in srgb, var(--color-info) 16%, var(--color-surface));
   --color-success-soft: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
   --color-warning-soft: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
   --color-danger-soft: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
 
-  --color-focus: #FF6A2B;
+  --color-focus: #9D99FF;
   --shadow-focus: none;
 
   --color-dialog-overlay: rgb(10 10 17 / 0.62);
 
-  --shadow-float: none;
-  --shadow-panel: none;
-  --shadow-shell: none;
+  --shadow-float: 0 16px 36px -16px rgb(0 0 0 / 0.55), 0 4px 12px -6px rgb(0 0 0 / 0.40);
+  --shadow-panel: 0 28px 56px -18px rgb(0 0 0 / 0.62), 0 10px 24px -12px rgb(0 0 0 / 0.48);
+  --shadow-shell: var(--shadow-float);
+  --shell-atmosphere: none;
 }
 
 /* Page and data-view dimensions. Existing component tokens remain available. */
@@ -207,4 +220,42 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --duration-ui: 0ms; }
+}
+
+/*
+ * Shared elevation. Shadow values stay in this file so component stylesheets
+ * only opt in by class. Surfaces that a page flattens reset with box-shadow: none.
+ */
+:is(
+  .auth-panel,
+  .data-section,
+  .object-card,
+  .content-section,
+  .sp-notice-carousel,
+  .dock,
+  .user-qr,
+  .admin-overview > section,
+  .admin-overview-metrics > div,
+  .upd-home-identity,
+  .upd-home-notices,
+  .upd-home-shortcuts,
+  .upd-home-reminder,
+  .upd-mine-panel,
+  .upd-mine-menu
+) {
+  box-shadow: var(--shadow-float);
+}
+
+:is(
+  .sp-dialog-panel,
+  .menu,
+  .batch-more-menu,
+  .sp-select-menu,
+  .sp-toast,
+  .user-center nav,
+  .admin-account nav,
+  .usr-menu-panel,
+  .ops-action-popover
+) {
+  box-shadow: var(--shadow-panel);
 }

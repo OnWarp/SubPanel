@@ -543,7 +543,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Compact orange text-link style is only for route links (查看套餐/查看节点).
+/* Compact accent text-link style is only for route links (查看套餐/查看节点).
    Real buttons (复制/导入) use the shared Button styles, same as the aggregate card. */
 .upd-sub-package a.button {
   justify-self: start;

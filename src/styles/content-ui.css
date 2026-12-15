@@ -22,7 +22,7 @@
 
 .workspace-content:has(.content-page) {
   padding-inline: clamp(16px, 3vw, 32px);
-  background: var(--content-bg);
+  background: transparent;
 }
 
 .content-page {
@@ -33,7 +33,7 @@
   max-width: 1440px;
   min-width: 0;
   margin-inline: auto;
-  background: var(--content-bg);
+  background: transparent;
   overflow-wrap: anywhere;
   container-type: inline-size;
 }
