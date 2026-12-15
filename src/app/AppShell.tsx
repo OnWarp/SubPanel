@@ -16,6 +16,8 @@ import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { useUserEffectiveSettings, userPageEnabled } from './user-effective-settings'
 import { UserMobileDock } from './UserMobileDock'
 
+const pageSearchSelector = 'input[type="search"]:enabled:not(dialog input)'
+
 const adminLayoutOptions = [
   { value: 'sidebar', label: '侧边栏' },
   { value: 'topbar', label: '顶部导航' },
@@ -211,7 +213,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const content = main.current
     if (!isAdmin || !content) return
-    const update = () => setPageSearchAvailable(Boolean(content.querySelector('input[type="search"]:enabled')))
+    const update = () => setPageSearchAvailable(Boolean(content.querySelector(pageSearchSelector)))
     update()
     const observer = new MutationObserver(update)
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'type'] })
@@ -219,7 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [isAdmin, location.pathname])
 
   const pageSearch = pageSearchAvailable && <button className="button secondary admin-page-search" type="button" onClick={() => {
-    main.current?.querySelector<HTMLInputElement>('input[type="search"]:enabled')?.focus()
+    main.current?.querySelector<HTMLInputElement>(pageSearchSelector)?.focus()
   }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></button>
 
   const signOut = async () => {

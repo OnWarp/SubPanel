@@ -461,15 +461,20 @@
     inset: auto var(--space-2) max(var(--space-2), env(safe-area-inset-bottom, 0px));
     width: auto;
     max-width: 420px;
-    margin-inline: auto;
+    margin: 0 auto;
+    translate: none;
   }
 
   .admin-directory .sp-dialog-panel {
     max-height: 78dvh;
     height: auto;
     border-radius: var(--radius-overlay);
-    animation: none;
+    --dialog-padding: 16px;
   }
+
+  .admin-directory .sp-dialog-body { padding-top: var(--space-1); }
+  .admin-directory .sidebar-nav { overflow: visible; }
+  .admin-directory .sidebar-nav a { flex-basis: 44px; height: 44px; }
 
   .admin-directory .admin-sidebar-nav .admin-directory-chevron {
     display: block;
