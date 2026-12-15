@@ -369,11 +369,20 @@
   }
 }
 
+.admin-layout .workspace-topbar {
+  color: var(--color-text);
+}
+
+.admin-layout .workspace-topbar .admin-account summary {
+  color: var(--color-text);
+}
+
 .admin-workspace-brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  color: var(--color-text);
 }
 
 .admin-workspace-brand strong {
