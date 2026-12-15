@@ -62,19 +62,24 @@
 
 .section-tabs {
   display: flex;
-  gap: var(--space-4);
+  gap: 22px;
   margin-bottom: var(--space-4);
   overflow-x: auto;
   border-bottom: var(--size-divider) solid var(--color-border);
+  scrollbar-width: none;
 }
+
+.section-tabs::-webkit-scrollbar { display: none; }
 
 .section-tabs a {
   display: inline-flex;
-  min-height: var(--size-touch-target);
+  min-height: 0;
+  padding-block: 10px;
   align-items: center;
   border-bottom: 2px solid transparent;
   color: var(--color-text-muted);
-  font-size: var(--font-body);
+  font-size: var(--font-tab);
+  font-weight: var(--weight-emphasis);
   white-space: nowrap;
 }
 
@@ -88,6 +93,10 @@
   border-bottom-color: var(--color-primary);
   color: var(--color-text);
   font-weight: var(--weight-heading);
+}
+
+@media (width < 768px) {
+  .section-tabs a { min-height: var(--size-touch-target); }
 }
 
 .section-tabs a:focus-visible {

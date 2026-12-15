@@ -10,19 +10,22 @@
 
 .usr-tabs {
   display: flex;
-  gap: var(--space-5);
+  gap: 22px;
   padding: 0 var(--space-5);
   border-bottom: 1px solid var(--color-border);
+  scrollbar-width: none;
 }
 
+.usr-tabs::-webkit-scrollbar { display: none; }
+
 .usr-tab {
-  padding: var(--space-2) 0 var(--space-3);
+  padding: 10px 0;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--color-text-muted);
-  font-size: var(--font-md);
-  font-weight: var(--weight-regular);
+  font-size: var(--font-tab);
+  font-weight: var(--weight-emphasis);
   line-height: var(--leading-tight);
   text-decoration: none;
 }
@@ -34,7 +37,7 @@
 .usr-tab.active,
 .usr-tab[aria-current='page'] {
   color: var(--color-text);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-heading);
   border-bottom: 2px solid var(--color-primary);
 }
 
@@ -43,7 +46,7 @@
 }
 
 .usr-filter .sp-search { width: min(280px, 100%); }
-.usr-filter :is(.sp-search, .sp-select-trigger) { min-height: var(--size-page-button); }
+.usr-filter :is(.sp-search, .sp-select-trigger) { min-height: var(--size-input); }
 
 .usr-batch { padding: 0 var(--space-5) var(--space-3); }
 .usr-batch .batch-toolbar { overflow: visible; height: auto; flex-wrap: wrap; }
@@ -92,7 +95,7 @@
   max-width: min(240px, calc(100vw - 48px));
   padding: 5px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-menu);
   background: var(--color-surface);
 }
 

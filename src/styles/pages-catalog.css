@@ -8,8 +8,14 @@
   font-size: var(--font-page-body);
 }
 
-.catalog-data-section .sp-table-flat .sp-table :is(th, td):first-child { padding-inline-start: 0; }
-.catalog-data-section .sp-table-flat .sp-table :is(th, td):last-child { padding-inline-end: 0; }
+.catalog-data-section .sp-table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.catalog-data-section .sp-table-flat .sp-table :is(th, td):first-child { padding-inline-start: var(--space-4); }
+.catalog-data-section .sp-table-flat .sp-table :is(th, td):last-child { padding-inline-end: var(--space-4); }
 
 .catalog-data-section .batch-toolbar {
   padding: var(--space-2);
@@ -24,10 +30,15 @@
   max-width: 320px;
 }
 
-.catalog-filters :is(.sp-search, .sp-select-trigger, .button:not(.button-page)) {
+.catalog-filters :is(.sp-search, .sp-select-trigger) {
   box-sizing: border-box;
-  height: var(--size-page-button);
-  min-height: var(--size-page-button);
+  height: var(--size-input);
+  min-height: var(--size-input);
+}
+.catalog-filters .button:not(.button-page) {
+  box-sizing: border-box;
+  height: var(--size-control);
+  min-height: var(--size-control);
 }
 
 .catalog-filters .filter-field { min-width: 0; max-width: 100%; }

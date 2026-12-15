@@ -30,7 +30,7 @@
   align-content: start;
   gap: 24px;
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--size-content-max);
   min-width: 0;
   margin-inline: auto;
   background: transparent;
@@ -90,6 +90,8 @@
 .content-page .section-tabs[data-variant] a {
   border-bottom: 2px solid transparent;
   color: var(--content-text-secondary);
+  font-size: var(--font-tab);
+  font-weight: var(--weight-emphasis);
   white-space: normal;
 }
 
@@ -108,7 +110,7 @@
   border-bottom: 1px solid var(--content-border);
 }
 
-.content-detail-list dt { color: var(--content-text-secondary); font-size: 13px; }
+.content-detail-list dt { color: var(--content-text-secondary); font-size: var(--font-sm); letter-spacing: var(--tracking-label); }
 .content-detail-list dd { margin: 0; font-variant-numeric: tabular-nums; }
 .content-detail-list[data-variant='summary'] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));

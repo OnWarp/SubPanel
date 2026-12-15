@@ -124,6 +124,8 @@
   --shadow-panel: 0 1px 2px rgb(10 37 64 / 0.04), 0 8px 24px rgb(50 50 93 / 0.07);
   --shadow-float: 0 8px 16px rgb(10 37 64 / 0.06), 0 24px 56px rgb(50 50 93 / 0.16);
   --shadow-primary: 0 1px 2px rgb(10 37 64 / 0.10), 0 6px 16px rgb(99 91 255 / 0.22);
+  --shadow-control: 0 1px 1px rgb(10 37 64 / 0.06);
+  --color-table-head: color-mix(in srgb, var(--color-canvas) 72%, #fff);
   --space-shell: 14px;
   --shadow-shell: var(--shadow-panel);
 
@@ -202,6 +204,8 @@
   --shadow-panel: 0 1px 2px rgb(6 6 12 / 0.34), 0 10px 28px rgb(6 6 12 / 0.34);
   --shadow-float: 0 12px 24px rgb(6 6 12 / 0.42), 0 28px 64px rgb(6 6 12 / 0.50);
   --shadow-primary: 0 1px 2px rgb(6 6 12 / 0.30), 0 8px 20px rgb(99 91 255 / 0.24);
+  --shadow-control: 0 1px 2px rgb(6 6 12 / 0.40);
+  --color-table-head: color-mix(in srgb, var(--color-canvas) 72%, var(--color-surface));
   --shadow-shell: var(--shadow-panel);
   --shell-atmosphere:
     repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.045) calc(var(--shell-grid-size) - 1px), rgb(180 184 255 / 0.045) var(--shell-grid-size)),
@@ -220,10 +224,26 @@
   --font-page-meta: var(--font-sm);
   --space-page-inline: clamp(var(--space-5), 3vw, var(--space-6));
   --space-page-module: var(--space-5);
-  --size-table-row: 48px;
-  --size-page-button: var(--size-bar);
+  --size-control: 34px;
+  --size-input: 38px;
+  --size-table-head: 40px;
+  --size-table-row: 52px;
+  --size-menu-item: 36px;
+  --size-badge: 22px;
+  --size-page-button: var(--size-control);
   --size-touch-target: 44px;
   --size-divider: 1px;
+  --font-table-head: 11.5px;
+  --font-kicker: 10.5px;
+  --font-tab: 13px;
+  --font-section: 15px;
+  --font-metric: 28px;
+  --leading-metric: 1.08;
+  --tracking-title: -0.02em;
+  --tracking-label: 0.04em;
+  --tracking-kicker: 0.08em;
+  --weight-emphasis: 550;
+  --radius-check: 5px;
 }
 
 @media (width < 768px) {
@@ -275,7 +295,13 @@
   .upd-home-shortcuts,
   .upd-home-reminder,
   .upd-mine-panel,
-  .upd-mine-menu
+  .upd-mine-menu,
+  .upd-sub-package,
+  .upd-home-identity,
+  .upd-home-notices,
+  .upd-home-shortcuts,
+  .sp-table-wrap:not(.sp-table-flat),
+  .catalog-data-section .sp-table-flat
 ) {
   box-shadow: var(--shadow-card);
 }
@@ -307,4 +333,24 @@
 
 .button.primary:not(:disabled) {
   box-shadow: var(--shadow-primary);
+}
+
+.button.secondary:not(:disabled) {
+  box-shadow: var(--shadow-control);
+}
+
+.object-card.object-card-highlighted {
+  box-shadow: var(--shadow-card), 0 0 0 1px var(--color-primary);
+}
+
+@media (hover: hover) {
+  .object-card.object-card-highlighted:hover {
+    box-shadow: var(--shadow-panel), 0 0 0 1px var(--color-primary);
+  }
+}
+
+@media (width < 768px) {
+  .sp-table-wrap:not(.sp-table-flat) .sp-table tbody tr:not(:has(.empty-row)) {
+    box-shadow: var(--shadow-card);
+  }
 }
