@@ -19,7 +19,7 @@ export const cronStatusSchema = z.object({
 })
 
 export type CronStatus = z.infer<typeof cronStatusSchema>
-export type CronRunOptions = { now?: string; fetcher?: typeof fetch }
+export type CronRunOptions = { now?: string; fetcher?: typeof fetch; skipCleanup?: boolean }
 
 function dueAt(source: Source): number {
   const base = Date.parse(source.lastAttemptAt ?? source.createdAt)
@@ -59,13 +59,11 @@ export async function readCronStatus(kv: KVNamespace): Promise<CronStatus | null
 export async function runCron(env: DataEnv, options: CronRunOptions = {}): Promise<CronStatus> {
   const kv = env.DATA
   const now = options.now ?? new Date().toISOString()
-  await cleanActivity(env.DB, Date.parse(now)).catch(() => console.warn('activity_cleanup_failed'))
+  if (!options.skipCleanup) {
+    await cleanActivity(env.DB, Date.parse(now)).catch(() => console.warn('activity_cleanup_failed'))
+    await cleanRetentionRecords(env.DB, Date.parse(now)).catch(() => console.warn('retention_cleanup_failed'))
+  }
   try {
-    // N08: unified retention sweep — verification codes, every rate-limit
-    // bucket (the old whitelist missed register send-code, recovery and code
-    // attempt buckets) and expired session revocations, in bounded batches.
-    await cleanRetentionRecords(env.DB, Date.parse(now))
-      .catch(() => console.warn(JSON.stringify({ event: 'retention_cleanup_failed' })))
     const catalog = await readCatalog(env)
     const selected = selectDueSource(catalog.sources, now)
     if (!selected) {

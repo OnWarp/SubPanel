@@ -10,23 +10,45 @@ import { runAssignments } from './plans/assignments.js'
 import { runPlanRevokes } from './plans/batch-revoke.js'
 import { app } from './app.js'
 import { runCron } from './operations/cron.js'
+import { cleanActivity } from './activity/events.js'
+import { cleanRetentionRecords } from './operations/retention.js'
+import { trackCronTask } from './operations/cron-task-status.js'
 
 const worker = {
   fetch: app.fetch,
   queue: handleRefreshQueue,
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
-    ctx.waitUntil(processMailJobs(env.DB).catch(() => console.warn('admin_mail_dispatch_failed')))
-    ctx.waitUntil(deliverNotifications(env).catch(() => console.warn('notification_dispatch_failed')))
-    ctx.waitUntil(processNotificationDeliveries(env).catch(() => console.warn('notification_center_dispatch_failed')))
-    ctx.waitUntil(runUserMailExpiryScan(env).catch(() => console.warn('user_mail_scan_failed')))
-    ctx.waitUntil(expireInvitations(env.DB).catch(() => console.warn('plan_membership_expiry_failed')))
-    ctx.waitUntil(runAssignments(env).catch(() => console.warn('plan_assignment_runner_failed')))
-    ctx.waitUntil(runPlanRevokes(env).catch(() => console.warn('plan_revoke_runner_failed')))
-    ctx.waitUntil(new AssetService(env.DB, env.DATA).cleanup().catch(() => console.warn('site_asset_cleanup_failed')))
-    ctx.waitUntil(runMcpCleanup(env).catch(() => console.warn('mcp_cleanup_runner_failed')))
-    ctx.waitUntil(runCron(env, { now: new Date(controller.scheduledTime).toISOString() }).then(result => {
-      if (result.status === 'failed') console.warn(JSON.stringify({ event: 'cron_failed', code: result.errorCode }))
-    }).catch(() => console.error(JSON.stringify({ event: 'cron_status_write_failed' }))))
+    const scheduledAt = controller.scheduledTime
+    const track = (task: Parameters<typeof trackCronTask>[1], run: Parameters<typeof trackCronTask>[3]) =>
+      trackCronTask(env.DB, task, scheduledAt, run).catch(() => console.error('cron_task_status_write_failed', task))
+    ctx.waitUntil(Promise.all([
+      track('mail_dispatch', () => processMailJobs(env.DB)),
+      track('notification_dispatch', () => deliverNotifications(env)),
+      track('notification_center_dispatch', async () => {
+        const { failed, retry } = await processNotificationDeliveries(env)
+        if (failed || retry) return { status: 'failed', errorCode: 'NOTIFICATION_DELIVERIES_FAILED' }
+      }),
+      track('user_mail_scan', () => runUserMailExpiryScan(env)),
+      track('membership_expiry', async () => { await expireInvitations(env.DB) }),
+      track('plan_assignments', async () => { await runAssignments(env) }),
+      track('plan_revokes', async () => { await runPlanRevokes(env) }),
+      track('asset_cleanup', async () => { await new AssetService(env.DB, env.DATA).cleanup() }),
+      track('mcp_cleanup', async () => { await runMcpCleanup(env) }),
+      track('activity_cleanup', async () => { await cleanActivity(env.DB, scheduledAt) }),
+      track('retention_cleanup', async () => { await cleanRetentionRecords(env.DB, scheduledAt) }),
+      track('source_refresh', async () => {
+        const result = await runCron(env, { now: new Date(scheduledAt).toISOString(), skipCleanup: true })
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO cron_runs(schema_version,status,ran_at,finished_at,source_id,error_code,catalog_revision)
+            VALUES(1,?,?,?,(SELECT id FROM sources WHERE id=?),?,?)`)
+            .bind(result.status, result.ranAt, new Date().toISOString(), result.sourceId ?? null,
+              result.errorCode ?? null, result.catalogRevision ?? null),
+          env.DB.prepare('DELETE FROM cron_runs WHERE ran_at < ?')
+            .bind(new Date(scheduledAt - 30 * 86_400_000).toISOString()),
+        ])
+        return result
+      }),
+    ]))
   },
 }
 

@@ -20,6 +20,7 @@ import { noStore, originGuard, securityHeaders, shellContentSecurityPolicy } fro
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
+import { readCronTasks } from './operations/cron-task-status.js'
 import { readCronStatus } from './operations/cron.js'
 import { getUserNavigation } from './system/user-navigation.js'
 import { getUserEffectiveSettings } from './system/user-settings.js'
@@ -112,7 +113,7 @@ app.use('/api/admin/*', (c, next) => {
 app.use('/api/admin/*', auditAdminMutation)
 app.route('/api/admin', mcpManagementRoutes)
 app.get('/api/admin/operations/status', async c => {
-  return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
+  return c.json({ ok: true, cron: await readCronStatus(c.env.DATA), tasks: await readCronTasks(c.env.DB) })
 })
 app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', adminOverviewRoutes)
