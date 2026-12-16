@@ -34,6 +34,10 @@
     font-size: 15px;
   }
 
+  .admin-layout :is(.sidebar-brand, .admin-topbar-brand) .brand-mark {
+    filter: grayscale(1);
+  }
+
   .admin-layout .sidebar-brand .brand-mark {
     width: 28px;
     height: 28px;
@@ -130,6 +134,11 @@
 
   .admin-layout:not(.admin-shared-directory) .content-page {
     gap: 20px;
+    max-width: var(--size-content-max);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-page[data-width='form'] {
+    max-width: 840px;
   }
 
   .admin-layout:not(.admin-shared-directory) .page-header {
@@ -258,6 +267,11 @@
 
   :root:has(.admin-layout:not(.admin-shared-directory)) :is(.sp-search, .search-field) input:focus-visible {
     outline: 0;
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) :is(.workspace-content, .sp-dialog-body, .sidebar-nav) {
+    scrollbar-color: var(--color-border-control) var(--color-canvas);
+    scrollbar-width: thin;
   }
 
   :root:has(.admin-layout:not(.admin-shared-directory)) .sp-dialog::backdrop {

@@ -398,6 +398,11 @@
     --color-success-soft: #141414;
     --color-warning-soft: #141414;
     --color-danger-soft: #171111;
+    --tl-thinking: #a1a1a1;
+    --tl-read: #ccc;
+    --tl-grep: #888;
+    --tl-edit: #ededed;
+    --tl-done: #a1a1a1;
     --color-focus: #ededed;
     --focus-ring: rgb(237 237 237 / 0.3);
     --shadow-focus: 0 0 0 2px var(--color-focus);
