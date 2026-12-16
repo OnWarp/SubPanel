@@ -192,7 +192,7 @@ export function UsersDirectory({
         <div className="usr-person">
           {view === 'active' ? <Link className="usr-name" to={`/users/${encodeURIComponent(user.id)}`}>{user.username}</Link>
             : <strong className="usr-name">{user.username}</strong>}
-          <span className="usr-meta" data-internal-id={!user.email?.trim() || undefined}>{userSecondary(user)}</span>
+          <span className="usr-meta">{userSecondary(user)}</span>
           {user.expiringPlans?.map(plan => {
             const expiresAt = new Date(plan.expiresAt).toISOString()
             return <span className="usr-meta" key={plan.id}>{plan.name} · <time dateTime={expiresAt}>{formatDate(expiresAt)}</time></span>

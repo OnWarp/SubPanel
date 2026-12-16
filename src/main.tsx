@@ -1,5 +1,4 @@
 import './styles/fonts.css'
-import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/jetbrains-mono/wght.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -34,5 +33,3 @@ import './styles/pages-plans-me.css'
 import './styles/controls.css'
 import './styles/content-ui.css'
 import './styles/timeline.css'
-
-import './styles/admin-desktop.css'
