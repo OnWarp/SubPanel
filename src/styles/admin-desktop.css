@@ -168,6 +168,10 @@
     letter-spacing: 0;
   }
 
+  .admin-layout:not(.admin-shared-directory) .usr-meta[data-internal-id] {
+    display: none;
+  }
+
   .admin-layout:not(.admin-shared-directory) .batch-toolbar {
     border-color: var(--color-border);
     background: var(--color-surface-subtle);
