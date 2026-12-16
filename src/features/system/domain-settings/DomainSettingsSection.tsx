@@ -47,7 +47,7 @@ import {
   withKind,
 } from './utils'
 
-export function DomainSettingsSection({ showPlatforms = true }: { showPlatforms?: boolean }) {
+export function DomainSettingsSection({ showPlatforms = true, hideTitle = false }: { showPlatforms?: boolean; hideTitle?: boolean }) {
   const { search, pathname } = useLocation()
   const kind: DomainKind = new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel'
   const [domainQuery, setDomainQuery] = useState('')
@@ -335,7 +335,7 @@ export function DomainSettingsSection({ showPlatforms = true }: { showPlatforms?
   }
 
   return (
-    <Section title="域名管理">
+    <Section title={hideTitle ? undefined : '域名管理'}>
       {feedback ? <InlineMessage tone={feedback.tone}>{feedback.text}</InlineMessage> : null}
       {domains ? (
         <FormGroup id="sys-domain-restriction-title" title="访问限制">

@@ -2,14 +2,14 @@ import { useId, type ReactNode } from 'react'
 import { SectionHeading } from './DataHeader'
 
 export function Section({ title, actions, children }: {
-  title: string
+  title?: string
   actions?: ReactNode
   children: ReactNode
 }) {
   const id = useId()
   return (
-    <section className="content-section" aria-labelledby={id}>
-      <SectionHeading id={id} title={title} actions={actions} />
+    <section className="content-section" aria-labelledby={title ? id : undefined}>
+      {title || actions ? <SectionHeading id={title ? id : undefined} title={title} actions={actions} /> : null}
       {children}
     </section>
   )

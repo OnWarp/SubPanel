@@ -222,8 +222,8 @@
   --weight-page-title: var(--weight-heading);
   --font-page-body: var(--font-body);
   --font-page-meta: var(--font-sm);
-  --space-page-inline: clamp(var(--space-5), 3vw, var(--space-6));
-  --space-page-module: var(--space-5);
+  --space-page-inline: clamp(var(--space-4), 2.5vw, var(--space-5));
+  --space-page-module: var(--space-4);
   --size-control: 34px;
   --size-input: 38px;
   --size-table-head: 40px;

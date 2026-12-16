@@ -232,7 +232,7 @@ export function AgentAccessSection() {
       <DetailList items={connectionDetails(detail)} />
       <RowActions actions={actions(detail).slice(1)} />
     </Section> : <>
-      <Section title="MCP">
+      <Section>
         <Switch label="启用 MCP" checked={state?.enabled ?? false} disabled={busy || !state}
           onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} />
         <p>服务地址 <code>{state?.address ?? '等待配置'}</code></p>

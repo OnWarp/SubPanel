@@ -6,7 +6,7 @@ import { Section } from './Section'
 import './settings-action-bar.css'
 
 export function SettingsSection({ title, error, status, onRetry, children }: {
-  title: string
+  title?: string
   error?: string
   status?: string
   onRetry?: () => void

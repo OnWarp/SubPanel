@@ -114,7 +114,7 @@ function useApiData<T>(path: string, deps: unknown[] = []) {
   return { data, error, reload: () => setAttempt(value => value + 1) }
 }
 
-function PoliciesTab() {
+function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
   const { data, error, reload } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [saving, setSaving] = useState('')
   const toast = useToast()
@@ -139,7 +139,7 @@ function PoliciesTab() {
     }
   }
 
-  return <Section title="通知策略矩阵" >
+  return <Section title={showTitle ? '通知策略矩阵' : undefined}>
     <p className="sys-hint">必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务</p>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
@@ -252,7 +252,7 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
   </>
 }
 
-function ChannelsTab() {
+function ChannelsTab({ showTitle = true }: { showTitle?: boolean }) {
   const { data, error, reload } = useApiData<{ channels: ChannelRow[] }>(`${root}/channels`)
   const [testTo, setTestTo] = useState<Record<string, string>>({})
   const [testing, setTesting] = useState('')
@@ -291,7 +291,7 @@ function ChannelsTab() {
     }
   }
 
-  return <Section title="通知渠道">
+  return <Section title={showTitle ? '通知渠道' : undefined}>
     <p className="sys-hint">新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置</p>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
@@ -323,7 +323,7 @@ function ChannelsTab() {
   </Section>
 }
 
-function TemplatesTab() {
+function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   const { data: eventsData, error: eventsError, reload: reloadEvents } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [eventId, setEventId] = useState('')
   const [slot, setSlot] = useState<{ channelId: string; locale: string }>({ channelId: '*', locale: 'zh-CN' })
@@ -419,7 +419,7 @@ function TemplatesTab() {
   }
 
   return <>
-    <Section title="通知模板" actions={
+    <Section title={showTitle ? '通知模板' : undefined} actions={
       selected && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : undefined
     }>
       <p className="sys-hint">每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本</p>
@@ -496,7 +496,7 @@ function TemplatesTab() {
   </>
 }
 
-function DeliveriesTab() {
+function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [channelId, setChannelId] = useState('')
@@ -522,7 +522,7 @@ function DeliveriesTab() {
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
-  return <Section title="投递记录" actions={<Button variant="ghost" onClick={reload}>刷新</Button>}>
+  return <Section title={showTitle ? '投递记录' : undefined} actions={<Button variant="ghost" onClick={reload}>刷新</Button>}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载投递记录" /> : null}
     {data ? (
@@ -654,10 +654,10 @@ export function NotificationCenterPage() {
     <SettingsPage title="通知中心" width="list" className="notification-center-page">
       {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
       <div className="content-stack">
-        {tab === 'policies' ? <PoliciesTab /> : null}
-        {tab === 'channels' ? <ChannelsTab /> : null}
-        {tab === 'templates' ? <TemplatesTab /> : null}
-        {tab === 'deliveries' ? <DeliveriesTab /> : null}
+        {tab === 'policies' ? <PoliciesTab showTitle={false} /> : null}
+        {tab === 'channels' ? <ChannelsTab showTitle={false} /> : null}
+        {tab === 'templates' ? <TemplatesTab showTitle={false} /> : null}
+        {tab === 'deliveries' ? <DeliveriesTab showTitle={false} /> : null}
         {tab === 'advanced' ? <AdvancedTab /> : null}
       </div>
     </SettingsPage>

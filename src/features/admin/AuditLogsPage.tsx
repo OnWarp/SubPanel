@@ -52,7 +52,7 @@ export function AuditLogsPage() {
 
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <ListPage title="审计日志" className="system-settings-page" navigation={settingsNav && <SettingsTabs {...settingsNav} />}>
+    <ListPage title="审计日志" className="system-settings-page" header={{ hideTitle: true }} navigation={settingsNav && <SettingsTabs {...settingsNav} />}>
       <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>

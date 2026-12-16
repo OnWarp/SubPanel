@@ -293,7 +293,7 @@ export function UserSettingsSection() {
   }
 
   if (!snapshot) {
-    return <SettingsSection title="用户端设置" error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}>
+    return <SettingsSection error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}>
       <p className="user-settings-meta">五分区设置从统一读层加载</p>
     </SettingsSection>
   }
@@ -336,7 +336,7 @@ export function UserSettingsSection() {
       </SettingsActionBar>
     </section> : null}
     {userSettingsSections.map(section => <div key={section.id} id={section.anchor} className="user-settings-partition">
-      <SettingsSection title={section.label}>
+      <SettingsSection>
         {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
         {groups.map(group => {
           const definitions = userSettingDefinitions.filter(definition => definition.section === section.id && definition.group === group && !editorKeys.has(definition.key))

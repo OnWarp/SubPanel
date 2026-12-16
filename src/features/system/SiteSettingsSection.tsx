@@ -220,10 +220,11 @@ export function SiteSettingsSection() {
   const errorFor = (field: string) => fieldError?.field === field ? fieldError.message : undefined
 
   return <>
-    <DetailTabs label="站点设置" tabs={tabLinks} activeTo={tabLinks[tabs.indexOf(active)].to} />
-    {active.id === 'domains' ? <DomainSettingsSection showPlatforms={false} /> : <Section title={active.label} actions={
-      saved ? <span className="sys-hint">版本 {saved.version}</span> : undefined
-    }>
+    <div className="site-settings-tab-row">
+      <DetailTabs label="站点设置" tabs={tabLinks} activeTo={tabLinks[tabs.indexOf(active)].to} />
+      {saved ? <span className="sys-hint">版本 {saved.version}</span> : null}
+    </div>
+    {active.id === 'domains' ? <DomainSettingsSection showPlatforms={false} hideTitle /> : <Section>
       {error && <ErrorState message={error} onRetry={!draft ? () => { void load() } : undefined} />}
       {conflict && <Button onClick={() => { void load(saved ?? undefined) }}>载入最新版本并保留草稿</Button>}
       {!draft && !error && <LoadingState label="正在加载站点设置" />}

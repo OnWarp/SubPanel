@@ -28,7 +28,7 @@
 .content-page {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: var(--space-3);
   width: 100%;
   max-width: var(--size-content-max);
   min-width: 0;
@@ -47,7 +47,7 @@
   flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-2);
 }
 
 .content-page .page-header-leading { flex-basis: 100%; }
@@ -62,15 +62,19 @@
 
 .content-section {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-5);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
-.content-page .section-heading { flex-wrap: wrap; gap: 12px; }
+.content-page .section-heading { flex-wrap: wrap; gap: var(--space-2); }
+.content-page .content-section > .section-heading {
+  min-height: 0;
+  padding: 0 0 var(--space-2);
+}
 :is(.content-page, .content-dialog) :is(.section-heading h2, .sp-form-group-title) {
   color: var(--content-text-primary);
   font-size: var(--font-heading);
@@ -81,13 +85,14 @@
 
 .content-page .section-tabs[data-variant] {
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 4px 14px;
   margin: 0;
   overflow: visible;
   border-color: var(--content-border);
 }
 
 .content-page .section-tabs[data-variant] a {
+  padding-block: 6px;
   border-bottom: 2px solid transparent;
   color: var(--content-text-secondary);
   font-size: var(--font-tab);
@@ -145,7 +150,7 @@
 .content-page .sp-table-pagination { background: var(--content-surface); border-color: var(--content-border); }
 .content-page .sp-table-summary { color: var(--content-text-secondary); }
 .content-page .usr-directory,
-.content-page .content-stack { display: grid; gap: 12px; align-content: start; }
+.content-page .content-stack { display: grid; gap: var(--space-2); align-content: start; }
 .content-page.kb-admin-page > .content-stack { gap: inherit; }
 .content-page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .content-page .content-danger-zone {
@@ -209,6 +214,8 @@
 }
 
 @media (width < 768px) {
+  .content-section { padding: var(--space-3); }
+
   .content-page .sp-table-wrap:not(.sp-table-flat) {
     overflow: visible;
     border: 0;
@@ -266,7 +273,7 @@
 }
 
 .admin-layout .workspace-content:has(.content-page) {
-  padding-top: clamp(20px, 3vw, 36px);
+  padding-top: var(--space-3);
 }
 
 .admin-layout .content-page .page-header {
@@ -313,7 +320,7 @@
 .admin-layout .content-page > .section-tabs[data-variant='settings'] a {
   border: 0;
   border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
+  padding: 6px 10px;
 }
 
 .admin-layout .content-page > .section-tabs[data-variant='settings'] a[aria-current] {
@@ -360,7 +367,7 @@
     grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
     align-items: center;
     max-width: none;
-    padding-block: var(--space-2);
+    padding-block: var(--space-1);
     border-bottom: 1px solid var(--color-border);
   }
 

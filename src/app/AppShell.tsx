@@ -5,6 +5,7 @@ import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
+import { AdminWorkspaceTitle } from '../ui/page-header-slots'
 import { SectionTabs } from '../ui/SectionTabs'
 import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
@@ -258,6 +259,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
       )}
       <MobileBarContext value={mobileBar}>
+        <AdminWorkspaceTitle value={isAdmin && !isMobile ? adminDomain?.label ?? '账户' : null}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
           mainRef={isAdmin ? main : undefined}
@@ -283,6 +285,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
         </PageFrame>
+        </AdminWorkspaceTitle>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
           <>

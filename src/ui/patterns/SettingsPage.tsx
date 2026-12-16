@@ -22,7 +22,7 @@ export function SettingsPage({ title, leading, children, width = 'form', classNa
 // Non-form sections (e.g. user navigation) pass title/error/status/onRetry/children
 // only and render their own SettingsActionBar rows inside.
 export function SettingsSection({ title, error, status, onRetry, onSubmit, feedback, actions, children }: {
-  title: string
+  title?: string
   error?: string
   status?: string
   onRetry?: () => void

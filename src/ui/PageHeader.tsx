@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { PageHeaderSlots } from './page-header-slots'
+import { AdminWorkspaceTitle, PageHeaderSlots } from './page-header-slots'
 
 type PageHeaderProps = {
   title: string
@@ -11,18 +11,24 @@ type PageHeaderProps = {
   description?: ReactNode
   showDescription?: boolean
   placement?: 'workspace' | 'inline'
+  hideTitle?: boolean
 }
 
-export function PageHeader({ title, id, actions, leading, status, description, showDescription = false, placement = 'workspace' }: PageHeaderProps) {
+export function PageHeader({ title, id, actions, leading, status, description, showDescription = false, placement = 'workspace', hideTitle = false }: PageHeaderProps) {
   const slots = useContext(PageHeaderSlots)
-  const heading = (
-    <div className="topbar-page-title">
-      <h1 id={id}>{title}</h1>
-      {status}
-      {showDescription && description ? <p>{description}</p> : null}
-    </div>
-  )
+  const workspaceTitle = useContext(AdminWorkspaceTitle)
+  const duplicateTitle = hideTitle || (workspaceTitle !== null && workspaceTitle === title)
+  const heading = duplicateTitle
+    ? (status || (showDescription && description) ? <div className="topbar-page-title">{status}{showDescription && description ? <p>{description}</p> : null}</div> : null)
+    : (
+      <div className="topbar-page-title">
+        <h1 id={id}>{title}</h1>
+        {status}
+        {showDescription && description ? <p>{description}</p> : null}
+      </div>
+    )
   if (placement === 'inline' || !slots) {
+    if (!leading && !heading && !actions) return null
     return (
       <header className="page-header">
         {leading && <div className="page-header-leading">{leading}</div>}
