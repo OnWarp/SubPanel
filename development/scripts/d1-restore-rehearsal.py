@@ -46,12 +46,34 @@ def seed_fixture(path):
         return "\n".join(db.iterdump()), counts(db)
 
 
+def restore_order(source):
+    """Wrangler places some INSTEAD OF triggers before the views they use."""
+    statements = []
+    triggers = []
+    pending = ""
+    for line in source.splitlines(keepends=True):
+        if not pending and (not line.strip() or line.lstrip().startswith("--")):
+            continue
+        pending += line
+        if not sqlite3.complete_statement(pending):
+            continue
+        if pending.lstrip().upper().startswith("CREATE TRIGGER "):
+            triggers.append(pending)
+        else:
+            statements.append(pending)
+        pending = ""
+    if pending.strip():
+        raise ValueError("Incomplete SQL statement at end of backup")
+    return "\n".join(statements + triggers)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sql", type=Path)
     mode.add_argument("--make-fixture", type=Path, metavar="DIRECTORY")
     parser.add_argument("--output", type=Path, required=True, help="New isolated SQLite file")
+    parser.add_argument("--ordered-sql", type=Path, help="Write verified restore SQL to a new file")
     parser.add_argument("--expected-counts", type=Path, help="JSON with tables and key row counts")
     args = parser.parse_args()
     os.umask(0o077)
@@ -72,8 +94,9 @@ def main():
     if backup.digest(source) != expected_digest:
         raise ValueError("Backup checksum mismatch")
     start = time.perf_counter()
+    sql = restore_order(source.read_text())
     with sqlite3.connect(args.output) as target:
-        target.executescript(source.read_text())
+        target.executescript(sql)
         if target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("SQLite integrity check failed")
         if target.execute("PRAGMA foreign_key_check").fetchone() is not None:
@@ -81,6 +104,10 @@ def main():
         actual = counts(target)
     if expected is not None and actual != expected:
         raise ValueError("Restored counts differ from source")
+    if args.ordered_sql:
+        with args.ordered_sql.open("x") as ordered:
+            ordered.write(sql)
+        backup.write_checksum(args.ordered_sql)
     print(json.dumps({**actual, "counts_match": actual == expected, "sha256": expected_digest,
                       "integrity": "ok", "foreign_keys": "ok", "seconds": round(time.perf_counter() - start, 3)}))
 
