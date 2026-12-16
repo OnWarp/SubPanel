@@ -1,6 +1,6 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchRemoteTextWithMetadata, RemoteFetchError } from '../../../worker/catalog/remote.js'
+import { fetchRemoteTextWithMetadata } from '../../../worker/catalog/remote.js'
 import {
   createProxyEgressFetcher, isProxyEgressNode, resolveUserEgressNode, type EgressConnect, type EgressSocket,
 } from '../../../worker/catalog/proxy-egress.js'
@@ -333,26 +333,33 @@ describe('user access node resolution', () => {
 })
 
 describe('remote fetch through proxy egress', () => {
-  it('fetches http targets through the proxy and revalidates every redirect hop', async () => {
-    const connects: FakeSocket[] = []
-    const connect: EgressConnect = () => {
-      const fake = fakeSocket((data, api) => {
-        const text = new TextDecoder().decode(data)
-        if (!text.includes('\r\n\r\n')) return
-        if (text.includes('/feed')) {
-          api.enqueue(new TextEncoder().encode('HTTP/1.1 302 Found\r\nLocation: http://proxy-target.example/next\r\nContent-Length: 0\r\n\r\n'))
-        } else {
-          api.enqueue(httpHead('second hop'))
-        }
-      })
-      connects.push(fake)
-      return fake.socket
+  it.each(['gateway', 'proxy'] as const)('uses the same HTTPS and origin policy for %s', async mode => {
+    const ok = `https://${targetHost}`
+    const transport = vi.fn(async () => new Response('allowed'))
+    const policy = { origins: new Set([ok]), [mode]: { fetch: transport } as unknown as Fetcher }
+    const get = (url: string) => fetchRemoteTextWithMetadata({ url, headers: {} }, fetch,
+      undefined, undefined, undefined, policy)
+    for (const [url, code] of [
+      ['https://10.0.0.1/feed', 'REMOTE_TARGET_BLOCKED'],
+      ['https://169.254.169.254/feed', 'REMOTE_TARGET_BLOCKED'],
+      ['https://[::1]/feed', 'REMOTE_TARGET_BLOCKED'],
+      [`http://${targetHost}/feed`, 'REMOTE_URL_INVALID'],
+      [`https://user:pass@${targetHost}/feed`, 'REMOTE_URL_INVALID'],
+      ['https://outside.example/feed', 'REMOTE_FETCH_FAILED'],
+    ]) {
+      await expect(get(url)).rejects.toMatchObject({ code })
     }
-    const proxy = createProxyEgressFetcher(proxyNode(), { fetcher: publicDns, connect })
-    const egress = { origins: new Set<string>(), proxy, allowHttp: true }
-    const result = await fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined, egress)
-    expect(result).toMatchObject({ notModified: false, text: 'second hop' })
-    expect(connects).toHaveLength(2)
+    expect(transport).not.toHaveBeenCalled()
+    await expect(get(ok)).resolves.toMatchObject({ text: 'allowed' })
+    for (const [location, code] of [
+      ['https://169.254.169.254/', 'REMOTE_TARGET_BLOCKED'],
+      ['https://outside.example/', 'REMOTE_FETCH_FAILED'],
+      [`http://${targetHost}/feed`, 'REMOTE_URL_INVALID'],
+    ]) {
+      transport.mockResolvedValueOnce(Response.redirect(location))
+      await expect(get(ok)).rejects.toMatchObject({ code })
+    }
+    expect(transport).toHaveBeenCalledTimes(4)
   })
 
   it('revalidates https redirect hops with a fresh tunnel and TLS upgrade per hop', async () => {
@@ -381,33 +388,20 @@ describe('remote fetch through proxy egress', () => {
       }).socket
     }).socket
     const proxy = createProxyEgressFetcher(proxyNode({ protocol: 'socks5' }), { fetcher: dns, connect })
-    const egress = { origins: new Set<string>(), proxy, allowHttp: true }
+    const egress = { origins: new Set([`https://${targetHost}`, `https://${secondHost}`]), proxy }
     const result = await fetchRemoteTextWithMetadata({ url: `https://${targetHost}/feed`, headers: {} }, fetch, undefined, undefined, undefined, egress)
     expect(result).toMatchObject({ notModified: false, text: 'second hop' })
     // Every hop gets its own tunnel and its own hostname-validated TLS.
     expect(upgradedHostnames).toEqual([targetHost, secondHost])
   })
 
-  it('blocks redirect hops to reserved targets, non-http(s) schemes and enforces the redirect cap', async () => {
-    const redirectTo = (location: string) => createProxyEgressFetcher(proxyNode(), {
-      fetcher: publicDns,
-      connect: () => fakeSocket((data, api) => {
-        if (new TextDecoder().decode(data).includes('\r\n\r\n')) {
-          api.enqueue(new TextEncoder().encode(`HTTP/1.1 302 Found\r\nLocation: ${location}\r\nContent-Length: 0\r\n\r\n`))
-        }
-      }).socket,
-    })
-    const egressFor = (proxy: Fetcher) => ({ origins: new Set<string>(), proxy, allowHttp: true })
-    await expect(fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined,
-      egressFor(redirectTo('http://127.0.0.1/x')))).rejects.toMatchObject({ code: 'REMOTE_TARGET_BLOCKED' })
-    await expect(fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined,
-      egressFor(redirectTo('ftp://proxy-target.example/x')))).rejects.toMatchObject({ code: 'REMOTE_URL_INVALID' })
-    await expect(fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined,
-      egressFor(redirectTo('http://proxy-target.example/loop')))).rejects.toMatchObject({ code: 'REMOTE_TOO_MANY_REDIRECTS' })
-    // Proxy failures surface as fail-closed HTTP errors, never as open egress.
-    await expect(fetchRemoteTextWithMetadata({ url: target, headers: {} }, fetch, undefined, undefined, undefined,
-      egressFor(createProxyEgressFetcher(proxyNode(), { fetcher: publicDns, connect: () => { throw new Error('no socket') } }))))
-      .rejects.toBeInstanceOf(RemoteFetchError)
+  it('bounds redirects through the selected egress', async () => {
+    const url = `https://${targetHost}/feed`
+    const transport = vi.fn(async () => Response.redirect(url))
+    const proxy = { fetch: transport } as unknown as Fetcher
+    await expect(fetchRemoteTextWithMetadata({ url, headers: {} }, fetch, undefined, undefined, undefined,
+      { origins: new Set([new URL(url).origin]), proxy })).rejects.toMatchObject({ code: 'REMOTE_TOO_MANY_REDIRECTS' })
+    expect(transport).toHaveBeenCalledTimes(4)
   })
 })
 

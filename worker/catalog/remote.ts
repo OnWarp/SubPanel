@@ -226,26 +226,17 @@ export async function fetchRemoteTextWithMetadata(
   timeoutMs = REMOTE_TIMEOUT_MS,
   cancellation?: AbortSignal,
   limits = { maxBytes: MAX_REMOTE_BYTES, maxRedirects: MAX_REDIRECTS },
-  egress?: { origins: Set<string>; gateway?: Fetcher; proxy?: Fetcher; allowHttp?: boolean },
+  egress?: { origins: Set<string>; gateway?: Fetcher; proxy?: Fetcher },
 ): Promise<RemoteTextResult> {
-  let current = validateRemoteUrl(encryptedSafeRequest.url, { allowHttp: egress?.allowHttp === true })
+  let current = validateRemoteUrl(encryptedSafeRequest.url)
   let headers = validateRemoteHeaders(encryptedSafeRequest.headers)
   const deadline = AbortSignal.timeout(timeoutMs)
   const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline
 
   for (let redirects = 0; ; redirects += 1) {
-    if (egress) {
-      if (egress.proxy) {
-        // Proxy egress: the origin allowlist does not apply (the target still comes
-        // from an admin-configured source), but only http/https targets are allowed.
-        if (current.protocol !== 'https:' && !(egress.allowHttp === true && current.protocol === 'http:')) {
-          console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
-          fail('REMOTE_FETCH_FAILED')
-        }
-      } else if (!egress.gateway || current.protocol !== 'https:' || !egress.origins.has(current.origin)) {
-        console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
-        fail('REMOTE_FETCH_FAILED')
-      }
+    if (egress && (!(egress.gateway || egress.proxy) || !egress.origins.has(current.origin))) {
+      console.warn(JSON.stringify({ event: 'remote_fetch_blocked', reason: 'egress_policy' }))
+      fail('REMOTE_FETCH_FAILED')
     }
     let response: Response
     try {
@@ -275,7 +266,7 @@ export async function fetchRemoteTextWithMetadata(
         fail('REMOTE_REDIRECT_INVALID')
       }
       const previousOrigin = current.origin
-      current = validateRemoteUrl(target, { allowHttp: egress?.allowHttp === true })
+      current = validateRemoteUrl(target)
       if (current.origin !== previousOrigin) headers = {}
       continue
     }

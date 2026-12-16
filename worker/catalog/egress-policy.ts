@@ -4,6 +4,10 @@ import { fetchRemoteTextWithMetadata } from './remote.js'
 
 type FetchOptions = Parameters<typeof fetchRemoteTextWithMetadata>
 
+export function remoteFetchOrigins(): Set<string> {
+  return new Set(workerEnv.REMOTE_FETCH_ORIGINS?.split(',').map(origin => origin.trim()) ?? [])
+}
+
 export function fetchRemoteTextWithPolicy(
   request: FetchOptions[0],
   fetcher = fetch,
@@ -19,7 +23,7 @@ export function fetchRemoteTextWithPolicy(
     || (workerEnv.REQUIRE_WORKER_SECRETS as string | undefined) === 'true'
   const egress = fetcher === fetch && enforced
     ? {
-        origins: new Set(workerEnv.REMOTE_FETCH_ORIGINS?.split(',').map(origin => origin.trim()) ?? []),
+        origins: remoteFetchOrigins(),
         // The former REMOTE_FETCH_GATEWAY service binding is merged in-process;
         // per-hop DoH validation and fail-closed behavior are unchanged.
         gateway: createGatewayFetcher(fetcher),
