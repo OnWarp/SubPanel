@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import planSql from '../../../migrations/0031_plan_schema.sql?raw'
 import refreshSql from '../../../migrations/0046_catalog_refresh_jobs.sql?raw'
-import { splitSqlStatements } from './d1.js'
+import { emptyDatabase, splitSqlStatements } from './d1.js'
 import { app } from '../../../worker/app.js'
 import { readCronTasks, trackCronTask, CRON_PERIOD_MS, CRON_STALE_MS } from '../../../worker/operations/cron-task-status.js'
 import { checkReadinessAlert } from '../../../worker/operations/readiness-alerts.js'
@@ -11,8 +12,9 @@ import { enableD1Modules, TEST_ORIGIN } from './helpers.js'
 const now = Date.parse('2026-07-25T00:00:00Z')
 
 beforeEach(async () => {
+  await emptyDatabase()
   await enableD1Modules()
-  await env.DB.batch(splitSqlStatements(refreshSql).map(sql => env.DB.prepare(sql)))
+  await env.DB.batch([...splitSqlStatements(planSql), ...splitSqlStatements(refreshSql)].map(sql => env.DB.prepare(sql)))
 })
 
 describe('Task status and readiness', () => {

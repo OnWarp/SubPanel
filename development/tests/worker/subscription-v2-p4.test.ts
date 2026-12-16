@@ -104,5 +104,8 @@ it('keeps Cron and its error state available only to administrators', async () =
   const cookie = await login()
   const result = await exports.default.fetch(path, withCookie(cookie))
   expect(result.status).toBe(200)
-  expect(await result.json()).toEqual({ ok: true, cron: null })
+  expect(await result.json()).toMatchObject({
+    ok: true, cron: null,
+    tasks: expect.arrayContaining([expect.objectContaining({ task: 'source_refresh', status: 'unknown', missed: null })]),
+  })
 })

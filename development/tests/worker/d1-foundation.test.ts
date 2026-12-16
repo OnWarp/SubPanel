@@ -147,6 +147,8 @@ describe('D1 migrations', () => {
       '0067_catalog_source_egress.sql',
       '0068_session_revocations.sql',
       '0070_retention_indexes.sql',
+      '0072_cron_task_status.sql',
+      '0073_readiness_alert_state.sql',
     ])
 
     await applyMigrations(env.DB)

@@ -15,12 +15,8 @@ import type { AppDatabase } from '../db/db.js'
 //
 // Deletes run in bounded batches (1000 rows per statement, at most 10
 // statements per call) so a single sweep cannot blow the D1 statement budget.
-// The cleanup never depends on a new cron trigger: it is invoked from the
-// existing scheduled handler (runCron). Production wrangler config currently
-// ships no cron trigger, so in production this sweep only executes when the
-// deployed scheduled handler runs (ops-configured schedule or manual
-// invocation of the scheduled entrypoint); until then expired rows simply
-// accumulate, which is the pre-N08 boundary.
+// The scheduled Worker tracks this sweep as its own task. Deploying the
+// schedule requires a free account-level Cron Trigger slot.
 
 export const EMAIL_VERIFICATION_RETENTION_MS = 24 * 60 * 60 * 1_000
 const BATCH_LIMIT = 1000
