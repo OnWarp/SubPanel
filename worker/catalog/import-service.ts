@@ -21,6 +21,7 @@ import {
   getOrCreateCryptoMaterial,
   readCryptoMaterial,
 } from '../platform/crypto.js'
+import { liveSourceNodeCount, observeSourceSync } from './source-freshness.js'
 import { importWithFormat } from '../import/detect.js'
 import { fingerprintNode } from '../import/fingerprint.js'
 import type { ImportResult, ParsedNode } from '../import/model.js'
@@ -839,6 +840,7 @@ export async function refreshSource(
         if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
         await writeCatalog(env, replaceSource(snapshot, source), now)
         await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code }, options)
+        await observeSourceSync(env, { source, outcome: 'failure', now }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
         return { success: false, source: summarizeSource(source, url), ...(options.refreshJobId && { errorCode: code }) }
       }
     }
@@ -858,6 +860,7 @@ export async function refreshSource(
         durationMs: prepared.durationMs,
       },
     }
+    const previousLiveNodes = liveSourceNodeCount(snapshot.nodes, current.id)
     const next = await applyImport(replaceSource(snapshot, source), current.id, parsed.nodes, now)
     await checkCancelled()
     if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
@@ -874,7 +877,15 @@ export async function refreshSource(
       }
     }
     await recordRun(env, sourceId, prepared.startedAt, 'success', { ...prepared.diff, ...changes, format: prepared.format, ...source.sync }, options)
-    return { success: true, source: summarizeSource(sourceById(saved, current.id), url), ...(changes && { changes }) }
+    const savedSource = sourceById(saved, current.id)
+    await observeSourceSync(env, {
+      source: savedSource,
+      outcome: 'success',
+      now,
+      previousLiveNodes,
+      nextLiveNodes: liveSourceNodeCount(saved.nodes, current.id),
+    }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
+    return { success: true, source: summarizeSource(savedSource, url), ...(changes && { changes }) }
   })
 }
 

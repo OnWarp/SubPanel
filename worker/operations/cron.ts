@@ -2,6 +2,7 @@ import { cleanActivity } from '../activity/events.js'
 import { cleanRetentionRecords } from './retention.js'
 import { z } from 'zod'
 import { refreshSource } from '../catalog/import-service.js'
+import { evaluateSourceStaleness } from '../catalog/source-freshness.js'
 import { readCatalog } from '../catalog/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { sourceIdSchema, type Source } from '../catalog/schema.js'
@@ -67,6 +68,7 @@ export async function runCron(env: DataEnv, options: CronRunOptions = {}): Promi
     await cleanRetentionRecords(env.DB, Date.parse(now))
       .catch(() => console.warn(JSON.stringify({ event: 'retention_cleanup_failed' })))
     const catalog = await readCatalog(env)
+    await evaluateSourceStaleness(env, catalog.sources, now).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_eval_failed' })))
     const selected = selectDueSource(catalog.sources, now)
     if (!selected) {
       return writeCronStatus(kv, {

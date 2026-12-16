@@ -160,6 +160,25 @@ const definitions: NotificationEventDefinition[] = [
     defaultTemplate: 'tpl_mail_broadcast_main_zh_v1',
     supportedChannels: ['email', 'telegram'],
   }),
+  // Source freshness (P0-2). The producer is catalog/source-freshness.ts.
+  // Business + required policy (inserted on first alert, not a migration) so
+  // an enabled Telegram channel delivers without a per-admin opt-in.
+  registerNotificationEvent({
+    id: 'source.freshness',
+    category: 'catalog',
+    title: '来源新鲜度',
+    audience: 'admin',
+    kind: 'business',
+    payloadSchema: z.strictObject({
+      sourceId: z.string().regex(/^src_[1-9]\d*$/u),
+      sourceName: z.string().min(1).max(128),
+      problem: z.string().min(1).max(40),
+      detail: z.string().min(1).max(500),
+    }),
+    variables: ['time', 'sourceId', 'sourceName', 'problem', 'detail'],
+    defaultTemplate: 'tpl_source_freshness_main_zh_v1',
+    supportedChannels: ['inapp', 'email', 'telegram'],
+  }),
 ]
 
 export const registeredNotificationEvents = definitions

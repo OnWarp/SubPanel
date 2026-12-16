@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { seedRegisterVerification } from './verification-fixture'
 
 // P2: the unified notification center admin page (five tabs) and the user
 // notification preference page, both against the local Worker.
@@ -110,9 +111,10 @@ test('user notification preferences show bindings, the allowed matrix, language 
     })
   await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
   const invite = await (await adminApi('/invites', {})).json() as { invite: { code: string } }
+  const code = await seedRegisterVerification(userEmail)
   const registered = await page.request.post('/api/register', {
     headers,
-    data: { username: 'member', password: userPassword, email: userEmail, inviteCode: invite.invite.code },
+    data: { username: 'member', password: userPassword, email: userEmail, inviteCode: invite.invite.code, code },
   })
   expect(registered.ok()).toBe(true)
   // Registration signs the member in; land on the preference page directly.
@@ -175,9 +177,10 @@ test('telegram channel: admin config form, bind-link flow through the webhook an
   // Register a member and open the preference page.
   await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
   const invite = await (await adminApi('/invites', {})).json() as { invite: { code: string } }
+  const code = await seedRegisterVerification('tgmember@example.com')
   const registered = await page.request.post('/api/register', {
     headers,
-    data: { username: 'tgmember', password: userPassword, email: 'tgmember@example.com', inviteCode: invite.invite.code },
+    data: { username: 'tgmember', password: userPassword, email: 'tgmember@example.com', inviteCode: invite.invite.code, code },
   })
   expect(registered.ok()).toBe(true)
   await page.goto('/me/notifications')

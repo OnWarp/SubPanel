@@ -409,6 +409,25 @@ describe('invitation codes', () => {
     expect(await countRows('invite_code_redemptions')).toBe(1)
   })
 
+  it('generates an invite, registers with the captured email code, and the new account can log in', async () => {
+    await setupAdmin()
+    const adminCookie = await login()
+    await putRegistrationMode(env.DB, 'invite')
+    const createdResponse = await adminInvitations(adminCookie, { type: 'batch', count: 1 })
+    expect(createdResponse.status).toBe(201)
+    const created = await createdResponse.json() as { invitations: Array<{ code: string }> }
+    const inviteCode = created.invitations[0].code
+    const registered = await invitedRegister('invitee', 'invitee@example.com', inviteCode)
+    expect(registered.status).toBe(201)
+    expect(sentCodes.some((entry) => entry.to === 'invitee@example.com' && entry.code.length === 6)).toBe(true)
+    const session = await login('invitee', PASSWORD)
+    const me = await fetchApi('/api/account', withCookie(session))
+    expect(me.status).toBe(200)
+    await expect(me.json()).resolves.toMatchObject({ user: { username: 'invitee', role: 'user' } })
+    const reused = await invitedRegister('invitee2', 'invitee2@example.com', inviteCode)
+    expect(reused.status).toBe(409)
+  })
+
   it('disables a code through DELETE and rejects an expired code', async () => {
     await setupAdmin()
     const adminCookie = await login()

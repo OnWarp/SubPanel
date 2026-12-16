@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { parse as parseYaml } from 'yaml'
+import { seedRegisterVerification } from './verification-fixture'
 
 const adminPassword = 'correct horse battery staple'
 const memberPassword = 'phase4 member password'
@@ -103,7 +105,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
 
     await step('permissions-admin', '管理员可进入管理页', ['login'], async () => {
       await page.goto('/users')
-      await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
       await page.goto('/delivery/templates')
       await expect(page).toHaveURL(/\/plans$/)
       await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
@@ -226,11 +228,11 @@ test('real local API covers authorization, redemption, delivery and shell checks
     })
 
     await step('copy', '复制聚合订阅链接', ['bind'], async () => {
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
       await page.getByRole('button', { name: '复制链接', exact: true }).click()
       state.link = await readLinkDialog(page)
       expect(new URL(state.link).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
-      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, hasAlpha: true, hasBeta: false })
+      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, proxyCount: 1, hasAlpha: true, hasBeta: false })
     })
 
     await step('update', '修改套餐实例到期时间为永久', ['bind'], async () => {
@@ -269,7 +271,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await openSubscription(page, memberName)
       const summary = await readJson(page, `/api/admin/users/${state.userId}/subscription/summary`)
       expect(summary.nodes.map((node: { name: string }) => node.name).sort()).toEqual(['Alpha', 'Beta'])
-      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, hasAlpha: true, hasBeta: true })
+      expect(await fetchSubscription(page, state.link)).toEqual({ status: 200, proxyCount: 2, hasAlpha: true, hasBeta: true })
     })
 
     await step('exclusive', '创建定义后须单独分配才生成第二个实例', ['plan-update'], async () => {
@@ -314,7 +316,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       expect(new URL(state.rotated).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
       expect(state.rotated).not.toBe(state.link)
       expect((await fetchSubscription(page, state.link)).status).toBe(404)
-      expect(await fetchSubscription(page, state.rotated)).toEqual({ status: 200, hasAlpha: true, hasBeta: true })
+      expect(await fetchSubscription(page, state.rotated)).toEqual({ status: 200, proxyCount: 2, hasAlpha: true, hasBeta: true })
     })
 
     await step('revoke-expire', '撤销套餐后写入已过期实例', ['reset'], async () => {
@@ -414,12 +416,13 @@ test('real local API covers authorization, redemption, delivery and shell checks
       // PC 端不再有折叠按钮，侧栏始终全宽展开。
       await expect(page.getByRole('button', { name: '收起侧栏' })).toHaveCount(0)
       await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(0)
-      await page.locator('aside.sidebar .admin-account summary').click()
+      // This Chromium does not expose summary as a button, so the test uses its title.
+      await page.getByTitle('管理员账号菜单').click()
       await page.getByRole('group', { name: '布局' }).getByRole('button', { name: '顶部导航' }).click()
       await expect(page.locator('.admin-desktop-topbar .brand-mark')).toBeVisible()
       await expect(page.locator('aside.sidebar')).toHaveCount(0)
       await page.screenshot({ path: `${outDir}/viewports/shell-topbar-1440.png` })
-      await page.locator('.admin-desktop-topbar .admin-account summary').click()
+      await page.getByTitle('管理员账号菜单').click()
       await page.getByRole('group', { name: '布局' }).getByRole('button', { name: '侧边栏' }).click()
       await expect(page.locator('aside.sidebar')).toBeVisible()
 
@@ -546,9 +549,11 @@ async function createInvite(page: Page) {
 }
 
 async function register(page: Page, username: string, email: string, password: string, inviteCode: string) {
+  const code = await seedRegisterVerification(email)
   await page.goto('/register')
   await page.getByLabel('用户名', { exact: true }).fill(username)
   await page.getByLabel('邮箱', { exact: true }).fill(email)
+  await page.getByLabel('验证码', { exact: true }).fill(code)
   await page.getByLabel('邀请码', { exact: true }).fill(inviteCode)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByLabel('确认密码', { exact: true }).fill(password)
@@ -631,7 +636,15 @@ async function subscriptionSummary(page: Page, userId: string) {
 async function fetchSubscription(page: Page, link: string) {
   let pathname = ''
   try { pathname = new URL(link).pathname } catch { throw new Error('订阅链接无法解析') }
-  const response = await page.request.get(`${pathname}/mihomo`)
+  const response = await page.request.get(pathname, { headers: { 'user-agent': 'clash/1.18.0' } })
   const text = response.ok() ? await response.text() : ''
-  return { status: response.status(), hasAlpha: text.includes('Alpha'), hasBeta: text.includes('Beta') }
+  const parsed = text ? parseYaml(text) as { proxies?: Array<{ name?: string }> } : {}
+  const proxies = Array.isArray(parsed.proxies) ? parsed.proxies : []
+  const names = proxies.map((item) => String(item?.name ?? ''))
+  return {
+    status: response.status(),
+    proxyCount: proxies.length,
+    hasAlpha: names.some((name) => name.includes('Alpha')),
+    hasBeta: names.some((name) => name.includes('Beta')),
+  }
 }
