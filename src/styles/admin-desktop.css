@@ -166,3 +166,170 @@
     color: var(--color-text);
   }
 }
+
+@media (width >= 768px) {
+  .admin-layout:not(.admin-shared-directory) .workspace-content {
+    padding: var(--space-5) var(--space-page-inline) var(--space-7);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .workspace-content > .page-stack {
+    width: 100%;
+    max-width: var(--size-content-max);
+    margin-inline: auto;
+    padding: 0;
+    align-content: start;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .workspace-content > .page-stack > :is(.ops-card, .ops-system, .data-section, .usr-card) {
+    flex-grow: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .workspace-content > .section-tabs {
+    width: 100%;
+    max-width: var(--size-content-max);
+    margin-inline: auto;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-page {
+    gap: 20px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .page-header {
+    row-gap: 8px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) :is(.page-header-actions, .data-header-actions) {
+    flex-wrap: wrap;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-page .sp-filter-bar {
+    align-items: center;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-page .sp-filter-bar > .sp-search {
+    flex-basis: 180px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .sp-table :is(th, td) {
+    height: var(--size-table-row);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .sp-table th {
+    height: var(--size-table-head);
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .batch-toolbar {
+    border-color: var(--color-border);
+    background: var(--color-surface-subtle);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-detail-list:not([data-variant='summary']) > div {
+    padding-block: 10px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-detail-list > div:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-page > .section-tabs[data-variant='settings'] {
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .settings-action-bar {
+    margin-top: var(--space-2);
+    padding-block: var(--space-3) 0;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .content-danger-zone {
+    background: var(--color-surface);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metrics {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--space-4);
+    border: 0;
+    border-radius: 0;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric + .admin-overview-metric {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric:is(:hover, :focus-visible) {
+    background: var(--color-surface-subtle);
+    outline-offset: -2px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric-icon {
+    width: auto;
+    height: auto;
+    background: transparent;
+    color: var(--color-text-muted);
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric-arrow {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric > span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .admin-layout:not(.admin-shared-directory) .admin-overview-metric strong {
+    margin-top: var(--space-1);
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) :is(.sp-badge, .sp-status-pill) {
+    border-color: var(--color-border);
+    background: transparent;
+    color: var(--color-text-muted);
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) .sp-status-pill-success::before { color: var(--color-success); }
+  :root:has(.admin-layout:not(.admin-shared-directory)) .sp-status-pill-warning::before { color: var(--color-warning); }
+  :root:has(.admin-layout:not(.admin-shared-directory)) .sp-status-pill-danger::before { color: var(--color-danger); }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) :is(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--color-focus);
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) :is(.sp-search, .search-field):focus-within {
+    border-color: var(--color-focus);
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) :is(.sp-search, .search-field) input:focus-visible {
+    outline: 0;
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) .sp-dialog::backdrop {
+    backdrop-filter: none;
+  }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)) .sp-dialog-panel {
+    border-color: var(--color-border);
+    background: var(--color-surface);
+  }
+}
