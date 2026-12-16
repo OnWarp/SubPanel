@@ -40,7 +40,7 @@ simulated.execute("PRAGMA foreign_keys=ON")
 for label, database in [("fully migrated", local), ("simulated missing tables", simulated)]:
     for _ in range(2):
         database.executescript(repair)
-        actual = set(database.execute("SELECT type,name FROM sqlite_master"))
+        actual = set(database.execute("SELECT type,name FROM sqlite_master WHERE sql IS NOT NULL"))
         expected = {(kind, name) for kind, name, owner, _ in objects if label == "fully migrated" or owner not in retired}
         assert actual == expected
         if label == "simulated missing tables":
