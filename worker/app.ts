@@ -20,6 +20,8 @@ import { noStore, originGuard, securityHeaders, shellContentSecurityPolicy } fro
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
+import { readReadiness } from './operations/readiness.js'
+import { readCronTasks } from './operations/cron-task-status.js'
 import { readCronStatus } from './operations/cron.js'
 import { getUserNavigation } from './system/user-navigation.js'
 import { getUserEffectiveSettings } from './system/user-settings.js'
@@ -55,11 +57,15 @@ async function subscriptionPrivacy(c: Context<AppEnv>, next: () => Promise<void>
   c.header('Referrer-Policy', 'no-referrer')
   await next()
 }
+app.get('/api/health', c => c.json({ ok: true }))
+app.get('/api/readiness', async c => {
+  const result = await readReadiness(c.env)
+  return c.json(result, result.status === 'ok' ? 200 : 503)
+})
+
 app.use('*', hostGate)
 app.route('/', createMcpRoutes())
 app.use('*', maintenanceGate)
-
-app.get('/api/health', c => c.json({ ok: true }))
 
 // Telegram binding webhook (P3). Public and exempt from the Origin guard
 // (Telegram sends no Origin header); it authenticates via the secret token
@@ -112,7 +118,7 @@ app.use('/api/admin/*', (c, next) => {
 app.use('/api/admin/*', auditAdminMutation)
 app.route('/api/admin', mcpManagementRoutes)
 app.get('/api/admin/operations/status', async c => {
-  return c.json({ ok: true, cron: await readCronStatus(c.env.DATA) })
+  return c.json({ ok: true, cron: await readCronStatus(c.env.DATA), tasks: await readCronTasks(c.env.DB) })
 })
 app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', adminOverviewRoutes)

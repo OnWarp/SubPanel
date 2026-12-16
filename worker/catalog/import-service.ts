@@ -12,7 +12,7 @@ import {
 } from './schema.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
-import { fetchRemoteTextWithPolicy } from './egress-policy.js'
+import { fetchRemoteTextWithPolicy, remoteFetchOrigins } from './egress-policy.js'
 import { fetchRemoteTextWithMetadata, RemoteFetchError, validateRemoteHeaders, validateRemoteUrl } from './remote.js'
 import { createProxyEgressFetcher, isProxyEgressNode, resolveUserEgressNode, type EgressConnect } from './proxy-egress.js'
 import {
@@ -174,7 +174,7 @@ async function fetchSourceText(
   }
   const proxy = createProxyEgressFetcher(node, { fetcher, connect: options.connect })
   return fetchRemoteTextWithMetadata(request, fetcher, undefined, signal, undefined, {
-    origins: new Set<string>(), proxy, allowHttp: true,
+    origins: remoteFetchOrigins(), proxy,
   })
 }
 

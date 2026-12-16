@@ -9,6 +9,8 @@ import notificationCenterP4Sql from '../../../migrations/0065_notification_cente
 import adminEventsRequiredSql from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
 import sourceEgressSql from '../../../migrations/0067_catalog_source_egress.sql?raw'
 import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
+import readinessAlertStateSql from '../../../migrations/0073_readiness_alert_state.sql?raw'
+import cronTaskStatusSql from '../../../migrations/0072_cron_task_status.sql?raw'
 import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
 import sensitiveDeliveryPurgeSql from '../../../migrations/0069_sensitive_delivery_plaintext_purge.sql?raw'
 import adminMailJobsSql from '../../../migrations/0057_admin_mail_jobs.sql?raw'
@@ -81,6 +83,7 @@ export const D1_TABLES = [
   'conversion_rule_sources',
   'conversion_rule_version_snapshots',
   'cron_runs',
+  'cron_task_status',
   'domain_bindings',
   'domain_verification_challenges',
   'domains',
@@ -127,6 +130,7 @@ export const D1_TABLES = [
   'plans',
   'private_entitlement_templates',
   'rate_limits',
+  'readiness_alert_state',
   'redemption_batches',
   'redemption_codes',
   'redemption_records',
@@ -460,6 +464,8 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0067_catalog_source_egress.sql', queries: splitSqlStatements(sourceEgressSql) },
     { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
     { name: '0070_retention_indexes.sql', queries: splitSqlStatements(retentionIndexesSql) },
+    { name: '0072_cron_task_status.sql', queries: splitSqlStatements(cronTaskStatusSql) },
+    { name: '0073_readiness_alert_state.sql', queries: splitSqlStatements(readinessAlertStateSql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.
