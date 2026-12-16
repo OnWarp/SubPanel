@@ -34,7 +34,6 @@
       "invocation_logs": false
     }
   },
-  "triggers": { "crons": ["*/15 * * * *"] },
   "upload_source_maps": true,
   "queues": {
     "producers": [
