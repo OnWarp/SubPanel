@@ -91,7 +91,7 @@ def main():
         staging = path.with_suffix(".partial")
         try:
             if args.remote_export:
-                subprocess.run([args.wrangler, "d1", "export", args.database, "--remote",
+                subprocess.run([args.wrangler, "d1", "export", args.database, "--remote", "--skip-confirmation",
                                 "--output", str(staging.resolve())], check=True, timeout=600)
             else:
                 shutil.copyfile(args.input_sql, staging)
