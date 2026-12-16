@@ -30,6 +30,7 @@ for table in sorted(tables & columns.keys()):
         print(f"{table}: repo only {', '.join(sorted(expected - actual)) or '—'}; "
               f"backup only {', '.join(sorted(actual - expected)) or '—'}")
 
+retired = {"user_subscription_access", "conversion_rule_version_snapshots"}
 repair = (migrations / "0071_restore_missing_schema.sql").read_text()
 simulated = sqlite3.connect(":memory:")
 for object_type, name, owner, ddl in objects:
@@ -40,7 +41,10 @@ for label, database in [("fully migrated", local), ("simulated missing tables", 
     for _ in range(2):
         database.executescript(repair)
         actual = set(database.execute("SELECT type,name FROM sqlite_master"))
-        assert {(kind, name) for kind, name, _, _ in objects} <= actual
+        expected = {(kind, name) for kind, name, owner, _ in objects if label == "fully migrated" or owner not in retired}
+        assert actual == expected
+        if label == "simulated missing tables":
+            assert not ({name for kind, name in actual if kind == "table"} & retired)
         assert database.execute("PRAGMA foreign_key_check").fetchall() == []
         assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert database.execute("SELECT template_id FROM subscription_template_default WHERE id=1").fetchone() == (None,)

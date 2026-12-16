@@ -1,5 +1,5 @@
--- Restore the post-0070 schema of tables absent from the production inventory.
--- Include final indexes and triggers, including guards on existing tables.
+-- Restore the post-0070 schema of missing tables still in use or retained for schema compatibility.
+-- Retired standalone tables are intentionally omitted.
 
 CREATE TABLE IF NOT EXISTS plans (
   id TEXT PRIMARY KEY,
@@ -179,40 +179,9 @@ CREATE TABLE IF NOT EXISTS redemption_records (
   UNIQUE (code_id, user_id)
 );
 
-CREATE TABLE IF NOT EXISTS conversion_rule_version_snapshots (
-  version_id TEXT PRIMARY KEY REFERENCES subscription_template_versions(id) ON DELETE CASCADE,
-  versions_json TEXT NOT NULL CHECK (json_type(versions_json) = 'array')
-);
-
 CREATE TABLE IF NOT EXISTS private_entitlement_templates (
   template_id TEXT NOT NULL PRIMARY KEY REFERENCES entitlement_templates(id) ON DELETE RESTRICT,
   owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
-);
-
-CREATE TABLE IF NOT EXISTS user_subscription_access (
-  user_id TEXT NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  token_hash TEXT NOT NULL UNIQUE
-    CHECK (length(token_hash)=43 AND token_hash NOT GLOB '*[^A-Za-z0-9_-]*'),
-  token_prefix TEXT NOT NULL,
-  encrypted_token TEXT CHECK (
-    CASE WHEN encrypted_token IS NULL THEN 1
-         WHEN json_valid(encrypted_token)=0 THEN 0
-         ELSE json_type(encrypted_token)='object'
-           AND json_type(encrypted_token,'$.version') IS 'integer'
-           AND json_extract(encrypted_token,'$.version') IS 1
-           AND json_extract(encrypted_token,'$.algorithm') IS 'AES-GCM'
-           AND json_type(encrypted_token,'$.iv') IS 'text'
-           AND json_type(encrypted_token,'$.ciphertext') IS 'text' END
-  ),
-  enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
-  default_client TEXT NOT NULL DEFAULT 'generic' CHECK (default_client IN (
-    'mihomo','singbox','surge','loon','quantumultx','v2rayn','nekobox','shadowrocket','generic'
-  )),
-  revision INTEGER NOT NULL DEFAULT 1 CHECK (
-    typeof(revision)='integer' AND revision BETWEEN 1 AND 9007199254740991
-  ),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS user_template_bindings (
@@ -334,18 +303,6 @@ BEGIN
   SELECT RAISE(ABORT, 'ENTITLEMENT_NODE_MISSING');
 END;
 
-CREATE TRIGGER IF NOT EXISTS subscription_batch_item_audit AFTER UPDATE OF outcome ON compile_job_items
-WHEN OLD.outcome IS NULL AND NEW.outcome IS NOT NULL BEGIN
-  INSERT INTO audit_logs (id, actor_user_id, action, target_type, target_id, detail, created_at)
-  SELECT lower(hex(randomblob(16))), actor_user_id,
-    'subscription_batch.' || json_extract(operation_json,'$.input.action'), 'subscriptions', NEW.subscription_id,
-    json_object('jobId', id, 'outcome', NEW.outcome, 'errorCode', NEW.error_code,
-      'copyId', NEW.copy_id, 'planId', json_extract(operation_json,'$.input.planId'),
-      'binding', json_extract(operation_json,'$.input.templateBinding')),
-    strftime('%Y-%m-%dT%H:%M:%fZ','now')
-  FROM compile_jobs WHERE id=NEW.job_id;
-END;
-
 CREATE TRIGGER IF NOT EXISTS private_entitlement_scope_update BEFORE UPDATE ON private_entitlement_templates
 BEGIN
   SELECT RAISE(ABORT, 'ENTITLEMENT_SCOPE_IMMUTABLE');
@@ -414,18 +371,6 @@ WHEN NEW.status='archived' AND OLD.status<>'archived' AND (
 )
 BEGIN
   SELECT RAISE(ABORT, 'ENTITLEMENT_IN_USE');
-END;
-
-CREATE TRIGGER IF NOT EXISTS p5_member_guard_user_subscription_access_insert BEFORE INSERT ON user_subscription_access
-WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.token_hash)
-BEGIN
-  SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
-END;
-
-CREATE TRIGGER IF NOT EXISTS p5_member_guard_user_subscription_access_update BEFORE UPDATE OF token_hash ON user_subscription_access
-WHEN EXISTS (SELECT 1 FROM p5_membership_tokens WHERE token_digest=NEW.token_hash)
-BEGIN
-  SELECT RAISE(ABORT,'P5_TOKEN_CONFLICT');
 END;
 
 INSERT OR IGNORE INTO subscription_template_default(id,template_id) VALUES(1,NULL);
