@@ -10,6 +10,26 @@ import { DAY_SECONDS, DURATION_PRESETS, errorText, planDisplayNote, type PlanDef
 type DurationMode = '7' | '30' | '90' | '365' | 'custom' | 'permanent'
 type Preview = { nodeCount: number; nodeGroups: PlanGroup[]; emptyGroupIds: string[] }
 
+export function PlanGroupChangePreview({ previousGroupIds, groupIds, groupNames }: {
+  previousGroupIds: string[]
+  groupIds: string[]
+  groupNames: Map<string, string>
+}) {
+  const added = groupIds.filter(id => !previousGroupIds.includes(id))
+  const removed = previousGroupIds.filter(id => !groupIds.includes(id))
+  if (added.length === 0 && removed.length === 0) return null
+  const rows = [
+    { label: '新增节点组', ids: added },
+    { label: '保留节点组', ids: groupIds.filter(id => previousGroupIds.includes(id)) },
+    { label: '移除节点组', ids: removed },
+  ].filter(({ ids }) => ids.length > 0)
+  return <dl aria-label="节点组变更预览">
+    {rows.map(({ label, ids }) => <div key={label}>
+      <dt>{label}</dt><dd>{ids.map(id => groupNames.get(id) ?? id).join('、')}</dd>
+    </div>)}
+  </dl>
+}
+
 function durationState(seconds: number | null): { mode: DurationMode; customDays: string } {
   if (seconds === null) return { mode: 'permanent', customDays: '30' }
   const days = seconds / DAY_SECONDS
@@ -127,11 +147,6 @@ export function PlanEditor({
   }
 
   const previousGroupIds = plan?.nodeGroupIds ?? []
-  const groupChanges = [
-    { label: '新增节点组', ids: groupIds.filter(id => !previousGroupIds.includes(id)) },
-    { label: '保留节点组', ids: groupIds.filter(id => previousGroupIds.includes(id)) },
-    { label: '移除节点组', ids: previousGroupIds.filter(id => !groupIds.includes(id)) },
-  ]
   const groupNames = new Map((plan?.nodeGroups ?? []).map(group => [group.id, group.name]))
   for (const group of groups) groupNames.set(group.id, group.name)
 
@@ -169,11 +184,7 @@ export function PlanEditor({
             )) : <p className="dialog-note">暂无匹配节点组</p>}
           </div>
           <p role="status">已选 {groupIds.length} 个节点组{preview ? ` · 去重后 ${preview.nodeCount} 个节点` : ''}</p>
-          <dl aria-label="节点组变更预览">
-            {groupChanges.map(({ label, ids }) => <div key={label}>
-              <dt>{label}</dt><dd>{ids.map(id => groupNames.get(id) ?? id).join('、') || '无'}</dd>
-            </div>)}
-          </dl>
+          <PlanGroupChangePreview previousGroupIds={previousGroupIds} groupIds={groupIds} groupNames={groupNames} />
           {emptyNames.length > 0 ? <StatusMessage tone="warning">{`空节点组：${emptyNames.join('、')}`}</StatusMessage> : null}
           {previewError ? <StatusMessage tone="error">{previewError}</StatusMessage> : null}
         </FormField>

@@ -28,6 +28,7 @@ export default defineConfig({
             'development/tests/ui/pagination.test.ts',
             'development/tests/ui/review-pr4.test.tsx',
             'development/tests/ui/users-page.test.tsx',
+            'development/tests/ui/plan-group-preview.test.tsx',
             'development/tests/ui/design-tokens.test.ts',
             'development/tests/ui/data-cache-sensitive.test.ts',
           ],
