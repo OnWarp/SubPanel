@@ -101,9 +101,23 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   const { profile } = useAccountProfile()
   const { pathname } = useLocation()
   const avatar = profile?.avatar.url
+  const menu = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    if (placement === 'mobile') return
+    const closeOutside = (event: PointerEvent) => {
+      const details = menu.current
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
+        const restoreFocus = details.contains(document.activeElement)
+        details.open = false
+        if (restoreFocus) details.querySelector('summary')?.focus({ preventScroll: true })
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [placement])
   return (
     <div className="user-center admin-account">
-      <details key={pathname} onKeyDown={event => {
+      <details ref={menu} key={pathname} onKeyDown={event => {
         if (event.key === 'Escape') {
           event.currentTarget.open = false
           event.currentTarget.querySelector('summary')?.focus()
@@ -168,6 +182,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [signOutError, setSignOutError] = useState('')
   const isAdmin = user?.role === 'admin'
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
+  const hasSharedDirectory = isAdmin && Boolean(matchPath('/apps', location.pathname))
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
   const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
   const { settings: effectiveSettings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
@@ -221,6 +236,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => observer.disconnect()
   }, [isAdmin, location.pathname])
 
+  useLayoutEffect(() => {
+    if (!isAdmin || isMobile || !pageSearchAvailable) return
+    const focusSearch = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return
+      if (document.querySelector('dialog[open]')) return
+      const input = main.current?.querySelector<HTMLInputElement>(pageSearchSelector)
+      if (!input) return
+      event.preventDefault()
+      input.focus()
+    }
+    document.addEventListener('keydown', focusSearch)
+    return () => document.removeEventListener('keydown', focusSearch)
+  }, [isAdmin, isMobile, pageSearchAvailable])
+
   const pageSearch = pageSearchAvailable && <Button variant="secondary" type="button" onClick={() => {
     main.current?.querySelector<HTMLInputElement>(pageSearchSelector)?.focus()
   }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></Button>
@@ -231,7 +260,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${mobileHomeTopbar ? ' mobile-home-topbar' : ''}`}>
+    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${hasSharedDirectory ? ' admin-shared-directory' : ''}${mobileHomeTopbar ? ' mobile-home-topbar' : ''}`}>
       {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
