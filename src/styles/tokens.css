@@ -354,3 +354,76 @@
     box-shadow: var(--shadow-card);
   }
 }
+
+/* Desktop administrator presentation, including document-level overlays. */
+@media (width >= 768px) {
+  :root:has(.admin-layout) { --admin-desktop-canvas: #000; }
+
+  :root:has(.admin-layout:not(.admin-shared-directory)),
+  :root:has(.admin-shared-directory) :is(.sidebar, .workspace-topbar, .admin-desktop-topbar) {
+    color-scheme: dark;
+    --color-canvas: var(--admin-desktop-canvas);
+    --color-surface: #0a0a0a;
+    --color-surface-subtle: #141414;
+    --color-surface-sunken: #000;
+    --color-surface-raised: #101010;
+    --color-surface-1: var(--color-surface);
+    --color-surface-2: var(--color-surface-raised);
+    --color-canvas-sunken: var(--color-surface-sunken);
+    --color-code-bg: #000;
+    --color-shell-sidebar: #000;
+    --color-shell-sidebar-hover: #141414;
+    --color-text: #ededed;
+    --color-text-muted: #a1a1a1;
+    --color-text-faint: #888;
+    --color-border: #262626;
+    --color-border-strong: #404040;
+    --color-border-control: #606060;
+    --color-primary: #fff;
+    --color-primary-hover: #e5e5e5;
+    --color-primary-active: #ccc;
+    --color-primary-soft: #1a1a1a;
+    --color-primary-contrast: #000;
+    --color-accent: var(--color-primary);
+    --color-accent-text: #ededed;
+    --color-info: #a1a1a1;
+    --color-info-text: #ccc;
+    --color-success: #63d6a1;
+    --color-success-text: var(--color-success);
+    --color-warning: #eab768;
+    --color-warning-text: var(--color-warning);
+    --color-danger: #f87171;
+    --color-danger-text: var(--color-danger);
+    --color-info-soft: #141414;
+    --color-success-soft: #141414;
+    --color-warning-soft: #141414;
+    --color-danger-soft: #171111;
+    --color-focus: #ededed;
+    --focus-ring: rgb(237 237 237 / 0.3);
+    --shadow-focus: 0 0 0 2px var(--color-focus);
+    --color-dialog-overlay: rgb(0 0 0 / 0.72);
+    --font-sans: "Geist Variable", system-ui, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --font-display: 28px;
+    --font-metric: 24px;
+    --size-topbar: 56px;
+    --size-input: 34px;
+    --size-table-head: 36px;
+    --size-table-row: 44px;
+    --size-menu-item: 32px;
+    --radius-nav: 6px;
+    --radius-md: 6px;
+    --radius-menu: 6px;
+    --radius-lg: 6px;
+    --radius-overlay: 6px;
+    --radius-xl: 6px;
+    --shadow-card: none;
+    --shadow-panel: none;
+    --shadow-float: 0 4px 12px rgb(0 0 0 / 0.28);
+    --shadow-primary: none;
+    --shadow-control: none;
+    --shadow-shell: none;
+    --color-table-head: #101010;
+    --shell-atmosphere: none;
+  }
+}
