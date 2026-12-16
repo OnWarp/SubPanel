@@ -9,6 +9,7 @@ import notificationCenterP4Sql from '../../../migrations/0065_notification_cente
 import adminEventsRequiredSql from '../../../migrations/0066_notification_policy_admin_events_required.sql?raw'
 import sourceEgressSql from '../../../migrations/0067_catalog_source_egress.sql?raw'
 import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
+import readinessAlertStateSql from '../../../migrations/0073_readiness_alert_state.sql?raw'
 import cronTaskStatusSql from '../../../migrations/0072_cron_task_status.sql?raw'
 import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
 import sensitiveDeliveryPurgeSql from '../../../migrations/0069_sensitive_delivery_plaintext_purge.sql?raw'
@@ -462,6 +463,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
     { name: '0070_retention_indexes.sql', queries: splitSqlStatements(retentionIndexesSql) },
     { name: '0072_cron_task_status.sql', queries: splitSqlStatements(cronTaskStatusSql) },
+    { name: '0073_readiness_alert_state.sql', queries: splitSqlStatements(readinessAlertStateSql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.

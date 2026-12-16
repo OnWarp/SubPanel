@@ -12,6 +12,8 @@ import { app } from './app.js'
 import { runCron } from './operations/cron.js'
 import { cleanActivity } from './activity/events.js'
 import { cleanRetentionRecords } from './operations/retention.js'
+import { readReadiness } from './operations/readiness.js'
+import { alertOnReadiness } from './operations/readiness-alerts.js'
 import { trackCronTask } from './operations/cron-task-status.js'
 
 const worker = {
@@ -21,7 +23,10 @@ const worker = {
     const scheduledAt = controller.scheduledTime
     const track = (task: Parameters<typeof trackCronTask>[1], run: Parameters<typeof trackCronTask>[3]) =>
       trackCronTask(env.DB, task, scheduledAt, run).catch(() => console.error('cron_task_status_write_failed', task))
-    ctx.waitUntil(Promise.all([
+    // Observe the previous tick before a new task start can mask a missed run.
+    const now = Date.now()
+    ctx.waitUntil(readReadiness(env, now).then(snapshot => Promise.all([
+      alertOnReadiness(env, snapshot, now).catch(() => console.warn('readiness_alert_check_failed')),
       track('mail_dispatch', () => processMailJobs(env.DB)),
       track('notification_dispatch', () => deliverNotifications(env)),
       track('notification_center_dispatch', async () => {
@@ -48,7 +53,7 @@ const worker = {
         ])
         return result
       }),
-    ]))
+    ])))
   },
 }
 

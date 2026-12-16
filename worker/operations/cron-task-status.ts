@@ -13,13 +13,13 @@ export async function trackCronTask(
   db: D1Database, task: CronTask, scheduledAt: number,
   run: () => Promise<Outcome | void>, clock = Date.now,
 ): Promise<void> {
-  const started = await db.prepare(`INSERT INTO cron_task_status(task,scheduled_at,started_at,status)
-    VALUES(?,?,?,'running') ON CONFLICT(task) DO UPDATE SET
+  const started = await db.prepare(`INSERT INTO cron_task_status(task,scheduled_at,started_at,first_scheduled_at,status)
+    VALUES(?,?,?,?,'running') ON CONFLICT(task) DO UPDATE SET
     scheduled_at=excluded.scheduled_at, started_at=excluded.started_at, finished_at=NULL,
     consecutive_failures=cron_task_status.consecutive_failures + (cron_task_status.status='running'),
     status='running', error_code=NULL
     WHERE excluded.scheduled_at > cron_task_status.scheduled_at`)
-    .bind(task, scheduledAt, clock()).run()
+    .bind(task, scheduledAt, clock(), scheduledAt).run()
   if (!started.meta.changes) return
 
   let result: Outcome
@@ -40,7 +40,7 @@ export async function trackCronTask(
 
 export async function readCronTasks(db: D1Database, now = Date.now()) {
   const { results } = await db.prepare('SELECT * FROM cron_task_status').all<{
-    task: CronTask; scheduled_at: number; started_at: number; finished_at: number | null
+    task: CronTask; scheduled_at: number; first_scheduled_at: number; started_at: number; finished_at: number | null
     status: 'running' | Outcome['status']; error_code: string | null
     last_success_at: number | null; consecutive_failures: number
   }>()
@@ -51,6 +51,7 @@ export async function readCronTasks(db: D1Database, now = Date.now()) {
       task,
       status: row?.status ?? 'unknown' as const,
       scheduledAt: row?.scheduled_at ?? null,
+      firstScheduledAt: row?.first_scheduled_at ?? null,
       startedAt: row?.started_at ?? null,
       finishedAt: row?.finished_at ?? null,
       errorCode: row?.error_code ?? null,
