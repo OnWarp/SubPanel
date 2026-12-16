@@ -10,6 +10,7 @@ import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { MobileBarContext, useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
+import { DesktopAdminContext } from './desktop-admin'
 import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
@@ -310,7 +311,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             ? <SectionTabs {...adminDomain.section} /> : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
-          <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
+          <DesktopAdminContext value={isAdmin && !isMobile && !hasSharedDirectory}>
+            <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
+          </DesktopAdminContext>
         </PageFrame>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
