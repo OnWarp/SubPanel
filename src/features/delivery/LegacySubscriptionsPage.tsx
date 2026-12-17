@@ -213,7 +213,7 @@ export function LegacySubscriptionsPage() {
                 <StatusBadge tone={selected.status ? (selected.status === 'active' ? 'success' : 'muted') : selected.planState === 'active' || (selected.planState === undefined && selected.enabled) ? 'success' : 'muted'}>{selected.statusLabel ?? (selected.planState ? subscriptionPlanLabels[selected.planState] : selected.enabled ? '正常' : '已停用')}</StatusBadge>
                 <StatusBadge tone={expiryBadge.tone}>{expiryBadge.label}</StatusBadge>
               </span>
-              {legacyShareEnabled ? <button ref={shareButtonRef} className="button ghost" type="button" onClick={() => openShare(selected.id)}><Share2 aria-hidden="true" size={16} />分享</button> : null}
+              {legacyShareEnabled ? <button ref={shareButtonRef} className="button secondary" type="button" onClick={() => openShare(selected.id)}><Share2 aria-hidden="true" size={16} />分享</button> : null}
             </div>
             <dl className="exp-status-meta">
               <div><dt>到期时间</dt><dd>{expiry.expiresAt === null ? '永久有效' : formatExpiryTime(expiry.expiresAt)}</dd></div>

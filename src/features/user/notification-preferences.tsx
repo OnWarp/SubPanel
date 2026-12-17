@@ -73,7 +73,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
     setError('')
     try {
       const result = await api<{ ok: boolean; cancelled: number }>(`${root}/telegram/unbind`, { method: 'POST', body: jsonBody({}) })
-      toast.notify(result.cancelled > 0 ? `已解绑，并取消 ${result.cancelled} 条待发送的 Telegram 通知` : '已解绑')
+      toast.notify(result.cancelled > 0 ? `已解绑，并取消 ${result.cancelled} 条待发送的 Telegram 通知` : 'Telegram 已解绑')
       setLink(undefined)
       await load()
       onChanged()
@@ -101,7 +101,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
     ) : null}
     <div className="sys-test-row">
       <Button variant="secondary" loading={busy === 'bind'} disabled={busy !== ''} onClick={() => { void generate() }}>生成绑定链接</Button>
-      {bound ? <Button variant="ghost" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
+      {bound ? <Button variant="secondary" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
     </div>
     {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
   </div>
@@ -280,7 +280,7 @@ export function NotificationInbox() {
         {data.items.map(item => (
           <li key={item.id}>
             <span>{item.read ? item.title : <strong>{item.title}</strong>}</span>
-            {!item.read ? <Button variant="ghost" loading={busy} onClick={() => { void markRead(item.id) }}>已读</Button> : null}
+            {!item.read ? <Button variant="secondary" loading={busy} onClick={() => { void markRead(item.id) }}>已读</Button> : null}
           </li>
         ))}
       </ul>

@@ -85,8 +85,8 @@ export function MyPlanDetailPage() {
             { id: 'source', label: '领取方式', value: planSourceLabel(plan.source) },
           ]} />
         </section>
-        <PlanMembers key={plan.instanceId} instanceId={plan.instanceId} />
-        <PlanActivation key={plan.instanceId} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
+        <PlanMembers key={`members:${plan.instanceId}`} instanceId={plan.instanceId} />
+        <PlanActivation key={`activation:${plan.instanceId}`} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
         <TrafficLedger {...plan} />
         {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
           <h2 id="plan-groups-title">包含节点组 ({plan.nodeGroupCount})</h2>

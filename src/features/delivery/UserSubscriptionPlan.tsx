@@ -328,7 +328,7 @@ export function UserSubscriptionPlan({ user, details }: { user: UserSummary; det
           } },
           { key: 'expiresAt', header: '到期时间', render: row => deadline(row.expiresAt) },
         ]} rowActions={row => <div className="binding-row-actions">
-          <Button variant="ghost" disabled={actionsUnavailable || row.templateStatus !== 'enabled'}
+          <Button variant="secondary" disabled={actionsUnavailable || row.templateStatus !== 'enabled'}
             onClick={() => setEditor({ templateId: row.templateId })}>更新绑定</Button>
           <RowActions label={`${bindingName(row.templateId)}更多操作`} actions={[
             row.status === 'paused'

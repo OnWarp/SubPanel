@@ -505,20 +505,28 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  gap: var(--space-3);
+  overflow: clip;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
+
+.upd-sub-package-list:empty { display: none; }
 
 .upd-sub-package {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  padding: var(--space-3);
+}
+
+.upd-sub-package + .upd-sub-package {
+  border-top: 1px solid var(--color-border);
 }
 
 .upd-sub-package.is-focused {
-  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
 .upd-sub-package > div {
@@ -543,14 +551,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Compact accent text-link style is only for route links (查看套餐/查看节点).
-   Real buttons (复制/导入) use the shared Button styles, same as the aggregate card. */
-.upd-sub-package a.button {
-  justify-self: start;
-  min-height: 36px;
-  padding-inline: 0;
-  color: var(--color-accent-text);
-}
+.upd-sub-package a.button { justify-self: start; }
 
 .upd-redeem-detail {
   display: grid;
@@ -608,6 +609,30 @@
 }
 
 .subscription-aggregate-heading h2 { margin: 0; }
+
+.subscription-aggregate-meta {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.subscription-aggregate-meta span {
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+}
+
+.stage2-package-actions details > summary {
+  width: fit-content;
+  min-height: var(--size-input);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+
+.stage2-package-actions details > .button { margin: var(--space-2) var(--space-2) 0 0; }
+
+@media (width < 768px) {
+  .stage2-package-actions details > summary { min-height: var(--size-touch-target); }
+}
 
 .user-plan-table :is(td, th) { overflow-wrap: anywhere; }
 .user-plan-row-actions { justify-content: end; }

@@ -107,7 +107,7 @@ function AttemptHistory({ jobId }: { jobId: string }) {
     </li>)}</ul>}
     {cursor === null && attempts.length === 0 && <p>暂无尝试记录</p>}
     {error && <p role="alert">尝试记录暂不可用</p>}
-    {cursor !== null && <Button variant="ghost" type="button" loading={loading}
+    {cursor !== null && <Button variant="secondary" type="button" loading={loading}
       onClick={() => void load()}>{cursor ? '加载更多尝试记录' : '查看尝试记录'}</Button>}
   </>
 }
@@ -178,7 +178,7 @@ function RefreshDetails({ job }: { job: Job }) {
           {retryResult.errorCode && <span>{retryResult.errorCode}</span>}
         </div>}
         {item.canRetry &&
-          <Button variant="ghost" type="button" loading={pending === item.sourceId} disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
+          <Button variant="secondary" type="button" loading={pending === item.sourceId} disabled={pending !== null} onClick={() => void retry(item.sourceId)}>
             {pending === item.sourceId ? '重试中' : '重试来源'}
           </Button>}
       </li>
@@ -242,7 +242,7 @@ function RefreshHistory() {
   if (completed.length === 0) return <EmptyState title="暂无已结束的任务" />
   return <>
     <ul>{completed.map(job => <li key={job.id}>
-      <Button variant="ghost" type="button" aria-expanded={selected?.id === job.id}
+      <Button variant="secondary" type="button" aria-expanded={selected?.id === job.id}
         onClick={() => setSelected(selected?.id === job.id ? null : job)}>
         {date(job.finishedAt)} · {jobLabels[job.status]}
       </Button>
@@ -269,7 +269,7 @@ function OverviewAttention({ items, refreshing, onRetry }: {
       if (count === 0) return null
       return <li key={item.key}>{count === null ? <>
         {item.label} · 暂时无法读取{' '}
-        <Button variant="ghost" type="button" loading={refreshing} onClick={onRetry}>重试</Button>
+        <Button variant="secondary" type="button" loading={refreshing} onClick={onRetry}>重试</Button>
       </> : <Link to={item.to}>{count} {item.suffix}</Link>}</li>
     })}</ul>
   </section>
@@ -423,7 +423,7 @@ export function DashboardPage() {
           }]} />
         </div>
       </section>}
-      {actionError && <p role="alert">{actionError}{activeId && <Button variant="ghost" type="button"
+      {actionError && <p role="alert">{actionError}{activeId && <Button variant="secondary" type="button"
         loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
       {!overview && !loadError && <Skeleton />}
       {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId} refreshSummary={
@@ -442,13 +442,13 @@ export function DashboardPage() {
             <RefreshResultTimeline job={last} />
             <RefreshCounts job={last} />
             {last.errorCode && <p>{reasonLabels[last.errorCode] ?? last.errorCode}</p>}
-            <Button variant="ghost" type="button" aria-expanded={detailsId === last.id}
+            <Button variant="secondary" type="button" aria-expanded={detailsId === last.id}
               onClick={() => setDetailsId(detailsId === last.id ? null : last.id)}>来源结果</Button>
           </>}
           {refresh?.lastCompleted && refresh.lastCompleted.id !== last?.id && <p>上次实际执行 · {date(refresh.lastCompleted.finishedAt)} · {jobLabels[refresh.lastCompleted.status]}</p>}
           <p>上次全部成功 · {refresh ? refresh.lastAllSucceededAt ? date(refresh.lastAllSucceededAt) : '暂无' : '—'}</p>
           {last && detailsId === last.id && <RefreshDetails key={last.id} job={last} />}
-          {last && <Button variant="ghost" type="button" aria-expanded={historyOpen}
+          {last && <Button variant="secondary" type="button" aria-expanded={historyOpen}
             onClick={() => setHistoryOpen(open => !open)}>历史任务</Button>}
           {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
         </section>} />}

@@ -130,7 +130,7 @@ export function AssignPlanDialog({
             <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={setQuery} />
             <div className="choice-list" aria-label="搜索结果">
               {found.map((user) => (
-                <button key={user.id} className="button ghost" type="button" onClick={() => addUser(user)}>{user.username}</button>
+                <button key={user.id} className="button secondary" type="button" onClick={() => addUser(user)}>{user.username}</button>
               ))}
               {!found.length ? <p className="dialog-note">暂无匹配用户</p> : null}
             </div>

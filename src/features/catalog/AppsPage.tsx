@@ -250,15 +250,17 @@ export function AppsPage() {
     try {
       if (editor?.mode === 'edit') {
         await api(`/api/admin/apps/${editor.app.id}`, { method: 'PUT', body: jsonBody(body) })
-        toast.notify('客户端已保存')
+        toast.notify(`客户端「${body.name}」已保存`)
       } else {
         await api('/api/admin/apps', { method: 'POST', body: jsonBody(body) })
-        toast.notify('客户端已添加')
+        toast.notify(`客户端「${body.name}」已添加`)
       }
       setEditor(null)
       await load()
     } catch (cause) {
-      setEditorError(errorMessage(cause, '保存客户端 失败'))
+      const message = errorMessage(cause, '保存客户端失败')
+      setEditorError(message)
+      toast.notifyError(message)
     } finally {
       setBusy(false)
     }
@@ -268,7 +270,7 @@ export function AppsPage() {
     setBusy(true)
     try {
       await api(`/api/admin/apps/${app.id}/enabled`, { method: 'POST', body: jsonBody({ enabled: !app.enabled }) })
-      toast.notify(app.enabled ? 'APP 已停用' : 'APP 已启用')
+      toast.notify(`客户端「${app.name}」${app.enabled ? '已停用' : '已启用'}`)
       await load()
     } catch (cause) {
       toast.notifyError(errorMessage(cause, '切换启用状态失败'))
@@ -282,12 +284,12 @@ export function AppsPage() {
     setBusy(true)
     try {
       await api(`/api/admin/apps/${pendingDelete.id}`, { method: 'DELETE' })
-      toast.notify('APP 已删除')
+      toast.notify(`客户端「${pendingDelete.name}」已删除`)
       if (editor?.mode === 'edit' && editor.app.id === pendingDelete.id) setEditor(null)
       setPendingDelete(null)
       await load()
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '删除 APP 失败'))
+      toast.notifyError(errorMessage(cause, '删除客户端失败'))
     } finally {
       setBusy(false)
     }

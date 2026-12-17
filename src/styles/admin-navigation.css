@@ -90,7 +90,7 @@
 }
 
 .section-tabs a[aria-current="page"] {
-  border-bottom-color: var(--color-primary);
+  border-bottom-color: var(--color-accent);
   color: var(--color-text);
   font-weight: var(--weight-heading);
 }
@@ -419,7 +419,7 @@
     padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
-  .admin-layout .tk-composer, html:has(.admin-layout) .sp-toast-stack {
+  .admin-layout .tk-composer {
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 

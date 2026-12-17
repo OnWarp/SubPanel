@@ -360,7 +360,7 @@ export function AdminKbPage() {
       <Section
         title="分类"
         actions={(
-          <button className="button ghost" type="button" disabled={categoriesLoading} onClick={() => { loadCategories().catch(() => undefined) }}>
+          <button className="button secondary" type="button" disabled={categoriesLoading} onClick={() => { loadCategories().catch(() => undefined) }}>
             刷新
           </button>
         )}
@@ -416,7 +416,7 @@ export function AdminKbPage() {
               </div>
               <div className="kb-form-actions">
                 {categoryForm.id !== null ? (
-                  <button className="button ghost" type="button" disabled={categoryBusy} onClick={() => setCategoryForm(EMPTY_CATEGORY_FORM)}>
+                  <button className="button secondary" type="button" disabled={categoryBusy} onClick={() => setCategoryForm(EMPTY_CATEGORY_FORM)}>
                     取消编辑
                   </button>
                 ) : null}

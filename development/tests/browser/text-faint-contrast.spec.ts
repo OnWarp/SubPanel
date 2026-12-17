@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { contrast } from '../../scripts/skin-phase6-contrast.mjs'
+import { contrast } from '../../scripts/skin-contrast.mjs'
 
 test('dark faint text meets WCAG AA contrast on the canvas', async ({ page }) => {
   await page.addInitScript(() => {

@@ -38,7 +38,7 @@
 .usr-tab[aria-current='page'] {
   color: var(--color-text);
   font-weight: var(--weight-heading);
-  border-bottom: 2px solid var(--color-primary);
+  border-bottom: 2px solid var(--color-accent);
 }
 
 .usr-filter {

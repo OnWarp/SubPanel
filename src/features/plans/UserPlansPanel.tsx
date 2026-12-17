@@ -237,7 +237,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           <span>节点 {aggregate.nodeCount}</span>
           <span className="del-link-text">{aggregate.subscriptionUrl ?? '未配置订阅域名'}</span>
           <button className="button secondary" type="button" disabled={busy} onClick={() => void reveal(`/api/admin/users/${encodeURIComponent(userId)}/aggregate-subscription-link`)}>复制链接</button>
-          <button className="button ghost" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
+          <button className="button secondary" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
         </div>
         <FilterBar className="user-plans-filter" onReset={query || statusFilter !== 'all' ? () => { setQuery(''); setStatusFilter('all'); setPage(1) } : undefined}>
           <SearchInput label="搜索套餐" placeholder="搜索套餐或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
@@ -265,7 +265,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
             const current = instanceStatus(row)
             return (
               <div className="content-toolbar-actions user-plan-row-actions">
-                <button className="button ghost" type="button" aria-label={`查看 ${row.name}`} onClick={() => setMemberInstance(row)}>查看</button>
+                <button className="button secondary" type="button" aria-label={`查看 ${row.name}`} onClick={() => setMemberInstance(row)}>查看</button>
                 <RowActions label={`${row.name} 的操作`} actions={[
                   { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
                   { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },

@@ -141,7 +141,7 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
           </div>
           <p>{item.permanent ? '长期有效' : item.expiresAt === null ? '—' : `到期 ${formatExpiryTime(item.expiresAt)}`} · {item.nodeCount} 个节点</p>
           <TrafficLedger {...item} />
-          <Link className="button ghost" to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>查看套餐</Link>
+          <Link className="button secondary" to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>查看套餐</Link>
         </li>)}
       </ul>
       {pageCount > 1 && <Pagination compact={false} page={currentPage} pageCount={pageCount} onPageChange={page => setPagination({ page, focusedId, focusedPage })} />}

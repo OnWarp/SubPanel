@@ -349,6 +349,17 @@
     scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
+  .content-page .section-tabs[data-variant] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .content-page .section-tabs[data-variant] a {
+    flex: none;
+    white-space: nowrap;
+  }
+
   .admin-layout .content-page .sp-filter-bar > .sp-search {
     flex-basis: 100%;
   }

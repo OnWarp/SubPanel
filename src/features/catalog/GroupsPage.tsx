@@ -314,9 +314,11 @@ export function GroupsPage() {
       await api(path, { method: editing === 'create' ? 'POST' : 'PUT', body: jsonBody(form) })
       setEditing(null)
       await load()
-      toast.notify(editing === 'create' ? '分组已添加' : '分组已更新')
+      toast.notify(`分组「${form.name.trim()}」${editing === 'create' ? '已添加' : '已更新'}`)
     } catch (cause) {
-      setEditorError(errorMessage(cause, '保存分组失败'))
+      const message = errorMessage(cause, '保存分组失败')
+      setEditorError(message)
+      toast.notifyError(message)
     } finally {
       setBusy(false)
     }

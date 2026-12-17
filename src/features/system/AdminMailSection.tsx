@@ -77,7 +77,7 @@ export function AdminMailSection() {
      </FormField>
      {error && <StatusMessage tone="error">{error}</StatusMessage>}
      <div className="content-danger-zone">
-       <button type="button" className="button ghost" disabled={busy} onClick={() => { setError(''); setResetting(true) }}>恢复默认</button>
+       <button type="button" className="button secondary" disabled={busy} onClick={() => { setError(''); setResetting(true) }}>恢复默认</button>
      </div>
    </form>}
  </Dialog>

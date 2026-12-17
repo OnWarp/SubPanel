@@ -63,15 +63,15 @@ export function PlanMembers({ instanceId, admin = false }: { instanceId: string;
       <ul>{data.members.map(item => <li key={item.membershipId}>
         <span>{item.username} · {labels[item.status]}</span>
         {item.status === 'invited' && <span> · 截止 {formatInstant(item.inviteExpiresAt)}</span>}
-        {(item.status === 'active' || item.status === 'invited') && <button className="button ghost" type="button" disabled={busy}
+        {(item.status === 'active' || item.status === 'invited') && <button className="button danger" type="button" disabled={busy}
           onClick={() => { setRemoving(item.membershipId); setReason('') }}>移除</button>}
         {removing === item.membershipId && <form onSubmit={event => {
           event.preventDefault()
           void mutate(`${endpoint}/${encodeURIComponent(item.membershipId)}`, 'DELETE', admin ? { reason } : {})
         }}>
           {admin && <label>移除原因 <input value={reason} onChange={event => setReason(event.target.value)} required maxLength={2000} /></label>}
-          <button type="button" disabled={busy} onClick={() => setRemoving('')}>取消</button>
-          <button type="submit" disabled={busy || (admin && !reason.trim())}>确认移除</button>
+          <button className="button secondary" type="button" disabled={busy} onClick={() => setRemoving('')}>取消</button>
+          <button className="button danger" type="submit" disabled={busy || (admin && !reason.trim())}>确认移除</button>
         </form>}
       </li>)}</ul>
       {admin && <section>
@@ -131,14 +131,14 @@ export function SharedPlans() {
       <strong>{item.name}</strong><span>{labels[item.status]}</span>
       {item.status === 'invited' && <>
         <p>邀请截止 {formatInstant(item.inviteExpiresAt)}</p>
-        <button type="button" disabled={busy} onClick={() => void act(item, 'accept')}>接受</button>
-        <button type="button" disabled={busy} onClick={() => void act(item, 'decline')}>拒绝</button>
+        <button className="button primary" type="button" disabled={busy} onClick={() => void act(item, 'accept')}>接受</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'decline')}>拒绝</button>
       </>}
       {item.status === 'active' && <>
         <p>{item.expiresAt === null ? '长期有效' : `到期 ${formatInstant(item.expiresAt)}`} · 共用主套餐流量额度记录</p>
-        <button type="button" disabled={busy} onClick={() => void act(item, 'nodes')}>查看节点</button>
-        <button type="button" disabled={busy} onClick={() => void act(item, 'subscription-link')}>复制我的链接</button>
-        <button type="button" disabled={busy} onClick={() => void act(item, 'leave')}>退出共享</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'nodes')}>查看节点</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'subscription-link')}>复制我的链接</button>
+        <button className="button danger" type="button" disabled={busy} onClick={() => void act(item, 'leave')}>退出共享</button>
         {nodes?.id === item.membershipId && (nodes.items.length
           ? <ul>{nodes.items.map((node, index) => <li key={index}>{node.displayName} · {node.protocol}</li>)}</ul>
           : <p>暂无可用节点</p>)}

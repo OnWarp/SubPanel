@@ -252,7 +252,7 @@ export function UsersDirectory({
           <option value="disabled">已停用</option>
         </FormSelect>
       </label>
-      {expiryLabel ? <button type="button" className="button ghost" onClick={onClearExpiry}>{expiryLabel}</button> : null}
+      {expiryLabel ? <button type="button" className="button secondary" onClick={onClearExpiry}>{expiryLabel}</button> : null}
     </FilterBar>}
     selection={view === 'active' && <>
       {selectedIds.size > 0 && <div className="usr-batch">

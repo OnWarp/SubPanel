@@ -196,7 +196,7 @@ function EmailDomains() {
                   disabled={busy}
                   onChange={(event) => setDraft(event.currentTarget.value)}
                 />
-                <Button variant="ghost" type="submit" aria-label="添加" title="添加域名" disabled={busy || draft.trim() === ''}>
+                <Button variant="primary" type="submit" loading={busy} aria-label="添加" title="添加域名" disabled={busy || draft.trim() === ''}>
                   <Plus aria-hidden="true" size={16} />
                   <span>添加</span>
                 </Button>
@@ -209,7 +209,7 @@ function EmailDomains() {
                 {domains.map((entry) => (
                   <li key={entry.domain} className="sys-domain-item">
                     <span>{entry.domain}</span>
-                    <button className="button ghost" type="button" disabled={busy} onClick={() => { remove(entry.domain).catch(() => undefined) }}>移除</button>
+                    <button className="button secondary" type="button" disabled={busy} onClick={() => { remove(entry.domain).catch(() => undefined) }}>移除</button>
                   </li>
                 ))}
               </ul>
@@ -437,7 +437,7 @@ function StatusSection() {
   return (
     <Section
       title="系统状态"
-      actions={<button className="button ghost" type="button" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</button>}
+      actions={<button className="button secondary" type="button" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</button>}
     >
       {loading && !status ? <LoadingState label="正在加载系统状态" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}

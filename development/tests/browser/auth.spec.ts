@@ -129,7 +129,7 @@ test.describe.serial('SubPanel account shell', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
-  test('keeps both theme palettes readable and uses the indigo CTA', async ({ page }) => {
+  test('keeps both theme palettes readable and uses the near-black CTA', async ({ page }) => {
     const contrast = (foreground: string, background: string) => {
       const rgb = (hex: string) => [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
       const luminance = (hex: string) => {
@@ -141,8 +141,8 @@ test.describe.serial('SubPanel account shell', () => {
     }
 
     const expected = {
-      light: { canvas: '#f6f9fc', surface: '#ffffff', text: '#0a2540', muted: '#425466', primary: '#635bff', contrast: '#ffffff' },
-      dark: { canvas: '#16161d', surface: '#21212e', text: '#ececf4', muted: '#a9a9c2', primary: '#635bff', contrast: '#ffffff' },
+      light: { canvas: '#fafafa', surface: '#ffffff', text: '#111111', muted: '#5c5c5c', primary: '#111111', contrast: '#ffffff' },
+      dark: { canvas: '#131313', surface: '#1c1c1c', text: '#f0f0f0', muted: '#a6a6a6', primary: '#f0f0f0', contrast: '#131313' },
     } as const
 
     for (const preference of ['light', 'dark'] as const) {

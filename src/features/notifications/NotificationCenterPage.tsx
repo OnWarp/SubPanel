@@ -283,7 +283,8 @@ function ChannelsTab({ showTitle = true }: { showTitle?: boolean }) {
       const result = await api<{ ok: boolean }>(`${root}/channels/${id}/test`, {
         method: 'POST', body: jsonBody({ address: testTo[id] ?? '' }),
       })
-      toast.notify(result.ok ? '测试消息已发送' : '测试发送失败，请检查渠道配置')
+      if (result.ok) toast.notify('测试消息已发送')
+      else toast.notifyError('测试发送失败，请检查渠道配置')
     } catch (cause) {
       toast.notifyError(failure(cause, '发送测试消息失败'))
     } finally {
@@ -463,7 +464,7 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
           </FormField>
           <div className="sys-test-row">
             <Button variant="secondary" disabled={busy} onClick={() => { void runPreview() }}>预览</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => { void reset() }}>恢复初始版本</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => { void reset() }}>恢复初始版本</Button>
           </div>
           {saveError ? <StatusMessage tone="error">{saveError}</StatusMessage> : null}
           {status ? <StatusMessage tone="success">{status}</StatusMessage> : null}
@@ -522,7 +523,7 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
-  return <Section title={showTitle ? '投递记录' : undefined} actions={<Button variant="ghost" onClick={reload}>刷新</Button>}>
+  return <Section title={showTitle ? '投递记录' : undefined} actions={<Button variant="secondary" onClick={reload}>刷新</Button>}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载投递记录" /> : null}
     {data ? (
@@ -540,7 +541,7 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
           { key: 'error', header: '错误', render: row => row.error ?? '—' },
         ]}
         rowActions={row => row.status === 'failed' || row.status === 'cancelled' || row.status === 'retry_wait' ? (
-          <Button variant="ghost" loading={retrying === row.id} onClick={() => { void retry(row.id) }}>重试</Button>
+          <Button variant="secondary" loading={retrying === row.id} onClick={() => { void retry(row.id) }}>重试</Button>
         ) : null}
         toolbar={<div className="sys-test-row">
           <FormField label="状态" htmlFor="delivery-status">
@@ -635,7 +636,7 @@ function AdvancedTab() {
               { key: 'recipient', header: '接收人', render: row => row.recipientId },
             ]}
           />
-          <Button variant="ghost" onClick={reloadMismatches}>刷新分歧</Button>
+          <Button variant="secondary" onClick={reloadMismatches}>刷新分歧</Button>
         </FormGroup>
       ) : null}
     </Section>

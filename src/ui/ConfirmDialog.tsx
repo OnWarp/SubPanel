@@ -47,7 +47,7 @@ export function ConfirmDialog({
       onClose={onClose}
       returnFocusRef={returnFocusRef}
       footer={(requestClose) => <>
-        <button className="button ghost" type="button" onClick={requestClose} disabled={busy} data-dialog-initial-focus={danger ? '' : undefined}>取消</button>
+        <button className="button secondary" type="button" onClick={requestClose} disabled={busy} data-dialog-initial-focus={danger ? '' : undefined}>取消</button>
         <button className={`button ${danger ? 'danger-fill' : 'primary'}`} type="button" onClick={onConfirm} disabled={busy || confirmDisabled}>{busy ? '处理中' : confirmLabel}</button>
       </>}
     >

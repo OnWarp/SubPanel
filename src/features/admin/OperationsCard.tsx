@@ -1,5 +1,5 @@
 import { useId, type PropsWithChildren } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
 import type { PaginationProps } from '../../ui/Pagination'
 import '../../styles/pages-admin-ops.css'
 
@@ -22,8 +22,8 @@ export function OperationsActions({ label, children }: PropsWithChildren<{ label
   const id = useId()
   return (
     <>
-      <button type="button" className="button ghost ops-overflow" popoverTarget={id} aria-label={label}>•••</button>
-      <div id={id} popover="auto" className="ops-action-popover" onClick={(event) => {
+      <button type="button" className="icon-button ops-overflow" popoverTarget={id} aria-label={label}><Ellipsis aria-hidden="true" size={16} /></button>
+      <div id={id} popover="auto" className="ops-action-popover sp-anchored-menu" onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('button, a')) {
           event.currentTarget.hidePopover()
         }

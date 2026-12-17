@@ -194,9 +194,9 @@
   }
 }
 .sp-chip-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  color: var(--color-accent-text);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
 }
 @media (hover: hover) {
   .sp-chip-active:hover {
@@ -355,6 +355,14 @@
   color: var(--color-text-muted);
   text-align: center;
 }
+.sp-table .empty-row { text-align: center; }
+.sp-table-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: normal;
+}
+.sp-table-empty > svg { flex: none; }
 .sp-table .sp-align-right { text-align: right; }
 .sp-table .sp-align-center { text-align: center; }
 .sp-table-pagination {
@@ -383,13 +391,14 @@
   display: grid;
   width: max-content;
   max-width: min(420px, calc(100vw - 32px));
-  gap: var(--space-2);
   pointer-events: none;
 }
 .sp-toast {
-  padding: 10px var(--space-5);
+  display: flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid var(--color-border-strong);
-  border-inline-start: 3px solid var(--toast-color, var(--color-info));
+  border-inline-start: 3px solid var(--toast-color);
   border-radius: var(--radius-menu);
   background: var(--color-surface-raised);
   color: var(--color-text);
@@ -398,10 +407,20 @@
   animation: sp-toast-in var(--motion-enter) both;
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
+  pointer-events: auto;
+  --toast-color: var(--color-success-text);
 }
-.sp-toast-error {
-  --toast-color: var(--color-danger);
+.sp-toast-error { --toast-color: var(--color-danger-text); }
+.sp-toast-message {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
+.sp-toast-message > svg { flex: none; color: var(--toast-color); }
+.sp-toast-close { flex: none; width: var(--size-touch-target); height: var(--size-touch-target); }
+
 
 /* Dialog ----------------------------------------------------------------- */
 html:has(.sp-dialog:modal),
@@ -553,7 +572,19 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 
 /* Responsive ------------------------------------------------------------- */
 @media (width < 768px) {
-  .sp-toast-stack { right: auto; left: 50%; bottom: 88px; transform: translateX(-50%); }
+  .sp-toast-stack {
+    right: auto;
+    left: 50%;
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+  }
+  html:has(.app-layout) .sp-toast-stack {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  dialog .sp-toast-stack {
+    bottom: auto;
+    top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+  }
 
   .sp-table-wrap {
     overflow: visible;
@@ -595,11 +626,13 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     color: var(--color-text-muted);
     font-size: var(--font-xs);
     font-weight: var(--weight-regular);
-    letter-spacing: .1em;
-    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
   }
   .sp-table td.sp-align-right,
-  .sp-table td.sp-align-center { text-align: left; }
+  .sp-table td.sp-align-center { text-align: start; }
+  .sp-table td > :is(.resource-card-more, .sp-badge, .sp-status-pill, .sp-table-placeholder) {
+    justify-self: start;
+  }
   .sp-table td.empty-row {
     display: block;
     height: auto;
@@ -625,8 +658,14 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-select-trigger > svg { flex: 0 0 auto; margin-left: auto; }
 .sp-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-select-menu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40;
-  min-width: 100%; max-height: 280px; overflow: auto; margin: 0; padding: 5px;
+  position: fixed;
+  inset: 0 auto auto 0;
+  max-inline-size: min(20rem, calc(100dvw - var(--space-4)));
+  max-block-size: 280px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: var(--space-1);
   list-style: none;
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-menu);
   background: var(--color-surface-raised);
@@ -635,7 +674,12 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   display: flex; align-items: center; gap: var(--space-2);
   min-height: var(--size-menu-item); padding: 6px 10px; border-radius: var(--radius-md);
   font-size: var(--font-sm); font-weight: var(--weight-medium); color: var(--color-text);
-  cursor: pointer; white-space: nowrap;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.sp-select-option > span { min-width: 0; }
+@media (width < 768px) {
+  .sp-select-option, .sp-select-trigger { min-height: var(--size-touch-target); }
 }
 @media (hover: hover) {
   .sp-select-option:hover { background: var(--color-surface-subtle); }
@@ -801,7 +845,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-stat-track { stroke: var(--color-surface-subtle); }
 .sp-stat-fill { stroke: var(--color-accent); }
 .sp-stat-progress-bar { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: var(--color-canvas-sunken); }
-.sp-stat-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.sp-stat-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
 .sp-stat-progress-bar[data-near-limit] > span { background: var(--color-warning); }
 .sp-stat-progress-bar[aria-valuenow="100"] > span { background: var(--color-danger); }
 .object-card-highlighted { border-color: var(--color-primary); }
@@ -825,6 +869,8 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .button.sp-copy-full-width { display: flex; width: 100%; }
 :is(.button, .icon-button).sp-copy-copied,
 :is(.button, .icon-button).sp-copy-copied:hover:not(:disabled) { color: var(--color-success-text); }
+:is(.button, .icon-button).sp-copy-error,
+:is(.button, .icon-button).sp-copy-error:hover:not(:disabled) { color: var(--color-danger-text); }
 @media (max-width: 600px) {
   .sp-page-hero-heading { flex-direction: column; }
   .sp-page-hero-actions { width: 100%; }
@@ -861,10 +907,10 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-table-flat .sp-table td.empty-row { text-align: center; }
 .sp-table-flat .sp-table td.empty-row { display: table-cell; }
 @media (width < 1200px) {
-  .sp-table-flat .sp-table .sp-column-desktop { display: none; }
+  .sp-table .sp-column-desktop { display: none; }
 }
 @media (width < 768px) {
-  .sp-table-flat .sp-table .sp-column-tablet { display: none; }
+  .sp-table .sp-column-tablet { display: none; }
   .sp-table-flat .sp-table :is(th, td) { padding-inline: var(--space-1); }
   @media (hover: hover) {
     .sp-table-flat .sp-table tbody tr:not(:has(.sp-checkbox:checked:not([role="switch"]))):hover td { background: var(--color-surface-subtle); }
@@ -921,12 +967,23 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .redemption-code-list button { flex: 0 0 auto; }
 
 /* Shared row actions */
-.resource-card-actions {
+.sp-anchored-menu {
   position: fixed;
   inset: auto;
-  position-area: bottom span-left;
+  position-area: block-end span-inline-start;
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  margin: 4px 0 0;
+  max-inline-size: min(20rem, calc(100dvw - var(--space-4)));
+  max-block-size: min(22rem, calc(55dvh - env(safe-area-inset-bottom, 0px)));
+  margin: var(--space-1) 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@supports not (position-area: block-end) {
+  .sp-anchored-menu { inset: auto var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) auto; }
+}
+
+.resource-card-actions {
   min-width: 108px;
   padding: var(--space-1);
   border: 1px solid var(--color-border-strong);
@@ -935,14 +992,11 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   color: var(--color-text);
 }
 
-@supports not (position-area: bottom) {
-  .resource-card-actions {
-    inset: auto var(--space-3) var(--space-3) auto;
-  }
-}
-
 .resource-card-actions button {
-  display: block;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
   width: 100%;
   min-height: var(--size-menu-item);
   padding: var(--space-2) var(--space-3);
@@ -951,8 +1005,11 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   background: transparent;
   color: inherit;
   text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
+
+.resource-card-actions button > svg { flex: none; }
 
 .resource-card-actions button:hover:not(:disabled),
 .resource-card-actions button:focus-visible {
@@ -969,6 +1026,14 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 }
 
 .resource-card-more[aria-disabled="true"] { opacity: .6; cursor: default; }
+
+@media (width < 768px) {
+  .resource-card-more { min-inline-size: var(--size-touch-target); }
+  .sp-pagination :is(.sp-pagination-step, .sp-pagination-page) {
+    min-inline-size: var(--size-touch-target);
+    min-block-size: var(--size-touch-target);
+  }
+}
 
 @media (width < 768px) {
   .resource-card-actions button {

@@ -129,7 +129,7 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
     }
   }
   const label = editing === 'username' ? '用户名' : '显示名称'
-  const renameUsername = profile?.canChangeUsername && <Button variant="ghost" onClick={() => begin('username')}>改名</Button>
+  const renameUsername = profile?.canChangeUsername && <Button variant="secondary" onClick={() => begin('username')}>改名</Button>
   return <section className="upd-mine-profile" aria-label="账户信息">
     {avatar
       ? <img className="profile-avatar" src={avatar} alt="" width={48} height={48} />
