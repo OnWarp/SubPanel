@@ -220,3 +220,39 @@ export function groupSummary(plan: Pick<PlanDefinition, 'nodeGroups'>) {
 export function pageCountFor(page: number, rows: number, limit: number) {
   return rows === limit ? page + 1 : page
 }
+
+// Request body for "生成兑换码". The duration select stays on screen for every
+// non-renew purpose, so durationMode must always travel with the request: it
+// used to be dropped whenever a reissue receipt was filled in, which silently
+// discarded a "指定天数" choice and sent durationSeconds against the default
+// mode — a combination the server rejects as invalid parameters even though
+// the codes were meanwhile created for it.
+export function redeemGenerateBody(input: {
+  planId: string
+  purpose: RedeemPurpose
+  quantity: number
+  maxUses: number
+  remark: string | null
+  durationMode: 'snapshot' | 'fixed' | 'permanent'
+  durationSeconds?: number
+  renewMonths?: number
+  trafficBytes?: number
+  activationWindowSeconds?: number
+  originalRedemptionId?: string
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    planId: input.planId, purpose: input.purpose, quantity: input.quantity, maxUses: input.maxUses, remark: input.remark,
+  }
+  if (input.purpose === 'renew') body.renewMonths = input.renewMonths
+  if (input.purpose === 'traffic') body.trafficBytes = input.trafficBytes
+  if (input.purpose === 'create' && input.activationWindowSeconds) body.activationWindowSeconds = input.activationWindowSeconds
+  if (input.purpose !== 'renew') {
+    body.durationMode = input.durationMode
+    // Seconds are only meaningful — and only accepted — for a fixed-length
+    // create code. A traffic code keeps the instance expiry, so the day input
+    // the form leaves mounted must not leak a durationSeconds field.
+    if (input.purpose === 'create' && input.durationMode === 'fixed') body.durationSeconds = input.durationSeconds
+    if (input.originalRedemptionId) body.originalRedemptionId = input.originalRedemptionId
+  }
+  return body
+}

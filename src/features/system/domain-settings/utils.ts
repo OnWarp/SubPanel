@@ -174,6 +174,14 @@ export function canBePrimary(item: DomainItem): boolean {
   return item.verificationStatus === 'verified' && item.enabled
 }
 
+// A verified domain can be switched on even while another domain holds the
+// primary role — that is the documented path to promoting it afterwards. Only
+// an unverified domain cannot be enabled, and the primary never toggles off
+// from this control.
+export function canToggleEnabled(item: DomainItem): boolean {
+  return !item.isPrimary && item.verificationStatus === 'verified'
+}
+
 export function switchReason(item: DomainItem): string {
   if (item.isPrimary) return '请先切换主链接'
   if (item.verificationStatus !== 'verified' && !item.enabled) return '请先验证'

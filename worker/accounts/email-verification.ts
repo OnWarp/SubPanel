@@ -134,7 +134,7 @@ async function latestPendingRow(
       .prepare(
         `SELECT ${PENDING_COLUMNS} FROM email_verifications
          WHERE ${where} = ? AND purpose = ? AND consumed_at IS NULL
-         ORDER BY id DESC`,
+         ORDER BY id DESC LIMIT 1`,
       )
       .bind(value, purpose),
   )
@@ -168,15 +168,20 @@ export async function findPendingVerification(
   throw new Error('findPendingVerification requires an email or a userId')
 }
 
-// Statement pair that issues a code atomically (security fix F07/F09): the
-// DELETE only removes leftovers that are expired, past the resend cooldown,
-// or attempt-locked (security fix N03: a code whose attempt budget was burned
-// by someone else is superseded on resend, so the legitimate recipient keeps a
-// path to a fresh code), and the INSERT only lands when no still-valid,
-// freshly-issued code exists for the same mailbox and purpose. The cooldown
-// check and the write are therefore one commit point — concurrent re-issues
-// cannot both land. The insert is the last statement of the returned array;
-// meta.changes !== 1 on it means the cooldown blocked the issue.
+// Statement group that issues a code atomically (security fix F07/F09). Two
+// DELETEs precede the INSERT, and together they keep one pending row per
+// (mailbox, purpose), which the verify paths rely on:
+//   1. foreign-purpose rows for the same mailbox are always cleared — a live
+//      register code must never be read back as the pending reset_password
+//      code, where latestPendingRow would hand it to the verifier and block the
+//      new issue behind its cooldown;
+//   2. same-purpose rows are cleared only when expired, past the resend
+//      cooldown, or attempt-locked (security fix N03), so the resend cooldown
+//      still applies to a re-issue of the same purpose.
+// The INSERT lands only when no freshly-issued same-purpose code survives those
+// DELETEs, and the cooldown check and the write are one commit point, so
+// concurrent re-issues cannot both land. The insert is the last statement of the
+// returned array; meta.changes !== 1 on it means the cooldown blocked the issue.
 export function issueVerificationStatements(
   db: AppDatabase,
   input: {
@@ -189,6 +194,10 @@ export function issueVerificationStatements(
     nowIso: string
   },
 ): { statements: D1PreparedStatement[]; insertIndex: number } {
+  // Stored rows are written with normalizeEmail; comparing a raw address would
+  // never match them, so the cooldown and the DELETE scopes are bound to the
+  // same normalized value the row carries.
+  const email = normalizeEmail(input.email)
   const cooldownCutoffIso = new Date(Date.parse(input.nowIso) - RESEND_COOLDOWN_MS).toISOString()
   // A row whose attempt budget is exhausted (N03) is superseded on resend.
   // The locked rows are deleted FIRST (while their attempt counters still
@@ -204,10 +213,16 @@ export function issueVerificationStatements(
     db
       .prepare(
         `DELETE FROM email_verifications
+         WHERE email_normalized = ? AND purpose <> ? AND consumed_at IS NULL`,
+      )
+      .bind(email, input.purpose),
+    db
+      .prepare(
+        `DELETE FROM email_verifications
          WHERE email_normalized = ? AND purpose = ? AND consumed_at IS NULL
            AND (expires_at <= ? OR created_at <= ? OR ${lockedCondition})`,
       )
-      .bind(input.email, input.purpose, input.nowIso, cooldownCutoffIso, ATTEMPT_BUCKET, MAX_CODE_ATTEMPTS),
+      .bind(email, input.purpose, input.nowIso, cooldownCutoffIso, ATTEMPT_BUCKET, MAX_CODE_ATTEMPTS),
     db
       .prepare(
         `DELETE FROM rate_limits
@@ -225,11 +240,11 @@ export function issueVerificationStatements(
          )`,
       )
       .bind(
-        input.userId ?? null, input.email, input.email, input.purpose, input.tokenHash, input.expiresAt, input.nowIso,
-        input.email, input.purpose, input.nowIso, cooldownCutoffIso,
+        input.userId ?? null, input.email, email, input.purpose, input.tokenHash, input.expiresAt, input.nowIso,
+        email, input.purpose, input.nowIso, cooldownCutoffIso,
       ),
   ]
-  return { statements, insertIndex: 2 }
+  return { statements, insertIndex: 3 }
 }
 
 export async function issueVerificationCode(
@@ -262,7 +277,11 @@ export async function issueVerificationCode(
     username = owner?.username
   }
   try {
-    await sendEmailVerificationCode({ to: email, code, purpose: input.purpose, username })
+    const delivery = await sendEmailVerificationCode({ to: email, code, purpose: input.purpose, username })
+    // A code that never left the building must not look issued: without this
+    // the recipient is told to check a mailbox that stays empty and the
+    // resend cooldown then blocks the retry.
+    if (!delivery.ok) throw apiError(503, 'MAIL_UNAVAILABLE', '邮件服务暂不可用，请联系管理员')
   } catch (error) {
     // F07: if the mail never went out, remove the just-issued row again so
     // the resend cooldown does not block the recipient after a send failure.

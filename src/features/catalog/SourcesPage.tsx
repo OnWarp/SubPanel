@@ -323,7 +323,11 @@ export function SourcesPage() {
       setEditorError('请输入来源名称')
       return
     }
-    if (form.type !== 'remote' && (editor === 'create' || form.content.trim()) && (!preview || previewContent !== form.content)) {
+    // Editing an existing manual/file source only sends content when it changed,
+    // and the server re-imports that content blind, so an edit requires the
+    // shown content to have been previewed. Creating a source needs no preview:
+    // the create endpoint imports the content and reports the result itself.
+    if (editor !== 'create' && form.type !== 'remote' && form.content.trim() && (!preview || previewContent !== form.content)) {
       setEditorError('请先预览来源内容')
       return
     }

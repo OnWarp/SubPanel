@@ -222,12 +222,12 @@ describe('verification code service', () => {
 describe('mail configuration', () => {
   const message = { to: 'someone@example.com', subject: 'Hi', text: 'text', html: '<p>text</p>' }
 
-  it('treats a missing configuration as a no-op instead of throwing', async () => {
+  it('reports a missing configuration instead of pretending the code was sent', async () => {
     setEmailVerificationDeliverer(null)
     await expect(sendMail(message)).resolves.toEqual({ ok: false, provider: null, error: '邮件服务未配置' })
     await expect(
       sendEmailVerificationCode({ to: 'someone@example.com', code: '123456' }),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ ok: false, provider: null, error: '邮件服务未配置' })
     await expect(resolveMailConfig()).resolves.toBeNull()
   })
 

@@ -36,6 +36,7 @@ import { KIND_LABEL } from './types'
 import {
   asDomain,
   canBePrimary,
+  canToggleEnabled,
   domainTabTo,
   errorText,
   normalizeResponse,
@@ -159,7 +160,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
   }
 
   const setEnabled = async (item: DomainItem, enabled: boolean) => {
-    if (!domains || busy || item.isPrimary || (item.verificationStatus !== 'verified' && !item.enabled)) return
+    if (!domains || busy || !canToggleEnabled(item)) return
     const previousItems = domains[kind]
     const previousPrimary = primaryIdOf(domains, kind)
     pendingFocus.current = `domain-enabled-${item.id}`
@@ -433,7 +434,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
                         <Switch
                           id={`domain-enabled-${item.id}`}
                           checked={item.enabled}
-                          disabled={busy || item.isPrimary || (item.verificationStatus !== 'verified' && !item.enabled)}
+                          disabled={busy || !canToggleEnabled(item)}
                           ariaLabel={reason ? `${item.hostname} 启用，${reason}` : `${item.hostname} 启用`}
                           onChange={(enabled) => { setEnabled(item, enabled).catch(() => undefined) }}
                         />
