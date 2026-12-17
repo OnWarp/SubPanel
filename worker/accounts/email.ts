@@ -251,10 +251,10 @@ export function verificationEmailContent(message: EmailVerificationMessage, site
   return { subject: `${siteName} 验证码 / Verification code`, text, html }
 }
 
-export async function sendEmailVerificationCode(message: EmailVerificationMessage): Promise<void> {
+export async function sendEmailVerificationCode(message: EmailVerificationMessage): Promise<MailSendResult> {
   if (deliverer) {
     await deliverer(message)
-    return
+    return { ok: true, provider: null }
   }
   const fallback = verificationEmailContent(message, '{{site_name}}')
   const content = await templateContent(workerEnv.DB, 'verification', { username: message.username ?? '你好', code: message.code, purpose: PURPOSE_LINES[message.purpose ?? 'bind_email'].zh }, { subject: fallback.subject, body: fallback.text })
@@ -263,8 +263,13 @@ export async function sendEmailVerificationCode(message: EmailVerificationMessag
   const correlationId = crypto.randomUUID()
   const result = await sendMail({ to: message.to, ...content }, undefined, correlationId)
   if (!result.ok) {
+    // The result is returned to the caller: a verification code that never
+    // left the building must not report success, or the recipient is told to
+    // check a mailbox that will stay empty (and the resend cooldown blocks the
+    // retry). Callers roll the issued row back on a failed delivery.
     console.warn(JSON.stringify({ event: 'verification_code_delivery_failed', provider: result.provider, correlationId }))
   }
+  return result
 }
 
 export async function sendTestEmail(to: string, deliveryId?: string): Promise<MailSendResult> {
