@@ -69,7 +69,7 @@
   margin-inline: auto;
   width: 20px;
   height: 2px;
-  background: var(--color-primary);
+  background: var(--color-accent);
 }
 
 .nav-dock .dock-item span {

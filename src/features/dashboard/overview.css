@@ -55,8 +55,8 @@
   margin-block: .45rem;
 }
 .admin-overview-progress progress::-webkit-progress-bar { background: var(--color-surface-subtle); border-radius: var(--radius-pill); }
-.admin-overview-progress progress::-webkit-progress-value { background: var(--color-primary); border-radius: var(--radius-pill); }
-.admin-overview-progress progress::-moz-progress-bar { background: var(--color-primary); border-radius: var(--radius-pill); }
+.admin-overview-progress progress::-webkit-progress-value { background: var(--color-accent); border-radius: var(--radius-pill); }
+.admin-overview-progress progress::-moz-progress-bar { background: var(--color-accent); border-radius: var(--radius-pill); }
 
 .admin-overview-status {
   width: 100%;

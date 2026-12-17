@@ -90,7 +90,7 @@
 }
 
 .section-tabs a[aria-current="page"] {
-  border-bottom-color: var(--color-primary);
+  border-bottom-color: var(--color-accent);
   color: var(--color-text);
   font-weight: var(--weight-heading);
 }
