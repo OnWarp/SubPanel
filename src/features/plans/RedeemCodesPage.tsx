@@ -22,7 +22,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import {
-  DAY_SECONDS, errorText, formatInstant, formatStamp, redeemDuration, redeemStatus, redeemStatusLabel,
+  DAY_SECONDS, errorText, formatInstant, formatStamp, redeemDuration, redeemGenerateBody, redeemStatus, redeemStatusLabel,
   type CodeRedemption, type PlanDefinition, type RedeemCode, type RedeemPurpose, type RedeemStatus,
 } from './model'
 
@@ -120,15 +120,15 @@ export function RedeemCodesPage() {
     if (purpose === 'create' && durationMode === 'fixed' && (!Number.isInteger(customDays) || customDays <= 0)) { setFormError('请填写大于 0 的天数'); return }
     setBusy(true)
     setFormError('')
-    const body: Record<string, unknown> = { planId, purpose, quantity: count, maxUses: uses, remark: note.trim() || null }
-    if (purpose === 'renew') body.renewMonths = months
-    if (purpose === 'traffic') body.trafficBytes = bytes
-    if (purpose === 'create' && windowSeconds > 0) body.activationWindowSeconds = windowSeconds
-    if (purpose !== 'renew' && reissueReceipt.trim()) body.originalRedemptionId = reissueReceipt.trim()
-    else {
-      body.durationMode = durationMode
-      if (durationMode === 'fixed') body.durationSeconds = customDays * DAY_SECONDS
-    }
+    const body = redeemGenerateBody({
+      planId, purpose, quantity: count, maxUses: uses, remark: note.trim() || null,
+      durationMode,
+      durationSeconds: durationMode === 'fixed' ? customDays * DAY_SECONDS : undefined,
+      renewMonths: purpose === 'renew' ? months : undefined,
+      trafficBytes: purpose === 'traffic' ? bytes : undefined,
+      activationWindowSeconds: purpose === 'create' && windowSeconds > 0 ? windowSeconds : undefined,
+      originalRedemptionId: purpose !== 'renew' ? reissueReceipt.trim() || undefined : undefined,
+    })
     try {
       const result = await api<{ codes: IssuedCode[] }>('/api/admin/redeem-codes', { method: 'POST', body: jsonBody(body) })
       setIssued(result.codes)
