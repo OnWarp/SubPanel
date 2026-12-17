@@ -31,6 +31,8 @@ export default defineConfig({
             'development/tests/ui/plan-group-preview.test.tsx',
             'development/tests/ui/design-tokens.test.ts',
             'development/tests/ui/data-cache-sensitive.test.ts',
+            'development/tests/ui/domain-primary-gate.test.ts',
+            'development/tests/ui/redeem-generate-body.test.ts',
           ],
         },
       }),
