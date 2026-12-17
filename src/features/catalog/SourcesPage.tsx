@@ -347,7 +347,7 @@ export function SourcesPage() {
         setPreviewWarnings([])
         await load()
         if (form.type === 'remote' && result.source) void executeSingleRefresh(result.source)
-        else toast.notify('来源已添加')
+        else toast.notify(`来源「${form.name.trim()}」已添加`)
       } else {
         const sourceId = editor?.id
         if (!sourceId) throw new Error('来源编辑状态已失效')
@@ -376,11 +376,13 @@ export function SourcesPage() {
         setPreview(null)
         setPreviewWarnings([])
         await load()
-        toast.notify('来源已更新')
+        toast.notify(`来源「${form.name.trim()}」已更新`)
       }
     } catch (cause) {
       setWarning('')
-      setEditorError(errorMessage(cause, '保存来源失败'))
+      const message = errorMessage(cause, '保存来源失败')
+      setEditorError(message)
+      toast.notifyError(message)
     } finally {
       setBusy(false)
     }
@@ -644,9 +646,11 @@ export function SourcesPage() {
       if (next) void executeSingleRefresh(next)
       else setSyncSource(null)
       await load()
-      toast.notify('来源已刷新')
+      toast.notify(`来源「${syncSource.name}」已刷新`)
     } catch (cause) {
-      setSyncError(errorMessage(cause, '同步失败，请重新预览'))
+      const message = errorMessage(cause, '同步失败，请重新预览')
+      setSyncError(message)
+      toast.notifyError(message)
     } finally {
       setBusy(false)
     }

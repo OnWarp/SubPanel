@@ -296,7 +296,6 @@
   .upd-home-reminder,
   .upd-mine-panel,
   .upd-mine-menu,
-  .upd-sub-package,
   .upd-home-identity,
   .upd-home-notices,
   .upd-home-shortcuts,
@@ -325,7 +324,7 @@
   .user-center nav,
   .admin-account nav,
   .usr-menu-panel,
-  .ops-action-popover,
+  .sp-anchored-menu,
   .dock
 ) {
   box-shadow: var(--shadow-float);

@@ -81,7 +81,7 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
     {!open && message && <StatusMessage tone="success">{message}</StatusMessage>}
     <Dialog open={open} appearance="content" title={title} size="m" focusStep={step} busy={busy} dirty={Boolean(email || currentPassword || code)} sensitive onClose={close}
       footer={(cancel) => <>
-        <Button variant="ghost" disabled={busy} onClick={step === 'code' ? () => { setStep('email'); setCode(''); setError(''); setMessage('') } : cancel}>
+        <Button variant="secondary" disabled={busy} onClick={step === 'code' ? () => { setStep('email'); setCode(''); setError(''); setMessage('') } : cancel}>
           {step === 'code' ? '重新填写邮箱' : '取消'}
         </Button>
         <Button variant="primary" type="submit" form="account-email-editor" loading={busy}>

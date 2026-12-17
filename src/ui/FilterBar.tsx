@@ -27,7 +27,7 @@ export function FilterBar({ children, className, more, moreActive, onReset, sear
         </details>
       )}
       {onReset && (
-        <button className="button ghost sp-filter-reset" type="button" onClick={() => {
+        <button className="button secondary sp-filter-reset" type="button" onClick={() => {
           onReset()
           if (advanced.current) advanced.current.open = false
           searchRef?.current?.focus()

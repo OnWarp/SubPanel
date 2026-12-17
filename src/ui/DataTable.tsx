@@ -1,3 +1,4 @@
+import { Inbox } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Skeleton } from './LoadingState'
 import { Pagination, type PaginationProps } from './Pagination'
@@ -77,11 +78,13 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
                 {columns.map((column) => (
                   <td key={column.key} className={columnClass(column)}><Skeleton /></td>
                 ))}
-                {rowActions && <td><Skeleton /></td>}
+                {rowActions && <td className="sp-align-right"><Skeleton /></td>}
               </tr>
             )) : rows.length === 0 ? (
               <tr>
-                <td colSpan={columnCount} className="empty-row">{empty ?? '暂无数据'}</td>
+                <td colSpan={columnCount} className="empty-row">{typeof empty === 'string' || empty == null
+                  ? <span className="sp-table-empty"><Inbox size={20} aria-hidden="true" />{empty ?? '暂无数据'}</span>
+                  : empty}</td>
               </tr>
             ) : rows.map((row) => (
               <tr key={rowKey(row)}>

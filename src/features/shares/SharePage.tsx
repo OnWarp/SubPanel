@@ -235,7 +235,7 @@ function ShareContent({ token }: { token: string }) {
               <Input id="share-access-password" name="password" type="password" autoComplete="off" maxLength={128} required />
             </FormField>
             {formError ? <StatusMessage tone="error">{formError}</StatusMessage> : null}
-            <button className="button primary" type="submit" disabled={submitting}>{submitting ? '正在验证' : '验证'}</button>
+            <Button variant="primary" type="submit" loading={submitting}>{submitting ? '正在验证' : '验证'}</Button>
             {!sessionLoading && !user ? <button className="button secondary" type="button" onClick={goLogin}>登录后查看</button> : null}
           </form>
         ) : null}

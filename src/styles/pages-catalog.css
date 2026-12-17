@@ -1,3 +1,19 @@
+.catalog-node-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.catalog-node-status {
+  display: inline-block;
+  align-self: center;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-faint);
+}
+.catalog-node-status[data-enabled='true'] { background: var(--color-success); }
 .catalog-node-address { font: 400 var(--font-code)/1.5 var(--font-mono); }
 
 .catalog-data-section {

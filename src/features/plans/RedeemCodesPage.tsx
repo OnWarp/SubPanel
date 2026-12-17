@@ -299,7 +299,7 @@ export function RedeemCodesPage() {
           <div className="form-stack">
             <StatusMessage tone="warning">明文只显示这一次，关闭后无法再查看</StatusMessage>
             <div className="content-toolbar-actions">
-              <button className="button secondary" type="button" onClick={() => { void copyToClipboard(issued.map((code) => code.code).join('\n')).then(() => toast.notify('已复制')).catch(() => toast.notifyError('复制失败')) }}>复制全部</button>
+              <button className="button secondary" type="button" onClick={() => { void copyToClipboard(issued.map((code) => code.code).join('\n')).then(() => toast.notify('兑换码已复制')).catch(() => toast.notifyError('复制失败')) }}>复制全部</button>
               <button className="button secondary" type="button" onClick={exportCodes}>导出</button>
             </div>
             <ul aria-label="明文兑换码">{issued.map((code) => <li className="del-link-line" key={code.id}><code className="del-link-text">{code.code}</code><CopyButton value={code.code} label="复制" /></li>)}</ul>
@@ -364,7 +364,7 @@ export function RedeemCodesPage() {
             ...(detail?.purpose === 'traffic' ? [
               { key: 'bytes', header: '加额', render: (row: CodeRedemption) => row.addedBytes == null ? '—' : formatQuotaBytes(row.addedBytes) },
               { key: 'revoke', header: '撤销', render: (row: CodeRedemption) => row.revokedAt != null ? formatInstant(row.revokedAt)
-                : row.grantId && <button type="button" onClick={() => {
+                : row.grantId && <button className="button danger" type="button" onClick={() => {
                   setRevocation({ grantId: row.grantId!, key: crypto.randomUUID() })
                   setRevokeReason('')
                 }}>撤销加额</button> },

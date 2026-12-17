@@ -246,7 +246,7 @@ export function SiteSettingsSection() {
                     event.currentTarget.value = ''
                   }} />
                   {files[field] && <span className="site-settings-filename">{files[field].file.name}</span>}
-                  {(draft[field] || files[field]) && <Button type="button" variant="ghost" onClick={() => {
+                  {(draft[field] || files[field]) && <Button type="button" variant="secondary" onClick={() => {
                     updateFile(field)
                     update(field, null)
                   }}>移除{assetLabels[index]}</Button>}

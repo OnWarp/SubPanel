@@ -59,7 +59,7 @@ export function BatchToolbar({
           <button ref={trigger} className="icon-button" type="button" aria-label="更多批量操作" popoverTarget={id} disabled={busy}>
             <Ellipsis aria-hidden="true" size={16} />
           </button>
-          <div ref={popup} id={id} popover="auto" className="batch-more-menu" role="group" aria-label="批量操作选项">
+          <div ref={popup} id={id} popover="auto" className="batch-more-menu sp-anchored-menu" role="group" aria-label="批量操作选项">
             {renderActions(true)}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { Ellipsis } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
 import { useId, useRef } from 'react'
 import { Button } from './Button'
 
@@ -23,7 +23,7 @@ export function RowActions({ actions, label = '更多操作' }: { actions: reado
       <Button ref={trigger} size="page" className="resource-card-more" aria-label={label} title={label} popoverTarget={unavailable ? undefined : id} aria-disabled={unavailable || undefined}>
         <Ellipsis aria-hidden="true" size={18} />
       </Button>
-      <div className="resource-card-actions" id={id} ref={popup} popover="auto" role="group" aria-label="行操作">
+      <div className="resource-card-actions sp-anchored-menu" id={id} ref={popup} popover="auto" role="group" aria-label="行操作">
         {actions.map(({ label, accessibleLabel, danger, disabled, checked, onClick }) => (
           <button
             className={danger ? 'resource-card-action-danger' : undefined}
@@ -37,7 +37,7 @@ export function RowActions({ actions, label = '更多操作' }: { actions: reado
               trigger.current?.focus()
               onClick(trigger.current)
             }}
-          >{label}{checked !== undefined && <span aria-hidden="true">{checked ? ' ✓' : ''}</span>}</button>
+          ><span>{label}</span>{checked && <Check size={16} aria-hidden="true" />}</button>
         ))}
       </div>
     </>

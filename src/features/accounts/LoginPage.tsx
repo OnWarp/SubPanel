@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiClientError } from '../../app/api'
 import { useSession } from '../../app/session'
+import { Button } from '../../ui/Button'
 import { FormField } from '../../ui/FormField'
 import { AuthLayout } from './AuthLayout'
 
@@ -23,6 +24,7 @@ export function LoginPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
     setError('')
     setSubmitting(true)
     const form = new FormData(event.currentTarget)
@@ -46,11 +48,11 @@ export function LoginPage() {
         <FormField label="密码" htmlFor="login-password" error={error}>
           <PasswordInput id="login-password" name="password" autoComplete="current-password" required />
         </FormField>
-        <button className="button primary" type="submit" disabled={submitting}>
-          <LogIn aria-hidden="true" size={17} />
+        <Button variant="primary" type="submit" loading={submitting}>
+          {!submitting && <LogIn aria-hidden="true" size={16} />}
           {submitting ? '正在登录' : '登录'}
-        </button>
-        {registrationOpen ? <p className="form-message">没有账号？<Link to="/register">立即注册</Link></p> : null}
+        </Button>
+        {registrationOpen ? <p className="form-message">没有账号？<Link to="/register">注册</Link></p> : null}
       </form>
     </AuthLayout>
   )

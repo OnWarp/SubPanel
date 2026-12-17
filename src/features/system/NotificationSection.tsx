@@ -194,7 +194,7 @@ export function NotificationSection() {
       </div>
       {view === 'targets' && !target && <>
         <DataTable rows={data.targets} rowKey={row => row.id} empty="暂无接收目标" flat columns={[
-          { key: 'name', header: '名称', render: row => <button type="button" className="button ghost" onClick={() => setTargetId(row.id)}>{row.name}</button> },
+          { key: 'name', header: '名称', render: row => <button type="button" className="button secondary" onClick={() => setTargetId(row.id)}>{row.name}</button> },
           { key: 'channel', header: '渠道', render: () => 'Telegram' },
           { key: 'rule_count', header: '已启用规则数' },
           { key: 'last_status', header: '最近投递', render: row => row.last_status ? labels[row.last_status] : '暂无' },
@@ -223,7 +223,7 @@ export function NotificationSection() {
           { key: 'event_key', header: '事件' },
           { key: 'status', header: '状态', render: row => labels[row.status] },
           { key: 'created_at', header: '创建时间', render: row => time(row.created_at) },
-        ]} rowActions={row => <button className="button ghost" type="button" onClick={() => setDeliveryId(row.id)}>查看详情</button>} />
+        ]} rowActions={row => <button className="button secondary" type="button" onClick={() => setDeliveryId(row.id)}>查看详情</button>} />
         <Dialog open={Boolean(delivery)} title="投递详情" onClose={() => setDeliveryId(null)}>
           {delivery && <DetailList items={[
             { id: 'target', label: '目标', value: targetName(delivery.target_id) },

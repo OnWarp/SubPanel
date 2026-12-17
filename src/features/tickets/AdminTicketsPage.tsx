@@ -128,7 +128,7 @@ export function AdminTicketsPage() {
           empty={statusFilter === 'all' ? '暂无工单' : '暂无匹配工单'}
           rowActions={(ticket) => (
             <OperationsActions label={`工单操作 ${ticket.title}`}>
-              <Link className="button ghost" to={`/delivery/tickets/${ticket.id}`}>查看工单</Link>
+              <Link className="button secondary" to={`/delivery/tickets/${ticket.id}`}>查看工单</Link>
             </OperationsActions>
           )}
           summary={`共 ${total} 条`}

@@ -168,7 +168,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
   const needle = query.trim().toLocaleLowerCase()
   const results = items.filter(item => item.title.toLocaleLowerCase().includes(needle))
   const actions = <>
-    <Button variant="ghost" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</Button>
+    <Button variant="secondary" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</Button>
     <Button variant="primary" disabled={loading || !!loadError || busy} onClick={() => { resetForm(); setOpen(true) }}>新建公告</Button>
   </>
 

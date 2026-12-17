@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom'
 import { Check, ChevronDown } from 'lucide-react'
 
 export type SelectOption = {
@@ -22,8 +23,44 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
   const menuId = useId()
   const [active, setActive] = useState(0)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLUListElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const selected = options.find((option) => option.value === value)
+
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current
+    const menu = menuRef.current
+    if (!open || !trigger || !menu) return
+
+    menu.showPopover()
+    const cleanup = autoUpdate(trigger, menu, () => {
+      void computePosition(trigger, menu, {
+        strategy: 'fixed',
+        placement: 'bottom-end',
+        middleware: [
+          offset(4),
+          flip({ padding: 8 }),
+          shift({ padding: 8 }),
+          size({
+            padding: 8,
+            apply({ availableHeight, availableWidth, rects }) {
+              const width = Math.max(0, availableWidth)
+              menu.style.minWidth = `${Math.min(width, rects.reference.width)}px`
+              menu.style.maxWidth = `${Math.min(width, 320)}px`
+              menu.style.maxHeight = `${Math.max(0, Math.min(availableHeight, 280))}px`
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        menu.style.left = `${x}px`
+        menu.style.top = `${y}px`
+      })
+    })
+    return () => {
+      cleanup()
+      if (menu.matches(':popover-open')) menu.hidePopover()
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -39,10 +76,16 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open ])
+  }, [open])
 
   useEffect(() => {
-    if (open) document.getElementById(`${menuId}-${active}`)?.scrollIntoView({ block: 'nearest' })
+    const menu = menuRef.current
+    const option = document.getElementById(`${menuId}-${active}`)
+    if (!open || !menu || !option) return
+    const bounds = menu.getBoundingClientRect()
+    const item = option.getBoundingClientRect()
+    if (item.top < bounds.top) menu.scrollTop += item.top - bounds.top
+    else if (item.bottom > bounds.bottom) menu.scrollTop += item.bottom - bounds.bottom
   }, [open, active, menuId])
 
   useEffect(() => {
@@ -86,7 +129,7 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
         <ChevronDown aria-hidden="true" size={16} />
       </button>
       {open ? (
-        <ul id={menuId} className="sp-select-menu" role="listbox" aria-label={label} aria-labelledby={label ? undefined : (id ?? `${menuId}-trigger`)}>
+        <ul ref={menuRef} popover="manual" id={menuId} className="sp-select-menu" role="listbox" aria-label={label} aria-labelledby={label ? undefined : (id ?? `${menuId}-trigger`)}>
           {options.map((option, index) => (
             <li
               key={option.value}

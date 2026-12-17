@@ -84,13 +84,9 @@
 
 .ops-page .ops-overflow {
   min-width: 2.5rem;
-  letter-spacing: .1em;
 }
 
 .ops-action-popover {
-  position-area: block-end span-inline-start;
-  position-try-fallbacks: flip-block, flip-inline;
-  margin: .25rem 0;
   padding: .25rem;
   min-width: 7rem;
   border: 1px solid var(--color-border-strong);
@@ -104,7 +100,6 @@
 }
 
 .ops-action-popover .button,
-.ops-action-popover .button.ghost,
 .ops-action-popover .button.secondary,
 .ops-action-popover .button.danger {
   justify-content: flex-start;
@@ -121,7 +116,6 @@
 
 @media (hover: hover) {
   .ops-action-popover .button:hover:not(:disabled),
-.ops-action-popover .button.ghost:hover:not(:disabled),
 .ops-action-popover .button.secondary:hover:not(:disabled),
 .ops-action-popover .button.danger:hover:not(:disabled) {
     border: 0;
@@ -224,7 +218,6 @@
   }
 
   .ops-action-popover .button,
-  .ops-action-popover .button.ghost,
   .ops-action-popover .button.secondary,
   .ops-action-popover .button.danger {
     min-height: 32px;

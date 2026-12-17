@@ -13,7 +13,7 @@ export function DetailExample({ scenario }: { scenario?: string }) {
   const title = 'Weekly-operations-notifications-for-the-entire-organization-and-all-external-collaborators'
 
   return <DetailPage title={title}
-    back={<Button as="link" variant="ghost" to="/__examples/patterns/list">返回通知规则</Button>}
+    back={<Button as="link" variant="secondary" to="/__examples/patterns/list">返回通知规则</Button>}
     status={<StatusBadge tone={expired || revoked ? 'muted' : 'success'}>{revoked ? '已撤销' : expired ? '已过期' : '生效中'}</StatusBadge>}>
     <Section title="规则属性">
       <DetailAttributes items={expired ? [] : [{ id: 'frequency', label: '频率', value: '每周' }]} />

@@ -230,6 +230,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sh-public .subscription-imports > .upd-import-actions:has(> .icon-button) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.sh-public .subscription-imports > .upd-import-actions > .button {
+  min-width: 0;
+  white-space: normal;
+}
+
 .sh-clients {
   display: grid;
   min-width: 0;

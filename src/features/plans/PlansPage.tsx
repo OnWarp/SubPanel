@@ -86,18 +86,19 @@ export function PlansPage() {
   const reload = () => setRevision((value) => value + 1)
 
   const run = async (plan: PlanDefinition, kind: 'duplicate' | keyof typeof confirmationLabels) => {
+    if (busy) return
     setBusy(true)
     try {
       if (kind === 'duplicate') {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}/duplicate`, { method: 'POST', body: jsonBody({}) })
-        toast.notify('套餐已复制')
+        toast.notify(`套餐「${plan.name}」已复制`)
       } else if (kind === 'delete') {
         await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}/permanent`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
-        toast.notify('套餐已删除')
+        toast.notify(`套餐「${plan.name}」已删除`)
         if (plans.length === 1 && page > 1) setPage(page - 1)
       } else {
         await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
-        toast.notify('套餐已归档')
+        toast.notify(`套餐「${plan.name}」已归档`)
       }
       setPending(null)
       reload()

@@ -364,7 +364,7 @@ export function UserSettingsSection() {
         {snapshots.map(row => (
           <li key={row.id}>
             <span>版本 {row.revision} · {snapshotSourceLabels[row.source] ?? row.source} · {row.created_at} · {row.created_by}</span>
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => void rollback(row.id)}>回滚到此版本</Button>
+            <Button type="button" variant="secondary" disabled={pending} onClick={() => void rollback(row.id)}>回滚到此版本</Button>
           </li>
         ))}
       </ul> : null}

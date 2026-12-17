@@ -60,7 +60,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
   children?: ReactNode
   onCopied?: () => void
 } & CopyFeedback) {
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'copy' | 'import'>()
   const [message, setMessage] = useState<string>()
   const [dialog, setDialog] = useState<{ kind: 'import' | 'manual'; url: string }>()
   // run() awaits the link request while the clicked button is disabled by busy,
@@ -68,7 +68,8 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
   // clicked button so Dialog can return focus to it on close.
   const triggerRef = useRef<HTMLElement | null>(null)
   async function run(action: 'copy' | 'import') {
-    setBusy(true)
+    if (pending) return
+    setPending(action)
     setMessage(undefined)
     onCopyStart()
     try {
@@ -85,10 +86,10 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
     } catch (cause) {
       setMessage(linkError(cause))
     } finally {
-      setBusy(false)
+      setPending(undefined)
     }
   }
-  const copy = <Button variant="ghost" disabled={disabled || busy}
+  const copy = <Button variant="secondary" loading={pending === 'copy'} disabled={disabled || Boolean(pending)}
     onClick={(event) => { triggerRef.current = event.currentTarget; void run('copy') }}>
     {instanceId === null ? '复制聚合链接' : '复制单独链接'}
   </Button>
@@ -96,7 +97,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
     {maskedLink && <div className="del-link-line"><code className="del-link-text">{maskedLink}</code>{copy}</div>}
     <div className="upd-import-actions">
       {!maskedLink && copy}
-      {canImport && platforms.length > 0 && <Button variant="secondary" disabled={disabled || busy} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
+      {canImport && platforms.length > 0 && <Button variant="secondary" loading={pending === 'import'} disabled={disabled || Boolean(pending)} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
       {children}
     </div>
     <StatusMessage tone={copied ? 'success' : 'warning'}>{message ?? (copied ? '链接已复制' : '')}</StatusMessage>
@@ -137,11 +138,11 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
       <details open={focused || undefined}>
         <summary>订阅详情</summary>
         <TrafficLedger {...item} />
-        {item.status === 'active' && <Button as="link" variant="ghost" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(item.instanceId)}`}>查看节点</Button>}
-        {!activationBlocked && <Button as="link" variant="ghost" to={detail}>查看套餐</Button>}
+        {item.status === 'active' && <Button as="link" variant="secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(item.instanceId)}`}>查看节点</Button>}
+        {!activationBlocked && <Button as="link" variant="secondary" to={detail}>查看套餐</Button>}
       </details>
     </div>
-    {activationBlocked && <Button as="link" variant="ghost" to={detail}>查看套餐</Button>}
+    {activationBlocked && <Button as="link" variant="secondary" to={detail}>查看套餐</Button>}
   </li>
 }
 
@@ -202,8 +203,10 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
             <h2 id="aggregate-subscription">聚合订阅</h2>
             <HintTip text="包含当前账号所有可用订阅的节点" />
           </div>
-          {aggregate.name && <p className="del-aggregate-name"><strong>{aggregate.name}</strong></p>}
-          <p>{aggregate.activeCount} 份有效订阅 · {aggregate.nodeCount} 个去重节点</p>
+          <div className="subscription-aggregate-meta">
+            {aggregate.name && <strong>{aggregate.name}</strong>}
+            <span>{aggregate.activeCount} 份有效订阅 · {aggregate.nodeCount} 个去重节点</span>
+          </div>
           {aggregate.activationRequired ? <StatusMessage tone="warning">请先在套餐详情中激活套餐</StatusMessage>
             : !aggregate.domainConfigured ? <StatusMessage tone="warning">未配置订阅主域，请联系管理员</StatusMessage>
             : !aggregate.copyable ? <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>

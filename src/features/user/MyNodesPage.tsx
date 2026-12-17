@@ -81,7 +81,7 @@ export function UserNodesFilters({ query, subscriptionId, groupId, subscriptionO
           {groupOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </FormSelect>
       </details>
-      {onReset ? <button className="button ghost" type="button" onClick={onReset}>重置筛选</button> : null}
+      {onReset ? <button className="button secondary" type="button" onClick={onReset}>重置筛选</button> : null}
     </div>
   )
 }
@@ -91,7 +91,7 @@ const columns: Array<DataTableColumn<UserNode>> = [
     key: 'name',
     header: '节点',
     width: '28%',
-    render: (node) => <div className="upd-twoline"><strong>{node.name}</strong><span>{node.id}</span></div>,
+    render: (node) => <strong>{node.name}</strong>,
   },
   {
     key: 'protocol',
@@ -272,7 +272,7 @@ function useNodeBrowser(path: string) {
 }
 
 const browserColumns: Array<DataTableColumn<BrowserNode>> = [
-  { key: 'name', header: '节点名', render: node => <span className="upd-twoline"><strong>{node.name}</strong><code>{node.id}</code></span> },
+  { key: 'name', header: '节点名', render: node => <strong>{node.name}</strong> },
   { key: 'protocol', header: '协议', render: node => node.protocol && <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> },
   { key: 'subscriptions', header: '所属订阅', render: ({ subscriptions: [first, ...others] }) =>
     first && <div className="node-subscription-names">{first.name}{others.length > 0 && <details>
@@ -289,8 +289,8 @@ function BrowserRows({ data, previous, next }: { data: NodeBrowserResponse; prev
     <div className="upd-pager">
       <span>匹配 {data.matched} 个节点</span>
       {(previous || cursor) && <>
-        <button type="button" disabled={!previous} onClick={previous}>上一页</button>
-        <button type="button" disabled={!cursor} onClick={() => { if (cursor) next(cursor) }}>下一页</button>
+        <button className="button secondary" type="button" disabled={!previous} onClick={previous}>上一页</button>
+        <button className="button secondary" type="button" disabled={!cursor} onClick={() => { if (cursor) next(cursor) }}>下一页</button>
       </>}
     </div>
   </>
@@ -355,7 +355,7 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onCh
         action={<Link className="button primary" to="/subscriptions">去订阅</Link>} />
       : data.total === 0 ? <EmptyState icon={Network} title="套餐有效，暂无可用节点" /> : null}
     {data && data.total > 0 && data.matched === 0 && filtered && <EmptyState icon={Network} title="没有匹配的节点">
-      <button className="button ghost" type="button" onClick={clear}>清除筛选</button>
+      <button className="button secondary" type="button" onClick={clear}>清除筛选</button>
     </EmptyState>}
     {data && view === 'all' && (data.nodes.length > 0 || cursors.length > 0) &&
       <BrowserRows data={data} previous={cursors.length ? () => setCursors(cursors.slice(0, -1)) : undefined}
@@ -363,7 +363,7 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onCh
     {data && view === 'subscriptions' && data.hasActiveSubscription && <section className="stage2-node-groups" aria-label="按订阅查看节点">
       {selected && selected !== 'closed' && !groups.some(group => group.id === selected) && <p role="status">所选订阅已不可用</p>}
       {groups.map(group => <section key={group.id} className="data-section">
-        <h2><button className="button ghost" type="button" aria-expanded={opened === group.id}
+        <h2><button className="button secondary" type="button" aria-expanded={opened === group.id}
           onClick={() => onChange({ instance: opened === group.id ? 'closed' : group.id })}>{group.name} · {group.count} 个节点</button></h2>
         {opened === group.id && (group.count > 0
           ? <InstanceRows key={filterKey} path={`${nodeBrowserPath}?${new URLSearchParams({ ...Object.fromEntries(filters), instance: group.id })}`} />
