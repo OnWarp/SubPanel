@@ -23,11 +23,13 @@
 .app-filters :is(.sp-search, .sp-select-trigger) { min-height: var(--size-input); }
 .app-filters .button { min-height: var(--size-control); }
 
+/* The shared filter bar lets the search box grow; this page keeps it compact so
+ * the search box, status filter and the two actions stay on one line. */
 .app-search {
-  flex: 1 1 180px;
-  width: auto;
+  flex: 0 1 220px;
+  width: 220px;
   min-width: 0;
-  max-width: 280px;
+  max-width: 220px;
 }
 
 .app-chip-group {
@@ -92,6 +94,91 @@
   min-width: 0;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Name, platform badges and the row actions together used to overflow the row:
+ * the platform column collapsed and the action buttons were cut off. A fixed
+ * table layout gives every column a bounded share, and a single line of badges
+ * keeps the row height stable. */
+.app-page .sp-table-wrap {
+  overflow-x: auto;
+}
+
+.app-page .sp-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.app-page .sp-table :is(th, td) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.app-page .sp-table :is(th, td):first-child { width: 30%; }
+.app-page .sp-table :is(th, td):nth-child(2) { width: 24%; }
+.app-page .sp-table :is(th, td):nth-child(3) { width: 10%; }
+.app-page .sp-table :is(th, td):nth-child(4) { width: 8%; }
+.app-page .sp-table :is(th, td):nth-child(5) { width: 14%; }
+.app-page .sp-table :is(th, td):last-child { width: 14%; }
+
+.app-page .app-identity {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.app-page .app-desc {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+}
+
+.app-page .app-badges {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.app-page .app-badges > * { flex: 0 0 auto; }
+
+/* Long install URLs (an itms-services manifest runs past 100 characters) must
+ * not stretch the editor: the field scrolls inside the column instead. */
+.app-url-input {
+  font-size: var(--font-sm);
+}
+
+/* User-side display switch. It used to sit inside an empty grid cell with the
+ * label above and a second hint line under it, leaving a tall mostly empty
+ * card. The switch now rides in the section header and the state stays on one
+ * line under the title. */
+.app-display-section .section-heading {
+  border-bottom: 0;
+}
+
+.app-display-hint {
+  display: flex;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-sm);
+}
+
+.app-display-hint > span + span {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+
+@media (width >= 768px) {
+  .admin-layout .workspace-content > .page-stack > .app-display-section > .section-heading,
+  .admin-layout .workspace-content > .page-stack > .app-display-section > .app-display-hint {
+    padding-inline: var(--space-page-inline);
+  }
 }
 
 .app-form {
@@ -265,6 +352,7 @@
 
   .app-search,
   .app-versions {
+    width: 100%;
     max-width: none;
   }
 
@@ -476,6 +564,13 @@
 .appu-actions .button {
   max-width: 100%;
   min-width: 0;
+}
+
+/* The install anchor carries the raw itms-services URL, which is far longer
+ * than the button: the visible label stays put and the extra length is hidden. */
+.appu-actions a.button {
+  text-decoration: none;
+  overflow: hidden;
 }
 
 .appu-detail,
