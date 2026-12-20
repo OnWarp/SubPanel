@@ -1210,36 +1210,6 @@
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/egress",
       "module": "节点与节点组",
       "action": "catalog_sources_egress_update"
-    },
-    {
-      "endpoint": "DELETE /api/admin/client-apps/:id",
-      "module": "内容与导航",
-      "action": "client_apps_delete"
-    },
-    {
-      "endpoint": "GET /api/admin/client-apps",
-      "module": "内容与导航",
-      "action": "client_apps_list"
-    },
-    {
-      "endpoint": "POST /api/admin/client-apps",
-      "module": "内容与导航",
-      "action": "client_apps_create"
-    },
-    {
-      "endpoint": "POST /api/admin/client-apps/:id/enabled",
-      "module": "内容与导航",
-      "action": "client_apps_enabled"
-    },
-    {
-      "endpoint": "PUT /api/admin/client-apps/order",
-      "module": "内容与导航",
-      "action": "client_apps_reorder"
-    },
-    {
-      "endpoint": "PUT /api/admin/client-apps/:id",
-      "module": "内容与导航",
-      "action": "client_apps_update"
     }
   ],
   "otherAdminEndpoints": [],
