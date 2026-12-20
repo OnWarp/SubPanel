@@ -3,7 +3,7 @@
 本台账逐项记录全系统功能的管理员入口、用户端入口、API、D1 表和 Admin Action / MCP 工具。
 新增或改动功能时必须同步更新本文件。
 
-维护规则见 [`docs/duplicate-prevention.md`](./duplicate-prevention.md)。本文件由 `task/global-dedup-audit` 盘点产出，基底 `origin/main@290a861`。
+维护规则见 [`docs/duplicate-prevention.md`](./duplicate-prevention.md)。本文件由 `task/global-dedup-audit` 盘点产出，基底 `origin/main@2c5885f`。
 
 ## 0. 盘点口径与计数
 
@@ -11,13 +11,13 @@
 |---|---|---|
 | 前端 `<Route>` | 47 | `src/app/router.tsx` |
 | 页面组件（`*Page.tsx`） | 39 | `src/features/**` |
-| 管理员导航域 / 子页签 | 8 / 27 | `src/app/navigation.ts`（`adminDomains`） |
-| 系统设置分区 | 8 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
+| 管理员导航域 / 子页签 | 8 / 26 | `src/app/navigation.ts`（`adminDomains`） |
+| 系统设置分区 | 7 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
 | 用户端设置分区 | 5 | `userSettingsSections`，`shared/user-settings-registry.ts` |
-| Admin Action（= MCP Tool，1:1） | 227（read 88 / write 122 / high 17） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
-| HTTP 路由（其中管理员） | 335（231） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
-| 迁移文件 | 73（0001–0074，缺 0013） | `migrations/*.sql` |
-| 迁移建表历史 / 本地重放后表数 | 168 / 154 | migrations/*.sql，跳过 0069 重放 |
+| Admin Action（= MCP Tool，1:1） | 221（read 87 / write 118 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
+| HTTP 路由（其中管理员） | 328（225） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
+| 迁移文件 | 74（0001–0075，缺 0013） | `migrations/*.sql` |
+| 迁移建表历史 / 本地重放后表数 | 168 / 153 | migrations/*.sql，跳过 0069 重放 |
 
 MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授权范围过滤后分页暴露，故下表「动作」列写 action id 即为 MCP 工具名。
 
@@ -40,27 +40,26 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 运营 | `/delivery/tickets`、`/delivery/tickets/:id` | `tickets/AdminTicketsPage`、`AdminTicketDetailPage` | `/api/admin/tickets*` | `tickets`、`ticket_replies` | `tickets_*` |
 | 运营 | `/operations/notices` | `system/AdminNoticesPage`（`NoticesSection`） | `/api/admin/notices*` | `notices` | `notices_*` |
 | 运营 | `/kb/manage` | `kb/AdminKbPage` | `/api/admin/kb/{categories,articles}*` | `kb_categories`、`kb_articles` | `kb_categories_*`、`kb_articles_*` |
-| 运营 | `/catalog/apps` | `catalog/AppsPage` | `/api/admin/apps*`、`GET/PUT /api/admin/system/app-downloads`（见 §4） | `apps`、`app_platforms` | `apps_*` |
+| 运营 | `/catalog/apps` | `catalog/AppsPage` | `/api/admin/apps*`、`GET/PUT /api/admin/system/app-downloads`（见 §4） | `apps`、`app_platforms` | `apps_*`、`system_app_downloads_*` |
 | 系统 | `/system/registration` | `system/SystemPage` | `GET/PUT /api/admin/system/registration`、`/api/admin/email-domains*` | `system_settings`、`allowed_email_domains` | `system_registration_*`、`email_domains_*` |
 | 系统 | `/system/mail` | `SystemPage` + `AdminMailSection` | `GET/PUT /api/admin/system/mail`、`/mail-templates*`、`/mail-broadcasts*`、`POST /mail/test` | `mail_templates`、`mail_broadcasts`、`admin_mail_jobs`、`admin_mail_items`、`admin_test_deliveries`、`system_settings` | `system_mail_*`、`mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
 | 系统 | `/system/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
 | 系统 | `/system/distribution` | `system/domain-settings/*` + `ShareSettingsSection` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms`、`/api/admin/share-settings` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*`、`share_settings_*` |
 | 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`（含 `…/snapshots`、`…/rollback`），`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_settings_snapshots`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
 | 系统 | `/system/agent` | `system/AgentAccessSection` + `PasswordEntrySection` | `/api/admin/system/agent*`、`POST /system/password-materials` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
-| 系统 | `/system/client-apps` | `system/ClientAppsSection` | `/api/admin/client-apps*` | `client_apps` | `client_apps_*`（合并线范围） |
 | 系统 | `/system/status` | `SystemPage`（`HealthSection` + `StatusSection`） | `GET /api/admin/system/status`、`GET /api/admin/operations/status` | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
 | 系统 | `/audit-logs` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
 
-`/system/:section` 里只有 8 个 `SECTIONS` 成员，历史 `?section=` / `#` 值经 `aliases` 或默认注册设置跳转。`/delivery/templates` 是到 `/plans` 的旧书签重定向，`/notifications` 重定向到策略页。
+`/system/:section` 里只有 7 个 `SECTIONS` 成员，历史 `?section=` / `#` 值经 `aliases` 或默认注册设置跳转。`/delivery/templates` 是到 `/plans` 的旧书签重定向，`/notifications` 重定向到策略页。
 
 ## 2. 用户端入口（`src/app/router.tsx` → 页面 → API → 表）
 
 | 路由 | 页面 | 可见性来源 | 主要 API | 主要 D1 表 |
 |---|---|---|---|---|
 | `/home` | `user/HomePage` | 角色 user | `/api/me/overview`、`/api/me/home-shortcuts`、`/api/notices` | `user_plans`、`home_shortcuts_settings`、`notices` |
-| `/subscriptions` | `delivery/MySubscriptionsPage`（+ `user/ClientDownloads`） | `user_settings.subscriptions.page_enabled` | `/api/user/subscription*`、`/api/me/subscriptions*`、`/api/shares*`、`/api/client-apps` | `user_plans`、`shares`、`client_apps`（合并线范围，见 §4） |
+| `/subscriptions` | `delivery/MySubscriptionsPage` | `user_settings.subscriptions.page_enabled` | `/api/user/subscription*`、`/api/me/subscriptions*`、`/api/shares*` | `user_plans`、`shares` |
 | `/nodes` | `user/MyNodesPage` | `user_settings.nodes.page_enabled` | `/api/user/nodes` | `nodes`、`groups`、`user_plans` |
-| `/me` | `user/MinePage`（+ `ClientDownloads`） | 角色 user | `/api/me/overview`、`/api/account/profile`、`/api/client-apps` | `user_plans`、`users` |
+| `/me` | `user/MinePage` | 角色 user | `/api/me/overview`、`/api/account/profile` | `user_plans`、`users` |
 | `/me/plans`、`/me/plans/:instanceId` | `plans/MyPlansPage`、`MyPlanDetailPage` | 角色 user | `/api/me/plans*` | `user_plans` |
 | `/me/security` | `accounts/AccountPage`（embedded） | 角色 user | `/api/account*` | `users`、`revoked_sessions` |
 | `/me/notifications` | `user/notification-preferences` | `user_settings.mine.show_notification_prefs_entry` | `/api/me/notifications*` | `notification_preferences`、`notification_read_states`、`notification_user_locales`、`notification_telegram_bindings`，浏览器本地到期提醒 |
@@ -90,7 +89,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 用户端页面开关 / 首页 / 个人中心 | `/system/user-settings` | 同页（导航、首页、订阅、节点、个人中心） | `system_settings`（`user_settings.*`） | `system_user_settings_*` |
 | 移动端底栏 | `/system/user-settings#user-settings-navigation` | 同页内嵌编辑器 | `user_navigation_settings` | `system_user_navigation_*` |
 | 首页快捷入口 | `/system/user-settings#user-settings-home` | 同页内嵌编辑器 | `home_shortcuts_settings` | `system_home_shortcuts_*` |
-| 应用下载总开关 | `/catalog/apps`、`/system/user-settings#user-settings-mine`（合并线范围） | `/apps` 的访问门禁 | `system_settings.show_app_downloads` | `system_app_downloads_*`、`system_user_settings_update` |
+| 应用下载总开关 | `/catalog/apps`、`/system/user-settings#user-settings-mine`（同一全站设置） | `/apps` 的访问门禁 | `system_settings.show_app_downloads` | `system_app_downloads_*`、`system_user_settings_update` |
 | 应用列表（单个 APP 上下架/平台链接） | `/catalog/apps` | `/apps`（用户端） | `apps`、`app_platforms` | `apps_*` |
 | 通知（旧发送器） | `/notifications/advanced` → `NotificationSection`（既定保留） | `/system/notifications` 重定向至高级设置，用户端设置只读展示 | `notification_connections`、`notification_targets`、`notification_rules`、`notification_outbox` | `system_notifications_*`、`notification_target_verify_or_test` |
 | 通知（通知中心） | `/notifications/{policies,channels,templates,deliveries,advanced}` | 用户 `/me/notifications` 编辑本人偏好及查看收件箱 | `notification_events/policies/channels/templates/deliveries` | `notification_center_*` |
@@ -101,9 +100,9 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 ## 4. 客户端下载边界
 
-- 运营管理 `/catalog/apps` 使用 `AppDownloadsSection`、`/api/admin/apps*`、`/api/admin/system/app-downloads`、`apps/app_platforms`，用户去 `/apps`，读取 `/api/apps*`
-- 系统设置 `/system/client-apps` 是另一套客户端链接管理，经 `/api/admin/client-apps*` 读写 `client_apps`，个人中心与订阅页里的 `ClientDownloads` 读取 `GET /api/client-apps`
-- `/system/user-settings` 也能写下载总开关同一键，合并线已核对，所有下载相关文件沿用本分支基线，由 `task/client-apps-merge` 集成处理此功能
+- 运营管理「客户端下载」`/catalog/apps` 是唯一的客户端下载系统。`AppDownloadsSection` 管理全站下载开关，应用与平台链接由 `/api/admin/apps*` 管理，存放于 `apps` 和 `app_platforms`。用户从个人中心进入 `/apps`，页面读取 `/api/apps*`。
+- `/system/user-settings#user-settings-mine` 可编辑同一个全站开关 `show_app_downloads`，也可单独设置个人中心下载入口的可见性。
+- 旧 `/system/client-apps` 设置入口与 API 已移除。主线合并提交 `2c5885f` 包含迁移 `0075_consolidate_downloads.sql`，删除迁移 0074 创建的 `client_apps` 表和索引。
 
 ## 5. 既定保留（不判定为重复，改动须另经 Roye 确认）
 
@@ -115,11 +114,10 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | cron 不恢复 | `wrangler.jsonc` 无 `triggers.crons` | Roye 2026-12-10 拍板不补生产触发器 |
 | 邮件未配置 | `system_settings` 邮件项 | 生产未配 SMTP/Resend，`mail_test_create` 报「未配置」属预期 |
 | 支付手动 | 兑换码 / 套餐发放 | 无在线支付，兑换与发放为人工流程 |
-| 客户端下载合并线范围 | `worker/client-apps/*`、`/system/client-apps`、`/api/client-apps`、`/api/admin/client-apps`、迁移 `0074`、`src/features/user/ClientDownloads.tsx` | `task/client-apps-merge` 正在并行合并到旧「运营管理 → 客户端下载」，本线一律不动 |
 
 ## 6. API 与动作索引
 
-`development/tests/fixtures/admin-action-mapping.json` 逐条记录 231 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 227 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
+`development/tests/fixtures/admin-action-mapping.json` 逐条记录 225 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 221 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
 
 | 能力 | 路由组 | 表或数据 |
 |---|---|---|
