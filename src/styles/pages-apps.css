@@ -87,7 +87,7 @@
   vertical-align: bottom;
 }
 
-.app-badges {
+.app-page .app-badges {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
