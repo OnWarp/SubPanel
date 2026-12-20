@@ -35,11 +35,11 @@ function sectionPage(section: string) {
 }
 
 const node: UserNode = {
-  id: 'node_1',
+  id: 'nd-1',
   name: '香港 01',
   protocol: 'vmess',
-  groups: [{ id: 'grp_1', name: '默认分组' }],
-  subscriptions: [{ id: 'sub_1', name: '主订阅' }],
+  groups: [{ id: 'gp-1', name: '默认分组' }],
+  subscriptions: [{ id: 'sb-1', name: '主订阅' }],
 }
 
 describe('user page presentation', () => {
@@ -121,10 +121,10 @@ describe('user page presentation', () => {
   it('renders node filters, two-line rows, a status dot and the count footer', () => {
     const filters = renderToStaticMarkup(createElement(UserNodesFilters, {
       query: '香港',
-      subscriptionId: 'sub_1',
+      subscriptionId: 'sb-1',
       groupId: 'all',
-      subscriptionOptions: [{ id: 'sub_1', name: '主订阅' }],
-      groupOptions: [{ id: 'grp_1', name: '默认分组' }],
+      subscriptionOptions: [{ id: 'sb-1', name: '主订阅' }],
+      groupOptions: [{ id: 'gp-1', name: '默认分组' }],
       onQuery: () => undefined,
       onSubscription: () => undefined,
       onGroup: () => undefined,
@@ -141,7 +141,7 @@ describe('user page presentation', () => {
     const table = renderToStaticMarkup(createElement(UserNodesTable, { nodes: [node] }))
     expect(table).toContain('upd-twoline')
     expect(table).toContain('香港 01')
-    expect(table).toContain('node_1')
+    expect(table).not.toContain('nd-1')
     expect(table).toContain('vmess')
     expect(table).toContain('upd-status-ok')
     expect(table).toContain('可用')

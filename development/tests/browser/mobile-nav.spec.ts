@@ -146,7 +146,7 @@ test.describe('Administrator mobile navigation', () => {
 
   test('highlights the owning domain on plan and ticket details', async ({ page }) => {
     const now = new Date().toISOString()
-    await page.route('**/api/admin/plans/plan_fixture', route => route.fulfill({
+    await page.route('**/api/admin/plan-definitions/plan_fixture', route => route.fulfill({
       json: {
         plan: {
           id: 'plan_fixture', name: '移动导航套餐', description: '', remark: null, note: '',

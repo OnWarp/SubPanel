@@ -47,7 +47,7 @@ export function AssignPlanDialog({
   useEffect(() => {
     if (fixedPlanId) return
     const controller = new AbortController()
-    void api<{ plans: PlanDefinition[] }>('/api/admin/plans?limit=200&status=enabled', { signal: controller.signal })
+    void api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled', { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setPlans(result.plans) })
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()

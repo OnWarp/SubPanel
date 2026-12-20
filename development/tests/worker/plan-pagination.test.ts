@@ -54,21 +54,21 @@ it('reports total, hasMore and echo pagination for the plan definition list', as
   await createDefinition('套餐丙')
 
   const first = await json<{ plans: Array<{ id: string }>; total: number; limit: number; offset: number; hasMore: boolean }>(
-    await admin('/plans?limit=2'))
+    await admin('/plan-definitions?limit=2'))
   expect(first.plans).toHaveLength(2)
   expect(first).toMatchObject({ total: 3, limit: 2, offset: 0, hasMore: true })
 
   const last = await json<{ plans: Array<{ id: string }>; total: number; offset: number; hasMore: boolean }>(
-    await admin('/plans?limit=2&offset=2'))
+    await admin('/plan-definitions?limit=2&offset=2'))
   expect(last.plans).toHaveLength(1)
   expect(last).toMatchObject({ total: 3, offset: 2, hasMore: false })
 
   const missing = await json<{ plans: unknown[]; total: number; hasMore: boolean }>(
-    await admin(`/plans?limit=50&search=${encodeURIComponent('不存在的套餐')}`))
+    await admin(`/plan-definitions?limit=50&search=${encodeURIComponent('不存在的套餐')}`))
   expect(missing).toMatchObject({ plans: [], total: 0, hasMore: false })
 
   const statusFiltered = await json<{ plans: Array<{ id: string }>; total: number }>(
-    await admin('/plans?limit=50&status=enabled'))
+    await admin('/plan-definitions?limit=50&status=enabled'))
   expect(statusFiltered.total).toBe(3)
   expect(statusFiltered.plans).toHaveLength(3)
 })
@@ -79,21 +79,21 @@ it('pages the plan definition users list with consistent search and status total
   await assign(other.id, plan.id)
 
   const page = await json<{ instances: Array<{ id: string; user_id: string }>; total: number; limit: number; offset: number; hasMore: boolean }>(
-    await admin(`/plans/${encodeURIComponent(plan.id)}/users?limit=1`))
+    await admin(`/plan-definitions/${encodeURIComponent(plan.id)}/users?limit=1`))
   expect(page.instances).toHaveLength(1)
   expect(page).toMatchObject({ total: 2, limit: 1, offset: 0, hasMore: true })
 
   const nextPage = await json<{ instances: Array<{ user_id: string }>; total: number; hasMore: boolean }>(
-    await admin(`/plans/${encodeURIComponent(plan.id)}/users?limit=1&offset=1`))
+    await admin(`/plan-definitions/${encodeURIComponent(plan.id)}/users?limit=1&offset=1`))
   expect(nextPage.instances).toHaveLength(1)
   expect(nextPage).toMatchObject({ total: 2, hasMore: false })
 
   const byUser = await json<{ total: number }>(
-    await admin(`/plans/${encodeURIComponent(plan.id)}/users?limit=50&search=${encodeURIComponent(member.id)}`))
+    await admin(`/plan-definitions/${encodeURIComponent(plan.id)}/users?limit=50&search=${encodeURIComponent(member.id)}`))
   expect(byUser.total).toBe(1)
 
   const revoked = await json<{ total: number }>(
-    await admin(`/plans/${encodeURIComponent(plan.id)}/users?limit=50&status=revoked`))
+    await admin(`/plan-definitions/${encodeURIComponent(plan.id)}/users?limit=50&status=revoked`))
   expect(revoked.total).toBe(0)
 })
 

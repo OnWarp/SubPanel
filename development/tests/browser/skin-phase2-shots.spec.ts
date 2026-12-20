@@ -87,7 +87,7 @@ async function mockAdminPages(page: Page) {
         attentionItems: { sourceFailures: 0, expiringPlans: 0 },
         subscriptionAccess: { availability: 'no_data' },
       } })
-      case '/api/admin/plans': return route.fulfill({ json: { plans: [], total: 0, page: 1, pageSize: 20 } })
+      case '/api/admin/plan-definitions': return route.fulfill({ json: { plans: [], total: 0, page: 1, pageSize: 20 } })
       case '/api/admin/system/registration': return route.fulfill({ json: { mode: 'closed' } })
       case '/api/admin/email-domains': return route.fulfill({ json: { domains: [] } })
       case '/api/admin/system/status': return route.fulfill({ json: { status: { ok: true } } })

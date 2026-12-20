@@ -140,8 +140,9 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
   expect(await db.prepare("SELECT count(*) AS n FROM notification_outbox WHERE status='sent'").first('n')).toBe(2)
 
   expect((await call('/api/admin/system/registration', { mode: 'invite' }, 'PUT', admin)).status).toBe(200)
-  const invitation = await call('/api/admin/invites', {}, 'POST', admin)
-  const { invite } = await invitation.json<{ invite: { code: string } }>()
+  const invitation = await call('/api/admin/invitations', { type: 'batch', count: 1 }, 'POST', admin)
+  const { invitations } = await invitation.json<{ invitations: Array<{ code: string }> }>()
+  const invite = invitations[0]
   installCodeCapture()
   // N05: the email OTP is required even with an invite code.
   const sent = await call('/api/register/send-code', { email: 'member@example.com' })

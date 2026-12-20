@@ -7,7 +7,6 @@ import { GroupsPage } from '../../../src/features/catalog/GroupsPage'
 import { NodesPage } from '../../../src/features/catalog/NodesPage'
 import { SourcesPage } from '../../../src/features/catalog/SourcesPage'
 import { AdminSharesPage } from '../../../src/features/delivery/AdminSharesPage'
-import { EntitlementTemplatesPage } from '../../../src/features/delivery/EntitlementTemplatesPanel'
 import { DataTable } from '../../../src/ui/DataTable'
 import { PageHeader } from '../../../src/ui/PageHeader'
 import { Pagination } from '../../../src/ui/Pagination'
@@ -65,14 +64,6 @@ describe('admin resource list cards', () => {
     expect(list).toContain('aria-label="搜索分享"')
     expect(list).toContain('正在加载分享')
     expect(list).not.toContain('sp-table-summary')
-  })
-
-  it('renders one entitlement heading while loading templates', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><EntitlementTemplatesPage /></ToastProvider></MemoryRouter>)
-    expect(html.match(/<h1\b/g)).toHaveLength(1)
-    expect(html).toContain('<h1>权益模板</h1>')
-    expect(html).toContain('正在加载订阅模板')
-    expect(html).not.toContain('添加订阅')
   })
 
   it('renders the Sources create action in the header and search and status in the filter bar', () => {

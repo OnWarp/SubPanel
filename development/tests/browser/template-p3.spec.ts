@@ -14,7 +14,7 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
     switch (path) {
       case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user: admin } })
       case userPath: return route.fulfill({ json: { user: member } })
-      case '/api/admin/plans': return route.fulfill({ json: { plans: [plan] } })
+      case '/api/admin/plan-definitions': return route.fulfill({ json: { plans: [plan] } })
       case `${userPath}/plans`:
         if (request.method() === 'POST') {
           assignments.push(request.postDataJSON())
@@ -52,7 +52,7 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
 
 test('retired conversion deep link redirects to plan management', async ({ page }) => {
   await page.route('**/api/bootstrap', route => route.fulfill({ json: { initialized: true, user: admin } }))
-  await page.route('**/api/admin/plans**', route => route.fulfill({ json: { plans: [] } }))
+  await page.route('**/api/admin/plan-definitions**', route => route.fulfill({ json: { plans: [] } }))
   await page.goto('/delivery/conversions')
   await expect(page).toHaveURL(/\/plans$/)
   await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()

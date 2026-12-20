@@ -96,7 +96,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   }
   expect((await api('/api/login', 'POST', { username: 'admin', password })).ok()).toBe(true)
   expect((await api('/api/admin/system/registration', 'PUT', { mode: 'invite' })).ok()).toBe(true)
-  const { invite } = await (await api('/api/admin/invites', 'POST', {})).json()
+  const { invitations: [invite] } = await (await api('/api/admin/invitations', 'POST', { type: 'batch', count: 1 })).json()
   const username = `mcp-test-${Date.now()}`
   const response = await api('/api/register', 'POST', {
     username, email: `${username}@example.com`, inviteCode: invite.code, password,
@@ -361,7 +361,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   }, '批量订阅变更审批', '确认提交批量变更', 'compile-batch')
   expect(batch.structuredContent).toMatchObject({ created: true, job: { id: expect.any(String), status: 'queued', total: 1 } })
   const { job: mcpJob } = batch.structuredContent as { job: { id: string; status: string; total: number } }
-  const { invite: webInvite } = await post('/api/admin/invites', {})
+  const { invitations: [webInvite] } = await post('/api/admin/invitations', { type: 'batch', count: 1 })
   const webUsername = `compile-web-${Date.now()}`
   const webRegistration = await api('/api/register', 'POST', {
     username: webUsername, email: `${webUsername}@example.com`, inviteCode: webInvite.code, password,

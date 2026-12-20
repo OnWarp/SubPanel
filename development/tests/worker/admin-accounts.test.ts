@@ -32,12 +32,12 @@ describe('administrator account controls', () => {
   it('creates a one-use invitation and can revoke the resulting user session', async () => {
     const adminCookie = await login()
     const inviteResponse = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/invites`,
-      jsonRequest({}, withCookie(adminCookie)),
+      `${TEST_ORIGIN}/api/admin/invitations`,
+      jsonRequest({ type: 'batch', count: 1 }, withCookie(adminCookie)),
     )
     expect(inviteResponse.status).toBe(201)
-    const invite = (await inviteResponse.json() as { invite: { link: string } }).invite
-    const token = new URL(invite.link).pathname.split('/').at(-1)!
+    const { invitations } = await inviteResponse.json() as { invitations: Array<{ code: string }> }
+    const token = invitations[0].code
     const row = await env.DB.prepare('SELECT used_count FROM invite_codes WHERE token_hash = ?').bind(await hashToken(token)).first()
     expect(row).toMatchObject({ used_count: 0 })
 

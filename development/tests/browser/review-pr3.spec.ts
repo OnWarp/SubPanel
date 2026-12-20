@@ -35,7 +35,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     }
     await call(admin, '/api/login', 'POST', { username: 'admin', password: adminPassword })
     const makeUser = async (request: APIRequestContext, name: string) => {
-      const { invite } = await call<{ invite: { code: string } }>(admin, '/api/admin/invites', 'POST', {})
+      const { invitations: [invite] } = await call<{ invitations: Array<{ code: string }> }>(admin, '/api/admin/invitations', 'POST', { type: 'batch', count: 1 })
       if (request === page.request) {
         await page.goto('/register?inviteCode=' + encodeURIComponent(invite.code))
         await expect(page.getByLabel('邀请码', { exact: true })).toHaveValue(invite.code)

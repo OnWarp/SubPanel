@@ -43,8 +43,8 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     await expect(page).toHaveURL(/\/dashboard$/)
 
     await post(page, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
-    const inviteResult = await post(page, '/api/admin/invites', {})
-    const inviteCode = String(inviteResult.invite.code)
+    const inviteResult = await post(page, '/api/admin/invitations', { type: 'batch', count: 1 })
+    const inviteCode = String(inviteResult.invitations[0].code)
     expect(inviteCode).toBeTruthy()
     const redeemed = await post(page, '/api/register', {
       username: 'unified-browser-user',

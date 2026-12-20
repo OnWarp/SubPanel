@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { api, type AdminUserDetail } from '../../app/api'
+import { api, ApiClientError, type AdminUserDetail } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { AssignPlanDialog } from '../plans/AssignPlanDialog'
 import { DataTable } from '../../ui/DataTable'
@@ -9,9 +9,40 @@ import { LoadingState } from '../../ui/LoadingState'
 import { DetailPage } from '../../ui/patterns/DetailPage'
 import { DetailTabs } from '../../ui/SectionTabs'
 import { StatusPill } from '../../ui/StatusPill'
-import { useBindingDetails } from '../delivery/UserSubscriptionPlan'
 import { UserProfileSettings } from './UserProfileSettings'
 import { UserPlansPanel } from '../plans/UserPlansPanel'
+
+type UserOperation = { id: string; action: string; createdAt: string }
+
+function UserOperationLogs({ userId }: { userId: string }) {
+  const [result, setResult] = useState<UserOperation[] | 'legacy' | 'error'>()
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<{ logs: UserOperation[] }>(`/api/admin/users/${encodeURIComponent(userId)}/subscription/summary`, {
+      signal: controller.signal, cache: 'no-store',
+    }).then(({ logs }) => {
+      if (!controller.signal.aborted) setResult(logs)
+    }).catch((cause) => {
+      if (controller.signal.aborted) return
+      setResult(cause instanceof ApiClientError && cause.status === 404 && cause.code === 'SUBSCRIPTION_NOT_FOUND' ? 'legacy' : 'error')
+    })
+    return () => controller.abort()
+  }, [retry, userId])
+
+  if (result === 'legacy') return <Link to="/audit-logs">审计日志</Link>
+  if (result === 'error') return <ErrorState message="加载操作日志失败" onRetry={() => {
+    setResult(undefined)
+    setRetry(value => value + 1)
+  }} />
+  if (!result) return <LoadingState label="正在加载操作日志" />
+  return <DataTable rows={result} rowKey={row => row.id} empty="暂无操作日志"
+    columns={[
+      { key: 'action', header: '操作', render: row => row.action },
+      { key: 'createdAt', header: '时间', render: row => new Date(row.createdAt).toLocaleString() },
+    ]} />
+}
 
 function UserDetail({ id }: { id: string }) {
   const [params] = useSearchParams()
@@ -20,7 +51,6 @@ function UserDetail({ id }: { id: string }) {
   const [revision, setRevision] = useState(0)
   const [assigning, setAssigning] = useState(false)
   const [plansRevision, setPlansRevision] = useState(0)
-  const details = useBindingDetails(id)
   const tab = params.get('tab')
   const base = `/users/${encodeURIComponent(id)}`
   const tabs = [
@@ -47,12 +77,7 @@ function UserDetail({ id }: { id: string }) {
       : !user ? <LoadingState label="正在加载用户" /> : <>
         <DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />
         {tab !== 'profile' && tab !== 'logs' ? <UserPlansPanel userId={user.id} assignRevision={plansRevision} />
-          : tab === 'logs' ? details.error
-            ? <ErrorState message={details.error} onRetry={() => void details.load()} />
-            : details.legacy ? <Link to="/audit-logs">审计日志</Link>
-              : !details.data ? <LoadingState label="正在加载操作日志" />
-                : <DataTable rows={details.data.summary.logs} rowKey={row => row.id} empty="暂无操作日志"
-                  columns={[{ key: 'action', header: '操作' }, { key: 'createdAt', header: '时间', render: row => new Date(row.createdAt).toLocaleString() }]} />
+          : tab === 'logs' ? <UserOperationLogs userId={user.id} />
             : <UserProfileSettings user={user} onSaved={setUser} />}
         {assigning && <AssignPlanDialog targets={[{ id: user.id, label: user.username }]}
           onClose={() => setAssigning(false)} onAssigned={() => setPlansRevision(value => value + 1)} />}

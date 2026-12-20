@@ -53,24 +53,6 @@ const redeemCodeFilters = redeemPurposeFilters.extend({
   status: z.enum(['active', 'disabled', 'expired', 'exhausted']).optional(),
 })
 
-export async function listDefinitionsResponse(c: Context<AppEnv>) {
-  const page = parsePage(definitionFilters, c.req.query())
-  return c.json(await executeWebAction(c, listPlanDefinitions, page))
-}
-
-export async function createDefinitionResponse(c: Context<AppEnv>, body: unknown) {
-  const parsed = createInput.safeParse(body)
-  if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '套餐参数无效')
-  return c.json(await executeWebAction(c, createPlanDefinition, { ...parsed.data, key: crypto.randomUUID() }), 201)
-}
-
-export async function archiveDefinitionResponse(c: Context<AppEnv>, planId: string, body: unknown) {
-  const parsed = versionInput.safeParse(body)
-  if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '缺少套餐版本')
-  await executeWebAction(c, archivePlanDefinition, { planId, ...parsed.data })
-  return c.body(null, 204)
-}
-
 export const adminPhase3Routes = new Hono<AppEnv>()
 
 function wakeAssignments(c: Context<AppEnv>) {
@@ -110,51 +92,34 @@ adminPhase3Routes.post('/plan-assignments/:id/cancel', async c => {
   return c.json(result)
 })
 
-
-function mountPlanCollection(prefix: '/plan-definitions' | '/plans') {
-  adminPhase3Routes.post(`${prefix}/preview`, async c =>
-    c.json(await executeWebAction(c, previewPlanDefinitionGroups, await readJson(c, previewInput))))
-  adminPhase3Routes.get(`${prefix}/:id`, async c =>
-    c.json(await executeWebAction(c, readPlanDefinition, { planId: c.req.param('id') })))
-  adminPhase3Routes.patch(`${prefix}/:id`, async c =>
-    c.json(await executeWebAction(c, updatePlanDefinition, { planId: c.req.param('id'), ...await readJson(c, editInput) })))
-  adminPhase3Routes.post(`${prefix}/:id/duplicate`, async c =>
-    c.json(await executeWebAction(c, duplicatePlanDefinition, { planId: c.req.param('id'), key: crypto.randomUUID() }), 201))
-  adminPhase3Routes.get(`${prefix}/:id/users`, async c => {
-    const page = parsePage(instanceFilters, c.req.query())
-    return c.json(await executeWebAction(c, listPlanDefinitionUsers, { planId: c.req.param('id'), ...page }))
-  })
-  adminPhase3Routes.get(`${prefix}/:id/preview`, async c =>
-    capturedJson(c, previewPlanDefinition, { planId: c.req.param('id') }))
-}
-
-adminPhase3Routes.get('/plan-definitions', listDefinitionsResponse)
+adminPhase3Routes.get('/plan-definitions', async c =>
+  c.json(await executeWebAction(c, listPlanDefinitions, parsePage(definitionFilters, c.req.query()))))
 adminPhase3Routes.post('/plan-definitions', async c =>
   c.json(await executeWebAction(c, createPlanDefinition, { ...await readJson(c, createInput), key: crypto.randomUUID() }), 201))
-adminPhase3Routes.delete('/plan-definitions/:id', async c => archiveDefinitionResponse(c, c.req.param('id'), await readJson(c, versionInput)))
+adminPhase3Routes.delete('/plan-definitions/:id', async c => {
+  const { version } = await readJson(c, versionInput)
+  await executeWebAction(c, archivePlanDefinition, { planId: c.req.param('id'), version })
+  return c.body(null, 204)
+})
 adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
   const { version } = await readJson(c, versionInput)
   await executeWebAction(c, deletePlanDefinitionPermanent, { planId: c.req.param('id'), version })
   return c.body(null, 204)
 })
-mountPlanCollection('/plan-definitions')
-adminPhase3Routes.get('/plans', listDefinitionsResponse)
-adminPhase3Routes.post('/plans', async c => {
-  const body = await readJson(c, z.unknown())
-  if (body && typeof body === 'object' && !Array.isArray(body) && 'nodeGroupIds' in body) {
-    return createDefinitionResponse(c, body)
-  }
-  return c.notFound()
+adminPhase3Routes.post('/plan-definitions/preview', async c =>
+  c.json(await executeWebAction(c, previewPlanDefinitionGroups, await readJson(c, previewInput))))
+adminPhase3Routes.get('/plan-definitions/:id', async c =>
+  c.json(await executeWebAction(c, readPlanDefinition, { planId: c.req.param('id') })))
+adminPhase3Routes.patch('/plan-definitions/:id', async c =>
+  c.json(await executeWebAction(c, updatePlanDefinition, { planId: c.req.param('id'), ...await readJson(c, editInput) })))
+adminPhase3Routes.post('/plan-definitions/:id/duplicate', async c =>
+  c.json(await executeWebAction(c, duplicatePlanDefinition, { planId: c.req.param('id'), key: crypto.randomUUID() }), 201))
+adminPhase3Routes.get('/plan-definitions/:id/users', async c => {
+  const page = parsePage(instanceFilters, c.req.query())
+  return c.json(await executeWebAction(c, listPlanDefinitionUsers, { planId: c.req.param('id'), ...page }))
 })
-adminPhase3Routes.delete('/plans/:id', async c => {
-  if (!c.req.raw.body) return c.notFound()
-  const body = await readJson(c, z.unknown())
-  if (body && typeof body === 'object' && !Array.isArray(body) && 'version' in body && typeof body.version === 'number') {
-    return archiveDefinitionResponse(c, c.req.param('id'), body)
-  }
-  return c.notFound()
-})
-mountPlanCollection('/plans')
+adminPhase3Routes.get('/plan-definitions/:id/preview', async c =>
+  capturedJson(c, previewPlanDefinition, { planId: c.req.param('id') }))
 
 adminPhase3Routes.get('/users/:id/plans', async c => {
   const page = parsePage(instanceFilters, c.req.query())

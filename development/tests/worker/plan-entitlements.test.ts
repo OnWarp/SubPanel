@@ -383,7 +383,7 @@ it('serves the new admin and user contracts with session-based permissions', asy
   const duplicate = await admin(`${path}/duplicate`, {})
   expect(duplicate.status).toBe(201)
   expect(await duplicate.json()).toMatchObject({ plan: { nodeGroupIds: [groupIds[0]], version: 1 } })
-  const listed = await adminCall('/plans')
+  const listed = await adminCall('/plan-definitions')
   expect(listed.status).toBe(200)
   expect(await listed.json()).toMatchObject({ plans: expect.arrayContaining([expect.objectContaining({ id: plan.id })]) })
   const assigned = await admin(`/users/${other}/plans`, { planId: plan.id, durationMode: 'inherit' })

@@ -36,7 +36,7 @@ async function openSeededPlans(page: Page) {
   })
   expect(groupResponse.ok(), await groupResponse.text()).toBe(true)
   const { group } = await groupResponse.json()
-  const planResponse = await page.request.post('/api/admin/plans', {
+  const planResponse = await page.request.post('/api/admin/plan-definitions', {
     headers,
     data: { name: `${seed} 套餐`, nodeGroupIds: [group.id], durationSeconds: 30 * 86400 },
   })

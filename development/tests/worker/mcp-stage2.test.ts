@@ -276,20 +276,18 @@ it('preserves the web user detail envelope and limits scoped MCP detail to safe 
   expect((await result(await call('user_detail', { userId: outsideId }))).content?.[0].text).toContain('OBJECT_NOT_FOUND')
 })
 
-it('preserves plan preview aliases and records one source-specific audit per execution', async () => {
+it('serves the single plan preview path and records one source-specific audit per execution', async () => {
   const cookie = await login()
   const input = { nodeGroupIds: [] }
   const expected = { nodeCount: 0, nodeGroups: [], emptyGroupIds: [] }
-  for (const path of ['/plan-definitions/preview', '/plans/preview']) {
-    const web = await adminApi(cookie, path, input)
-    expect(web.status).toBe(200)
-    expect(await web.json()).toEqual(expected)
-  }
+  const web = await adminApi(cookie, '/plan-definitions/preview', input)
+  expect(web.status).toBe(200)
+  expect(await web.json()).toEqual(expected)
   await db.prepare('UPDATE mcp_grants SET permissions=?').bind(JSON.stringify(['plan_definitions.read'])).run()
   expect((await result(await call('plan_definitions_preview', input))).structuredContent).toEqual(expected)
   const { results } = await db.prepare(`SELECT json_extract(detail,'$.source') AS source, count(*) AS count
     FROM audit_logs WHERE action='plan_definitions_preview' GROUP BY source ORDER BY source`).all()
-  expect(results).toEqual([{ source: 'mcp', count: 1 }, { source: 'web', count: 2 }])
+  expect(results).toEqual([{ source: 'mcp', count: 1 }, { source: 'web', count: 1 }])
 })
 
 it('enforces plan action permissions, user scope and the renewal version through MCP', async () => {

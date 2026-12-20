@@ -95,7 +95,7 @@ async function setup(page: Page) {
       case '/api/admin/users/member':
         if (method === 'PATCH') member = { ...member, email: String(body().email) }
         return json({ user: member })
-      case '/api/admin/plans': return json({ plans: [plan] })
+      case '/api/admin/plan-definitions': return json({ plans: [plan] })
       case userPlansPath:
         if (method === 'POST') {
           expect(body()).toEqual({

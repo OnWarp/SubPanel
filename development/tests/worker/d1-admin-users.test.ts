@@ -321,7 +321,7 @@ describe('D1 admin user management (batch 8)', () => {
     const everything = await listUsers(admin, '?deleted=all')
     expect(everything.body.users.some((user) => user.id === dave.id)).toBe(true)
 
-    const invite = await adminCall(admin, '/api/admin/invites', jsonRequest({}))
+    const invite = await adminCall(admin, '/api/admin/invitations', jsonRequest({ type: 'batch', count: 1 }))
     expect(invite.status).toBe(201)
 
     const deletedAgain = await deleteCall(admin, `/api/admin/users/${dave.id}`)
@@ -459,7 +459,7 @@ describe('D1 admin user management (batch 8)', () => {
     const purgedAgain = await adminCall(admin, `/api/admin/users/${erin.id}/purge`, jsonRequest({}))
     expect(purgedAgain.status).toBe(404)
 
-    const invite = await adminCall(admin, '/api/admin/invites', jsonRequest({ username: 'erin' }))
+    const invite = await adminCall(admin, '/api/admin/invitations', jsonRequest({ type: 'batch', count: 1 }))
     expect(invite.status).toBe(201)
   })
 

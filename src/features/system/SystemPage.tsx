@@ -495,7 +495,7 @@ export function SystemPage() {
     domain: 'distribution',
     'app-downloads': '/catalog/apps',
     notices: '/operations/notices',
-    templates: '/delivery/templates',
+    templates: '/plans',
     // Stage 2: the navigation and shortcuts editors live in the unified page.
     'user-navigation': '/system/user-settings#user-settings-navigation',
     'home-shortcuts': '/system/user-settings#user-settings-home',

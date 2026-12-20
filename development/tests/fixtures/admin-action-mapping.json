@@ -26,11 +26,6 @@
       "action": "invitations_delete"
     },
     {
-      "endpoint": "DELETE /api/admin/invites/:id",
-      "module": "注册与邀请",
-      "action": "invites_delete"
-    },
-    {
       "endpoint": "DELETE /api/admin/kb/articles/:id",
       "module": "内容与导航",
       "action": "kb_articles_delete"
@@ -64,13 +59,6 @@
       "endpoint": "DELETE /api/admin/plan-templates/:id",
       "module": "套餐与订阅",
       "action": "plan_templates_delete"
-    },
-    {
-      "endpoint": "DELETE /api/admin/plans/:id",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_archive"
     },
     {
       "endpoint": "DELETE /api/admin/redeem-codes/:id",
@@ -196,11 +184,6 @@
       "endpoint": "GET /api/admin/invitations",
       "module": "注册与邀请",
       "action": "invitations_list"
-    },
-    {
-      "endpoint": "GET /api/admin/invites",
-      "module": "注册与邀请",
-      "action": "invites_list"
     },
     {
       "endpoint": "GET /api/admin/kb/articles",
@@ -330,34 +313,6 @@
       "endpoint": "GET /api/admin/plan-templates/:id/versions",
       "module": "套餐与订阅",
       "action": "plan_templates_versions_list"
-    },
-    {
-      "endpoint": "GET /api/admin/plans",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_list"
-    },
-    {
-      "endpoint": "GET /api/admin/plans/:id",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_detail"
-    },
-    {
-      "endpoint": "GET /api/admin/plans/:id/preview",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_preview_saved"
-    },
-    {
-      "endpoint": "GET /api/admin/plans/:id/users",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_users_list"
     },
     {
       "endpoint": "GET /api/admin/redeem-codes",
@@ -582,13 +537,6 @@
       "action": "plan_templates_update"
     },
     {
-      "endpoint": "PATCH /api/admin/plans/:id",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_update"
-    },
-    {
       "endpoint": "PATCH /api/admin/redeem-codes/:id",
       "module": "套餐与订阅",
       "action": "redeem_codes_update"
@@ -759,11 +707,6 @@
       "action": "invitations_delete_permanent"
     },
     {
-      "endpoint": "POST /api/admin/invites",
-      "module": "注册与邀请",
-      "action": "invites_create"
-    },
-    {
       "endpoint": "POST /api/admin/jobs/expiry-reminders",
       "module": "系统管理",
       "action": "jobs_expiry_reminders_create"
@@ -857,27 +800,6 @@
       "endpoint": "POST /api/admin/plan-templates/:id/copy",
       "module": "套餐与订阅",
       "action": "plan_templates_copy"
-    },
-    {
-      "endpoint": "POST /api/admin/plans",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_create"
-    },
-    {
-      "endpoint": "POST /api/admin/plans/:id/duplicate",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_duplicate"
-    },
-    {
-      "endpoint": "POST /api/admin/plans/preview",
-      "module": "套餐与订阅",
-      "action": null,
-      "reason": "duplicate",
-      "detail": "plan_definitions_preview"
     },
     {
       "endpoint": "POST /api/admin/redeem-code-batches/:id/disable",

@@ -647,7 +647,7 @@ it('issues invitations through both entries with one audit and one-time panel de
     .bind(new Date(now).toISOString()).run()
   await db.prepare(`INSERT INTO mcp_grants(id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
     SELECT ?, id, session_version, 'subpanel-sdk-local', ?, ?, '{"users":"all"}', ?, ? FROM users WHERE role='admin'`)
-    .bind(grant, resource, JSON.stringify(['invitations.create', 'invitations.create_24h',
+    .bind(grant, resource, JSON.stringify(['invitations.create',
       'invitations.disable', 'invitations.delete_permanent', 'registration.email_domains.create',
       'registration.email_domains.delete', 'registration.mode.write', 'registration.domain_restriction.write', 'domains.read', 'site_settings.read', 'content.app_downloads.read', 'content.app_downloads.write',
       'content.user_navigation.read', 'content.user_navigation.write', 'content.home_shortcuts.read',
@@ -723,14 +723,6 @@ it('issues invitations through both entries with one audit and one-time panel de
   await compare('/email-domains/web-registration.example', 'DELETE', 'email_domains_delete',
     undefined, { domain: 'agent-registration.example' }, {}, 204)
 
-  const legacy = await admin('/invites', 'POST')
-  expect(legacy.status).toBe(201)
-  const { invite } = await legacy.json<{ invite: { id: string; code: string; maxUses: number; type: string } }>()
-  const compat = (await call<{ invitations: { id: string; type: string; maxUses: number }[] }>(
-    'invites_create', { key: 'compat-1' })).structuredContent!
-  expect(compat.invitations[0]).toMatchObject({ type: invite.type, maxUses: invite.maxUses })
-  await compare('/invites/' + invite.id, 'DELETE', 'invites_delete', undefined, { id: compat.invitations[0].id }, {}, 204)
-
   const webId = invitations[0].id
   const mcpId = codes[0].id
   await compare('/invitations/' + webId, 'DELETE', 'invitations_delete', undefined, { id: mcpId }, {}, 204)
@@ -755,10 +747,10 @@ it('issues invitations through both entries with one audit and one-time panel de
   expect(await db.prepare('SELECT count(*) AS count FROM invite_codes WHERE id IN (?, ?)').bind(webId, mcpId).first('count')).toBe(0)
   const writes = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source, count(*) AS count
     FROM audit_logs WHERE rowid > (SELECT min(rowid) FROM audit_logs WHERE action='invitations_create' AND target_id=?)
-    AND action IN ('invitations_delete_permanent','invitations_delete','invites_delete','invites_create',
+    AND action IN ('invitations_delete_permanent','invitations_delete',
       'email_domains_create','email_domains_delete','system_registration_update','domain.restriction')
     GROUP BY action, source ORDER BY action, source`).bind(webId).all<{ action: string; source: string; count: number }>()
-  expect(writes.results).toHaveLength(16)
+  expect(writes.results).toHaveLength(12)
   for (const row of writes.results) {
     expect(row.count).toBe(1)
     expect(['web', 'mcp']).toContain(row.source)

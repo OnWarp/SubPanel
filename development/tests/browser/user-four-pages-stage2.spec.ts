@@ -25,7 +25,7 @@ test('copies each subscription scope and browses the same owned nodes before and
     }
     await send(admin.request, '/api/login', { username: 'admin', password: 'correct horse battery staple' })
     await send(admin.request, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
-    const { invite } = await send(admin.request, '/api/admin/invites', {})
+    const { invitations: [invite] } = await send(admin.request, '/api/admin/invitations', { type: 'batch', count: 1 })
     const { user } = await send(context.request, '/api/register', {
       username, password, email: 'stage2-browser-user@example.test', inviteCode: invite.code,
     })

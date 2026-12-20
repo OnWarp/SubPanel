@@ -2,20 +2,18 @@
 
 阶段 5 的管理端接口。用户兑换仍见 `docs/plan-redeem-api.md`。写请求使用 Cookie 会话和 `Origin` 校验。非管理员返回 `403 ADMIN_REQUIRED`。
 
-`/api/admin/plan-definitions` 保持完整的套餐定义接口。`/api/admin/plans` 同时服务旧订阅计划和新套餐，按请求区分，不复制处理逻辑。
+套餐定义使用 `/api/admin/plan-definitions`。
 
-## `/api/admin/plans` 与旧计划
+## 集合与详情
 
 | 请求 | 行为 |
 |---|---|
-| `GET /api/admin/plans`，查询里没有 `limit`、`offset`、`search`、`status`、`resource=definition` | 旧计划列表，字段含 `durationDays`、`groupIds` |
-| `GET /api/admin/plans?limit=&offset=&search=&status=` | 新套餐列表。`search` 匹配名称、说明和备注。`status` 为 `enabled`、`disabled` 或 `archived` |
-| `POST /api/admin/plans`，正文含 `nodeGroupIds` | 创建套餐 |
-| `POST /api/admin/plans`，正文为 `durationDays` 与 `groupIds` | 创建旧计划。校验失败为 `422 VALIDATION_FAILED` |
-| `DELETE /api/admin/plans/:id`，正文 `version` 为数字 | 归档套餐，`204` |
-| `DELETE /api/admin/plans/:id`，空正文或没有数字 `version` | 删除旧计划 |
+| `GET /api/admin/plan-definitions?limit=&offset=&search=&status=` | 套餐列表。`search` 匹配名称、说明和备注。`status` 为 `enabled`、`disabled` 或 `archived` |
+| `POST /api/admin/plan-definitions` | 创建套餐 |
+| `DELETE /api/admin/plan-definitions/:id`，正文 `version` 为数字 | 归档套餐，`204` |
+| `DELETE /api/admin/plan-definitions/:id/permanent` | 永久删除未被引用的套餐，`204` |
 
-新套餐的读取、修改、复制和预览挂在 `/api/admin/plans` 与 `/api/admin/plan-definitions` 上，处理函数相同。
+读取、修改、复制和预览同样只挂在 `/api/admin/plan-definitions` 上。
 
 ## 套餐
 
@@ -31,13 +29,13 @@
 - `instanceCount`：未撤销实例数
 - `stats`：`total`、`users`、`active`、`paused`、`revoked`、`expired`、`pending`
 
-`POST /api/admin/plans/preview` 正文 `{ "nodeGroupIds": [] }`，返回 `{ nodeCount, nodeGroups, emptyGroupIds }`。未知节点组为 `400 GROUP_NOT_FOUND`。服务端仍允许空的节点组列表，管理界面要求至少选一个，并提示空节点组。
+`POST /api/admin/plan-definitions/preview` 正文 `{ "nodeGroupIds": [] }`，返回 `{ nodeCount, nodeGroups, emptyGroupIds }`。未知节点组为 `400 GROUP_NOT_FOUND`。服务端仍允许空的节点组列表，管理界面要求至少选一个，并提示空节点组。
 
-`PATCH /api/admin/plans/:id` 带 `version`。版本不符为 `409 CONFLICT`。
+`PATCH /api/admin/plan-definitions/:id` 带 `version`。版本不符为 `409 CONFLICT`。
 
-`POST /api/admin/plans/:id/duplicate` 复制为新套餐，`201`。
+`POST /api/admin/plan-definitions/:id/duplicate` 复制为新套餐，`201`。
 
-`GET /api/admin/plans/:id/users` 返回该套餐的实例，并附带 `username`、`nodeCount` 和套餐摘要。
+`GET /api/admin/plan-definitions/:id/users` 返回该套餐的实例，并附带 `username`、`nodeCount` 和套餐摘要。
 
 ## 分配与实例
 
@@ -86,4 +84,3 @@
 - 幂等分配只在请求前查询，不在同一批次里加锁。同一键的并发请求仍可能各插入一行
 - 节点数来自当前目录快照。快照读取失败时记 0，不把套餐判为失败
 - 复制订阅链接会轮换 token。只展示掩码的列表不能再次取出上一次的明文
-- 旧计划与新套餐共用 `/api/admin/plans` 的集合路径。调用方必须带 `limit` 或 `nodeGroupIds` 才会进入新接口

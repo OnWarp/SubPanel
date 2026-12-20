@@ -31,9 +31,9 @@
 | delivery/SubscriptionsPage.tsx | ConfirmDialog · 批量更换转换配置绑定 | XL（S） | 确、锁，预览后切换至批量影响 | — |
 | delivery/SubscriptionBatchJobs.tsx | EditDrawer · 批量任务入口 / 任务详情和进度 | XL（medium） | 抽、锁，影响预览打开时隐藏 | — |
 | delivery/SubscriptionBatchJobs.tsx | ConfirmDialog · 批量请求和影响预览 | XL（S） | 确、锁，取消清理待执行请求 | — |
-| delivery/EntitlementTemplatesPanel.tsx | EditDrawer · 新建模板 / 行编辑 | XL（medium） | 抽、锁、脏 | — |
-| delivery/EntitlementTemplatesPanel.tsx | EditDrawer · 行版本历史 | XL（medium） | 抽 | — |
-| delivery/EntitlementTemplatesPanel.tsx | ConfirmDialog · 行停用 / 归档 | S | 确、锁 | — |
+| 旧权益模板页（已退役） | EditDrawer · 新建模板 / 行编辑 | XL（medium） | 抽、锁、脏 | — |
+| 旧权益模板页（已退役） | EditDrawer · 行版本历史 | XL（medium） | 抽 | — |
+| 旧权益模板页（已退役） | ConfirmDialog · 行停用 / 归档 | S | 确、锁 | — |
 | delivery/PlansPage.tsx | EditDrawer · 新增计划 / 行编辑 | M（medium） | 抽、锁、脏，底部取消沿用原逻辑 | — |
 | delivery/PlansPage.tsx | ConfirmDialog · 行删除计划 | S | 确、锁 | — |
 | delivery/AdminSharesPage.tsx | ConfirmDialog · 行禁用 / 撤销分享 | S | 确、锁 | Admin 窄屏 |
@@ -41,7 +41,7 @@
 | delivery/MySubscriptionsPage.tsx | ShareDrawer · 管理分享按钮 | M（包装入口） | 同下方 ShareDrawer 的 EditDrawer | — |
 | shares/ShareDrawer.tsx | EditDrawer · 我的订阅传入所选订阅，含创建、结果、列表 | M（large） | 抽、创建或变更时锁，内部完成仅清理结果 | — |
 | shares/ShareDrawer.tsx | ConfirmDialog · 分享行禁用 / 重置链接 / 删除 | S | 确、锁，关窗回到抽屉 | — |
-| delivery/UserSubscriptionPlan.tsx | EditDrawer · 用户行的订阅计划操作 | L（medium） | 抽、锁，保存后回到列表 | — |
+| 旧用户订阅授权面板（已退役） | EditDrawer · 用户行的订阅计划操作 | L（medium） | 抽、锁，保存后回到列表 | — |
 | accounts/UsersPage.tsx | Dialog · 用户行编辑邮箱 | M | 窗、锁、脏，改动后取消也需确认 | P0 |
 | accounts/UsersPage.tsx | Dialog · 用户行重置密码，含临时密码结果 | M | 窗、锁、脏，一次性密码结果屏蔽遮罩，X / ESC / 完成关闭 | P0 / Admin 有提交中 ESC |
 | accounts/UsersPage.tsx | ConfirmDialog · 用户行提升为管理员 / 移至回收站 / 永久删除 | S | 确、锁，危险操作聚焦取消 | 账号有角色与禁用流程，未逐项覆盖 |

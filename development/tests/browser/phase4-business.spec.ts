@@ -168,7 +168,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(dialog).toBeHidden()
       const row = page.getByRole('row').filter({ hasText: planName })
       await expect(row).toBeVisible()
-      const { plans } = await readJson(page, '/api/admin/plans?limit=50')
+      const { plans } = await readJson(page, '/api/admin/plan-definitions?limit=50')
       state.planId = String(plans.find((plan: { name: string }) => plan.name === planName)?.id ?? '')
       expect(state.planId).not.toBe('')
     })

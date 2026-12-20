@@ -440,11 +440,11 @@ for (const width of [1440, 1024, 390]) {
       let created = false
       await mock(page, {
         '/api/admin/catalog': { sources: [], nodes: [], groups: [group] },
-        '/api/admin/plans/preview': async (route: Route) => {
+        '/api/admin/plan-definitions/preview': async (route: Route) => {
           expect(route.request().postDataJSON()).toEqual({ nodeGroupIds: [group.id] })
           await route.fulfill({ json: { nodeCount: 1, nodeGroups: [group], emptyGroupIds: [] } })
         },
-        '/api/admin/plans': async (route: Route) => {
+        '/api/admin/plan-definitions': async (route: Route) => {
           if (route.request().method() === 'POST') {
             expect(route.request().postDataJSON()).toEqual({
               name, description: '', nodeGroupIds: [group.id], durationSeconds: 7 * 86_400, remark: null, enabled: true,

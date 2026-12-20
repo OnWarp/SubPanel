@@ -187,9 +187,9 @@ test('publishes versioned images across the admin, auth and user views with dark
   await guestPage.unrouteAll()
 
   expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).status()).toBe(200)
-  const inviteResponse = await page.request.post('/api/admin/invites', { headers, data: {} })
+  const inviteResponse = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
   expect(inviteResponse.status()).toBe(201)
-  const { invite } = await inviteResponse.json()
+  const { invitations: [invite] } = await inviteResponse.json()
   await guestPage.goto(`/register?inviteCode=${invite.code}`)
   await expect(guestPage.locator('.auth-topbar img')).toHaveAttribute('src', replaced.logoDarkUrl)
   await expect(guestPage.locator('link[rel="icon"]')).toHaveAttribute('href', replaced.faviconUrl)

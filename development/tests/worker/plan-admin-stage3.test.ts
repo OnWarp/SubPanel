@@ -104,7 +104,7 @@ async function definitionAudits(id: string) {
 
 it('edits, duplicates and archives plan definitions through both entries', async () => {
   const cookie = await login()
-  for (const [source, root] of [['web', '/plan-definitions'], ['web', '/plans'], ['mcp', '/plan-definitions']]) {
+  for (const [source, root] of [['web', '/plan-definitions'], ['mcp', '/plan-definitions']]) {
     const plan = await createPlan(cookie, `${source} ${root} definition`)
     const path = `${root}/${plan.id}`
     const patch = { version: plan.version, description: 'Edited definition' }

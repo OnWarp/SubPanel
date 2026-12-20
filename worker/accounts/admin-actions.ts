@@ -440,7 +440,7 @@ export const usersResetPassword = defineAdminAction({
 })
 
 export {
-  invitationsList, invitationsCreate, invitationsDelete, invitationsDeletePermanent, invitesList, invitesCreate, invitesDelete,
+  invitationsList, invitationsCreate, invitationsDelete, invitationsDeletePermanent,
   emailDomainsList, emailDomainsCreate, emailDomainsDelete, registrationList, registrationUpdate, domainRestrictionUpdate,
 } from './registration-actions.js'
 

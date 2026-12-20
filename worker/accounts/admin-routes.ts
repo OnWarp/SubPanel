@@ -8,7 +8,6 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
-import { invitesCreate, invitesDelete, invitesList } from './registration-actions.js'
 import { readJson } from '../platform/http.js'
 import type { MailSendResult } from './email.js'
 import { accountsUseD1, findAccountUserById } from './repository.js'
@@ -154,20 +153,6 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
     ...removedKv.map((subscription) => subscription.id),
   ]))
   return c.json({ purged: true, userId })
-})
-
-// Compatibility aliases use the same qualification codes as /invitations.
-adminAccountRoutes.get('/invites', async c =>
-  c.json(await executeWebAction(c, invitesList, {})))
-adminAccountRoutes.post('/invites', async c => {
-  let invite: unknown
-  await executeWebAction(c, invitesCreate, { key: crypto.randomUUID() }, undefined,
-    value => { invite = (value as { codes: unknown[] }).codes[0] })
-  return c.json({ invite }, 201)
-})
-adminAccountRoutes.delete('/invites/:id', async c => {
-  await executeWebAction(c, invitesDelete, { id: c.req.param('id') })
-  return c.body(null, 204)
 })
 
 const mailTestSchema = z.object({ email: emailInputSchema })

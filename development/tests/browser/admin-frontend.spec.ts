@@ -614,7 +614,7 @@ test.describe.serial('Administrator frontend', () => {
       return (result.body ? JSON.parse(result.body) : {}) as Record<string, any>
     }
     await api('PUT', '/api/admin/system/registration', { mode: 'invite' })
-    const invite = await api('POST', '/api/admin/invites', {})
+    const invite = await api('POST', '/api/admin/invitations', { type: 'batch', count: 1 })
     const redeemed = await api('POST', '/api/register', {
       username: 'reset-target',
       password: 'reset target password',

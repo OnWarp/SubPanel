@@ -126,29 +126,25 @@ it('rejects non-admins and uses the plan definition collection', async () => {
     .toMatchObject({ status: 409, details: { plans: [{ id: plan.id, status: 'archived' }] } })
 })
 
-it('lists, creates and archives plan definitions through the plans routes', async () => {
-  const plans = '/api/admin/plans'
+it('lists, creates and archives plan definitions', async () => {
   const definitions = '/api/admin/plan-definitions'
   const body = { name: '兼容套餐', nodeGroupIds: [groupId], durationSeconds: 86400 }
-  expect((await call(plans, adminCookie, { name: '旧计划', durationDays: 30, groupIds: [] })).status).toBe(404)
+  expect((await call(definitions, adminCookie, { name: '旧计划', durationDays: 30, groupIds: [] })).status).toBe(422)
 
-  const created = await call(plans, adminCookie, body)
+  const created = await call(definitions, adminCookie, body)
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string; version: number } }>()
   expect(plan).toMatchObject({ name: '兼容套餐', nodeGroupIds: [groupId], status: 'enabled', version: 1 })
 
   for (const query of ['', '?limit=1&status=enabled']) {
-    const listed = await call(plans + query, adminCookie, undefined, 'GET')
+    const listed = await call(definitions + query, adminCookie, undefined, 'GET')
     expect(listed.status).toBe(200)
-    const canonical = await call(definitions + query, adminCookie, undefined, 'GET')
-    const result = await listed.json()
-    expect(result).toEqual(await canonical.json())
-    expect(result).toMatchObject({ plans: [{ id: plan.id }] })
+    expect(await listed.json()).toMatchObject({ plans: [{ id: plan.id }] })
   }
 
-  const path = `${plans}/${plan.id}`
-  expect((await call(path, adminCookie, undefined, 'DELETE')).status).toBe(404)
-  expect((await call(path, adminCookie, { version: String(plan.version) }, 'DELETE')).status).toBe(404)
+  const path = `${definitions}/${plan.id}`
+  expect((await call(path, adminCookie, undefined, 'DELETE')).status).toBe(415)
+  expect((await call(path, adminCookie, { version: String(plan.version) }, 'DELETE')).status).toBe(422)
   expect(await errorOf(await call(path, adminCookie, { version: plan.version + 1 }, 'DELETE')))
     .toMatchObject({ status: 409, code: 'CONFLICT' })
   expect((await call(path, adminCookie, { version: plan.version }, 'DELETE')).status).toBe(204)
@@ -180,7 +176,7 @@ it('permanently deletes an unused definition and its group links, with an audit 
 
 it('archives a definition without changing existing instance access or expiry', async () => {
   const { id, version } = await deletionFixture()
-  const path = `/api/admin/plans/${id}`
+  const path = `/api/admin/plan-definitions/${id}`
   const assign = () => call(`/api/admin/users/${member.id}/plans`, adminCookie, { planId: id, durationMode: 'custom', durationSeconds: 86400 })
   const assigned = await assign()
   expect(assigned.status).toBe(201)
@@ -296,7 +292,6 @@ it('preserves definition and instance responses through the web executor', async
   expect(await (await get('/api/admin/plan-definitions?search=迁移套餐')).json()).toEqual({
     plans: [detail.plan], total: 1, limit: 50, offset: 0, hasMore: false,
   })
-  expect(await (await get('/api/admin/plans/' + id)).json()).toEqual(detail)
 
   const assign = await call('/api/admin/users/' + member.id + '/plans', adminCookie, {
     planId: id, durationMode: 'custom', durationSeconds: 86400,
@@ -318,12 +313,11 @@ it('preserves definition and instance responses through the web executor', async
   expect(users.status).toBe(200)
   const usersBody = await users.json()
   expect(usersBody).toMatchObject({ instances: [{ id: instance.id, username: 'member' }], plan: { id } })
-  expect(await (await get('/api/admin/plans/' + id + '/users')).json()).toEqual(usersBody)
   const revoked = await call(instancePath, adminCookie, undefined, 'DELETE')
   expect(revoked.status).toBe(204)
   expect(await revoked.text()).toBe('')
   expect((await call(instancePath, adminCookie, undefined, 'DELETE')).status).toBe(204)
-  const archived = await call('/api/admin/plans/' + id, adminCookie, { version: detail.plan.version }, 'DELETE')
+  const archived = await call('/api/admin/plan-definitions/' + id, adminCookie, { version: detail.plan.version }, 'DELETE')
   expect(archived.status).toBe(204)
   expect(await archived.text()).toBe('')
   const audits = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source

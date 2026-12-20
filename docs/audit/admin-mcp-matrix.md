@@ -4,15 +4,15 @@
 
 ## 1. 总览数字
 
-- Admin Action 注册总数：**204**（`defineAdminAction({` 调用计数 204；registry 构建时抛重）。risk 分布：read 80 / write 108 / high 16。
-- MCP Tool 数：**204**，与 Admin Action **1:1**（`tools/list` 按 grant 的 permissions 过滤 action.permission 后分页 50/页，cursor `tools:<id>`；`tools/call` 按 name 直接执行）。
+- Admin Action 注册总数：**227**（`task/global-dedup-audit` 删除三个邀请兼容动作后由 230 回落）（`defineAdminAction({` 调用计数 204；registry 构建时抛重）。当前 risk 分布见 `docs/feature-map.md`。
+- MCP Tool 数：**227**，与 Admin Action **1:1**（`tools/list` 按 grant 的 permissions 过滤 action.permission 后分页 50/页，cursor `tools:<id>`；`tools/call` 按 name 直接执行）。
 - Web 侧：admin 页面经 HTTP 路由 → `executeWebAction(c, action, input)` 执行同一 action；web 端 `allows` = admin 角色全权限（permission 仅作 MCP 侧过滤与审计分类）。
 - 鉴权：web 走 session cookie（`requireAuth` → `requireAdmin`/`adminGuard`，域名管理子路径单独 `adminGuard('FORBIDDEN')`）；MCP 走 Bearer token + `activeAdmin`（grant 未暂停/吊销/过期 + `mcp_enabled` + 管理员 sessionVersion 匹配），另有 `requireGlobalScope` 与速率限制 `limitPlanRequest`。
 
 ## 2. 按模块的 Action 清单（id / permission / risk）
 
-### accounts（24）— `worker/accounts/admin-actions.ts` + registration-actions + mail-test-action
-user_search, user_detail, users_permissions_list, user_update, user_recycle, user_restore, users_permissions_update, users_password, users_reset_password, user_purge(high), invitations_list, invitations_create, invites_list, invites_create, invitations_delete, invites_delete, invitations_delete_permanent(high), email_domains_list/create/delete, system_registration_list/update, system_domain_restriction_update, mail_test_create
+### accounts（21）— `worker/accounts/admin-actions.ts` + registration-actions + mail-test-action
+user_search, user_detail, users_permissions_list, user_update, user_recycle, user_restore, users_permissions_update, users_password, users_reset_password, user_purge(high), invitations_list, invitations_create, invitations_delete, invitations_delete_permanent(high), email_domains_list/create/delete, system_registration_list/update, system_domain_restriction_update, mail_test_create
 （permission 前缀：users.*, invitations.*, registration.*, email_domains.*, mail.test.send）
 
 ### activity（4）— `worker/activity/admin-actions.ts`

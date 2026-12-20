@@ -44,6 +44,10 @@ npm run dev
 
 打开终端显示的本地地址，首次访问时创建管理员。本地 KV 数据保存在 `.wrangler/`，不需要 `.env` 或 `.dev.vars`。
 
+## 新功能先查重
+
+新增功能前先按 `docs/duplicate-prevention.md` 做四路检索（页面 / API / 表 / Admin Action），确认没有既有系统再新建；同一个功能只允许一个可写入口、一套路由、一份数据。改完在 `docs/feature-map.md` 登记功能 · 入口 · 数据表 · 动作映射。
+
 ## 新页面先选模板
 
 新页面不要从空白页开始拼。先读 `UI_GUIDE.md` 的“按任务找模板”表，按页面任务选模板：

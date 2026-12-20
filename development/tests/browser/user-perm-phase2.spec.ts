@@ -22,9 +22,9 @@ test('checks feature access before showing member entry points, articles or down
   }
   expect((await admin('/api/login', 'POST', { username: 'admin', password: adminPassword })).ok()).toBe(true)
   expect((await admin('/api/admin/system/registration', 'PUT', { mode: 'invite' })).ok()).toBe(true)
-  const invite = await admin('/api/admin/invites', 'POST', {})
+  const invite = await admin('/api/admin/invitations', 'POST', { type: 'batch', count: 1 })
   expect(invite.status()).toBe(201)
-  const { invite: { code } } = await invite.json()
+  const { invitations: [{ code }] } = await invite.json()
   const category = await admin('/api/admin/kb/categories', 'POST', { name: '阶段 2 分类' })
   expect(category.status()).toBe(201)
   const article = await admin('/api/admin/kb/articles', 'POST', {
