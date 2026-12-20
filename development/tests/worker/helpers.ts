@@ -22,6 +22,7 @@ import {
 import { clearSharesStorage } from '../../../worker/shares/d1-repository'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
 import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
+import { clearClientAppStorage } from '../../../worker/client-apps/repository'
 import { applyContraction, applyDeliveryMetadataFixture, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
@@ -40,6 +41,7 @@ export async function enableD1Modules(): Promise<void> {
   await clearAppsStorage(env.DB)
   await clearTicketsStorage(env.DB)
   await clearKnowledgeBaseStorage(env.DB)
+  await clearClientAppStorage(env.DB)
   const now = '1970-01-01T00:00:00.000Z'
   await markModuleReady(env.DB, CATALOG_D1_READY_KEY, now)
   await markModuleReady(env.DB, APPS_D1_READY_KEY, now)

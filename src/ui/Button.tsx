@@ -20,6 +20,7 @@ type ButtonProps = ButtonStyleProps & (
   | NativeButtonProps
   | (LinkProps & { as: 'link' })
   | (ComponentPropsWithRef<'summary'> & { as: 'summary' })
+  | (ComponentPropsWithRef<'a'> & { as: 'anchor' })
 )
 
 export function Button(props: ButtonProps) {
@@ -29,6 +30,11 @@ export function Button(props: ButtonProps) {
   if (elementProps.as === 'link') {
     const { as: _as, ...linkProps } = elementProps
     return <Link {...linkProps} className={classes}>{children}</Link>
+  }
+
+  if (elementProps.as === 'anchor') {
+    const { as: _as, ...anchorProps } = elementProps
+    return <a {...anchorProps} className={classes}>{children}</a>
   }
 
   if (elementProps.as === 'summary') {
