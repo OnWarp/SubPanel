@@ -75,6 +75,7 @@ export const D1_TABLES = [
   'binding_redemption_records',
   'catalog_sync_leases',
   'catalog_sync_runs',
+  'client_apps',
   'compile_job_items',
   'compile_jobs',
   'conversion_bindings',
