@@ -8,6 +8,7 @@ import * as notificationActions from '../../notifications/admin-actions.js'
 import * as notificationCenterActions from '../../notifications/center-admin-actions.js'
 import * as systemActions from '../../system/admin-actions.js'
 import * as appActions from '../../apps/admin-actions.js'
+import * as clientAppActions from '../../client-apps/admin-actions.js'
 import * as kbActions from '../../kb/admin-actions.js'
 import * as noticeActions from '../../tickets/admin-actions.js'
 import * as domainActions from '../../domains/admin-actions.js'
@@ -31,6 +32,7 @@ export const adminActionRegistry = buildAdminActionRegistry([
   ...Object.values(noticeActions),
   ...Object.values(kbActions),
   ...Object.values(appActions),
+  ...Object.values(clientAppActions),
   ...Object.values(mailActions),
   ...Object.values(notificationActions),
   ...Object.values(notificationCenterActions),

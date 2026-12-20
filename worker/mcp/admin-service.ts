@@ -4,6 +4,7 @@ import type { ActionContext } from '../admin/actions/registry.js'
 import { confirmDomainApproval, isDomainApproval } from '../domains/admin-approval.js'
 import { siteApprovalActions } from '../site/admin-approval.js'
 import { confirmInvitePurge, invitePurgeActionId } from '../accounts/invite-approval.js'
+import { clientAppDeleteActionId, confirmClientAppDelete } from '../client-apps/approval.js'
 import { findAccountUserById } from '../accounts/repository.js'
 import { confirmCatalogApproval, readCatalogApprovalView } from '../catalog/admin-service.js'
 import { registeredClients } from './clients.js'
@@ -293,6 +294,10 @@ export async function readAgentApproval(env: Env, adminId: string, approvalId: s
     const { targetVersion: _, ...safeView } = view
     return safeView
   }
+  if (kind.actionId === clientAppDeleteActionId) {
+    const { targetVersion: _, ...safeView } = view
+    return { ...safeView, impact: '删除该客户端安装链接，用户端随即不再展示' }
+  }
   if (kind.actionId === 'plan_definitions_delete_permanent') {
     const plan = await db.prepare('SELECT name FROM plan_definitions WHERE id=? AND version=?')
       .bind(view.targetId, Number(view.targetVersion)).first<{ name: string }>()
@@ -378,6 +383,10 @@ export async function decideAgentApproval(env: Env, actor: { id: string; session
   }
   if (kind.actionId === invitePurgeActionId) {
     await confirmInvitePurge(db, approvalId, actor)
+    return { ok: true as const }
+  }
+  if (kind.actionId === clientAppDeleteActionId) {
+    await confirmClientAppDelete(db, approvalId, actor)
     return { ok: true as const }
   }
   if (kind.actionId === 'plan_definitions_delete_permanent') {
