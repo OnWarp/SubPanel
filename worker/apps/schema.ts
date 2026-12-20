@@ -17,6 +17,46 @@ export function platformRank(platform: z.infer<typeof platformNameSchema>): numb
 
 const URL_MAX = 2048
 
+export const INSTALL_URL_MESSAGE = '下载链接仅支持 https 安装包，或 iOS 安装清单 itms-services://?action=download-manifest&url=https://…'
+
+/**
+ * Install link protocol allowlist. `https` packages open in a new tab; the iOS
+ * `itms-services://?action=download-manifest&url=…` manifest is opened by the
+ * system installer. Everything else (`http:`, `javascript:`, `data:`, `file:`,
+ * relative paths, stray whitespace) is rejected before it reaches storage.
+ */
+const itmsServicesPrefix = 'itms-services://?'
+
+export type InstallUrlScheme = 'https' | 'itms-services'
+
+export function installUrlScheme(value: string): InstallUrlScheme | null {
+  if (!value || value.length > URL_MAX || /[\s\\]/u.test(value)) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol === 'https:') return url.hostname ? 'https' : null
+  if (url.protocol !== 'itms-services:') return null
+  // The manifest form is the only itms-services shape that installs an app:
+  // the action must be download-manifest and the manifest must be https.
+  if (!value.startsWith(itmsServicesPrefix)) return null
+  if (url.searchParams.get('action') !== 'download-manifest') return null
+  const manifest = url.searchParams.get('url')
+  if (!manifest) return null
+  try {
+    const parsed = new URL(manifest)
+    return parsed.protocol === 'https:' && parsed.hostname ? 'itms-services' : null
+  } catch {
+    return null
+  }
+}
+
+export function isInstallUrl(value: string): boolean {
+  return installUrlScheme(value) !== null
+}
+
 export function isHttpsUrl(value: string): boolean {
   if (!/^https:\/\//iu.test(value) || value.length > URL_MAX || /[\s\\]/u.test(value)) return false
   try {
@@ -27,6 +67,7 @@ export function isHttpsUrl(value: string): boolean {
   }
 }
 
+const installUrlSchema = z.string().trim().min(1).max(URL_MAX).refine(isInstallUrl, INSTALL_URL_MESSAGE)
 const httpsUrlSchema = z.string().trim().min(1).max(URL_MAX).refine(isHttpsUrl, '仅允许 https 链接')
 const optionalHttpsUrlSchema = z.string().trim().max(URL_MAX).refine(
   (value) => value.length === 0 || isHttpsUrl(value),
@@ -42,7 +83,7 @@ const appFields = {
 
 const platformWriteFields = {
   platform: platformNameSchema,
-  downloadUrl: httpsUrlSchema,
+  downloadUrl: installUrlSchema,
   documentationUrl: optionalHttpsUrlSchema.optional(),
   sortOrder: z.number().int().nonnegative().max(1_000_000).optional(),
 } as const
@@ -76,7 +117,7 @@ export const platformSchema = z.object({
   id: platformIdSchema,
   appId: appIdSchema,
   platform: platformNameSchema,
-  downloadUrl: httpsUrlSchema,
+  downloadUrl: installUrlSchema,
   documentationUrl: httpsUrlSchema.optional(),
   sortOrder: z.number().int().nonnegative().max(1_000_000),
   createdAt: z.iso.datetime(),

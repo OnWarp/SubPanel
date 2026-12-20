@@ -87,6 +87,24 @@ function isHttpsUrl(value: string) {
   return value.startsWith('https://') && value.length <= 2048 && !/[\s\\]/.test(value)
 }
 
+const ITMS_PREFIX = 'itms-services://?'
+
+/** Mirrors worker/apps/schema.ts `installUrlScheme`: https packages or an iOS manifest. */
+function isInstallUrl(value: string): boolean {
+  if (!value || value.length > 2048 || /[\s\\]/u.test(value)) return false
+  if (value.startsWith('https://')) return isHttpsUrl(value)
+  if (!value.startsWith(ITMS_PREFIX)) return false
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  if (url.searchParams.get('action') !== 'download-manifest') return false
+  const manifest = url.searchParams.get('url')
+  return manifest !== null && manifest.startsWith('https://') && isHttpsUrl(manifest)
+}
+
 function emptyPlatformRow(platform: PlatformName = 'windows'): PlatformFormRow {
   return { platform, downloadUrl: '', documentationUrl: '', sortOrder: '' }
 }
@@ -121,7 +139,7 @@ function validateForm(form: AppForm): string {
   for (const row of form.platforms) {
     if (seen.has(row.platform)) return '同一 APP 不能重复配置相同平台'
     seen.add(row.platform)
-    if (!isHttpsUrl(row.downloadUrl.trim())) return `${PLATFORM_LABEL.get(row.platform)} 的下载链接必须是 https 链接`
+    if (!isInstallUrl(row.downloadUrl.trim())) return `${PLATFORM_LABEL.get(row.platform)} 的下载链接必须是 https 安装包，或 iOS 安装清单 itms-services 链接`
     const doc = row.documentationUrl.trim()
     if (doc && !isHttpsUrl(doc)) return `${PLATFORM_LABEL.get(row.platform)} 的文档链接必须是 https 链接`
     if (row.sortOrder.trim() !== '') {
@@ -302,7 +320,7 @@ export function AppsPage() {
       render: (app) => (
         <span className="app-identity">
           <strong>{app.name}</strong>
-          <span className="app-desc" title={app.description}>{app.description || app.id}</span>
+          {app.description ? <span className="app-desc" title={app.description}>{app.description}</span> : null}
         </span>
       ),
     },
@@ -396,7 +414,7 @@ export function AppsPage() {
 
           <div className="app-platforms">
             <div className="app-platforms-heading">
-              <div className="sp-hint-row"><h3>平台配置</h3><HintTip text="每个平台配置一个下载链接，文档链接可选；下载与文档链接都必须是 https 链接" /></div>
+              <div className="sp-hint-row"><h3>平台配置</h3><HintTip text="每个平台配置一个下载链接：https 安装包，或 iOS 安装清单 itms-services 链接；文档链接可选，必须是 https 链接" /></div>
               <button className="button secondary" type="button" disabled={busy || form.platforms.length >= PLATFORM_OPTIONS.length} onClick={addRow}><Plus aria-hidden="true" size={15} />添加平台</button>
             </div>
             <div className="app-platform-list">
@@ -408,7 +426,7 @@ export function AppsPage() {
                     </FormSelect>
                   </FormField>
                   <FormField label="下载链接" htmlFor={`app-download-${index}`}>
-                    <Input id={`app-download-${index}`} value={row.downloadUrl} placeholder="https://…" disabled={busy} onChange={(event) => updateRow(index, { downloadUrl: event.currentTarget.value })} />
+                    <Input id={`app-download-${index}`} className="app-url-input" value={row.downloadUrl} placeholder="https://… 或 itms-services://?action=download-manifest&url=https://…" disabled={busy} onChange={(event) => updateRow(index, { downloadUrl: event.currentTarget.value })} />
                   </FormField>
                   <FormField label="文档链接（可选）" htmlFor={`app-doc-${index}`}>
                     <Input id={`app-doc-${index}`} value={row.documentationUrl} placeholder="https://…" disabled={busy} onChange={(event) => updateRow(index, { documentationUrl: event.currentTarget.value })} />

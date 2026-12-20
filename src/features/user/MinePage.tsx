@@ -18,7 +18,6 @@ import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
 import { useUserEffectiveSettings } from '../../app/user-effective-settings'
 import { NotificationInbox, NotificationPreferences } from './notification-preferences'
-import { ClientDownloads } from './ClientDownloads'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
 } from '../plans/my-plan-model'
@@ -263,7 +262,6 @@ function MineContent() {
           <MyPlansRow />
         </section>
       ) : <OverviewSkeleton />) : null}
-    <ClientDownloads />
     <section aria-labelledby="mine-directory-title">
       <h2 id="mine-directory-title">常用功能</h2>
       <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">

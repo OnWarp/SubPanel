@@ -31,6 +31,11 @@ type AppsResponse = {
   apps: UserApp[]
 }
 
+/** An `itms-services://` manifest installs in place; every other link downloads. */
+function isManifest(url: string) {
+  return url.startsWith('itms-services://')
+}
+
 const PLATFORM_TABS: Array<{ value: PlatformName; label: string }> = [
   { value: 'windows', label: 'Windows' },
   { value: 'macos', label: 'macOS' },
@@ -102,9 +107,17 @@ export function AppsPage() {
                   </div>
                   {app.description ? <p className="appu-copy">{app.description}</p> : null}
                   <div className="appu-actions">
-                    <Button as="link" to={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
-                      <Download aria-hidden="true" size={16} />下载
-                    </Button>
+                    {isManifest(entry.downloadUrl) ? (
+                      // The iOS installer only reacts to a real anchor press on the
+                      // manifest URL itself, so this href is the stored value verbatim.
+                      <Button as="anchor" href={entry.downloadUrl}>
+                        <Download aria-hidden="true" size={16} />安装
+                      </Button>
+                    ) : (
+                      <Button as="link" to={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
+                        <Download aria-hidden="true" size={16} />下载
+                      </Button>
+                    )}
                     {entry.documentationUrl ? (
                       <a className="appu-doc-link" href={entry.documentationUrl} target="_blank" rel="noopener noreferrer">
                         使用说明

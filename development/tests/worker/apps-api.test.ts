@@ -130,6 +130,34 @@ describe('admin app catalog', () => {
     expect(body.apps[0]?.platforms.map((item) => item.platform)).toEqual(['windows', 'ios'])
   })
 
+  it('accepts an iOS itms-services manifest as a download URL', async () => {
+    const admin = await login()
+    const manifest = 'itms-services://?action=download-manifest&url=https://cdn.example.com/moneyback.plist'
+    const created = await authed(admin, 'POST', '/api/admin/apps', appInput({
+      name: 'MoneyBack',
+      platforms: [{ platform: 'ios', downloadUrl: manifest }],
+    }))
+    expect(created.status).toBe(201)
+    const { app } = await created.json() as { app: AdminAppDto }
+    expect(app.platforms[0]?.platform).toBe('ios')
+    expect(app.platforms[0]?.downloadUrl).toBe(manifest)
+
+    for (const downloadUrl of [
+      'itms-services://?action=download-manifest&url=http://cdn.example.com/moneyback.plist',
+      'itms-services://?action=download-manifest',
+      'itms-services://?action=install&url=https://cdn.example.com/moneyback.plist',
+      'itms-services://https://cdn.example.com/moneyback.plist',
+    ]) {
+      await expectError(
+        await authed(admin, 'POST', '/api/admin/apps', appInput({
+          platforms: [{ platform: 'ios', downloadUrl }],
+        })),
+        422,
+        'VALIDATION_FAILED',
+      )
+    }
+  })
+
   it('rejects non-https download and documentation URLs', async () => {
     const admin = await login()
     for (const downloadUrl of ['http://cdn.example.com/app.apk', 'javascript:alert(1)', 'ftp://files.example.com/a.apk', 'file:///tmp/a.apk', 'data:text/plain,hi']) {
@@ -234,6 +262,37 @@ describe('user app catalog', () => {
     await expectError(await authed(reader, 'GET', `/api/apps/${disabled.id}`), 404, 'APP_NOT_FOUND')
     await expectError(await authed(reader, 'GET', '/api/apps/app_999'), 404, 'APP_NOT_FOUND')
   })
+})
+
+it('hands an itms-services manifest back verbatim and still redirects https packages', async () => {
+  const admin = await login()
+  const reader = await provisionUser(admin)
+  const manifest = 'itms-services://?action=download-manifest&url=https://cdn.example.com/moneyback.plist'
+  const ios = (await (await authed(admin, 'POST', '/api/admin/apps', appInput({
+    name: 'MoneyBack',
+    platforms: [{ platform: 'ios', downloadUrl: manifest }],
+  }))).json() as { app: AdminAppDto }).app
+  const windows = (await (await authed(admin, 'POST', '/api/admin/apps', appInput({
+    name: '桌面端',
+    platforms: [{ platform: 'windows', downloadUrl: 'https://cdn.example.com/panel.exe' }],
+  }))).json() as { app: AdminAppDto }).app
+
+  const listed = await (await authed(reader, 'GET', '/api/apps')).json() as {
+    apps: Array<{ id: string, platforms: Array<{ downloadUrl: string }> }>
+  }
+  expect(listed.apps.map((item) => item.id)).toContain(ios.id)
+  expect(listed.apps.find((item) => item.id === ios.id)?.platforms.map((item) => item.downloadUrl)).toEqual([manifest])
+
+  const manifestResponse = await authed(reader, 'GET', `/api/apps/${ios.id}?download=${ios.platforms[0]?.id}`)
+  expect(manifestResponse.status).toBe(200)
+  expect(await manifestResponse.json()).toEqual({ url: manifest })
+
+  const packageResponse = await exports.default.fetch(
+    `${TEST_ORIGIN}/api/apps/${windows.id}?download=${windows.platforms[0]?.id}`,
+    withCookie(reader, { redirect: 'manual' }),
+  )
+  expect(packageResponse.status).toBe(302)
+  expect(packageResponse.headers.get('location')).toBe('https://cdn.example.com/panel.exe')
 })
 
 it('enforces app.download with a closed list response and keeps admin and global behavior', async () => {
