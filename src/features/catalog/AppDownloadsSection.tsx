@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
 import { DataHeader } from '../../ui/DataHeader'
 import { ErrorState } from '../../ui/ErrorState'
-import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
@@ -52,20 +51,28 @@ export function AppDownloadsSection() {
   }
 
   return (
-    <section className="data-section sys-section" aria-labelledby="sys-app-downloads-title">
-      <DataHeader id="sys-app-downloads-title" title="用户端显示" />
+    <section className="data-section sys-section app-display-section" aria-labelledby="sys-app-downloads-title">
+      <DataHeader
+        id="sys-app-downloads-title"
+        title="用户端显示"
+        actions={!loading && !loadError && enabled !== null ? (
+          <Switch
+            checked={enabled}
+            onChange={(checked) => { toggle(checked).catch(() => undefined) }}
+            disabled={saving}
+            ariaLabel="显示客户端下载板块"
+          />
+        ) : undefined}
+      />
       {loading ? <LoadingState label="正在加载客户端下载设置" /> : null}
       {!loading && loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !loadError && enabled !== null ? (
-        <div>
-          <div className="sys-toggles">
-            <FormField label="显示客户端下载板块" hintTip="开启后，普通用户可以在用户端查看各平台的客户端下载入口；关闭后，用户端隐藏整个客户端下载板块，但不会删除已配置的 APP">
-              <Switch checked={enabled} onChange={(checked) => { toggle(checked).catch(() => undefined) }} disabled={saving} ariaLabel="显示客户端下载板块" />
-            </FormField>
-          </div>
-          {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
-        </div>
+        <p className="app-display-hint">
+          <span>{saving ? '正在保存…' : enabled ? '用户端显示下载板块' : '用户端已隐藏下载板块'}</span>
+          <span>隐藏后不会删除已配置的客户端</span>
+        </p>
       ) : null}
+      {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
     </section>
   )
 }
