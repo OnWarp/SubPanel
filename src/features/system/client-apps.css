@@ -1,0 +1,192 @@
+/*
+ * Client app install links.
+ * - client-apps-*: administrator section inside 系统设置.
+ * - cldl-*: user download area reused on 个人中心 and 订阅.
+ */
+
+.client-apps-lead {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+}
+
+.client-apps-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-apps-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.client-apps-row:last-child {
+  border-bottom: 0;
+}
+
+.client-apps-row > :last-child {
+  margin-inline-start: auto;
+}
+
+.client-apps-mark {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+  font-size: var(--font-xs);
+  font-weight: var(--weight-strong);
+}
+
+.client-apps-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.client-apps-id {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.client-apps-id strong {
+  overflow-wrap: anywhere;
+}
+
+.client-apps-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.client-apps-id small {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.client-apps-url {
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+}
+
+.client-apps-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/*
+ * User download area. Cards mirror the shared object card: icon, name, platform,
+ * description and one primary install action (a plain anchor).
+ */
+
+.cldl-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cldl-card .cldl-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cldl-item {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+@media (hover: hover) {
+  .cldl-item:hover {
+    border-color: var(--color-border-strong);
+  }
+}
+
+.cldl-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cldl-mark {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+}
+
+.cldl-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cldl-id {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.cldl-name {
+  overflow-wrap: anywhere;
+  font-size: var(--font-md);
+  font-weight: var(--weight-heading);
+}
+
+.cldl-platform {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-weight: var(--weight-strong);
+}
+
+.cldl-copy {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.cldl-actions {
+  margin-block-start: auto;
+}
+
+.cldl-actions .button {
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .client-apps-row {
+    flex-wrap: wrap;
+  }
+
+  .client-apps-row > :last-child {
+    margin-inline-start: 0;
+  }
+}

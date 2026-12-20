@@ -1,4 +1,5 @@
 import { SiteSettingsSection } from './SiteSettingsSection'
+import { ClientAppsSection } from './ClientAppsSection'
 import { AgentAccessSection } from './AgentAccessSection'
 import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
@@ -479,7 +480,7 @@ function StatusSection() {
   )
 }
 
-const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'user-settings', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'user-settings', 'agent', 'client-apps']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -521,6 +522,7 @@ export function SystemPage() {
         {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
         {active === 'user-settings' ? <UserSettingsSection /> : null}
         {active === 'agent' ? <><AgentAccessSection /><PasswordEntrySection /></> : null}
+        {active === 'client-apps' ? <ClientAppsSection /> : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </SettingsPage>

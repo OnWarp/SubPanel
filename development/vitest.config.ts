@@ -33,6 +33,7 @@ export default defineConfig({
             'development/tests/ui/data-cache-sensitive.test.ts',
             'development/tests/ui/domain-primary-gate.test.ts',
             'development/tests/ui/redeem-generate-body.test.ts',
+            'development/tests/ui/client-downloads.test.tsx',
           ],
         },
       }),
