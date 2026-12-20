@@ -26,7 +26,6 @@ import { SubscriptionImports } from './SubscriptionImports'
 import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, useSubscriptionPresentation, type UnifiedSubscription } from './unified-subscription'
 import { useSession } from '../../app/session'
 import { useUserEffectiveSettings, useRedeemAllowed } from '../../app/user-effective-settings'
-import { ClientDownloads } from '../user/ClientDownloads'
 
 const PAGE_SIZE = 20
 
@@ -150,7 +149,6 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
     <div className="upd-import-actions">
       {redeemAllowed ? <Button variant={entries.length > 0 && summary.hasAvailableNodes ? 'secondary' : 'primary'} onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button> : null}
     </div>
-    <ClientDownloads scale="compact" />
     <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
       {dialog === 'import' && <SubscriptionImports entries={entries} />}
     </Dialog>

@@ -19,7 +19,6 @@ import { ApiError } from './platform/api-error.js'
 import { noStore, originGuard, securityHeaders, shellContentSecurityPolicy } from './platform/http.js'
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
-import { adminClientAppRoutes, userClientAppRoutes } from './client-apps/routes.js'
 import { adminShareRoutes, shareRoutes } from './shares/routes.js'
 import { readReadiness } from './operations/readiness.js'
 import { readCronTasks } from './operations/cron-task-status.js'
@@ -145,10 +144,6 @@ app.route('/api/shares', shareRoutes)
 app.route('/api/admin', adminShareRoutes)
 app.route('/api/apps', userAppRoutes)
 app.route('/api/admin/apps', adminAppRoutes)
-app.use('/api/client-apps', requireAuth)
-app.use('/api/client-apps/*', requireAuth)
-app.route('/api/client-apps', userClientAppRoutes)
-app.route('/api/admin/client-apps', adminClientAppRoutes)
 app.route('/api/tickets', userTicketRoutes)
 app.route('/api/notices', noticeRoutes)
 app.route('/api/kb', userKbRoutes)

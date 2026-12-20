@@ -60,7 +60,6 @@ export const adminDomains: AdminDomain[] = [
       { to: '/system/distribution', label: '订阅分发' },
       { to: '/system/user-settings', label: '用户端设置' },
       { to: '/system/agent', label: 'MCP' },
-      { to: '/system/client-apps', label: '客户端' },
       { to: '/system/status', label: '运行状态' },
       { to: '/audit-logs', label: '审计日志' },
     ] },
@@ -71,7 +70,7 @@ const contentModulePaths = new Set([
   '/users', '/invites', '/users/recycle-bin',
   '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/catalog/apps',
   '/plans', '/delivery/shares', '/delivery/redemptions',
-  '/system/registration', '/system/mail', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/client-apps', '/system/status', '/audit-logs',
+  '/system/registration', '/system/mail', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs',
   '/notifications/policies', '/notifications/channels', '/notifications/templates', '/notifications/deliveries', '/notifications/advanced',
   '/delivery/tickets', '/operations/notices', '/kb/manage',
 ])
