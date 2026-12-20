@@ -11,7 +11,7 @@ import { readJson } from '../platform/http.js'
 import {
   appIdSchema,
   appWriteSchema,
-  isHttpsUrl,
+  installUrlScheme,
   type App,
   type AppsSnapshot,
   type Platform,
@@ -46,7 +46,7 @@ function toPublicApp(app: App, platforms: Platform[]) {
     name: app.name,
     description: app.description,
     sortOrder: app.sortOrder,
-    platforms: sortedPlatforms(platforms.filter((item) => item.appId === app.id && isHttpsUrl(item.downloadUrl)))
+    platforms: sortedPlatforms(platforms.filter((item) => item.appId === app.id && installUrlScheme(item.downloadUrl) !== null))
       .map((platform) => ({
         id: platform.id,
         platform: platform.platform,
@@ -116,6 +116,12 @@ userAppRoutes.get('/:id', async (c) => {
   if (download !== undefined) {
     const platform = publicApp.platforms.find(item => item.id === download)
     if (!platform) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
+    const scheme = installUrlScheme(platform.downloadUrl)
+    // An `itms-services://` manifest must reach the iOS installer untouched:
+    // redirecting or rewriting it drops the user gesture the installer needs,
+    // so the stored URL is handed back verbatim for the native anchor to open.
+    if (scheme === 'itms-services') return c.json({ url: platform.downloadUrl })
+    if (scheme !== 'https') throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
     const destination = new URL(platform.downloadUrl)
     if (destination.username || destination.password) throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
     return c.redirect(destination.href, 302)
