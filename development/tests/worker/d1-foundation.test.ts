@@ -149,7 +149,7 @@ describe('D1 migrations', () => {
       '0070_retention_indexes.sql',
       '0072_cron_task_status.sql',
       '0073_readiness_alert_state.sql',
-      '0075_drop_client_apps.sql',
+      '0075_consolidate_downloads.sql',
     ])
 
     await applyMigrations(env.DB)

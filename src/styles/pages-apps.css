@@ -23,13 +23,11 @@
 .app-filters :is(.sp-search, .sp-select-trigger) { min-height: var(--size-input); }
 .app-filters .button { min-height: var(--size-control); }
 
-/* The shared filter bar lets the search box grow; this page keeps it compact so
- * the search box, status filter and the two actions stay on one line. */
-.app-search {
-  flex: 0 1 220px;
-  width: 220px;
-  min-width: 0;
-  max-width: 220px;
+@media (width >= 768px) {
+  .admin-layout .content-page .app-filters > .sp-search.app-search {
+    flex: 0 1 220px;
+    max-width: 220px;
+  }
 }
 
 .app-chip-group {
@@ -96,31 +94,31 @@
   gap: var(--space-2);
 }
 
-/* Name, platform badges and the row actions together used to overflow the row:
- * the platform column collapsed and the action buttons were cut off. A fixed
- * table layout gives every column a bounded share, and a single line of badges
- * keeps the row height stable. */
-.app-page .sp-table-wrap {
-  overflow-x: auto;
-}
+@media (width > 760px) {
+  /* Keep the table readable at narrow widths with local horizontal scrolling. */
+  .app-page .sp-table-wrap {
+    overflow-x: auto;
+  }
 
-.app-page .sp-table {
-  width: 100%;
-  table-layout: fixed;
-}
+  .app-page .sp-table {
+    width: 100%;
+    min-width: 580px;
+    table-layout: fixed;
+  }
 
-.app-page .sp-table :is(th, td) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-}
+  .app-page .sp-table :is(th, td) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
 
-.app-page .sp-table :is(th, td):first-child { width: 30%; }
-.app-page .sp-table :is(th, td):nth-child(2) { width: 24%; }
-.app-page .sp-table :is(th, td):nth-child(3) { width: 10%; }
-.app-page .sp-table :is(th, td):nth-child(4) { width: 8%; }
-.app-page .sp-table :is(th, td):nth-child(5) { width: 14%; }
-.app-page .sp-table :is(th, td):last-child { width: 14%; }
+  .app-page .sp-table :is(th, td):first-child { width: 30%; }
+  .app-page .sp-table :is(th, td):nth-child(2) { width: 24%; }
+  .app-page .sp-table :is(th, td):nth-child(3) { width: 10%; }
+  .app-page .sp-table :is(th, td):nth-child(4) { width: 8%; }
+  .app-page .sp-table :is(th, td):nth-child(5) { width: 14%; }
+  .app-page .sp-table :is(th, td):last-child { width: 14%; }
+}
 
 .app-page .app-identity {
   display: grid;
@@ -135,11 +133,6 @@
   white-space: nowrap;
   color: var(--color-text-muted);
   font-size: var(--font-sm);
-}
-
-.app-page .app-badges {
-  flex-wrap: nowrap;
-  overflow: hidden;
 }
 
 .app-page .app-badges > * { flex: 0 0 auto; }
