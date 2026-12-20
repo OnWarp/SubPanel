@@ -70,7 +70,7 @@ export function PlansPage() {
       if (query.trim()) params.set('search', query.trim())
       if (status !== 'all') params.set('status', status)
       setLoading(true)
-      void api<{ plans: PlanDefinition[] } & PageMeta>(`/api/admin/plans?${params}`, { signal: controller.signal })
+      void api<{ plans: PlanDefinition[] } & PageMeta>(`/api/admin/plan-definitions?${params}`, { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
           setPlans(result.plans)
@@ -90,14 +90,14 @@ export function PlansPage() {
     setBusy(true)
     try {
       if (kind === 'duplicate') {
-        await api(`/api/admin/plans/${encodeURIComponent(plan.id)}/duplicate`, { method: 'POST', body: jsonBody({}) })
+        await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}/duplicate`, { method: 'POST', body: jsonBody({}) })
         toast.notify(`套餐「${plan.name}」已复制`)
       } else if (kind === 'delete') {
         await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}/permanent`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
         toast.notify(`套餐「${plan.name}」已删除`)
         if (plans.length === 1 && page > 1) setPage(page - 1)
       } else {
-        await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
+        await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}`, { method: 'DELETE', body: jsonBody({ version: plan.version }) })
         toast.notify(`套餐「${plan.name}」已归档`)
       }
       setPending(null)
@@ -215,7 +215,7 @@ function PlanDetail({ id }: { id: string }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    void api<{ plan: PlanDefinition }>(`/api/admin/plans/${encodeURIComponent(id)}`, { signal: controller.signal })
+    void api<{ plan: PlanDefinition }>(`/api/admin/plan-definitions/${encodeURIComponent(id)}`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) { setPlan(result.plan); setError('') } })
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()
@@ -230,7 +230,7 @@ function PlanDetail({ id }: { id: string }) {
       })
       if (instanceQuery.trim()) pageParams.set('search', instanceQuery.trim())
       if (instanceStatusFilter !== 'all') pageParams.set('status', instanceStatusFilter)
-      void api<{ instances: PlanInstance[] } & PageMeta>(`/api/admin/plans/${encodeURIComponent(id)}/users?${pageParams}`, { signal: controller.signal })
+      void api<{ instances: PlanInstance[] } & PageMeta>(`/api/admin/plan-definitions/${encodeURIComponent(id)}/users?${pageParams}`, { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
           setInstances(result.instances)

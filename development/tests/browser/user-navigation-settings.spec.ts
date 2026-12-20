@@ -66,9 +66,9 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   await expect(staleEditor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['工单', '订阅', '我的'])
 
   expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).ok()).toBe(true)
-  const invite = await page.request.post('/api/admin/invites', { headers, data: {} })
+  const invite = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
   expect(invite.status()).toBe(201)
-  const { invite: { code } } = await invite.json()
+  const { invitations: [{ code }] } = await invite.json()
   const memberContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
   try {
     const member = await memberContext.newPage()

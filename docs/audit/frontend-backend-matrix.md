@@ -19,10 +19,10 @@
 | `/catalog/groups` | GroupsPage | admin | `/api/admin/catalog/groups*`, `/api/admin/subscriptions` | complete |
 | `/delivery/conversions` `/delivery/templates` | — | admin | 重定向 `/plans` | deprecated |
 | `/delivery/subscriptions/*` `/delivery/migration` | — | admin | 重定向 `/users` | deprecated |
-| `/delivery/redemptions` | RedeemCodesPage | admin | `/api/admin/redeem-codes*`, `/api/admin/redeem-code-batches/:id/disable`, `/api/admin/traffic-grants/:id/revoke`, `/api/admin/plans` | complete |
+| `/delivery/redemptions` | RedeemCodesPage | admin | `/api/admin/redeem-codes*`, `/api/admin/redeem-code-batches/:id/disable`, `/api/admin/traffic-grants/:id/revoke`, `/api/admin/plan-definitions` | complete |
 | `/redeem-codes` | — | admin | 重定向 `/delivery/redemptions` | deprecated |
 | `/delivery/shares` | AdminSharesPage | admin | `GET|POST /api/admin/shares`, `POST /api/admin/shares/:id/{disable,revoke}`, `/api/admin/subscriptions` | complete |
-| `/plans` `/plans/:id` | PlansPage / PlanDetailPage | admin | `/api/admin/plans*` + `/plan-definitions*` + `/api/admin/catalog` | complete |
+| `/plans` `/plans/:id` | PlansPage / PlanDetailPage | admin | `/api/admin/plan-definitions*` + `/api/admin/catalog` | complete |
 | `/delivery/tickets` `/delivery/tickets/:id` | AdminTicketsPage / Detail | admin | `/api/admin/tickets*` | complete |
 | `/kb/manage` | AdminKbPage | admin | `/api/admin/kb/categories*`, `/api/admin/kb/articles*` | complete |
 | `/users` `/users/:id` `/users/recycle-bin` `/invites` | UserManagementPage / UserDetailPage | admin | `/api/admin/users*`（14 条挂 `/api/admin` accounts/admin-routes） | complete |

@@ -37,7 +37,7 @@ test('aligns five local account fixtures with the actual subscription output', a
 
   const suffix = randomUUID().slice(0, 8)
   const account = async (role: string) => {
-    const { invite } = await json(await admin('/api/admin/invites', {}), 201)
+    const { invitations: [invite] } = await json(await admin('/api/admin/invitations', { type: 'batch', count: 1 }), 201)
     const context = await browser.newContext({ baseURL })
     const tab = await context.newPage()
     const username = `s1-${role}-${suffix}`
@@ -63,7 +63,7 @@ test('aligns five local account fixtures with the actual subscription output', a
     }), 201)
     groups.push(group.id)
   }
-  const plan = async (name: string, nodeGroupIds: string[]) => (await json(await admin('/api/admin/plans', {
+  const plan = async (name: string, nodeGroupIds: string[]) => (await json(await admin('/api/admin/plan-definitions', {
     name: `${name}-${suffix}`, nodeGroupIds, durationSeconds: 30 * 86400,
   }), 201)).plan.id as string
   const planA = await plan('A', groups.slice(0, 2))

@@ -63,16 +63,15 @@ async function listInvitations(context: ActionContext) {
   return invitations.map(invite => ({ ...invite, prefix: context.grantId ? '••••••••' : invite.prefix }))
 }
 
-async function issueInvitations(context: ActionContext, action: string, requestKey: string,
-  params: z.infer<typeof invitationInput> | null) {
+async function issueInvitations(context: ActionContext, requestKey: string,
+  input: z.infer<typeof invitationInput>) {
   requireGlobalScope(context.userScope)
   const { env, grantId, grantRevision, principal } = context
   const { DB: db } = env
-  return runIdempotent(context, action, requestKey, params, issuance, async insert => {
+  return runIdempotent(context, 'invitations_create', requestKey, input, issuance, async insert => {
     const now = new Date()
     const grant = grantId ? await activeGrant(db, grantId, grantRevision) : null
     const id = crypto.randomUUID()
-    const input = params ?? { type: 'batch' as const, count: 1, expiresAt: new Date(+now + 86_400_000).toISOString() }
     let issued!: z.infer<typeof issuance>
     let delivery: unknown
     await createInviteCodes(db, principal.id, input, now, async codes => {
@@ -87,14 +86,14 @@ async function issueInvitations(context: ActionContext, action: string, requestK
         deliveryId: grant ? id : '',
         deliveryUrl: grant ? approvalAddress(grant.resource, id, 'delivery') : '',
       }
-      const statements = [audit(context, action, codes.length === 1 ? codes[0].id : null,
+      const statements = [audit(context, 'invitations_create', codes.length === 1 ? codes[0].id : null,
         { count: codes.length, ...(grant ? { deliveryId: id } : {}) })]
       if (grant) {
         const material = await readCryptoMaterial(env.DATA)
         const encrypted = await encryptText(JSON.stringify(delivery), material.encryptionKey)
         statements.unshift(...activePlanGuard(context), ...insert(issued),
           db.prepare(`INSERT INTO mcp_sensitive_deliveries (id, grant_id, action_id, payload, expires_at, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)`).bind(id, grantId, action, JSON.stringify({ encrypted }), +now + 600_000, +now))
+            VALUES (?, ?, ?, ?, ?, ?)`).bind(id, grantId, 'invitations_create', JSON.stringify({ encrypted }), +now + 600_000, +now))
       }
       return statements
     })
@@ -103,10 +102,10 @@ async function issueInvitations(context: ActionContext, action: string, requestK
   })
 }
 
-async function disableInvitation(context: ActionContext, id: string, action: string) {
+async function disableInvitation(context: ActionContext, id: string) {
   requireGlobalScope(context.userScope)
   await importLegacyInvites(context.env)
-  await disableInviteCode(context.env.DB, id, activePlanGuard(context), audit(context, action, id, {}, true))
+  await disableInviteCode(context.env.DB, id, activePlanGuard(context), audit(context, 'invitations_delete', id, {}, true))
   return { ok: true as const }
 }
 
@@ -117,38 +116,18 @@ export const invitationsList = defineAdminAction({
   handler: async context => ({ invitations: await listInvitations(context) }),
 })
 
-export const invitesList = defineAdminAction({
-  id: 'invites_list', title: '列出邀请', description: '通过兼容入口列出邀请码的使用次数、有效期和状态',
-  permission: 'invitations.list', risk: 'read', retry: 'safe', input: empty,
-  output: z.strictObject({ invites: z.array(listedInvite) }),
-  handler: async context => ({ invites: await listInvitations(context) }),
-})
-
 export const invitationsCreate = defineAdminAction({
   id: 'invitations_create', title: '发放邀请码', description: '发放多次或批量单次邀请码，面板一次性领取，有效期使用 UTC',
   permission: 'invitations.create', risk: 'write', retry: 'idempotency_key',
   input: z.strictObject(invitationInput.shape).extend({ key }).refine(input => input.type !== 'batch' || input.count !== undefined),
   output: issuance,
-  handler: (context, { key, ...params }) => issueInvitations(context, 'invitations_create', key, params),
-})
-
-export const invitesCreate = defineAdminAction({
-  id: 'invites_create', title: '发放一天期邀请', description: '发放一个 24 小时内有效的单次邀请码，面板一次性领取',
-  permission: 'invitations.create_24h', risk: 'write', retry: 'idempotency_key',
-  input: z.strictObject({ key }), output: issuance,
-  handler: (context, { key }) => issueInvitations(context, 'invites_create', key, null),
+  handler: (context, { key, ...params }) => issueInvitations(context, key, params),
 })
 
 export const invitationsDelete = defineAdminAction({
   id: 'invitations_delete', title: '停用邀请码', description: '停用指定邀请码，保留兑换历史',
   permission: 'invitations.disable', risk: 'write', retry: 'safe', input: inviteId, output: ok,
-  handler: (context, { id }) => disableInvitation(context, id, 'invitations_delete'),
-})
-
-export const invitesDelete = defineAdminAction({
-  id: 'invites_delete', title: '停用邀请', description: '通过兼容入口停用指定邀请码，保留兑换历史',
-  permission: 'invitations.disable', risk: 'write', retry: 'safe', input: inviteId, output: ok,
-  handler: (context, { id }) => disableInvitation(context, id, 'invites_delete'),
+  handler: (context, { id }) => disableInvitation(context, id),
 })
 
 export const emailDomainsList = defineAdminAction({

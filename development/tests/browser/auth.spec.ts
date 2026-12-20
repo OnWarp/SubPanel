@@ -96,9 +96,9 @@ test.describe.serial('SubPanel account shell', () => {
     const api = (path: string, data: unknown, method = 'POST') =>
       page.request.fetch(path, { method, data, headers: { origin } })
     expect((await api('/api/admin/system/registration', { mode: 'invite' }, 'PUT')).ok()).toBe(true)
-    const invite = await api('/api/admin/invites', {})
+    const invite = await api('/api/admin/invitations', { type: 'batch', count: 1 })
     expect(invite.status()).toBe(201)
-    const { invite: { code } } = await invite.json()
+    const { invitations: [{ code }] } = await invite.json()
     const password = 'invited browser user password'
     const registered = await api('/api/register', {
       username: 'invited-browser-user', password, email: 'invited-browser-user@example.com', inviteCode: code,

@@ -86,7 +86,7 @@ describe('frontend response cache', () => {
   it.each([
     '/api/bootstrap', '/api/account', '/api/account/profile', '/api/login', '/api/setup',
     '/api/register/config', '/api/register/send-code', '/api/password/forgot', '/api/password/reset',
-    '/api/invites/token', '/api/admin/invites', '/api/admin/invitations',
+    '/api/invites/token', '/api/admin/invitations',
     '/api/admin/subscriptions?page=2', '/api/account/subscriptions',
     '/api/me/plans/instance-id',
     '/api/shares/token/meta', '/api/shares/token/verify', '/api/shares/token/export?type=link',

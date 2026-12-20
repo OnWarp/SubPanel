@@ -136,7 +136,7 @@
 |---|---|
 | `/api/admin/catalog` | `worker/catalog/routes.ts` 挂载预览、来源创建/编辑/刷新、节点 PATCH 与组 CRUD；`import-service.ts#applyImport` 写目录后触发编译。 |
 | `/api/admin/subscriptions`、`/api/account/subscriptions` | `worker/app.ts` 还有 delivery 与历史用户订阅别名；`worker/delivery/routes.ts#view` 装配 DTO，管理端支持分页与全量旧契约。 |
-| `/api/admin/plans`、计划授予/续期/切换/撤销 | `worker/delivery/plan-routes.ts` 调用 `plans.ts#savePlan, operateSubscriptionPlan`，D1 订阅存 plan_id、plan_revoked 与额度快照。 |
+| 旧订阅计划管理 API（已退役）、计划授予/续期/切换/撤销 | `worker/delivery/plan-routes.ts` 调用 `plans.ts#savePlan, operateSubscriptionPlan`，D1 订阅存 plan_id、plan_revoked 与额度快照。 |
 | `/api/admin/system/subscription-templates` | `worker/templates/routes.ts` 处理草稿、预览、发布、回滚、默认及绑定，D1 三类实体和默认指针由 `templates/repository.ts#getEffectiveTemplate` 解析。 |
 | `/sub/:token[/:client]` | `worker/domains/host-gate.ts` 校验 Host；`public-subscriptions.ts#serve` 查令牌、授权、生成产物、比较 ETag，再异步刷新 KV 产物。 |
 | `/api/shares`、`/api/user/nodes` | `worker/shares/service.ts#guard, exportShare, readShareMeta` 管独立分享能力；`worker/delivery/user-nodes.ts#collectUserNodes` 返回交集后的用户节点投影。 |

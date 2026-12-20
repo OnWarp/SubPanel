@@ -90,7 +90,7 @@ export function PlanEditor({
     }
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void api<Preview>('/api/admin/plans/preview', {
+      void api<Preview>('/api/admin/plan-definitions/preview', {
         method: 'POST', body: jsonBody({ nodeGroupIds: groupIds }), signal: controller.signal,
       }).then((result) => {
         if (controller.signal.aborted) return
@@ -134,9 +134,9 @@ export function PlanEditor({
     }
     try {
       if (plan) {
-        await api(`/api/admin/plans/${encodeURIComponent(plan.id)}`, { method: 'PATCH', body: jsonBody({ ...body, version: plan.version }) })
+        await api(`/api/admin/plan-definitions/${encodeURIComponent(plan.id)}`, { method: 'PATCH', body: jsonBody({ ...body, version: plan.version }) })
       } else {
-        await api('/api/admin/plans', { method: 'POST', body: jsonBody({ ...body, enabled: true }) })
+        await api('/api/admin/plan-definitions', { method: 'POST', body: jsonBody({ ...body, enabled: true }) })
       }
       onSaved()
     } catch (cause) {

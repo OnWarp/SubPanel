@@ -62,7 +62,7 @@ const fixtures: Record<string, unknown> = {
   '/api/admin/overview': { availability: 'available', metrics: { enabledNodes: 3, enabledSources: 2, enabledUsers: 1, expiringPlans: 0 },
     nodeRefresh: { data: {} }, systemStatuses: [{ id: 'notifications', state: 'disabled' }],
     attentionItems: { sourceFailures: 0, expiringPlans: 0 }, subscriptionAccess: { availability: 'no_data' } },
-  '/api/admin/plans': { plans: [] },
+  '/api/admin/plan-definitions': { plans: [] },
   '/api/admin/redeem-codes': { codes: [] },
   '/api/admin/users': { ...emptyList, users: [] },
   '/api/admin/audit-logs': { logs: [{ id: 'log-1', actor_user_id: 'skin-admin', action: 'user.updated',

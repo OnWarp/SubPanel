@@ -25,9 +25,6 @@ const expanded = [
   ['invitations_delete', 'invitations.disable', 'write', 'safe'],
   ['invitations_delete_permanent', 'invitations.delete_permanent', 'high', 'approval'],
   ['invitations_list', 'invitations.list', 'read', 'safe'],
-  ['invites_create', 'invitations.create_24h', 'write', 'idempotency_key'],
-  ['invites_delete', 'invitations.disable', 'write', 'safe'],
-  ['invites_list', 'invitations.list', 'read', 'safe'],
   ['jobs_expiry_reminders_create', 'jobs.expiry_reminders', 'write', 'safe'],
   ['kb_articles_create', 'content.kb.write', 'write', 'idempotency_key'],
   ['kb_articles_delete', 'content.kb.write', 'write', 'safe'],
@@ -124,7 +121,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(118)
+    expect(expanded).toHaveLength(115)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

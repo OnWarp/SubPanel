@@ -12,9 +12,9 @@ for (const width of [390, 1440]) {
     }
     expect((await page.request.post('/api/login', { headers, data: admin })).ok()).toBe(true)
     expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).ok()).toBe(true)
-    const response = await page.request.post('/api/admin/invites', { headers, data: {} })
+    const response = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
     expect(response.status()).toBe(201)
-    const { invite } = await response.json()
+    const { invitations: [invite] } = await response.json()
     expect((await page.request.post('/api/register', { headers, data: {
       username: `timing-${width}`, password: admin.password,
       email: `timing-${width}@example.test`, inviteCode: invite.code,

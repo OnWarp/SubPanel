@@ -137,7 +137,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         const notice = page.getByRole('dialog', { name: '无法删除套餐' })
         await expect(notice.getByText('该套餐下还有 1 位用户（1 个未撤销实例），无法删除，需先撤销全部实例')).toBeVisible()
         await notice.getByRole('button', { name: '知道了' }).click()
-        expect((await page.request.get(`/api/admin/plans/${assignedPlan.id}`)).status()).toBe(200)
+        expect((await page.request.get(`/api/admin/plan-definitions/${assignedPlan.id}`)).status()).toBe(200)
         await fits(page)
         await page.screenshot({ path: testInfo.outputPath('assigned-plan-actions.png') })
       })

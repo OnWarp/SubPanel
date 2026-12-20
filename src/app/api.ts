@@ -273,7 +273,7 @@ const subscriptionFamilies = [
 ]
 const writeFamilies: Array<[string[], string[]]> = [
   [['/api/admin/catalog'], ['/api/admin/catalog', ...subscriptionFamilies]],
-  [['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes'], ['/api/admin/plans', '/api/admin/user-plans', '/api/admin/redeem-codes', ...subscriptionFamilies]],
+  [['/api/admin/plan-definitions', '/api/admin/user-plans', '/api/admin/redeem-codes'], ['/api/admin/plan-definitions', '/api/admin/user-plans', '/api/admin/redeem-codes', ...subscriptionFamilies]],
   // A redemption creates a new instance the user must see everywhere at once:
   // the overview counts, the plan list, each plan detail, the subscription
   // page and the node list.

@@ -27,8 +27,8 @@ describe('Stage 3 administrator route inventory', () => {
   })
 
   it('reports the method, path and module of a route without a mapping', () => {
-    expect(missingMapping(['POST /api/admin/plans/:id/example'], new Set())).toEqual([
-      'POST /api/admin/plans/:id/example (module: plans)',
+    expect(missingMapping(['POST /api/admin/plan-definitions/:id/example'], new Set())).toEqual([
+      'POST /api/admin/plan-definitions/:id/example (module: plan-definitions)',
     ])
   })
 
@@ -39,9 +39,8 @@ describe('Stage 3 administrator route inventory', () => {
     expect(missing).toEqual(mapping.existingUnregisteredActions)
     for (const row of mappings) {
       if (row.action !== null) continue
-      expect(row.reason, row.endpoint).toMatch(/^(local-ui|status|download|duplicate)$/)
+      expect(row.reason, row.endpoint).toMatch(/^(local-ui|status|download)$/)
       expect(row.detail, row.endpoint).toBeTruthy()
-      if (row.reason === 'duplicate') expect(actions.has(row.detail), row.endpoint).toBe(true)
     }
   })
 })

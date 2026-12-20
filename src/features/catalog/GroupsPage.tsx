@@ -364,7 +364,7 @@ export function GroupsPage() {
       width: 40,
       render: (group) => <Checkbox type="checkbox" aria-label={`选择分组 ${group.name}`} checked={selected.has(group.id)} disabled={busy} onChange={() => setSelected((current) => { const next = new Set(current); if (next.has(group.id)) next.delete(group.id); else next.add(group.id); return next })} />,
     },
-    { key: 'name', header: '名称', render: (group) => <span className="resource-card-name"><strong>{group.name}</strong><span className="cell-note">{group.id}</span></span> },
+    { key: 'name', header: '名称', render: (group) => <span className="resource-card-name"><strong>{group.name}</strong></span> },
     { key: 'sources', width: '17%', header: '来源数', render: (group) => group.sourceIds.length },
     { key: 'nodes', width: '17%', header: '节点数', render: (group) => groupNodeCounts.get(group.id) ?? 0 },
     { key: 'included', hideBelow: 'desktop', header: '单独包含', render: (group) => group.includedNodeIds.length },

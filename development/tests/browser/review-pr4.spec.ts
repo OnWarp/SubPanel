@@ -63,7 +63,7 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
     const username = `review-pr4-${tag}`
     const password = 'review PR4 test password'
     await write(admin.request, origin, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
-    const { invite } = await write<{ invite: { code: string } }>(admin.request, origin, '/api/admin/invites', {})
+    const { invitations } = await write<{ invitations: Array<{ code: string }> }>(admin.request, origin, '/api/admin/invitations', { type: 'batch', count: 1 })
     const { user } = await write<{ user: { id: string } }>(context.request, origin, '/api/register', {
       username, password, email: `${username}@example.test`, inviteCode: invite.code,
     })

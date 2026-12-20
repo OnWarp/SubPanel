@@ -24,9 +24,9 @@ test('edits member and admin profile fields and grants and revokes rename permis
   test.setTimeout(60_000)
   await setupAdmin(page)
   expect((await api(page, '/api/admin/system/registration', 'PUT', { mode: 'invite' })).ok()).toBe(true)
-  const invite = await api(page, '/api/admin/invites', 'POST', {})
+  const invite = await api(page, '/api/admin/invitations', 'POST', { type: 'batch', count: 1 })
   expect(invite.status()).toBe(201)
-  const { invite: { code } } = await invite.json()
+  const { invitations: [{ code }] } = await invite.json()
   const username = `phase1-${randomUUID().slice(0, 8)}`
   const context = await browser.newContext({ baseURL })
   try {
@@ -131,7 +131,7 @@ for (const width of [390, 1440]) {
       }
       await checkLayout(page, '/users')
       expect((await api(page, '/api/admin/system/registration', 'PUT', { mode: 'invite' })).ok()).toBe(true)
-      const { invite: { code } } = await (await api(page, '/api/admin/invites', 'POST', {})).json()
+      const { invitations: [{ code }] } = await (await api(page, '/api/admin/invitations', 'POST', { type: 'batch', count: 1 })).json()
       const username = `layout-${randomUUID().slice(0, 8)}`
       const context = await browser.newContext({ baseURL, colorScheme, viewport: { width, height: 900 } })
       try {

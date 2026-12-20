@@ -462,7 +462,7 @@ export function SourcesPage() {
     {
       key: 'name',
       header: '名称',
-      render: (source) => <span className="resource-card-name"><strong>{source.name}</strong><span className="cell-note">{source.remoteHost || source.id}</span></span>,
+      render: (source) => <span className="resource-card-name"><strong>{source.name}</strong>{source.remoteHost ? <span className="cell-note">{source.remoteHost}</span> : null}</span>,
     },
     { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },

@@ -163,8 +163,7 @@ export function AdminSharesPage() {
         const username = userNames.get(share.ownerUserId)
         return (
           <span className="resource-card-name">
-            <strong>{username ?? share.ownerUserId}</strong>
-            {username ? <span className="cell-note">{share.ownerUserId}</span> : null}
+            <strong>{username ?? '未知用户'}</strong>
           </span>
         )
       },
@@ -175,13 +174,12 @@ export function AdminSharesPage() {
       render: (share) => {
         if (!share.subscriptionId) {
           if (share.scope?.type === 'unified') return '统一订阅'
-          return share.scope?.type === 'template' ? `模板 · ${share.scope.templateId}` : '—'
+          return share.scope?.type === 'template' ? '模板' : '—'
         }
         const name = subscriptionNames.get(share.subscriptionId)
         return (
           <span className="resource-card-name">
-            <strong>{name ?? share.subscriptionId}</strong>
-            {name ? <span className="cell-note">{share.subscriptionId}</span> : null}
+            <strong>{name ?? '未知订阅'}</strong>
           </span>
         )
       },
@@ -192,7 +190,6 @@ export function AdminSharesPage() {
       render: (share) => (
         <span className="resource-card-name">
           <strong>{share.remark.trim() || '未填写'}</strong>
-          <span className="cell-note">{share.id}</span>
         </span>
       ),
     },

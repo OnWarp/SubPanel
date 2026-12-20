@@ -97,7 +97,7 @@ export function RedeemCodesPage() {
     setGenerating(true)
     setIssued(null)
     setFormError('')
-    void api<{ plans: PlanDefinition[] }>('/api/admin/plans?limit=200&status=enabled')
+    void api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled')
       .then((result) => setPlans(result.plans))
       .catch((cause) => setFormError(errorText(cause, '加载套餐失败')))
   }

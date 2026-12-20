@@ -33,8 +33,6 @@
 | 发放邀请码 | `POST /api/admin/invitations` | `invitations_create` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。双入口发放、单条审计及一次性交付 |
 | 停用邀请码 | `DELETE /api/admin/invitations/:id` | `invitations_delete` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。网页状态、MCP 结果及来源审计 |
 | 永久删除邀请码 | `POST /api/admin/invitations/:id/delete` | `invitations_delete_permanent` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。网页状态、MCP 结果及来源审计 |
-| 发放一天期邀请 | `POST /api/admin/invites` | `invites_create` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。双入口发放、单条审计及一次性交付 |
-| 停用邀请 | `DELETE /api/admin/invites/:id` | `invites_delete` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。网页状态、MCP 结果及来源审计 |
 | 发送到期提醒 | `POST /api/admin/jobs/expiry-reminders` | `jobs_expiry_reminders_create` | [remaining-admin-stage3.test.ts](../worker/remaining-admin-stage3.test.ts) | 通过。网页结果、MCP 结果及两入口各一条审计 |
 | 创建知识库草稿 | `POST /api/admin/kb/articles` | `kb_articles_create` | [tickets-notices.test.ts](../worker/tickets-notices.test.ts) | 通过。tickets-notices 草稿批次：网页 201 与 MCP 同结构且幂等重放，`kb_articles_create` 来源审计 web/mcp 各一条。 |
 | 删除知识库草稿 | `DELETE /api/admin/kb/articles/:id` | `kb_articles_delete` | [tickets-notices.test.ts](../worker/tickets-notices.test.ts) | 通过。网页 204 或 200、MCP 结果和每入口一条变更审计 |
@@ -52,11 +50,11 @@
 | 验证或测试通知目标 | `POST /api/admin/system/notifications/targets/:id/:action{verify|test}` | `notification_target_verify_or_test` | `notifications.test.ts` | 通过。网页验证和测试均 200 `{ok:true}`。MCP 验证同结果，测试另返回投递 ID、`sent` 和 `telegram`。两个分支分别为每入口一条审计。 |
 | 取消批量套餐分配 | `POST /api/admin/plan-assignments/:id/cancel` | `plan_assignments_cancel` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3「submits and cancels batch assignments…」：网页取消 200 `{jobId,state:'cancelled'}` 且重放同结果；MCP `plan_assignments_cancel` 同结构，`plan.assignment.cancel` 来源审计 web/mcp 各一条。 |
 | 提交批量套餐分配 | `POST /api/admin/plan-assignments` | `plan_assignments_create` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 202 `{state:'queued'}` 重放 200，MCP `plan_assignments_create` 同结构且重放一致，`plan.assignment.create` 来源审计 web/mcp 各一条。 |
-| 归档套餐定义 | `DELETE /api/admin/plan-definitions/:id`<br>`DELETE /api/admin/plans/:id` | `plan_definitions_archive` | `plan-admin-stage3.test.ts` | 通过。两个网页别名均 204 空响应，MCP 返回 `{planId,status:'archived'}`。归档入库，各一条审计。 |
-| 创建套餐定义 | `POST /api/admin/plan-definitions`<br>`POST /api/admin/plans` | `plan_definitions_create` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。网页与 MCP 响应、重试或脱敏已对照 |
+| 归档套餐定义 | `DELETE /api/admin/plan-definitions/:id` | `plan_definitions_archive` | `plan-admin-stage3.test.ts` | 通过。网页 204 空响应，MCP 返回 `{planId,status:'archived'}`。归档入库，各一条审计。 |
+| 创建套餐定义 | `POST /api/admin/plan-definitions` | `plan_definitions_create` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。网页与 MCP 响应、重试或脱敏已对照 |
 | 永久删除套餐定义 | `DELETE /api/admin/plan-definitions/:id/permanent` | `plan_definitions_delete_permanent` | [subpanel-mcp.spec.ts](../browser/subpanel-mcp.spec.ts) | 通过。浏览器 2 项，网页与 SDK 对照 |
-| 复制套餐定义 | `POST /api/admin/plan-definitions/:id/duplicate`<br>`POST /api/admin/plans/:id/duplicate` | `plan_definitions_duplicate` | `plan-admin-stage3.test.ts` | 通过。两个网页别名均 201，MCP 返回同结构 `{plan}`。复制描述和名称，新 ID、版本 1，各一条审计。 |
-| 编辑套餐定义 | `PATCH /api/admin/plan-definitions/:id`<br>`PATCH /api/admin/plans/:id` | `plan_definitions_update` | `plan-admin-stage3.test.ts` | 通过。两个网页别名均 200，MCP 返回同结构 `{plan}`。描述变更且版本递增，各一条审计。 |
+| 复制套餐定义 | `POST /api/admin/plan-definitions/:id/duplicate` | `plan_definitions_duplicate` | `plan-admin-stage3.test.ts` | 通过。网页 201，MCP 返回同结构 `{plan}`。复制描述和名称，新 ID、版本 1，各一条审计。 |
+| 编辑套餐定义 | `PATCH /api/admin/plan-definitions/:id` | `plan_definitions_update` | `plan-admin-stage3.test.ts` | 通过。网页 200，MCP 返回同结构 `{plan}`。描述变更且版本递增，各一条审计。 |
 | 复制权益模板 | `POST /api/admin/plan-templates/:id/copy` | `plan_templates_copy` | `plan-admin-stage3.test.ts` | 通过。网页 201，MCP 返回同结构 `{template}`。副本停用、配置一致，新 ID，各一条审计。 |
 | 创建权益模板 | `POST /api/admin/plan-templates` | `plan_templates_create` | `plan-admin-stage3.test.ts` | 通过。网页 201，MCP 返回同结构 `{template}`。启用且版本 1，各一条审计。 |
 | 归档权益模板 | `DELETE /api/admin/plan-templates/:id` | `plan_templates_delete` | `plan-admin-stage3.test.ts` | 通过。网页 200，MCP 返回同结构 `{template}`。状态 `archived`、修订递增，各一条审计。 |

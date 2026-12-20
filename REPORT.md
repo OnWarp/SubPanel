@@ -11,7 +11,7 @@
 | `src/app/api.ts` | 20 KB | 域名写入与域名限制写入后使 `GET /api/admin/system/domains` 缓存失效 |
 | `src/ui/Switch.tsx` | 1.1 KB | 可选 `id` 与 `aria-describedby`，禁用原因可被辅助技术读到 |
 | `src/ui/Dialog.tsx` | 11 KB | 可选 `className`，供移动端抽屉覆盖宽度 |
-| `src/features/delivery/UserSubscriptionPlan.tsx` | 21 KB | 管理员查看用户订阅时，后端没有链接就显示「订阅链接暂不可用」 |
+| 当时的用户订阅授权面板（已退役） | 21 KB | 管理员查看用户订阅时，后端没有链接就显示「订阅链接暂不可用」 |
 | `development/tests/browser/system-domains.spec.ts` | 32 KB | 覆盖标签、Radio、Switch、删除保护、验证详情和窄屏 |
 | `development/tests/ui/navigation-structure.test.ts` | 16 KB | 分发页标题断言改为「域名管理」 |
 
@@ -72,7 +72,7 @@
 | `client-import.ts` | `clientImportLink` 只包装调用方传入的链接。没有链接则返回空 |
 | `SharePage.tsx` / 分享弹窗 | 链接来自分享创建或导出接口返回的地址 |
 | 公告与 `reminder.ts` | 不拼订阅地址 |
-| `UserSubscriptionPlan.tsx` | 管理员复制用户订阅。原先 `subscriptionUrl` 为空时复制按钮隐藏，但没有不可用说明。本次补上「订阅链接暂不可用」。有链接时复制按钮仍在 |
+| 当时的用户订阅授权面板（已退役） | 管理员复制用户订阅。原先 `subscriptionUrl` 为空时复制按钮隐藏，但没有不可用说明。本次补上「订阅链接暂不可用」。有链接时复制按钮仍在 |
 
 `worker/delivery/unified-routes.ts` 在没有主订阅域名时，仍会用当前请求的 origin 生成 `subscriptionUrl`。这是后端行为，本次按范围没有修改。前端没有再加一层回退。
 

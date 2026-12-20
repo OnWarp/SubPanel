@@ -28,7 +28,7 @@
 ## ISSUE-05 遗留壳路由未清理 — 严重度：低
 - 位置：`src/app/router.tsx` —— `/entitlement`、`/entitlements`（重定向 `/subscriptions`）、`/delivery/conversions`、`/delivery/templates`（重定向 `/plans`）、`/delivery/subscriptions/*`、`/delivery/migration`（重定向 `/users`）、`/redeem-codes`（重定向 `/delivery/redemptions`）、`/invite/:token`（重定向 register）。
 - 验证：router.tsx:103-108、126-127、117。均为纯 `<Navigate>`，无页面组件。
-- 状态：`已修复`（第二阶段删除了无内部引用的纯重定向 `/entitlement`、`/entitlements`、`/delivery/conversions`、`/delivery/subscriptions/*`、`/delivery/migration`、`/redeem-codes`；`/delivery/templates` 因 `SystemPage.tsx` 与 `UserSubscriptionPlan.tsx` 仍有内部链接指向而保留）
+- 状态：`已修复`（第二阶段删除了无内部引用的纯重定向 `/entitlement`、`/entitlements`、`/delivery/conversions`、`/delivery/subscriptions/*`、`/delivery/migration`、`/redeem-codes`；`/delivery/templates` 目前作为旧书签保留，直接跳往 `/plans`）
 
 ## ISSUE-06 `/audit-logs` 非管理员重定向目标不一致 — 严重度：低
 - 位置：`src/app/router.tsx` —— `/audit-logs` 对非 admin 重定向到 `signedOut`（登录页），而其余 admin 路由对已登录非 admin 重定向到其 home（如 `/subscriptions`）。
