@@ -1,5 +1,5 @@
 import { activationAllowed, activationView, type ActivationFields } from './activation-state.js'
-import { emptyCatalogSnapshot, type CatalogSnapshot } from '../catalog/schema.js'
+import { emptyCatalogSnapshot } from '../catalog/schema.js'
 import { readCatalogFromD1, readGroupMembership } from '../catalog/d1-repository.js'
 import { resolveGroupCandidates } from '../catalog/groups.js'
 import { selectedNodes } from '../delivery/compiler.js'
@@ -138,7 +138,7 @@ export class EntitlementResolver {
   }
 
   async resolve(user: PlanUser, instanceId: string | null, now: number,
-    shareScope?: { templateId: string | null }, includePlanSnapshots = false, previewCatalog?: CatalogSnapshot) {
+    shareScope?: { templateId: string | null }, includePlanSnapshots = false) {
     if (!planUserEnabled(user)) throw new EntitlementNotFound()
     if (instanceId !== null) {
       const instance = await this.db.prepare(`SELECT i.status ${ownedInstances} AND i.id=?`)
@@ -148,8 +148,7 @@ export class EntitlementResolver {
     // Group rules include JS regular expressions and source eligibility. Resolve
     // each distinct referenced group once using the canonical catalog matcher.
     const paths = await this.readPaths(user.id, instanceId, now, shareScope, includePlanSnapshots)
-    const catalog = previewCatalog ?? (paths.some(path => path.kind !== 'plan')
-      ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot())
+    const catalog = paths.some(path => path.kind !== 'plan') ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
     const enabled = new Map(catalog.nodes.filter(node => node.enabled).map(node => [node.id, node]))
     const groupIds = new Map<string, string[]>()
     const byInstance = new Map<string, Set<string>>()

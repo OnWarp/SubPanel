@@ -43,7 +43,6 @@ export type CreateSourceInput =
 type FormatOverride = (typeof formatOverrideSchema.options)[number]
 
 export type ImportServiceOptions = {
-  requireDirect?: boolean
   now?: string
   fetcher?: typeof fetch
   previewId?: string
@@ -80,7 +79,6 @@ export type SourceOperationResult = {
   success: boolean
   source: SourceSummary
   warning?: string
-  reused?: boolean
   errorCode?: string
   changes?: { added: number; updated: number; removed: number }
 }
@@ -162,9 +160,6 @@ async function fetchSourceText(
   signal: AbortSignal,
 ) {
   const egress = source.egress
-  if (options.requireDirect && egress && egress.mode !== 'direct') {
-    throw new RemoteFetchError('REMOTE_EGRESS_UNAVAILABLE')
-  }
   if (!egress || egress.mode === 'direct') {
     return fetchRemoteTextWithPolicy(request, options.fetcher, undefined, signal)
   }
@@ -405,12 +400,10 @@ function normalizedName(name: string): string {
 export async function createSource(
   env: DataEnv,
   input: CreateSourceInput,
-  options: ImportServiceOptions & { reuseSource?: (snapshot: CatalogSnapshot) => Promise<Source | undefined> } = {},
+  options: ImportServiceOptions = {},
 ): Promise<SourceOperationResult> {
   const now = options.now ?? new Date().toISOString()
   const snapshot = await readCatalog(env)
-  const existing = await options.reuseSource?.(snapshot)
-  if (existing) return { success: true, source: summarizeSource(existing), reused: true }
   const id = newSourceId(snapshot)
   const name = normalizedName(input.name)
 
