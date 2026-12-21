@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
+import { MAX_NODES, readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import {
   cancelSourceSync,
   createSource,
@@ -308,8 +308,17 @@ describe('catalog import service', () => {
     expect((await readCatalog(env)).sources[0].name).toBe('Saved first')
   })
 
-  it('rejects an import that would exceed 100 nodes', async () => {
-    const content = Array.from({ length: 101 }, (_, index) => ssLine(`Node ${index}`, `password-${index}`, `node-${index}.example.com`)).join('\n')
+  it('stores the expected 187 nodes across four sources in D1', async () => {
+    for (const [source, size] of [50, 24, 44, 69].entries()) {
+      const content = Array.from({ length: size }, (_, index) =>
+        ssLine(`Node ${source}-${index}`, 'fixture', `node-${source}-${index}.example.com`)).join('\n')
+      await createSource(env, { type: 'manual', name: `Fixture ${source}`, content }, { now: NOW })
+    }
+    expect((await readCatalog(env)).nodes).toHaveLength(187)
+  })
+
+  it('rejects an import that would exceed the catalog limit', async () => {
+    const content = Array.from({ length: MAX_NODES + 1 }, (_, index) => ssLine(`Node ${index}`, `password-${index}`, `node-${index}.example.com`)).join('\n')
     await expect(createSource(env, { type: 'manual', name: 'Too many', content }, { now: NOW })).rejects.toThrow('CATALOG_NODE_LIMIT')
     expect(await env.DATA.get('state:catalog')).toBeNull()
     const nodes = await env.DB.prepare('SELECT COUNT(*) AS count FROM nodes').first<{ count: number }>()

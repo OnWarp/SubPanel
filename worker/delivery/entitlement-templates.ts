@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { groupIdSchema, MAX_NODES, nodeIdSchema } from '../catalog/schema.js'
+import { groupIdSchema, nodeIdSchema } from '../catalog/schema.js'
 import { auditStatement } from '../admin/audit.js'
 import { planDefinitions, type PlanDefinitionRow } from '../plans/repository.js'
 import { commit, definitionStatus, requireInBatch } from '../plans/service.js'
@@ -9,8 +9,10 @@ import { durationSchema } from './duration-schema.js'
 
 export const bytesPerGiB = 1024 ** 3
 
+const MAX_TEMPLATE_SELECTIONS = 100
+
 function uniqueIds(schema: typeof nodeIdSchema) {
-  return z.array(schema).max(MAX_NODES).refine((ids) => new Set(ids).size === ids.length, '重复选择')
+  return z.array(schema).max(MAX_TEMPLATE_SELECTIONS).refine((ids) => new Set(ids).size === ids.length, '重复选择')
 }
 
 export const directNodeIdsSchema = uniqueIds(nodeIdSchema)

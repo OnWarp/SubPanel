@@ -452,7 +452,9 @@ export async function previewCatalogGroup(env: Env, body: z.infer<typeof groupPr
   if (groupId && !snapshot.groups.some((group) => group.id === groupId)) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
   const id = groupId ?? `grp_${snapshot.nextGroupId}`
   const now = new Date().toISOString()
-  const group = { id, createdAt: now, updatedAt: now, ...input } satisfies Group
+  const current = snapshot.groups.find(item => item.id === groupId)
+  const group = { id, createdAt: now, updatedAt: now, ...input,
+    rules: { ...input.rules, sourceRegions: current?.rules?.sourceRegions } } satisfies Group
   const candidate = { ...snapshot, groups: [...snapshot.groups.filter((item) => item.id !== id), group],
     nextGroupId: groupId ? snapshot.nextGroupId : snapshot.nextGroupId + 1 }
   if (!catalogSnapshotSchema.safeParse(candidate).success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败')
@@ -487,7 +489,7 @@ export async function updateCatalogGroup(env: Env, groupId: string, input: z.inf
   const current = snapshot.groups.find(({ id: currentId }) => currentId === id.data)
   if (!current) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
   validateReferences(snapshot, input)
-  const updated: Group = { ...current, ...input, rules: input.rules ?? {}, updatedAt: new Date().toISOString() }
+  const updated: Group = { ...current, ...input, rules: { ...input.rules, sourceRegions: current.rules?.sourceRegions }, updatedAt: new Date().toISOString() }
   const candidate = { ...snapshot, groups: snapshot.groups.map((group) => group.id === id.data ? updated : group) }
   if (!catalogSnapshotSchema.safeParse(candidate).success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败')
   const saved = await writeCatalog(env, candidate, updated.updatedAt)
