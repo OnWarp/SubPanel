@@ -20,7 +20,7 @@ import {
 } from '../migration/catalog.js'
 import {
   emptyCatalogSnapshot,
-  groupRulesSchema,
+  storedGroupRulesSchema,
   nodeSchema,
   upgradeCatalogSnapshot,
   type CatalogSnapshot,
@@ -265,7 +265,7 @@ export async function readGroupMembership(db: AppDatabase, groupIds: string[]) {
     sources: (sources.results as { id: string }[]).map(({ id }) => ({ id, enabled: true })),
     groups: (groups.results as GroupMembershipSql[]).map(row => ({
       id: row.id,
-      rules: row.match_rules === null ? undefined : groupRulesSchema.parse(parseJson(row.match_rules)),
+      rules: row.match_rules === null ? undefined : storedGroupRulesSchema.parse(parseJson(row.match_rules)),
       sourceIds: asStringArray(parseJson(row.source_ids)),
       includedNodeIds: asStringArray(parseJson(row.included_ids)),
       excludedNodeIds: asStringArray(parseJson(row.excluded_ids)),

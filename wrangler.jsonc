@@ -10,7 +10,7 @@
   },
   "vars": {
     "REQUIRE_WORKER_SECRETS": "true",
-    "REMOTE_FETCH_ORIGINS": "https://raw.githubusercontent.com,https://cdn.jsdelivr.net,https://niva.fyi,https://sub.qianlink.link",
+    "REMOTE_FETCH_ORIGINS": "https://raw.githubusercontent.com,https://cdn.jsdelivr.net,https://niva.fyi,https://sub.qianlink.link,https://ls.novonet.cc,https://mitce.io,https://45.202.241.61",
     "REDEMPTION_ROLLOUT_PERCENT": "100"
   },
   "kv_namespaces": [

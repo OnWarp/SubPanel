@@ -13,7 +13,7 @@ import { CLIENT_IDS } from '../renderers/index.js'
 import { syncPreviewIdentity } from './import-service.js'
 import { readCatalog } from './repository.js'
 import { getRefreshJob, listRefreshJobs, readRefreshAttempts, readRefreshDetails, submitRefreshJob } from './refresh-jobs.js'
-import { formatOverrideSchema, groupRulesSchema, sourceEgressSchema, tagsSchema } from './schema.js'
+import { formatOverrideSchema, groupRulesSchema, MAX_NODES, sourceEgressSchema, tagsSchema } from './schema.js'
 import {
   auditCatalog, cancelCatalogSync, catalogResult, confirmSourceSync, createCatalogGroup, createCatalogNode,
   createCatalogSource, createSourceSchema, deleteCatalogGroup, deleteCatalogSource, listCatalog, listGroupPlans,
@@ -164,7 +164,7 @@ export const previewCatalogAction = defineAdminAction({
 export const createCatalogSourceAction = defineAdminAction({
   id: 'catalog_sources_create',
   title: '新建节点来源',
-  description: '新建手动、文件或远程来源。订阅正文、地址和请求头只通过短时材料引用提交。相同重试键和材料摘要返回原结果，不同参数冲突。单次目录最多 100 个节点',
+  description: `新建手动、文件或远程来源。订阅正文、地址和请求头只通过短时材料引用提交。相同重试键和材料摘要返回原结果，不同参数冲突。单次目录最多 ${MAX_NODES} 个节点`,
   permission: 'catalog.sources.create',
   risk: 'write',
   retry: 'idempotency_key',
@@ -315,7 +315,7 @@ export const previewSourceDiffAction = defineAdminAction({
 export const confirmCatalogSyncAction = defineAdminAction({
   id: 'catalog_sources_confirm_sync_create',
   title: '提交来源同步',
-  description: '按预览提交来源同步。委托先返回预览和审批地址，管理员在面板确认后再次提交。单次目录最多 100 个节点',
+  description: `按预览提交来源同步。委托先返回预览和审批地址，管理员在面板确认后再次提交。单次目录最多 ${MAX_NODES} 个节点`,
   permission: 'catalog.sources.confirm',
   risk: 'high',
   retry: 'approval',
@@ -390,7 +390,7 @@ export const listSourceSyncRunsAction = defineAdminAction({
 export const createCatalogNodeAction = defineAdminAction({
   id: 'catalog_nodes_create',
   title: '新建节点',
-  description: '新建或克隆节点。连接参数只通过短时材料引用提交。相同重试键和材料摘要返回原结果。目录最多 100 个节点',
+  description: `新建或克隆节点。连接参数只通过短时材料引用提交。相同重试键和材料摘要返回原结果。目录最多 ${MAX_NODES} 个节点`,
   permission: 'catalog.nodes.create',
   risk: 'write',
   retry: 'idempotency_key',

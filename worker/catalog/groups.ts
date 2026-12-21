@@ -1,3 +1,4 @@
+import { classifyCatalogName } from './regions.js'
 import type { CatalogSnapshot, Group, Node } from './schema.js'
 
 type GroupCandidate = Pick<Node, 'id' | 'sourceIds' | 'retained' | 'tags' | 'protocol' | 'region' | 'displayName'>
@@ -12,10 +13,19 @@ export function resolveGroupCandidates<T extends GroupCandidate>(
   const included = new Set(group.includedNodeIds)
   const excluded = new Set(group.excludedNodeIds)
   const { tags, protocols, region, namePattern } = group.rules ?? {}
+  const sourceRegions = new Map(group.rules?.sourceRegions
+    ?.filter(rule => enabledSources.has(rule.sourceId))
+    .map(rule => [rule.sourceId, new Set(rule.regions)]))
+  const matchesSourceRegion = (node: T) => {
+    if (!node.sourceIds.some(id => sourceRegions.has(id))) return false
+    const region = classifyCatalogName(node.displayName)
+    return region !== undefined && node.sourceIds.some(id => sourceRegions.get(id)?.has(region))
+  }
   const name = namePattern ? new RegExp(namePattern, 'iu') : undefined
   const dynamic = Boolean(tags?.length || protocols?.length || region || name)
   return snapshot.nodes.filter((node) => !excluded.has(node.id) && (
     included.has(node.id) ||
+    matchesSourceRegion(node) ||
     node.sourceIds.some((id) => sources.has(id)) ||
     (dynamic && (node.retained || node.sourceIds.length === 0 ||
       node.sourceIds.some((id) => enabledSources.has(id))) &&

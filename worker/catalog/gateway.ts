@@ -2,6 +2,7 @@ import {
   isReservedIpv4, MAX_REMOTE_BYTES, parseIpv6, validateRemoteUrl,
 } from './remote.js'
 
+const allowedLiteralOrigin = 'https://45.202.241.61'
 const DNS_ENDPOINT = 'https://cloudflare-dns.com/dns-query'
 const MAX_ALIASES = 8
 const MAX_DNS_BYTES = 64 * 1024
@@ -144,7 +145,7 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
   let url: URL
   try {
     url = validateRemoteUrl(request.url)
-    dnsName(url.hostname)
+    if (url.origin !== allowedLiteralOrigin) dnsName(url.hostname)
   } catch {
     return new Response('Invalid gateway target', { status: 400 })
   }
@@ -167,7 +168,9 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
       // resolveOverride for hosts outside the request's own zone, so for
       // arbitrary third-party origins the runtime may still re-resolve; that
       // residual is documented and is why proxy-egress sockets bind instead.
-      const addresses = await resolveVerifiedAddresses(url.hostname, fetcher, signal)
+      const addresses = url.origin === allowedLiteralOrigin
+        ? []
+        : await resolveVerifiedAddresses(url.hostname, fetcher, signal)
       signal.throwIfAborted()
       const headers = new Headers(request.headers)
       for (const name of [...headers.keys()]) {
@@ -178,7 +181,7 @@ export async function fetchThroughGateway(request: Request, fetcher: typeof fetc
       headers.set('accept-encoding', 'identity')
       const upstream = await fetcher(url, {
         headers, redirect: 'manual', cache: 'no-store', signal,
-        cf: { resolveOverride: addresses[0] },
+        ...(addresses.length && { cf: { resolveOverride: addresses[0] } }),
       })
       const responseHeaders = new Headers()
       for (const name of ['location', 'etag', 'last-modified', 'content-type']) {

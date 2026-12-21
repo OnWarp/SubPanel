@@ -1,3 +1,4 @@
+import { catalogRegions } from './regions.js'
 import { z } from 'zod'
 import { encryptedValueSchema, type EncryptedValue } from '../platform/crypto.js'
 
@@ -63,7 +64,7 @@ export const sourceWarningSchema = z.object({
   line: z.number().int().positive().optional(),
 })
 
-export const MAX_NODES = 100
+export const MAX_NODES = 200
 
 const jsonRecordSchema = z.record(z.string(), jsonValueSchema)
 const uniqueStringArray = <T extends z.ZodType<string>>(item: T) => z.array(item).refine(
@@ -106,6 +107,12 @@ export const groupRulesSchema = z.object({
     if (/[*+?{}()\\]/u.test(pattern)) return false
     try { new RegExp(pattern, 'iu'); return true } catch { return false }
   }).optional(),
+})
+export const storedGroupRulesSchema = groupRulesSchema.extend({
+  sourceRegions: z.array(z.object({
+    sourceId: sourceIdSchema,
+    regions: z.array(z.enum(catalogRegions)).min(1).max(catalogRegions.length),
+  })).optional(),
 })
 const sourceBaseSchema = z.object({
   id: sourceIdSchema,
@@ -188,7 +195,7 @@ export const groupSchema = z.object({
   includedNodeIds: uniqueStringArray(nodeIdSchema),
   excludedNodeIds: uniqueStringArray(nodeIdSchema),
   nodeOrder: uniqueStringArray(nodeIdSchema),
-  rules: groupRulesSchema.optional(),
+  rules: storedGroupRulesSchema.optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 }).superRefine((group, ctx) => {
@@ -220,7 +227,7 @@ function validateSnapshot(snapshot: SnapshotCollections, ctx: z.RefinementCtx): 
   const nodeIdSet = new Set(snapshot.nodes.map((node) => node.id))
 
   if (snapshot.nodes.length > MAX_NODES) {
-    ctx.addIssue({ code: 'custom', path: ['nodes'], message: 'Catalog cannot contain more than 100 nodes' })
+    ctx.addIssue({ code: 'custom', path: ['nodes'], message: `Catalog cannot contain more than ${MAX_NODES} nodes` })
   }
 
   if (snapshot.nextSourceId <= maxIdentifierNumber(snapshot.sources.map(({ id }) => id), 'src_')) {

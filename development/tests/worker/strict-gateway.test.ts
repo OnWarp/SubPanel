@@ -1,6 +1,7 @@
+import wrangler from "../../../wrangler.jsonc?raw"
 import { describe, expect, it, vi } from 'vitest'
-import { fetchThroughGateway } from '../../../worker/catalog/gateway.js'
-import { MAX_REMOTE_BYTES } from '../../../worker/catalog/remote.js'
+import { createGatewayFetcher, fetchThroughGateway } from '../../../worker/catalog/gateway.js'
+import { fetchRemoteTextWithMetadata, MAX_REMOTE_BYTES } from '../../../worker/catalog/remote.js'
 
 const host = 'source.example'
 const target = `https://${host}/subscription`
@@ -110,5 +111,35 @@ describe('strict fetch gateway', () => {
     const response = await fetchThroughGateway(new Request(target), fetcher)
     expect(response.status).toBe(503)
     expect(await response.text()).toBe('')
+  })
+})
+
+describe('MiSub fetch targets', () => {
+  const origins = new Set(wrangler.match(/"REMOTE_FETCH_ORIGINS": "([^"]+)"/u)![1].split(','))
+
+  it.each(['https://ls.novonet.cc', 'https://mitce.io', 'https://45.202.241.61'])('allows %s', async origin => {
+    const fetcher = mockFetch(() => [record(new URL(origin).hostname, 1, '8.8.8.8')])
+    const gateway = createGatewayFetcher(fetcher)
+    await expect(fetchRemoteTextWithMetadata({ url: origin, headers: {} }, fetcher, undefined, undefined, undefined,
+      { origins, gateway })).resolves.toMatchObject({ text: 'subscription' })
+    expect(fetcher).toHaveBeenCalledTimes(origin.endsWith('.61') ? 1 : 3)
+  })
+
+  it.each(['https://8.8.8.8', 'http://45.202.241.61', 'https://45.202.241.61:8443', 'https://127.0.0.1'])(
+    'blocks %s', async url => {
+      const fetcher = mockFetch()
+      await expect(fetchRemoteTextWithMetadata({ url, headers: {} }, fetcher, undefined, undefined, undefined,
+        { origins, gateway: createGatewayFetcher(fetcher) })).rejects.toThrow()
+      expect(fetcher).not.toHaveBeenCalled()
+    },
+  )
+
+  it('blocks redirects outside the allowlist before fetching the next hop', async () => {
+    const fetcher = mockFetch(undefined, () => new Response(null, {
+      status: 302, headers: { location: 'https://other.example' },
+    }))
+    await expect(fetchRemoteTextWithMetadata({ url: 'https://45.202.241.61', headers: {} }, fetcher, undefined, undefined,
+      undefined, { origins, gateway: createGatewayFetcher(fetcher) })).rejects.toThrow()
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 })
