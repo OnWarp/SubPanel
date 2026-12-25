@@ -16,6 +16,7 @@ import * as shareActions from '../../shares/admin-actions.js'
 import * as accountActions from '../../accounts/admin-actions.js'
 import * as catalogActions from '../../catalog/admin-actions.js'
 import * as planActions from '../../plans/admin-actions.js'
+import * as planNodeActions from '../../plans/plan-node-admin-actions.js'
 import { buildAdminActionRegistry } from './registry.js'
 
 export const adminActionRegistry = buildAdminActionRegistry([
@@ -25,6 +26,7 @@ export const adminActionRegistry = buildAdminActionRegistry([
   ...Object.values(shareActions),
   ...Object.values(catalogActions),
   ...Object.values(planActions),
+  ...Object.values(planNodeActions),
   ...Object.values(domainActions),
   ...Object.values(siteActions),
   ...Object.values(systemActions),

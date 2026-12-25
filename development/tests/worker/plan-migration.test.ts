@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import schemaSql from '../../../migrations/0031_plan_schema.sql?raw'
 import groupsSql from '../../../migrations/0032_group_metadata.sql?raw'
 import backfillSql from '../../../migrations/0033_plan_backfill.sql?raw'
+import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groupsDown from '../../../migrations/down/0032_group_metadata.down.sql?raw'
 import backfillDown from '../../../migrations/down/0033_plan_backfill.down.sql?raw'
@@ -37,6 +38,7 @@ describe('Phase 2 plan data on D1', () => {
     await run(schemaSql)
     await run(groupsSql)
     await run(backfillSql)
+    await run(planNodesSql)
   })
 
   it('maps the production-shaped fixture, replays safely, and preserves source rows through rollback', async () => {
@@ -90,6 +92,7 @@ describe('Phase 2 plan data on D1', () => {
     expect(await scalar("SELECT count(*) AS value FROM sqlite_schema WHERE name = 'user_plans_user_status_expiry'")).toBe(0)
     await run(schemaSql)
     await run(backfillSql)
+    await run(planNodesSql)
     expect(await count('plan_definitions')).toBe(7)
   })
 

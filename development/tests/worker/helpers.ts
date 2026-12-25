@@ -26,6 +26,7 @@ import { applyContraction, applyDeliveryMetadataFixture, applyMigrations, emptyD
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
 import groupMetadata from '../../../migrations/0032_group_metadata.sql?raw'
+import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
 
 export const TEST_ORIGIN = 'https://subpanel.test'
 export const ADMIN_USERNAME = 'admin'
@@ -125,6 +126,10 @@ export async function registerWithEmailCode(body: Record<string, unknown>): Prom
 // Delivery fixtures attach a plan to each subscription that can serve nodes.
 export async function createDeliveryFixturePlan(groupIds: string[]) {
   await env.DB.batch(splitSqlStatements(planSchema).map(statement => env.DB.prepare(statement)))
+  const planColumns = await env.DB.prepare('PRAGMA table_info(plan_definitions)').all<{ name: string }>()
+  if (!planColumns.results.some(column => column.name === 'outbound_rename')) {
+    await env.DB.batch(splitSqlStatements(planNodesSql).map(statement => env.DB.prepare(statement)))
+  }
   const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) {
     await env.DB.batch(splitSqlStatements(groupMetadata).map(statement => env.DB.prepare(statement)))
@@ -157,6 +162,7 @@ export async function setupContractedPlansAdmin() {
   await run(planFixtureReset(planSchemaDown))
   await setupContractedAdmin()
   await run(planSchema)
+  await run(planNodesSql)
   await installP5Schema(env.DB)
   const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
   if (!columns.results.some(column => column.name === 'enabled')) await run(groupMetadata)

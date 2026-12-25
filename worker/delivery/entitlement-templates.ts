@@ -169,7 +169,7 @@ export async function createEntitlementTemplate(db: D1Database, input: TemplateI
       id, name: input.name, description: input.description, remark: templateMetadata(input, actor),
       duration_seconds: input.config.duration.value * durationSeconds[input.config.duration.unit],
       enabled: status === 'enabled' ? 1 : 0, owner_user_id: ownerUserId ?? null, archived_at: null,
-      source_type: 'template', source_id: id, version: 1, created_at: now, updated_at: now,
+      source_type: 'template', source_id: id, version: 1, outbound_rename: null, created_at: now, updated_at: now,
     }),
     writeGroups(db, id, input.config.groupIds),
     ...(transaction?.statements?.(id) ?? []),

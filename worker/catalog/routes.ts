@@ -16,6 +16,8 @@ import {
   stageCatalogPreview, stageNodeCreate, stageNodeUpdate, stageSourceCreate, stageSourceUpdate, updateSourceSchema,
 } from './admin-service.js'
 import { sourceEgressSchema } from './schema.js'
+import { inboundFilterSchema, regionLabelSchema, renameRuleSchema } from './node-rules.js'
+import { updateNodeRegionAction, updateSourceInboundAction } from '../plans/plan-node-admin-actions.js'
 import { CLIENT_IDS } from '../renderers/index.js'
 
 export const catalogRoutes = new Hono<AppEnv>()
@@ -69,6 +71,23 @@ catalogRoutes.post('/sources/:sourceId/egress', async (c) => {
   const { egress } = await readJson(c, z.object({ egress: sourceEgressSchema.nullable() }))
   return c.json(await executeWebAction(c, updateCatalogSourceEgressAction, {
     sourceId: c.req.param('sourceId'), egress,
+  }))
+})
+
+catalogRoutes.put('/sources/:sourceId/inbound', async (c) => {
+  const input = await readJson(c, z.object({
+    filter: inboundFilterSchema.nullable().optional(),
+    rename: renameRuleSchema.nullable().optional(),
+  }))
+  return c.json(await executeWebAction(c, updateSourceInboundAction, {
+    sourceId: c.req.param('sourceId'), ...input,
+  }))
+})
+
+catalogRoutes.put('/nodes/:nodeId/region', async (c) => {
+  const { regionLabel } = await readJson(c, z.object({ regionLabel: regionLabelSchema.nullable() }))
+  return c.json(await executeWebAction(c, updateNodeRegionAction, {
+    nodeId: c.req.param('nodeId'), regionLabel,
   }))
 })
 

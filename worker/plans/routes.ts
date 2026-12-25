@@ -38,6 +38,12 @@ import { generateRedeemInput, instanceView, previewPlanRedeem, redeemForUser, re
 import { listMyPlans, planFilters, planListItem, planNodeGroupCounts, readMyPlanDetail, readOverview, readPlanPage, readPlanSummary, type PlanFilter } from './me.js'
 import { changeToken, listActiveTokens } from './service.js'
 import { resolveForApi } from './resolve-api.js'
+import {
+  backfillPlanNodesAction, listPlanNodeCandidatesAction, listPlanNodesAction,
+  updatePlanNodesAction, updatePlanOutboundRenameAction, updatePlanSourceRulesAction,
+} from './plan-node-admin-actions.js'
+import { planSourceRuleInputSchema } from './plan-nodes.js'
+import { regionLabelSchema, renameRuleSchema } from '../catalog/node-rules.js'
 export { resolveForApi } from './resolve-api.js'
 
 const id = z.string().min(1).max(512)
@@ -120,6 +126,36 @@ adminPhase3Routes.get('/plan-definitions/:id/users', async c => {
 })
 adminPhase3Routes.get('/plan-definitions/:id/preview', async c =>
   capturedJson(c, previewPlanDefinition, { planId: c.req.param('id') }))
+adminPhase3Routes.get('/plan-definitions/:id/nodes', async c =>
+  c.json(await executeWebAction(c, listPlanNodesAction, { planId: c.req.param('id') })))
+adminPhase3Routes.put('/plan-definitions/:id/nodes', async c =>
+  c.json(await executeWebAction(c, updatePlanNodesAction, {
+    planId: c.req.param('id'),
+    ...await readJson(c, z.object({
+      includedNodeIds: z.array(z.string()).max(200).optional(),
+      excludedNodeIds: z.array(z.string()).max(200).optional(),
+      clearedNodeIds: z.array(z.string()).max(200).optional(),
+    })),
+  })))
+adminPhase3Routes.get('/plan-definitions/:id/node-candidates', async c => {
+  const query = c.req.query()
+  const region = query.region === undefined ? undefined : regionLabelSchema.parse(query.region)
+  return c.json(await executeWebAction(c, listPlanNodeCandidatesAction, {
+    planId: c.req.param('id'), region, sourceId: query.sourceId, search: query.search,
+  }))
+})
+adminPhase3Routes.put('/plan-definitions/:id/source-rules', async c =>
+  c.json(await executeWebAction(c, updatePlanSourceRulesAction, {
+    planId: c.req.param('id'),
+    ...await readJson(c, z.object({ rules: z.array(planSourceRuleInputSchema).max(64) })),
+  })))
+adminPhase3Routes.put('/plan-definitions/:id/outbound-rename', async c =>
+  c.json(await executeWebAction(c, updatePlanOutboundRenameAction, {
+    planId: c.req.param('id'),
+    ...await readJson(c, z.object({ rename: renameRuleSchema.nullable() })),
+  })))
+adminPhase3Routes.post('/plan-nodes/backfill', async c =>
+  c.json(await executeWebAction(c, backfillPlanNodesAction, {})))
 
 adminPhase3Routes.get('/users/:id/plans', async c => {
   const page = parsePage(instanceFilters, c.req.query())

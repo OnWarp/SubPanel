@@ -14,6 +14,7 @@ export interface PlanDefinitionRow extends Identified {
   source_type: 'template' | 'legacy_plan' | null
   source_id: string | null
   version: number
+  outbound_rename: string | null
   created_at: string
   updated_at: string
 }
@@ -116,7 +117,7 @@ function repository<Row extends Identified>() {
 
 export const planDefinitions = repository<PlanDefinitionRow>()('plan_definitions', [
   'id', 'name', 'description', 'remark', 'duration_seconds', 'enabled', 'archived_at', 'owner_user_id',
-  'source_type', 'source_id', 'version', 'created_at', 'updated_at',
+  'source_type', 'source_id', 'version', 'outbound_rename', 'created_at', 'updated_at',
 ], { userId: 'owner_user_id = ?', planId: 'id = ?' })
 
 export const userPlans = repository<UserPlanRow>()('user_plans', [

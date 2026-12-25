@@ -23,6 +23,10 @@ import {
 } from '../platform/crypto.js'
 import { liveSourceNodeCount, observeSourceSync } from './source-freshness.js'
 import { importWithFormat } from '../import/detect.js'
+import {
+  applyRenameRule, defaultInboundFilter, partitionFilteredNodes, regionLabelForName,
+  type InboundFilter, type RenameRule,
+} from './node-rules.js'
 import { fingerprintNode } from '../import/fingerprint.js'
 import type { ImportResult, ParsedNode } from '../import/model.js'
 
@@ -71,6 +75,10 @@ export type SourceSummary = {
   lastErrorCode?: string
   remoteHost?: string
   egress?: SourceEgress
+  inboundFilter: InboundFilter
+  inboundRename?: RenameRule
+  lastFilteredCount?: number
+  lastFilteredNames?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -223,6 +231,10 @@ export function summarizeSource(source: Source, remoteUrl?: string): SourceSumma
     lastErrorCode: source.lastErrorCode,
     remoteHost: maskRemoteHost(remoteUrl),
     egress: source.egress,
+    inboundFilter: source.inboundFilter ?? defaultInboundFilter(),
+    inboundRename: source.inboundRename,
+    lastFilteredCount: source.lastFilteredCount,
+    lastFilteredNames: source.lastFilteredNames,
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
   }
@@ -248,9 +260,11 @@ export async function summarizeSources(env: DataEnv, sources: Source[]): Promise
   }))
 }
 
-async function groupParsedVariants(nodes: ParsedNode[]) {
+type RenamedParsedNode = ParsedNode & { originalName: string }
+
+async function groupParsedVariants<T extends ParsedNode>(nodes: T[]) {
   const entries = await Promise.all(nodes.map(async (node) => ({ node, fingerprint: await fingerprintNode(node) })))
-  const groups = new Map<string, ParsedNode[]>()
+  const groups = new Map<string, T[]>()
   for (const { node, fingerprint } of entries) {
     const variants = groups.get(fingerprint) ?? []
     if (!variants.some(({ format, raw }) => format === node.format && raw === node.raw)) variants.push(node)
@@ -264,10 +278,22 @@ async function applyImport(
   sourceId: SourceId,
   nodes: ParsedNode[],
   now: string,
-  variants?: Map<string, ParsedNode[]>,
+  variants?: Map<string, RenamedParsedNode[]>,
 ): Promise<CatalogSnapshot> {
   const next = structuredClone(snapshot)
-  const variantsByFingerprint = variants ?? await groupParsedVariants(nodes)
+  const source = sourceById(next, sourceId)
+  const filter = source.inboundFilter ?? defaultInboundFilter()
+  const { kept, filtered } = partitionFilteredNodes(nodes, filter)
+  // Filtering is recorded on the source so it stays visible (count + names)
+  // instead of silently dropping information/filler nodes.
+  source.lastFilteredCount = filtered.length
+  source.lastFilteredNames = filtered.slice(0, 64).map(node => node.displayName.slice(0, 256))
+  const renamed = kept.map(node => ({
+    ...node,
+    originalName: node.displayName,
+    displayName: applyRenameRule(node.displayName, source.inboundRename, { source: source.name }),
+  }))
+  const variantsByFingerprint = variants ?? await groupParsedVariants(renamed)
   const seen = new Set(variantsByFingerprint.keys())
   const byFingerprint = new Map(next.nodes
     .filter((node) => node.sourceIds.includes(sourceId) || node.fingerprint.startsWith(`${sourceId}:`))
@@ -295,6 +321,11 @@ async function applyImport(
       existing.sourceFingerprint = fingerprint
       existing.originNodeId ??= existing.id
       existing.displayName = existing.displayNameOverride ?? parsed.displayName
+      existing.originalName = parsed.originalName
+      if (!existing.regionLabelManual) {
+        existing.regionLabel = regionLabelForName(parsed.originalName) ?? regionLabelForName(parsed.displayName)
+      }
+      existing.region ??= existing.regionLabel
       if (!existing.sourceIds.includes(sourceId)) existing.sourceIds.push(sourceId)
       existing.lastSeenAt = now
       existing.missingSince = undefined
@@ -307,10 +338,14 @@ async function applyImport(
     }
 
     maxOrder += 1
+    const regionLabel = regionLabelForName(parsed.originalName) ?? regionLabelForName(parsed.displayName)
     const node = {
       id: `node_${next.nextNodeId}` as const,
       protocol: parsed.protocol,
       displayName: parsed.displayName,
+      originalName: parsed.originalName,
+      regionLabel,
+      region: regionLabel,
       server: parsed.server,
       port: parsed.port,
       credentials: parsed.credentials,
@@ -340,6 +375,9 @@ async function applyImport(
         displayNameOverride: original.displayNameOverride,
         tags: original.tags,
         region: original.region,
+        originalName: original.originalName ?? node.originalName,
+        regionLabel: original.regionLabel ?? node.regionLabel,
+        regionLabelManual: original.regionLabelManual,
       })
       for (const group of next.groups) {
         for (const list of [group.includedNodeIds, group.excludedNodeIds, group.nodeOrder]) {
@@ -608,7 +646,7 @@ function parsedHeaders(value: string): Record<string, string> {
 }
 
 const activeSyncs = new Map<string, AbortController>()
-type SyncDiff = { added: number; updated: number; missing: number; duplicates: number; skipped: number; parseFailed: number }
+type SyncDiff = { added: number; updated: number; missing: number; duplicates: number; skipped: number; parseFailed: number; filtered: number }
 type PreparedSync = {
   revision: number
   sourceId: SourceId
@@ -687,12 +725,19 @@ export async function previewImportDiff(
   snapshot: CatalogSnapshot,
   sourceId?: SourceId,
   now = new Date().toISOString(),
-  variants?: Map<string, ParsedNode[]>,
+  variants?: Map<string, RenamedParsedNode[]>,
 ): Promise<SyncDiff> {
-  const groups = variants ?? await groupParsedVariants(parsed.nodes)
+  const source = sourceId ? snapshot.sources.find(candidate => candidate.id === sourceId) : undefined
+  const { kept, filtered } = partitionFilteredNodes(parsed.nodes, source?.inboundFilter ?? defaultInboundFilter())
+  const renamed = kept.map(node => ({
+    ...node,
+    originalName: node.displayName,
+    displayName: applyRenameRule(node.displayName, source?.inboundRename, { source: source?.name }),
+  }))
+  const groups = variants ?? await groupParsedVariants(renamed)
   const existing = new Map(snapshot.nodes.filter((node) => sourceId && node.sourceIds.includes(sourceId))
     .map((node) => [node.sourceFingerprint ?? node.fingerprint, node]))
-  const diff: SyncDiff = { added: 0, updated: 0, missing: 0, duplicates: parsed.nodes.length - groups.size, skipped: 0, parseFailed: 0 }
+  const diff: SyncDiff = { added: 0, updated: 0, missing: 0, duplicates: kept.length - groups.size, skipped: 0, parseFailed: 0, filtered: filtered.length }
   for (const [fingerprint, imported] of groups) {
     const previous = existing.get(fingerprint)
     const raw = previous?.rawVariants.filter((variant) => variant.sourceId === sourceId)

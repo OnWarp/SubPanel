@@ -1890,6 +1890,87 @@
     }
   },
   {
+    "id": "catalog_nodes_region_update",
+    "title": "修正节点地区标注",
+    "description": "手动修正节点地区标注，修正后同步不再自动覆盖。regionLabel 为 null 清除手动修正并按原始名重新判定",
+    "permission": "catalog.nodes.region",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "pattern": "^node_[1-9]\\d*$"
+        },
+        "regionLabel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "jp",
+                "sg",
+                "us",
+                "tw",
+                "hk",
+                "eu",
+                "apac",
+                "other"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "nodeId",
+        "regionLabel"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string"
+        },
+        "regionLabel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "jp",
+                "sg",
+                "us",
+                "tw",
+                "hk",
+                "eu",
+                "apac",
+                "other"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "regionLabelManual": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "nodeId",
+        "regionLabel",
+        "regionLabelManual"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "id": "catalog_nodes_test_output_create",
     "title": "测试节点输出",
     "description": "网页返回客户端测试输出。委托只返回计数和字节数，不返回订阅正文",
@@ -2404,6 +2485,207 @@
       "type": "object",
       "properties": {},
       "additionalProperties": {}
+    }
+  },
+  {
+    "id": "catalog_sources_inbound_update",
+    "title": "更新来源入站筛选与重命名",
+    "description": "设置来源同步入站的信息节点筛选（默认关键词过滤官网/订阅/有效期等，filter 为 null 恢复默认）与入站重命名（替换、前缀模板 {source}、去前缀，原始名保留）。下次同步生效，被过滤节点计数与名称可见",
+    "permission": "catalog.sources.inbound",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "pattern": "^src_[1-9]\\d*$"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "keywords": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              },
+              "required": [
+                "enabled",
+                "keywords"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sourceId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string"
+        },
+        "inboundFilter": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "keywords": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "required": [
+            "enabled",
+            "keywords"
+          ],
+          "additionalProperties": false
+        },
+        "inboundRename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "replacements"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastFilteredCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastFilteredNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "sourceId",
+        "inboundFilter",
+        "inboundRename",
+        "lastFilteredCount",
+        "lastFilteredNames"
+      ],
+      "additionalProperties": false
     }
   },
   {
@@ -6726,6 +7008,12 @@
                 "null"
               ]
             },
+            "outbound_rename": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "status": {
               "type": "string",
               "enum": [
@@ -7024,6 +7312,12 @@
                 "null"
               ]
             },
+            "outbound_rename": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "status": {
               "type": "string",
               "enum": [
@@ -7255,6 +7549,12 @@
               "type": "string"
             },
             "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "outbound_rename": {
               "type": [
                 "string",
                 "null"
@@ -7503,6 +7803,12 @@
                 "type": "string"
               },
               "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "outbound_rename": {
                 "type": [
                   "string",
                   "null"
@@ -7969,6 +8275,12 @@
                 "null"
               ]
             },
+            "outbound_rename": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "status": {
               "type": "string",
               "enum": [
@@ -8332,6 +8644,1344 @@
         "limit",
         "offset",
         "hasMore"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_nodes_backfill",
+    "title": "回填套餐节点成员",
+    "description": "幂等回填：把每个套餐经旧分组可见的节点集固化为直含成员、来源绑定转为纳入规则、补齐地区标注，并逐套餐报告新旧节点集差异。已有成员与排除关系不覆盖，可重复执行",
+    "permission": "plan_definitions.nodes.backfill",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "planId": {
+                "type": "string"
+              },
+              "planName": {
+                "type": "string"
+              },
+              "legacyNodeCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "memberNodeCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "missingNodeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "extraNodeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sourceRulesCreated": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "planId",
+              "planName",
+              "legacyNodeCount",
+              "memberNodeCount",
+              "missingNodeIds",
+              "extraNodeIds",
+              "sourceRulesCreated"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "regionLabelsFilled": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "plans",
+        "regionLabelsFilled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_nodes_candidates",
+    "title": "筛选套餐候选节点",
+    "description": "按地区标注、来源或名称筛选可加入套餐的节点，并标出每个节点当前与套餐的关系",
+    "permission": "plan_definitions.nodes.list",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "jp",
+            "sg",
+            "us",
+            "tw",
+            "hk",
+            "eu",
+            "apac",
+            "other"
+          ]
+        },
+        "sourceId": {
+          "type": "string",
+          "pattern": "^src_[1-9]\\d*$"
+        },
+        "search": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "planId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "originalName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "regionLabel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "jp",
+                      "sg",
+                      "us",
+                      "tw",
+                      "hk",
+                      "eu",
+                      "apac",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "relation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "backfill",
+                      "auto"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "nodeId",
+              "displayName",
+              "originalName",
+              "protocol",
+              "regionLabel",
+              "sourceIds",
+              "enabled",
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "candidates"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_nodes_list",
+    "title": "读取套餐节点成员",
+    "description": "读取套餐直含节点成员、来源纳入规则、出站重命名与模式。mode 为 legacy-groups 表示尚未回填、仍走旧分组路径",
+    "permission": "plan_definitions.nodes.list",
+    "risk": "read",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "planId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string"
+        },
+        "planName": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "members",
+            "legacy-groups"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "originalName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "regionLabel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "jp",
+                      "sg",
+                      "us",
+                      "tw",
+                      "hk",
+                      "eu",
+                      "apac",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "relation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "backfill",
+                      "auto"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "nodeId",
+              "displayName",
+              "originalName",
+              "protocol",
+              "regionLabel",
+              "sourceIds",
+              "enabled",
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "sourceRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceId": {
+                "type": "string"
+              },
+              "sourceName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "autoInclude": {
+                "type": "boolean"
+              },
+              "regions": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "jp",
+                        "sg",
+                        "us",
+                        "tw",
+                        "hk",
+                        "eu",
+                        "apac",
+                        "other"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sourceId",
+              "sourceName",
+              "autoInclude",
+              "regions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outboundRename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "replacements"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legacyGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "planName",
+        "mode",
+        "members",
+        "sourceRules",
+        "outboundRename",
+        "legacyGroupIds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_nodes_update",
+    "title": "更新套餐节点成员",
+    "description": "逐节点设置与套餐的关系：included 加入、excluded 排除（同时阻止来源自动纳入）、cleared 清除关系（被自动纳入规则覆盖的节点会在下次同步重新加入）",
+    "permission": "plan_definitions.nodes.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "includedNodeIds": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^node_[1-9]\\d*$"
+          }
+        },
+        "excludedNodeIds": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^node_[1-9]\\d*$"
+          }
+        },
+        "clearedNodeIds": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^node_[1-9]\\d*$"
+          }
+        }
+      },
+      "required": [
+        "planId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string"
+        },
+        "planName": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "members",
+            "legacy-groups"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "originalName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "regionLabel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "jp",
+                      "sg",
+                      "us",
+                      "tw",
+                      "hk",
+                      "eu",
+                      "apac",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "relation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "backfill",
+                      "auto"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "nodeId",
+              "displayName",
+              "originalName",
+              "protocol",
+              "regionLabel",
+              "sourceIds",
+              "enabled",
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "sourceRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceId": {
+                "type": "string"
+              },
+              "sourceName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "autoInclude": {
+                "type": "boolean"
+              },
+              "regions": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "jp",
+                        "sg",
+                        "us",
+                        "tw",
+                        "hk",
+                        "eu",
+                        "apac",
+                        "other"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sourceId",
+              "sourceName",
+              "autoInclude",
+              "regions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outboundRename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "replacements"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legacyGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "planName",
+        "mode",
+        "members",
+        "sourceRules",
+        "outboundRename",
+        "legacyGroupIds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_outbound_rename_update",
+    "title": "更新套餐出站重命名",
+    "description": "设置套餐订阅生成时的节点重命名规则（关键词替换、前缀模板 {plan}、去前缀），不改库内节点名。rename 为 null 清除规则",
+    "permission": "plan_definitions.nodes.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "rename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "planId",
+        "rename"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string"
+        },
+        "planName": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "members",
+            "legacy-groups"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "originalName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "regionLabel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "jp",
+                      "sg",
+                      "us",
+                      "tw",
+                      "hk",
+                      "eu",
+                      "apac",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "relation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "backfill",
+                      "auto"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "nodeId",
+              "displayName",
+              "originalName",
+              "protocol",
+              "regionLabel",
+              "sourceIds",
+              "enabled",
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "sourceRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceId": {
+                "type": "string"
+              },
+              "sourceName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "autoInclude": {
+                "type": "boolean"
+              },
+              "regions": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "jp",
+                        "sg",
+                        "us",
+                        "tw",
+                        "hk",
+                        "eu",
+                        "apac",
+                        "other"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sourceId",
+              "sourceName",
+              "autoInclude",
+              "regions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outboundRename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "replacements"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legacyGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "planName",
+        "mode",
+        "members",
+        "sourceRules",
+        "outboundRename",
+        "legacyGroupIds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "id": "plan_source_rules_update",
+    "title": "更新套餐来源纳入规则",
+    "description": "整表替换套餐的来源纳入规则。autoInclude 开启后，该来源同步到的节点自动加入套餐，可用 regions 限定地区标注；逐节点 excluded 始终优先",
+    "permission": "plan_definitions.nodes.update",
+    "risk": "write",
+    "retry": "safe",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "rules": {
+          "maxItems": 64,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceId": {
+                "type": "string",
+                "pattern": "^src_[1-9]\\d*$"
+              },
+              "autoInclude": {
+                "type": "boolean"
+              },
+              "regions": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "jp",
+                    "sg",
+                    "us",
+                    "tw",
+                    "hk",
+                    "eu",
+                    "apac",
+                    "other"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "sourceId",
+              "autoInclude"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string"
+        },
+        "planName": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "members",
+            "legacy-groups"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "originalName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "regionLabel": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "jp",
+                      "sg",
+                      "us",
+                      "tw",
+                      "hk",
+                      "eu",
+                      "apac",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "relation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "included",
+                      "excluded"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "backfill",
+                      "auto"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "nodeId",
+              "displayName",
+              "originalName",
+              "protocol",
+              "regionLabel",
+              "sourceIds",
+              "enabled",
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "sourceRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceId": {
+                "type": "string"
+              },
+              "sourceName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "autoInclude": {
+                "type": "boolean"
+              },
+              "regions": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "jp",
+                        "sg",
+                        "us",
+                        "tw",
+                        "hk",
+                        "eu",
+                        "apac",
+                        "other"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sourceId",
+              "sourceName",
+              "autoInclude",
+              "regions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outboundRename": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "replacements": {
+                  "default": [],
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 128
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "prefix": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "stripPrefix": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "replacements"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "legacyGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "planName",
+        "mode",
+        "members",
+        "sourceRules",
+        "outboundRename",
+        "legacyGroupIds"
       ],
       "additionalProperties": false
     }
