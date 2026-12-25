@@ -21,7 +21,6 @@ import { AppsPage as UserAppsPage } from '../features/apps/AppsPage'
 import { AppsPage } from '../features/catalog/AppsPage'
 import { SourcesPage } from '../features/catalog/SourcesPage'
 import { NodesPage } from '../features/catalog/NodesPage'
-import { GroupsPage } from '../features/catalog/GroupsPage'
 import { AdminSharesPage } from '../features/delivery/AdminSharesPage'
 import { NoticesPage } from '../features/notices/NoticesPage'
 import { AdminKbPage } from '../features/kb/AdminKbPage'
@@ -120,7 +119,7 @@ export function AppRouter() {
       <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/catalog/groups" element={user?.role === 'admin' ? shell(<GroupsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/catalog/groups" element={user?.role === 'admin' ? <Navigate to="/catalog/nodes" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/templates" element={user?.role === 'admin' ? <Navigate to="/plans" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/shares" element={user?.role === 'admin' ? shell(<AdminSharesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />

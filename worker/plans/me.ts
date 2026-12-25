@@ -6,6 +6,7 @@ import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { apiError } from '../platform/api-error.js'
 import { EntitlementResolver, planUserEnabled, readPlanUser, type InstanceStatus } from './entitlements.js'
+import { nodeCountsForPlans } from './service.js'
 
 export const expiringSoonWindowMs = 7 * 86_400_000
 
@@ -25,7 +26,6 @@ const classified = `WITH rows AS (
   SELECT i.id, i.plan_id, i.starts_at, i.expires_at, i.status AS stored_status, i.source, i.remark,
     i.created_at, i.updated_at, a.deadline_at, a.activated_at,
     p.id AS definition_id, p.name AS plan_name, p.description AS plan_description, p.enabled AS plan_enabled,
-    (SELECT count(*) FROM plan_node_groups pg WHERE pg.plan_id=i.plan_id) AS node_group_count,
     ${statusExpression} AS display_status
   FROM user_plans i LEFT JOIN plan_definitions p ON p.id=i.plan_id
   LEFT JOIN p5_instance_activations a ON a.instance_id=i.id
@@ -57,7 +57,7 @@ type ClassifiedRow = ActivationFields & {
   plan_name: string | null
   plan_description: string | null
   plan_enabled: number | null
-  node_group_count: number
+  node_count?: number
   display_status: MyPlanStatus
   bucket: PlanBucket
 }
@@ -189,7 +189,7 @@ export type PlanListItem = {
   startsAt: number
   expiresAt: number | null
   createdAt: string
-  nodeGroupCount: number
+  nodeCount: number
   source: ClassifiedRow['source']
 }
 
@@ -213,7 +213,9 @@ export async function listMyPlans(db: D1Database, userId: string, page: PlanList
     .bind(now, now, now, userId, filterValue, filterValue, search, search, search,
       page.limit + 1, page.offset)
     .all<ClassifiedRow>()
-  const rows = result.results.slice(0, page.limit)
+  const pageRows = result.results.slice(0, page.limit)
+  const counts = await nodeCountsForPlans(db, pageRows.map(row => row.plan_id))
+  const rows = pageRows.map(row => ({ ...row, node_count: counts.get(row.plan_id) ?? 0 }))
   const nextCursor = result.results.length > page.limit
     ? encodeCursor(page.offset + page.limit, page.limit, page.status)
     : null
@@ -231,36 +233,16 @@ export function planListItem(row: ClassifiedRow, now = Date.now()): PlanListItem
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
-    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
+    nodeCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_count ?? 0,
     source: row.source,
     ...activationView(row, now),
   }
 }
 
-// One grouped query for the subscription page, which lists group counts per
-// instance rather than resolving each plan's groups separately.
-export async function planNodeGroupCounts(db: D1Database, userId: string) {
-  const result = await db.prepare(`SELECT i.id, count(pg.group_id) AS count FROM user_plans i
-    LEFT JOIN plan_node_groups pg ON pg.plan_id=i.plan_id
-    WHERE i.user_id=? AND i.status<>'revoked' GROUP BY i.id`).bind(userId)
-    .all<{ id: string; count: number }>()
-  return new Map(result.results.map(row => [row.id, Number(row.count)]))
-}
-
-type GroupRow = { id: string; name: string | null; enabled: number | null }
-
-export type PlanGroupRef = { id: string; name: string; enabled: boolean }
-
 export async function readMyPlanDetail(db: D1Database, userId: string, instanceId: string, now = Date.now()) {
   const row = await db.prepare(`${classified}
     SELECT * FROM classified WHERE id=?`).bind(now, now, now, userId, instanceId).first<ClassifiedRow>()
   if (!row) throw subscriptionNotFound()
-  const groups = await db.prepare(`SELECT g.id, g.name, g.enabled FROM plan_node_groups pg
-    LEFT JOIN groups g ON g.id=pg.group_id WHERE pg.plan_id=? ORDER BY pg.group_id`)
-    .bind(row.plan_id).all<GroupRow>()
-  const nodeGroups: PlanGroupRef[] = groups.results.map(group => ({
-    id: group.id, name: group.name ?? group.id, enabled: group.enabled === 1,
-  }))
   return {
     instanceId: row.id,
     planId: row.plan_id,
@@ -275,8 +257,8 @@ export async function readMyPlanDetail(db: D1Database, userId: string, instanceI
     remainingSeconds: row.expires_at === null ? null : Math.max(0, Math.floor((row.expires_at - now) / 1000)),
     source: row.source,
     ...activationView(row, now),
-    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
-    nodeGroups: row.deadline_at != null && row.activated_at == null ? [] : nodeGroups,
+    nodeCount: row.deadline_at != null && row.activated_at == null ? 0
+      : (await nodeCountsForPlans(db, [row.plan_id])).get(row.plan_id) ?? 0,
   }
 }
 

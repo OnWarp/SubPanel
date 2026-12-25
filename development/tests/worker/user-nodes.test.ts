@@ -1,17 +1,14 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { catalogSnapshotSchema, type CatalogSnapshot, type Node } from '../../../worker/catalog/schema'
-import { collectUserNodes, type UserNodeSubscription } from '../../../worker/delivery/user-nodes'
+import { projectUserNodes } from '../../../worker/delivery/user-nodes'
 import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
-const NOW = '2026-06-01T00:00:00.000Z'
-const NOW_MS = Date.parse(NOW)
 
 type UserNode = {
   id: string
   name: string
   protocol: string | null
-  groups: Array<{ id: string, name: string }>
+  regionLabel: string | null
   subscriptions: Array<{ id: string, name: string }>
 }
 
@@ -28,8 +25,8 @@ function refNames(items: Array<{ name: string }>): string[] {
 
 function expectWhitelist(nodes: UserNode[]): void {
   for (const node of nodes) {
-    expect(Object.keys(node).sort()).toEqual(['groups', 'id', 'name', 'protocol', 'subscriptions'])
-    for (const ref of [...node.groups, ...node.subscriptions]) expect(Object.keys(ref).sort()).toEqual(['id', 'name'])
+    expect(Object.keys(node).sort()).toEqual(['id', 'name', 'protocol', 'regionLabel', 'subscriptions'])
+    for (const ref of node.subscriptions) expect(Object.keys(ref).sort()).toEqual(['id', 'name'])
     expect(node).not.toHaveProperty('server')
     expect(node).not.toHaveProperty('port')
     expect(node).not.toHaveProperty('displayName')
@@ -85,60 +82,6 @@ async function listNodes(cookie: string): Promise<UserNode[]> {
   return body.nodes
 }
 
-function fixtureNode(id: `node_${number}`, sourceId: `src_${number}`, order: number): Node {
-  return {
-    id,
-    protocol: 'shadowsocks',
-    displayName: id === 'node_1' ? '公开节点' : '关闭分组节点',
-    server: `${id}.example.com`,
-    port: 8388,
-    credentials: { method: 'aes-128-gcm', password: 'secret-password' },
-    extensions: {},
-    fingerprint: `fp-${id}`,
-    sourceIds: [sourceId],
-    rawVariants: [{ sourceId, format: 'uri-list', raw: id, extensions: {} }],
-    enabled: true,
-    retained: false,
-    order,
-    createdAt: NOW,
-    updatedAt: NOW,
-  }
-}
-
-function fixtureCatalog(): CatalogSnapshot {
-  return catalogSnapshotSchema.parse({
-    schemaVersion: 2,
-    revision: 1,
-    updatedAt: NOW,
-    nextSourceId: 3,
-    nextNodeId: 3,
-    nextGroupId: 3,
-    sources: [
-      { id: 'src_1', name: 'Open source', type: 'manual', enabled: true, warnings: [], createdAt: NOW, updatedAt: NOW },
-      { id: 'src_2', name: 'Closed source', type: 'manual', enabled: true, warnings: [], createdAt: NOW, updatedAt: NOW },
-    ],
-    nodes: [fixtureNode('node_1', 'src_1', 1), fixtureNode('node_2', 'src_2', 2)],
-    groups: [
-      { id: 'grp_1', name: '启用分组', sourceIds: ['src_1'], includedNodeIds: [], excludedNodeIds: [], nodeOrder: ['node_1'], createdAt: NOW, updatedAt: NOW },
-      { id: 'grp_2', name: '停用分组', sourceIds: ['src_2'], includedNodeIds: [], excludedNodeIds: [], nodeOrder: ['node_2'], createdAt: NOW, updatedAt: NOW },
-    ],
-  })
-}
-
-function subscription(overrides: Partial<UserNodeSubscription> = {}): UserNodeSubscription {
-  return {
-    id: 'sub_1',
-    userId: 'usr_2',
-    name: '自己的订阅',
-    groupIds: ['grp_1', 'grp_2', 'grp_404'],
-    enabled: true,
-    startsAt: null,
-    expiresAt: null,
-    createdAt: NOW,
-    ...overrides,
-  }
-}
-
 beforeEach(setupContractedPlansAdmin)
 
 describe('GET /api/user/nodes', () => {
@@ -168,7 +111,6 @@ describe('GET /api/user/nodes', () => {
     expect(names(aliceNodes)).toEqual(['共用节点'])
     expect(aliceNodes[0]?.protocol).toBe('shadowsocks')
     expect(refNames(aliceNodes[0]?.subscriptions ?? [])).toEqual(['爱丽丝订阅.alice'])
-    expect(refNames(aliceNodes[0]?.groups ?? [])).toEqual(['共用分组'])
     expect(JSON.stringify(aliceNodes)).not.toContain('鲍勃订阅')
     expect(JSON.stringify(aliceNodes)).not.toContain('鲍勃专属')
     expect(JSON.stringify(aliceNodes)).not.toContain('bob.example')
@@ -251,34 +193,33 @@ describe('GET /api/user/nodes', () => {
     const eastNode = nodes.find((node) => node.name === '东部节点')
     const sharedNode = nodes.find((node) => node.name === '共用节点')
     expect(nodes.filter((node) => node.id === shared!.id)).toHaveLength(1)
-    expect(refNames(eastNode?.groups ?? [])).toEqual(['东部分组'])
     expect(refNames(eastNode?.subscriptions ?? [])).toEqual(['东线订阅.merge-user'])
-    expect(refNames(sharedNode?.groups ?? [])).toEqual(['东部分组', '汇合分组'])
     expect(refNames(sharedNode?.subscriptions ?? [])).toEqual(['东线订阅.merge-user', '汇合订阅.merge-user'])
     expect(JSON.stringify(nodes)).not.toContain('shared-a.example')
     expect(JSON.stringify(nodes)).not.toContain('east.example')
   })
 
-  it('skips a group with enabled false and a missing group id', () => {
-    const catalog = fixtureCatalog()
-    const closed = catalog.groups.find((group) => group.id === 'grp_2')
-    expect(closed).toBeTruthy()
-    Object.assign(closed!, { enabled: false })
-    const nodes = collectUserNodes([
-      subscription(),
-      subscription({ id: 'sub_2', userId: 'usr_9', name: '别人的订阅', groupIds: ['grp_1'] }),
-      subscription({ id: 'sub_3', name: '过期订阅', groupIds: ['grp_2'], expiresAt: NOW_MS - 1000 }),
-    ], catalog, 'usr_2', NOW_MS)
-
-    expect(names(nodes)).toEqual(['公开节点'])
-    expect(refNames(nodes[0]?.groups ?? [])).toEqual(['启用分组'])
-    expect(refNames(nodes[0]?.subscriptions ?? [])).toEqual(['自己的订阅'])
-    expect(JSON.stringify(nodes)).not.toContain('关闭分组节点')
-    expect(JSON.stringify(nodes)).not.toContain('停用分组')
-    expect(JSON.stringify(nodes)).not.toContain('别人的订阅')
-    expect(JSON.stringify(nodes)).not.toContain('过期订阅')
+  it('projects entitlement nodes with subscription affiliations and region labels', () => {
+    const nodes = projectUserNodes({
+      effectivePlans: [
+        { instance_id: 'sub_1', kind: 'plan', id: '自己的订阅', expires_at: null, plan_id: 'plan_1' },
+        { instance_id: 'sub_2', kind: 'plan', id: '另一订阅', expires_at: null, plan_id: 'plan_2' },
+      ],
+      nodes: [{
+        id: 'node_1', displayName: '东京节点', protocol: 'shadowsocks', regionLabel: 'jp',
+      }, {
+        id: 'node_2', displayName: '无地区节点', protocol: 'vmess',
+      }] as never,
+      nodeIdsByInstance: new Map([
+        ['sub_1', new Set(['node_1', 'node_2'])],
+        ['sub_2', new Set(['node_1'])],
+      ]),
+    }, 'usr_2')
+    expect(names(nodes)).toEqual(['东京节点', '无地区节点'])
+    expect(nodes[0]?.regionLabel).toBe('jp')
+    expect(nodes[1]?.regionLabel).toBeNull()
+    expect(refNames(nodes[0]?.subscriptions ?? [])).toEqual(['另一订阅.usr_2', '自己的订阅.usr_2'])
     expect(JSON.stringify(nodes)).not.toContain('secret-password')
-    expect(JSON.stringify(nodes)).not.toContain('node_1.example.com')
   })
 })
 
@@ -288,7 +229,7 @@ type PagedNodes = {
   page: number
   pageSize: number
   subscriptionOptions: Array<{ id: string, name: string }>
-  groupOptions: Array<{ id: string, name: string }>
+  regionOptions: Array<{ id: string, name: string }>
 }
 
 async function listPagedNodes(cookie: string, queryString: string): Promise<PagedNodes> {
@@ -327,7 +268,7 @@ describe('GET /api/user/nodes pagination', () => {
     expect(first.pageSize).toBe(2)
     expect(first.nodes).toHaveLength(2)
     expect(first.subscriptionOptions.map((item) => item.name).sort()).toEqual(['主订阅.page-user', '副订阅.page-user'])
-    expect(first.groupOptions.map((item) => item.name).sort()).toEqual(['主分组', '副分组'])
+    expect(first.regionOptions).toEqual([{ id: 'other', name: '其他' }])
 
     const second = await listPagedNodes(user.cookie, 'page=2&pageSize=2')
     const third = await listPagedNodes(user.cookie, 'page=3&pageSize=2')
@@ -342,9 +283,9 @@ describe('GET /api/user/nodes pagination', () => {
     expect(beyond.page).toBe(4)
   })
 
-  it('filters by search text, subscription and group before paging', async () => {
+  it('filters by search text, subscription and region before paging', async () => {
     const admin = await login()
-    const { user, mainGroup, extraSubscription } = await provisionPagedUser(admin)
+    const { user, extraSubscription } = await provisionPagedUser(admin)
 
     const searched = await listPagedNodes(user.cookie, 'q=节点甲')
     expect(searched.total).toBe(1)
@@ -354,11 +295,11 @@ describe('GET /api/user/nodes pagination', () => {
     expect(bySubscription.total).toBe(1)
     expect(names(bySubscription.nodes)).toEqual(['节点己'])
 
-    const byGroupLastPage = await listPagedNodes(user.cookie, `groupId=${mainGroup}&pageSize=2&page=3`)
-    expect(byGroupLastPage.total).toBe(5)
-    expect(byGroupLastPage.nodes).toHaveLength(1)
+    const byRegionLastPage = await listPagedNodes(user.cookie, 'region=other&pageSize=2&page=3')
+    expect(byRegionLastPage.total).toBe(6)
+    expect(byRegionLastPage.nodes).toHaveLength(2)
 
-    const combined = await listPagedNodes(user.cookie, `groupId=${mainGroup}&q=节点乙`)
+    const combined = await listPagedNodes(user.cookie, 'region=other&q=节点乙')
     expect(combined.total).toBe(1)
     expect(names(combined.nodes)).toEqual(['节点乙'])
   })

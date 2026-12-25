@@ -29,7 +29,6 @@ export type PlanSubscriptionPackage = ReturnType<typeof activationView> & {
   startsAt: number
   expiresAt: number | null
   permanent: boolean
-  nodeGroupCount: number
   nodeCount: number
 } & Partial<TrafficLedger>
 
@@ -78,14 +77,13 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     readPlanSummary(db, userId, now),
     aggregateNodes(db, user, now),
     db.prepare(`SELECT i.id, i.plan_id, i.starts_at, i.expires_at, p.name AS plan_name, a.deadline_at, a.activated_at,
-      (SELECT count(*) FROM plan_node_groups pg WHERE pg.plan_id=i.plan_id) AS node_group_count,
       ${packageStatus} AS display_status
       FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
       LEFT JOIN p5_instance_activations a ON a.instance_id=i.id
       WHERE i.user_id=? AND i.status<>'revoked' AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
       ORDER BY i.id`).bind(now, now, now, userId)
       .all<ActivationFields & { id: string; plan_id: string; starts_at: number; expires_at: number | null; plan_name: string;
-        node_group_count: number; display_status: MyPlanStatus }>(),
+        display_status: MyPlanStatus }>(),
     new DomainService(db).getOrigin('subscription'),
     readSiteName(db),
   ])
@@ -114,7 +112,6 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
     permanent: row.expires_at === null,
-    nodeGroupCount: row.deadline_at != null && row.activated_at == null ? 0 : row.node_group_count,
     nodeCount: nodes.nodeCounts.get(row.id) ?? 0,
   }))
   return {

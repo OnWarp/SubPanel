@@ -9,9 +9,9 @@
 
 | 项目 | 数量 | 来源 |
 |---|---|---|
-| 前端 `<Route>` | 47 | `src/app/router.tsx` |
-| 页面组件（`*Page.tsx`） | 39 | `src/features/**` |
-| 管理员导航域 / 子页签 | 8 / 26 | `src/app/navigation.ts`（`adminDomains`） |
+| 前端 `<Route>` | 47（含 `/catalog/groups` 旧书签重定向到节点页） | `src/app/router.tsx` |
+| 页面组件（`*Page.tsx`） | 38 | `src/features/**` |
+| 管理员导航域 / 子页签 | 8 / 25 | `src/app/navigation.ts`（`adminDomains`） |
 | 系统设置分区 | 7 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
 | 用户端设置分区 | 5 | `userSettingsSections`，`shared/user-settings-registry.ts` |
 | Admin Action（= MCP Tool，1:1） | 229（read 89 / write 124 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
@@ -26,10 +26,9 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 域 | 子页签 / 路由 | 页面组件 | 主要 API | 主要 D1 表 | Admin Action |
 |---|---|---|---|---|---|
 | 概览 | `/dashboard` | `dashboard/DashboardPage` | `GET /api/admin/overview`、`/api/admin/stats`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `catalog_refresh_jobs/items/attempts`、`cron_task_status`、`cron_runs` | `overview_list`、`stats_list`、`catalog_refresh_jobs_*` |
-| 节点管理 | `/catalog/nodes` | `catalog/NodesPage` | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
-| 节点管理 | `/catalog/sources` | `catalog/SourcesPage` | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
-| 节点管理 | `/catalog/groups` | `catalog/GroupsPage` | `/api/admin/catalog/groups*`、`/groups/preview`、`/groups/:id/plans`，只读 `GET /api/admin/subscriptions` | `groups`、`group_nodes`、`group_sources`、`group_node_order`、`plan_node_groups` | `catalog_groups_*` |
-| 套餐管理 | `/plans`、`/plans/:id` | `plans/PlansPage`、`PlanDetailPage` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`plan_node_groups`（旧分组兼容一版）、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
+| 节点管理 | `/catalog/nodes` | `catalog/NodesPage`（地区标注展示/筛选、详情内手动修正） | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output`、`PUT …/nodes/:id/region` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
+| 节点管理 | `/catalog/sources` | `catalog/SourcesPage`（编辑内入站筛选关键词/开关、入站重命名+预览、过滤计数与名称） | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress / inbound） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
+| 套餐管理 | `/plans`、`/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`plan_node_groups`（旧分组兼容一版）、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
 | 套餐管理 | `/delivery/shares` | `delivery/AdminSharesPage` | `/api/admin/shares*`，只读 `GET /api/admin/subscriptions` | `shares`、`system_settings` | `shares_*` |
 | 套餐管理 | `/delivery/redemptions` | `plans/RedeemCodesPage` | `/api/admin/redeem-codes*`、`/redeem-code-batches/:id/disable`、`/traffic-grants/:id/revoke` | `redeem_codes`、`p5_redeem_batches`、`p5_redemption_effects`、`p5_traffic_grants` | `redeem_codes_*`、`redeem_code_batches_disable`、`traffic_grants_revoke` |
 | 用户管理 | `/users`、`/users/:id` | `accounts/UserManagementPage`、`UserDetailPage` | `/api/admin/users*`、`/users/:id/permissions`、`…/plans`、`…/template-bindings*`、`…/subscription/*`、`/user-plans*` | `users`、`user_permission_overrides`、`user_plans`、`plan_definitions`、`subscription_tokens`、`audit_logs`、`username_history` | `user_search`、`user_detail`、`user_update*`、`users_permissions_*`、`user_plan_*`、`user_plans_*`、`plan_assignments_*`、`users_template_bindings_*`、`users_subscription_*` |
@@ -58,7 +57,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 |---|---|---|---|---|
 | `/home` | `user/HomePage` | 角色 user | `/api/me/overview`、`/api/me/home-shortcuts`、`/api/notices` | `user_plans`、`home_shortcuts_settings`、`notices` |
 | `/subscriptions` | `delivery/MySubscriptionsPage` | `user_settings.subscriptions.page_enabled` | `/api/user/subscription*`、`/api/me/subscriptions*`、`/api/shares*` | `user_plans`、`shares` |
-| `/nodes` | `user/MyNodesPage` | `user_settings.nodes.page_enabled` | `/api/user/nodes` | `nodes`、`groups`、`user_plans` |
+| `/nodes` | `user/MyNodesPage` | `user_settings.nodes.page_enabled` | `/api/user/nodes`（权益解析，成员模式一致）、node-browser | `nodes`、`plan_node_members`、`user_plans` |
 | `/me` | `user/MinePage` | 角色 user | `/api/me/overview`、`/api/account/profile` | `user_plans`、`users` |
 | `/me/plans`、`/me/plans/:instanceId` | `plans/MyPlansPage`、`MyPlanDetailPage` | 角色 user | `/api/me/plans*` | `user_plans` |
 | `/me/security` | `accounts/AccountPage`（embedded） | 角色 user | `/api/account*` | `users`、`revoked_sessions` |
@@ -133,7 +132,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 本轮收敛到 `/api/admin/plan-definitions*` 与 `/api/admin/invitations*`，移除孤儿模板管理界面。管理员用户操作日志继续读取用户订阅摘要中的 `logs`，发放页继续使用套餐实例接口。
 
-## 7. 节点模型重构阶段 A（套餐直含节点，旧分组兼容一版）
+## 7. 节点模型重构阶段 A/B（套餐直含节点，旧分组兼容一版）
 
 - 数据：`plan_node_members`（套餐—节点成员，included/excluded，逐节点排除阻止自动纳入）、`plan_source_rules`（按来源自动纳入，可限定地区标注）、`nodes.region_label/region_label_manual/original_name`、`sources.inbound_filter/inbound_rename/last_filtered_count/last_filtered_names`、`plan_definitions.outbound_rename`（迁移 0076/0077）
 - 管线：来源同步入站先过滤信息节点（默认关键词，计数与名称记录在来源上）再入站重命名（原始名保留）并填充地区标注；目录持久化同批物化来源自动纳入并清理孤儿成员

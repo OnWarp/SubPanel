@@ -198,6 +198,26 @@ const emptyStats = (): PlanStats => ({ userCount: 0, instanceCount: 0, total: 0,
 
 export async function describeDefinitions(db: D1Database, rows: PlanDefinitionRow[], now = Date.now()) {
   const links = await readGroupLinks(db, rows.map(row => row.id))
+  // Member mode (stage A) wins over legacy group links for node counts, the
+  // same switch subscription generation makes.
+  const memberCounts = new Map<string, number>()
+  const memberMode = new Set<string>()
+  if (rows.length) {
+    try {
+      const { results } = await db.prepare(`SELECT p.id,
+          EXISTS (SELECT 1 FROM plan_node_members m WHERE m.plan_id=p.id) AS has_members,
+          EXISTS (SELECT 1 FROM plan_source_rules r WHERE r.plan_id=p.id) AS has_rules,
+          (SELECT count(*) FROM plan_node_members m JOIN nodes n ON n.id=m.node_id AND n.enabled=1
+            WHERE m.plan_id=p.id AND m.relation='included') AS included
+        FROM plan_definitions p WHERE p.id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(rows.map(row => row.id)))
+        .all<{ id: string; has_members: number; has_rules: number; included: number }>()
+      for (const row of results) {
+        if (row.has_members || row.has_rules) memberMode.add(row.id)
+        memberCounts.set(row.id, Number(row.included))
+      }
+    } catch { /* Pre-stage-A schemas in fixtures have no member tables. */ }
+  }
   let snapshot: Awaited<ReturnType<typeof readCatalogFromD1>> | null = null
   if (links.length) {
     try { snapshot = await readCatalogFromD1(db) } catch { snapshot = null }
@@ -220,7 +240,7 @@ export async function describeDefinitions(db: D1Database, rows: PlanDefinitionRo
       status: definitionStatus(row),
       nodeGroupIds: nodeGroups.map(group => group.id),
       nodeGroups,
-      nodeCount: resolved.nodeCount,
+      nodeCount: memberMode.has(row.id) ? memberCounts.get(row.id) ?? 0 : resolved.nodeCount,
       userCount: stats.userCount,
       instanceCount: stats.instanceCount,
       stats,
@@ -397,6 +417,10 @@ export async function duplicateDefinition(db: D1Database, id: string, actor: str
     requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', id, source.version),
     planDefinitions.prepareCreate(db, row),
     db.prepare('INSERT INTO plan_node_groups SELECT ?, group_id FROM plan_node_groups WHERE plan_id=?').bind(row.id, id),
+    db.prepare(`INSERT INTO plan_node_members (plan_id, node_id, relation, position, origin, created_at, updated_at)
+      SELECT ?, node_id, relation, position, origin, created_at, updated_at FROM plan_node_members WHERE plan_id=?`).bind(row.id, id),
+    db.prepare(`INSERT INTO plan_source_rules (plan_id, source_id, auto_include, regions, created_at, updated_at)
+      SELECT ?, source_id, auto_include, regions, created_at, updated_at FROM plan_source_rules WHERE plan_id=?`).bind(row.id, id),
     ...(transaction?.statements?.(row.id) ?? []),
     auditStatement(db, actor, 'plan.definition.duplicate', 'plan_definition', row.id, { sourceId: id, ...transaction?.auditDetail }),
   ])

@@ -57,7 +57,7 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
     </div>
     <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
     <div className="upd-plan-card-foot">
-      <span>{plan.nodeGroupCount} 个节点组</span>
+      <span>{plan.nodeCount} 个节点</span>
       <span className="upd-plan-detail-link">查看详情<ChevronRight size={15} aria-hidden="true" /></span>
     </div>
   </Link>
@@ -134,7 +134,7 @@ export function MyPlansPage() {
           ? <EmptyState title="当前筛选下没有套餐" description="可以返回全部查看">
             <Button variant="secondary" onClick={() => changeStatus('all')}>返回全部</Button>
           </EmptyState>
-          : <EmptyState title="暂无套餐" description="兑换套餐后可在这里查看有效期和节点组">
+          : <EmptyState title="暂无套餐" description="兑换套餐后可在这里查看有效期和节点">
             {redeemAllowed ? <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button> : null}
           </EmptyState>)
           : <>

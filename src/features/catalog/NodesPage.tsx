@@ -26,7 +26,8 @@ import { Dialog } from '../../ui/Dialog'
 import { HintTip } from '../../ui/HintTip'
 import { Link } from 'react-router-dom'
 import { useToast } from '../../ui/Toast'
-import { groupNodeIds } from './catalog-counts'
+import { REGION_OPTIONS, regionLabelText } from './node-rules'
+import type { RegionLabel } from '../../app/api'
 import { catalogPreview, formatDate, matchesText } from './catalog-utils'
 
 const protocolsSupported = ['shadowsocks', 'ss2022', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2',
@@ -51,7 +52,7 @@ type NodeForm = {
 }
 
 const batchActions = {
-  enable: { label: '启用', impact: '重新参与订阅分发，仍受来源和分组规则限制' },
+  enable: { label: '启用', impact: '重新参与订阅分发，仍受来源和套餐节点限制' },
   disable: { label: '停用', impact: '从后续订阅交付中移除' },
   retain: { label: '保留', impact: '失去最后一个来源后仍保留' },
   unretain: { label: '取消保留', impact: '失去最后一个来源后可被清理' },
@@ -86,7 +87,7 @@ export function NodesPage() {
   const query = params.get('q') ?? ''
   const protocol = params.get('protocol') ?? 'all'
   const sourceId = params.get('source') ?? 'all'
-  const groupId = params.get('group') ?? 'all'
+  const regionLabel = params.get('region') ?? 'all'
   const status = NODE_STATUS_FILTERS.find(item => item.value === params.get('status'))?.value ?? 'all'
   const pageSizeParam = Number(params.get('pageSize'))
   const pageSize = [50, 100, 200].includes(pageSizeParam) ? pageSizeParam : 20
@@ -121,6 +122,7 @@ export function NodesPage() {
   const [testResult, setTestResult] = useState<{ outputNodes: number; body: string; diagnostics: Array<{ code: string; message: string }> } | null>(null)
   const [editorError, setEditorError] = useState('')
   const [detail, setDetail] = useState<CatalogNode | null>(null)
+  const [regionDraft, setRegionDraft] = useState<string>('auto')
   const [pending, setPending] = useState<BatchMutation | null>(null)
   const [progress, setProgress] = useState('')
   const toast = useToast()
@@ -149,20 +151,15 @@ export function NodesPage() {
   const sources = catalog?.sources ?? EMPTY_SOURCES
   const sourceNames = useMemo(() => new Map(sources.map((source) => [source.id, source.name])), [sources])
   const protocols = useMemo(() => [...new Set(nodes.map((node) => node.protocol))].sort(), [nodes])
-  const groups = catalog?.groups
-  const groupMembers = useMemo(() => groups?.map((group) => ({
-    id: group.id, name: group.name, members: groupNodeIds(group, sources, nodes),
-  })) ?? [], [groups, sources, nodes])
-  const groupNames = (node: CatalogNode) => groupMembers.filter(({ members }) => members.has(node.id)).map(({ name }) => name).join('、') || '—'
   const filteredNodes = useMemo(() => nodes.filter((node) => {
     if (!matchesText(`${node.displayName} ${node.server} ${node.protocol}`, query)) return false
     if (protocol !== 'all' && node.protocol !== protocol) return false
     if (sourceId !== 'all' && !node.sourceIds.includes(sourceId)) return false
-    if (groupId !== 'all' && !groupMembers.some(({ id, members }) => id === groupId && members.has(node.id))) return false
+    if (regionLabel !== 'all' && node.regionLabel !== regionLabel) return false
     if (status === 'enabled' && !node.enabled) return false
     if (status === 'disabled' && node.enabled) return false
     return true
-  }), [groupId, groupMembers, nodes, protocol, query, sourceId, status])
+  }), [regionLabel, nodes, protocol, query, sourceId, status])
   const [order, setOrder] = useState<ResourceOrder>('default')
   const pageCount = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
   const page = Math.min(requestedPage, pageCount)
@@ -292,6 +289,24 @@ export function NodesPage() {
     }
   }
 
+  const saveRegion = async () => {
+    if (!detail || busy) return
+    setBusy(true)
+    try {
+      const result = await api<{ regionLabel: RegionLabel | null; regionLabelManual: boolean }>(
+        `/api/admin/catalog/nodes/${detail.id}/region`,
+        { method: 'PUT', body: jsonBody({ regionLabel: regionDraft === 'auto' ? null : regionDraft }) },
+      )
+      setDetail({ ...detail, regionLabel: result.regionLabel ?? undefined, regionLabelManual: result.regionLabelManual })
+      await load()
+      toast.notify('地区标注已保存')
+    } catch (cause) {
+      toast.notifyError(errorMessage(cause, '保存地区标注失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const executeBatch = async (action: BatchMutation) => {
     const ids = [...selected]
     if (!ids.length) return
@@ -360,7 +375,7 @@ export function NodesPage() {
     { key: 'protocol', width: '15%', header: '协议', render: (node) => <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> },
     { key: 'sources', hideBelow: 'tablet', header: '来源', render: (node) => node.sourceIds.map((id) => sourceNames.get(id) ?? '未知来源').join('、') || '手工保留' },
     { key: 'status', width: '17%', header: '状态', render: (node) => <StatusBadge tone={node.enabled ? 'success' : 'muted'} size="sm">{nodeStatus(node)}</StatusBadge> },
-    { key: 'groups', hideBelow: 'tablet', header: '分组', render: (node) => groupNames(node) },
+    { key: 'region', hideBelow: 'tablet', header: '地区', render: (node) => <span><StatusBadge tone="muted" size="xs">{regionLabelText(node.regionLabel)}</StatusBadge>{node.regionLabelManual ? <span className="cell-note">手动修正</span> : null}</span> },
     { key: 'updated', hideBelow: 'desktop', header: '最后同步', render: (node) => <RelativeTime value={node.lastSeenAt} /> },
     {
       key: 'actions',
@@ -368,7 +383,7 @@ export function NodesPage() {
       header: '操作',
       align: 'right',
       render: (node) => <ResourceRowActions actions={[
-        { label: '查看', onClick: (trigger) => { editorTrigger.current = trigger; setDetail(node) } },
+        { label: '查看', onClick: (trigger) => { editorTrigger.current = trigger; setDetail(node); setRegionDraft(node.regionLabelManual && node.regionLabel ? node.regionLabel : 'auto') } },
         { label: '编辑', disabled: busy, onClick: (trigger) => openEdit(node, trigger) },
       ]} />,
     },
@@ -379,15 +394,15 @@ export function NodesPage() {
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
         <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}
-          onReset={query || protocol !== 'all' || sourceId !== 'all' || groupId !== 'all' || status !== 'all'
-            ? () => updateFilters({ q: '', protocol: '', source: '', group: '', status: '' })
+          onReset={query || protocol !== 'all' || sourceId !== 'all' || regionLabel !== 'all' || status !== 'all'
+            ? () => updateFilters({ q: '', protocol: '', source: '', region: '', status: '' })
             : undefined}
-          moreActive={protocol !== 'all' || sourceId !== 'all' || groupId !== 'all'}
+          moreActive={protocol !== 'all' || sourceId !== 'all' || regionLabel !== 'all'}
           more={<>
             <label className="filter-field"><span>协议</span><FormSelect aria-label="节点协议" value={protocol} onChange={(event) => updateFilters({ protocol: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}><option value="all">全部</option>{protocols.map((item) => <option key={item} value={item}>{item}</option>)}</FormSelect></label>
             <label className="filter-field"><span>来源</span><FormSelect aria-label="节点来源" value={sourceId} onChange={(event) => updateFilters({ source: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}><option value="all">全部</option>{sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</FormSelect></label>
-            <label className="filter-field"><span>分组</span><FormSelect aria-label="节点分组" value={groupId} onChange={(event) => updateFilters({ group: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>
-              <option value="all">全部</option>{groupMembers.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            <label className="filter-field"><span>地区</span><FormSelect aria-label="节点地区" value={regionLabel} onChange={(event) => updateFilters({ region: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>
+              <option value="all">全部</option>{REGION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </FormSelect></label>
             <label className="filter-field"><span>每页显示</span><FormSelect aria-label="每页显示" value={pageSize} onChange={(event) => updateFilters({ pageSize: event.currentTarget.value === '20' ? '' : event.currentTarget.value })}>
               {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
@@ -419,10 +434,27 @@ export function NodesPage() {
           { id: 'server', label: '服务器与端口', value: `${detail.server} · ${detail.port}` },
           { id: 'status', label: '状态', value: nodeStatus(detail) },
           { id: 'sources', label: '来源', value: detail.sourceIds.map((id) => sourceNames.get(id) ?? '未知来源').join('、') || '手工保留' },
-          { id: 'groups', label: '分组', value: groupNames(detail) },
+          { id: 'region', label: '地区标注', value: `${regionLabelText(detail.regionLabel)}${detail.regionLabelManual ? '（手动修正）' : ''}` },
+          ...(detail.originalName && detail.originalName !== detail.displayName
+            ? [{ id: 'original', label: '原始名', value: detail.originalName }] : []),
           { id: 'updated', label: '最后同步', value: formatDate(detail.lastSeenAt) },
           { id: 'retained', label: '无来源时保留', value: detail.retained ? '是' : '否' },
-        ]} /></PageContainer>}
+        ]} />
+        <div className="form-stack node-region-fix">
+          <label className="field"><span>修正地区标注</span>
+            <FormSelect aria-label="修正地区标注" value={regionDraft} onChange={(event) => setRegionDraft(event.currentTarget.value)}>
+              <option value="auto">自动判定</option>
+              {REGION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FormSelect>
+          </label>
+          <div className="dialog-inline-actions">
+            <button className="button primary" type="button" disabled={busy} onClick={() => void saveRegion()}>
+              {busy ? '保存中' : '保存地区标注'}
+            </button>
+          </div>
+          <p className="dialog-note">手动修正后同步不再自动覆盖；选「自动判定」按原始名重新判定</p>
+        </div>
+        </PageContainer>}
       </Dialog>
 
       <Dialog appearance="content" open={editing !== null || adding} title={adding ? '添加节点' : '编辑节点'} busy={busy} size="l" onClose={closeEdit} returnFocusRef={editorTrigger}
@@ -436,7 +468,6 @@ export function NodesPage() {
           <fieldset className="choice-section catalog-node-fields"><legend>基础信息</legend>
             <label className="field"><span>节点名称</span><Input aria-label="节点名称" value={nodeForm.displayName} maxLength={256} onChange={(event) => { const displayName = event.currentTarget.value; setNodeForm((current) => ({ ...current, displayName })) }} required /></label>
             <label className="field"><span>标签（逗号分隔）</span><Input value={nodeForm.tags} onChange={(event) => setNodeForm({ ...nodeForm, tags: event.currentTarget.value })} /></label>
-            <label className="field"><span>地区</span><Input maxLength={64} value={nodeForm.region} onChange={(event) => setNodeForm({ ...nodeForm, region: event.currentTarget.value })} /></label>
             <Switch label="启用节点" checked={nodeForm.enabled} onChange={(enabled) => setNodeForm((current) => ({ ...current, enabled }))} />
             <Switch label="无来源时保留" checked={nodeForm.retained} onChange={(retained) => setNodeForm((current) => ({ ...current, retained }))} />
           </fieldset>

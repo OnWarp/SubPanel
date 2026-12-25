@@ -223,7 +223,7 @@ it('shows the detail for the owner only and never leaks a foreign instance', asy
   const body = await response.json<{ plan: Record<string, unknown> }>()
   expect(body.plan).toMatchObject({
     instanceId: own.instance.id, planId: plan.id, name: '详情套餐', status: 'active', source: 'admin',
-    nodeGroupCount: 1, nodeGroups: [{ id: groupIds[0], name: nodeIds[0], enabled: true }],
+    nodeCount: 1,
   })
   expect(typeof body.plan.remainingSeconds).toBe('number')
   expect(body.plan.remainingSeconds as number).toBeGreaterThan(9 * 86400)

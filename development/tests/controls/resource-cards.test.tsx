@@ -3,7 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import * as client from '../../../src/app/api'
 import { ResourceFooter, ResourceRowActions, ResourceSelectAll } from '../../../src/features/admin-resources/ResourceCard'
-import { GroupsPage } from '../../../src/features/catalog/GroupsPage'
 import { NodesPage } from '../../../src/features/catalog/NodesPage'
 import { SourcesPage } from '../../../src/features/catalog/SourcesPage'
 import { AdminSharesPage } from '../../../src/features/delivery/AdminSharesPage'
@@ -16,7 +15,6 @@ const noop = () => undefined
 
 describe('admin resource list cards', () => {
   it.each([
-    { Page: GroupsPage, id: 'groups-title', title: '节点组', search: '搜索名称', action: '添加分组', paged: false },
     { Page: NodesPage, id: 'nodes-title', title: '节点', search: '搜索节点', action: '添加节点', paged: true },
   ])('renders the title, search and loading table for $title', ({ Page, id, title, search, action, paged }) => {
     const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter>)
@@ -34,24 +32,6 @@ describe('admin resource list cards', () => {
     expect(card.includes('1 / 1 页')).toBe(paged)
     expect(card.includes('aria-label="下一页"')).toBe(paged)
 
-    if (Page === GroupsPage) {
-      const date = '2026-11-26T00:00:00Z'
-      const catalog: client.CatalogResponse = {
-        schemaVersion: 2, revision: 1, updatedAt: date, nodes: [], sources: [],
-        groups: [{
-          id: 'group-1', name: '示例分组', sourceIds: [], includedNodeIds: [], excludedNodeIds: [],
-          nodeOrder: [], createdAt: date, updatedAt: date,
-        }],
-      }
-      const peek = vi.spyOn(client, 'peekApi').mockReturnValueOnce(catalog)
-      try {
-        const loaded = renderToStaticMarkup(<MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter>)
-        expect(loaded).toContain('共 1 个分组')
-        expect(loaded).not.toContain('aria-busy="true"')
-      } finally {
-        peek.mockRestore()
-      }
-    }
   })
 
   it('renders the shares page heading and labelled list while loading', () => {

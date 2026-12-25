@@ -24,7 +24,7 @@ export type UserNode = {
   id: string
   name: string
   protocol: string | null
-  groups: NodeRef[]
+  regionLabel: string | null
   subscriptions: NodeRef[]
 }
 
@@ -35,7 +35,7 @@ type UserNodesResponse = {
   page: number
   pageSize: number
   subscriptionOptions: NodeRef[]
-  groupOptions: NodeRef[]
+  regionOptions: NodeRef[]
 }
 
 const PAGE_SIZE = 20
@@ -56,15 +56,15 @@ function joinedNames(items: NodeRef[]): string {
   return items.map((item) => item.name).join('、') || '—'
 }
 
-export function UserNodesFilters({ query, subscriptionId, groupId, subscriptionOptions, groupOptions, onQuery, onSubscription, onGroup, onReset }: {
+export function UserNodesFilters({ query, subscriptionId, region, subscriptionOptions, regionOptions, onQuery, onSubscription, onRegion, onReset }: {
   query: string
   subscriptionId: string
-  groupId: string
+  region: string
   subscriptionOptions: NodeRef[]
-  groupOptions: NodeRef[]
+  regionOptions: NodeRef[]
   onQuery: (value: string) => void
   onSubscription: (value: string) => void
-  onGroup: (value: string) => void
+  onRegion: (value: string) => void
   onReset?: () => void
 }) {
   return (
@@ -74,11 +74,11 @@ export function UserNodesFilters({ query, subscriptionId, groupId, subscriptionO
         <option value="all">全部</option>
         {subscriptionOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </FormSelect>
-      <details className="upd-more-filters" {...(groupId !== 'all' ? { open: true } : {})}>
+      <details className="upd-more-filters" {...(region !== 'all' ? { open: true } : {})}>
         <summary>更多筛选</summary>
-        <FormSelect aria-label="按分组筛选" value={groupId} onChange={(event) => onGroup(event.target.value)}>
+        <FormSelect aria-label="按地区筛选" value={region} onChange={(event) => onRegion(event.target.value)}>
           <option value="all">全部</option>
-          {groupOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {regionOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </FormSelect>
       </details>
       {onReset ? <button className="button secondary" type="button" onClick={onReset}>重置筛选</button> : null}
@@ -105,7 +105,7 @@ const columns: Array<DataTableColumn<UserNode>> = [
     width: '14%',
     render: () => <span className="upd-status upd-status-ok"><i aria-hidden="true" />可用</span>,
   },
-  { key: 'groups', header: '所属分组', width: '22%', render: (node) => node.groups.length ? node.groups.map(group => <StatusBadge key={group.id} tone="muted" size="xs">{group.name}</StatusBadge>) : '—' },
+  { key: 'region', header: '地区', width: '22%', render: (node) => node.regionLabel ? <StatusBadge tone="muted" size="xs">{({ jp: '日本', sg: '新加坡', us: '美国', tw: '台湾', hk: '香港', eu: '欧洲', apac: '亚太', other: '其他' } as Record<string, string>)[node.regionLabel] ?? node.regionLabel}</StatusBadge> : '—' },
   { key: 'subscriptions', header: '所属订阅', width: '22%', render: (node) => joinedNames(node.subscriptions) },
 ]
 
@@ -133,28 +133,28 @@ export function UserNodesFooter({ total, page, pageCount, onPage }: {
 }
 
 function LegacyMyNodesPage() {
-  const [initial] = useState(() => peekApi<UserNodesResponse>(`/api/user/nodes?page=1&pageSize=${PAGE_SIZE}&subscriptionId=all&groupId=all`))
+  const [initial] = useState(() => peekApi<UserNodesResponse>(`/api/user/nodes?page=1&pageSize=${PAGE_SIZE}&subscriptionId=all&region=all`))
   const [hasActiveSubscription, setHasActiveSubscription] = useState(initial?.hasActiveSubscription ?? false)
   const [nodes, setNodes] = useState<UserNode[]>(initial?.nodes ?? [])
   const [total, setTotal] = useState(initial?.total ?? 0)
   const [page, setPage] = useState(1)
   const [subscriptionOptions, setSubscriptionOptions] = useState<NodeRef[]>(initial?.subscriptionOptions ?? EMPTY_REFS)
-  const [groupOptions, setGroupOptions] = useState<NodeRef[]>(initial?.groupOptions ?? EMPTY_REFS)
+  const [regionOptions, setRegionOptions] = useState<NodeRef[]>(initial?.regionOptions ?? EMPTY_REFS)
   const [loading, setLoading] = useState(initial === undefined)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [subscriptionId, setSubscriptionId] = useState('all')
-  const [groupId, setGroupId] = useState('all')
+  const [region, setRegion] = useState('all')
   const requestSeq = useRef(0)
 
   const activeSubscription = subscriptionId !== 'all' && subscriptionOptions.some((item) => item.id === subscriptionId) ? subscriptionId : 'all'
-  const activeGroup = groupId !== 'all' && groupOptions.some((item) => item.id === groupId) ? groupId : 'all'
+  const activeRegion = region !== 'all' && regionOptions.some((item) => item.id === region) ? region : 'all'
 
   const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
   const needle = query.trim()
   if (needle) params.set('q', needle)
   params.set('subscriptionId', activeSubscription)
-  params.set('groupId', activeGroup)
+  params.set('region', activeRegion)
   const path = `/api/user/nodes?${params}`
 
   const load = useCallback(async () => {
@@ -166,7 +166,7 @@ function LegacyMyNodesPage() {
         setNodes(result.nodes)
         setTotal(result.total)
         setSubscriptionOptions(result.subscriptionOptions)
-        setGroupOptions(result.groupOptions)
+        setRegionOptions(result.regionOptions)
         setError('')
       })
     } catch (cause) {
@@ -180,7 +180,7 @@ function LegacyMyNodesPage() {
   useEffect(() => { load().catch(() => undefined) }, [load])
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const filtersActive = query.trim() !== '' || activeSubscription !== 'all' || activeGroup !== 'all'
+  const filtersActive = query.trim() !== '' || activeSubscription !== 'all' || activeRegion !== 'all'
 
   useEffect(() => { setPage((current) => Math.min(current, pageCount)) }, [pageCount])
 
@@ -194,15 +194,15 @@ function LegacyMyNodesPage() {
     setPage(1)
   }
 
-  const changeGroup = (value: string) => {
-    setGroupId(value)
+  const changeRegion = (value: string) => {
+    setRegion(value)
     setPage(1)
   }
 
   const resetFilters = () => {
     setQuery('')
     setSubscriptionId('all')
-    setGroupId('all')
+    setRegion('all')
     setPage(1)
   }
 
@@ -228,12 +228,12 @@ function LegacyMyNodesPage() {
           <UserNodesFilters
             query={query}
             subscriptionId={activeSubscription}
-            groupId={activeGroup}
+            region={activeRegion}
             subscriptionOptions={subscriptionOptions}
-            groupOptions={groupOptions}
+            regionOptions={regionOptions}
             onQuery={changeQuery}
             onSubscription={changeSubscription}
-            onGroup={changeGroup}
+            onRegion={changeRegion}
             onReset={filtersActive ? resetFilters : undefined}
           />
           <UserNodesTable nodes={nodes} />

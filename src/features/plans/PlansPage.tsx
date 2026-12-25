@@ -20,13 +20,13 @@ import { RowActions } from '../../ui/RowActions'
 import { SearchInput } from '../../ui/SearchInput'
 import { DetailTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import { AssignPlanDialog } from './AssignPlanDialog'
+import { PlanNodesPanel } from './PlanNodesPanel'
 import { PlanEditor } from './PlanEditor'
 import './plans.css'
 import {
-  errorText, formatDuration, formatInstant, groupSummary, instanceStatus, instanceStatusLabel,
+  errorText, formatDuration, formatInstant, instanceStatus, instanceStatusLabel,
   planDeletion, planDisplayNote, planStatusLabel, sourceLabel, type InstanceStatus, type PlanDefinition, type PlanInstance, type PlanStatus,
 } from './model'
 
@@ -112,7 +112,7 @@ export function PlansPage() {
 
   const columns: Array<DataTableColumn<PlanDefinition>> = [
     { key: 'name', header: '名称', render: (plan) => <Link to={`/plans/${encodeURIComponent(plan.id)}`}>{plan.name}</Link> },
-    { key: 'groups', header: '节点组', render: (plan) => groupSummary(plan) },
+    { key: 'nodes', header: '节点', render: (plan) => `${plan.nodeCount} 个` },
     { key: 'duration', header: '默认时长', render: (plan) => formatDuration(plan.duration_seconds) },
     { key: 'users', header: '用户数', render: (plan) => plan.userCount },
     { key: 'status', header: '状态', render: (plan) => <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> },
@@ -194,7 +194,7 @@ export function PlanDetailPage() {
 function PlanDetail({ id }: { id: string }) {
   const toast = useToast()
   const [params] = useSearchParams()
-  const tab = params.get('tab') === 'groups' ? 'groups' : params.get('tab') === 'instances' ? 'instances' : 'overview'
+  const tab = params.get('tab') === 'nodes' || params.get('tab') === 'groups' ? 'nodes' : params.get('tab') === 'instances' ? 'instances' : 'overview'
   const [plan, setPlan] = useState<PlanDefinition | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
   const [instanceTotal, setInstanceTotal] = useState(0)
@@ -209,7 +209,7 @@ function PlanDetail({ id }: { id: string }) {
   const base = `/plans/${encodeURIComponent(id)}`
   const tabs = [
     { to: base, label: '概览' },
-    { to: `${base}?tab=groups`, label: '节点组' },
+    { to: `${base}?tab=nodes`, label: '节点' },
     { to: `${base}?tab=instances`, label: '用户' },
   ]
 
@@ -247,7 +247,7 @@ function PlanDetail({ id }: { id: string }) {
     if (instancePage > pageCount) setInstancePage(pageCount)
   }, [instanceTotal, instancePage])
 
-  const activeTo = tabs[tab === 'groups' ? 1 : tab === 'instances' ? 2 : 0].to
+  const activeTo = tabs[tab === 'nodes' ? 1 : tab === 'instances' ? 2 : 0].to
   return (
     <DetailPage
       title={plan?.name || '套餐详情'}
@@ -261,20 +261,8 @@ function PlanDetail({ id }: { id: string }) {
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
         : !plan ? <p role="status">正在加载套餐</p> : <>
           <DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />
-          {tab === 'groups' ? (
-            <>
-              {plan.nodeGroups.some((group) => group.empty) ? <StatusMessage tone="warning">{`有空节点组，去重后 ${plan.nodeCount} 个节点`}</StatusMessage> : null}
-              <DataTable
-                rows={plan.nodeGroups}
-                rowKey={(group) => group.id}
-                empty="未选择节点组"
-                columns={[
-                  { key: 'name', header: '节点组', render: (group) => group.name },
-                  { key: 'nodes', header: '节点数', render: (group) => String(group.nodeCount) },
-                  { key: 'empty', header: '状态', render: (group) => group.empty ? '空' : group.enabled ? '启用' : '停用' },
-                ]}
-              />
-            </>
+          {tab === 'nodes' ? (
+            <PlanNodesPanel planId={id} planName={plan.name} onChanged={() => setRevision((value) => value + 1)} />
           ) : tab === 'instances' ? (
             <>
               <BatchAssignment planId={id} onAssigned={refreshAssignments} />
@@ -313,7 +301,7 @@ function PlanDetail({ id }: { id: string }) {
             <DetailList items={[
               { id: 'description', label: '说明', value: plan.description || '—' },
               { id: 'duration', label: '默认时长', value: formatDuration(plan.duration_seconds) },
-              { id: 'nodes', label: '去重节点', value: plan.nodeCount },
+              { id: 'nodes', label: '包含节点', value: plan.nodeCount },
               { id: 'users', label: '用户数', value: plan.userCount },
               { id: 'instances', label: '未撤销实例', value: plan.instanceCount },
               { id: 'note', label: '备注', value: planDisplayNote(plan) || '—' },

@@ -38,7 +38,7 @@ const node: UserNode = {
   id: 'nd-1',
   name: '香港 01',
   protocol: 'vmess',
-  groups: [{ id: 'gp-1', name: '默认分组' }],
+  regionLabel: 'hk',
   subscriptions: [{ id: 'sb-1', name: '主订阅' }],
 }
 
@@ -62,14 +62,14 @@ describe('user page presentation', () => {
       reminder: null,
       subscriptionLabel: '有效',
       subscriptionTone: 'success',
-      subscriptionSub: '2 个分组 · 8 个节点',
-      groupValue: '2 / 8',
-      groupSub: '可用分组 / 节点总数',
+      subscriptionSub: '8 个节点',
+      nodeValue: '8',
+      nodeSub: '可用节点',
       onOpenNodes: () => undefined,
     })))
     const labels = [...cards.matchAll(/class="sp-stat-label"[^>]*>([^<]+)/g)].map((match) => match[1])
-    expect(labels).toEqual(['订阅', '分组 / 节点'])
-    expect(cards).toContain('2 个分组 · 8 个节点')
+    expect(labels).toEqual(['订阅', '节点'])
+    expect(cards).toContain('8 个节点')
     expect(cards).not.toContain('流量')
     expect(cards).not.toContain('配额')
     expect(cards).not.toContain('已用')
@@ -91,13 +91,13 @@ describe('user page presentation', () => {
       subscriptionLabel: '有效',
       subscriptionTone: 'success',
       subscriptionSub: '标准计划',
-      groupValue: '1 / 2',
-      groupSub: '可用分组 / 节点总数',
+      nodeValue: '2',
+      nodeSub: '可用节点',
       validity: '有效期剩余 12 天',
       trafficLine: homeTrafficLine({ usedGb: 42.5, remainingGb: 157.5 }),
       onOpenNodes: () => undefined,
     })))
-    expect([...shown.matchAll(/class="sp-stat-label"[^>]*>([^<]+)/g)].map((match) => match[1])).toEqual(['订阅', '分组 / 节点'])
+    expect([...shown.matchAll(/class="sp-stat-label"[^>]*>([^<]+)/g)].map((match) => match[1])).toEqual(['订阅', '节点'])
     expect(shown.match(/object-card/g)).toHaveLength(2)
     expect(shown).toContain('有效期剩余 12 天 · 已用 42.5 GB · 剩余 157.5 GB')
     expect(shown).not.toContain('流量配额')
@@ -107,8 +107,8 @@ describe('user page presentation', () => {
       subscriptionLabel: '有效',
       subscriptionTone: 'success',
       subscriptionSub: '标准计划',
-      groupValue: '1 / 2',
-      groupSub: '可用分组 / 节点总数',
+      nodeValue: '2',
+      nodeSub: '可用节点',
       validity: '有效期剩余 12 天',
       trafficLine: homeTrafficLine({}),
       onOpenNodes: () => undefined,
@@ -122,17 +122,17 @@ describe('user page presentation', () => {
     const filters = renderToStaticMarkup(createElement(UserNodesFilters, {
       query: '香港',
       subscriptionId: 'sb-1',
-      groupId: 'all',
+      region: 'all',
       subscriptionOptions: [{ id: 'sb-1', name: '主订阅' }],
-      groupOptions: [{ id: 'gp-1', name: '默认分组' }],
+      regionOptions: [{ id: 'hk', name: '香港' }],
       onQuery: () => undefined,
       onSubscription: () => undefined,
-      onGroup: () => undefined,
+      onRegion: () => undefined,
     }))
     expect(filters).toContain('aria-label="搜索节点名称"')
     expect(filters).toContain('value="香港"')
     expect(filters).toContain('aria-label="按订阅筛选"')
-    expect(filters).toContain('aria-label="按分组筛选"')
+    expect(filters).toContain('aria-label="按地区筛选"')
     expect(filters).toContain('主订阅')
     expect(filters).toContain('全部')
     expect(filters).not.toContain('sp-segmented')
@@ -145,7 +145,7 @@ describe('user page presentation', () => {
     expect(table).toContain('vmess')
     expect(table).toContain('upd-status-ok')
     expect(table).toContain('可用')
-    expect(table).toContain('默认分组')
+    expect(table).toContain('香港')
     expect(table).toContain('主订阅')
     expect(table).not.toContain('注销')
     expect(table).not.toContain('•••')

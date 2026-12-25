@@ -15,7 +15,6 @@ export type PlanSubscriptionPackage = ActivationState & TrafficLedgerData & {
   startsAt: number
   expiresAt: number | null
   permanent: boolean
-  nodeGroupCount: number
   nodeCount: number
 }
 
