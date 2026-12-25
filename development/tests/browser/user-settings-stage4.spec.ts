@@ -26,16 +26,16 @@ async function signInAdmin(page: Page, baseURL: string) {
   await expect(page).toHaveURL(/\/dashboard$/)
 }
 
-async function post(page: Page, path: string, data: Record<string, unknown>) {
-  const result = await page.evaluate(async ({ path, data }) => {
+async function post(page: Page, path: string, data: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST') {
+  const result = await page.evaluate(async ({ method, path, data }) => {
     const response = await fetch(path, {
-      method: 'POST',
+      method,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
     return { status: response.status, body: await response.text() }
-  }, { path, data })
+  }, { method, path, data })
   expect(result.status, `${path} returned ${result.status} ${result.body}`).toBeLessThan(300)
   return result.body ? JSON.parse(result.body) : {}
 }
@@ -68,14 +68,13 @@ async function provisionUser(page: Page, browser: import('@playwright/test').Bro
   } finally {
     await regPage.close()
   }
-  const source = await post(page, '/api/admin/catalog/sources', { type: 'manual', name: 'Stage4 source', content: nodeLine })
-  const sourceId = source.source.id as string
-  const group = await post(page, '/api/admin/catalog/groups', {
-    name: 'Stage4 group', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
+  await post(page, '/api/admin/catalog/sources', { type: 'manual', name: 'Stage4 source', content: nodeLine })
+  const catalog = await page.evaluate(async () => (await fetch('/api/admin/catalog', { credentials: 'same-origin' })).json())
+  const nodeId = catalog.nodes[0].id as string
   const { plan } = await post(page, '/api/admin/plan-definitions', {
-    name: 'Stage4 plan', durationSeconds: null, nodeGroupIds: [group.group.id],
+    name: 'Stage4 plan', durationSeconds: null,
   })
+  await post(page, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodeId] }, 'PUT')
   await post(page, `/api/admin/users/${userId}/plans`, { planId: plan.id, durationMode: 'permanent' })
   return { userId, planId: plan.id as string }
 }

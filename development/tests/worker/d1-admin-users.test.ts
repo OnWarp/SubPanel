@@ -1,5 +1,5 @@
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { bindFixtureTemplate, setupContractedPlansAdmin } from './helpers'
+import {addPlanMembers,  bindFixtureTemplate, setupContractedPlansAdmin } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { hashPassword } from '../../../worker/accounts/password'
@@ -96,9 +96,11 @@ async function createAccountUser(
   return user
 }
 
-async function seedGroup(id: string): Promise<void> {
-  await env.DB.prepare('INSERT INTO groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
-    .bind(id, `Group ${id}`, NOW, NOW).run()
+async function seedNode(id: string): Promise<void> {
+  await env.DB.prepare(`INSERT INTO nodes (id, protocol, display_name, server, port, credentials, tls, transport,
+    extensions, fingerprint, source_ids, enabled, retained, sort_order, created_at, updated_at)
+    VALUES (?, 'shadowsocks', ?, 'seed.example.com', 8388, '{}', '{}', '{}', '{}', ?, '[]', 1, 0, 0, ?, ?)`)
+    .bind(id, `Node ${id}`, `fp-${id}`, NOW, NOW).run()
 }
 
 async function countRows(sql: string, ...binds: Array<string>): Promise<number> {
@@ -115,10 +117,10 @@ describe('D1 admin user management (batch 8)', () => {
     await bindEmailD1(alice.id, 'Alice@Example.com')
     const bob = await createAccountUser('bob', 'bob password 123')
     await createAccountUser('carol', 'carol password 1')
-    await seedGroup('grp_1')
-    await bindFixtureTemplate(alice.id, { name: 'Alice main', groupIds: ['grp_1'] })
-    await bindFixtureTemplate(alice.id, { name: 'Alice backup', groupIds: ['grp_1'] })
-    await bindFixtureTemplate(bob.id, { name: 'Bob template', groupIds: ['grp_1'] })
+    await seedNode('node_1')
+    await bindFixtureTemplate(alice.id, { name: 'Alice main', nodeIds: ['node_1'] })
+    await bindFixtureTemplate(alice.id, { name: 'Alice backup', nodeIds: ['node_1'] })
+    await bindFixtureTemplate(bob.id, { name: 'Bob template', nodeIds: ['node_1'] })
     await env.DB.prepare('UPDATE users SET enabled=0 WHERE id=?').bind(bob.id).run()
 
     const all = await listUsers(admin)
@@ -143,8 +145,9 @@ describe('D1 admin user management (batch 8)', () => {
     expect(pageTwo.body.page).toBe(2)
 
     const plan = await createDefinition(env.DB, {
-      name: 'Alice plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: ['grp_1'],
+      name: 'Alice plan', description: '', enabled: true, remark: null, durationSeconds: null,
     }, 'usr_1')
+    await addPlanMembers(plan.id, ['node_1'])
     const { instance } = await assignPlan(env, alice.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
     await assignPlan(env, alice.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
     await env.DB.prepare("UPDATE user_plans SET status='revoked' WHERE user_id=? AND id<>?").bind(alice.id, instance.id).run()
@@ -153,12 +156,12 @@ describe('D1 admin user management (batch 8)', () => {
     expect(detailResponse.status).toBe(200)
     const detail = await detailResponse.json() as {
       user: UserBody['user']
-      subscriptions: Array<{ id: string, groupIds: string[] }>
+      subscriptions: Array<{ id: string, nodeIds: string[] }>
       invitationRedemptions: Array<{ invitationUsername: string }>
     }
     expect(detail.user.subscriptionCount).toBe(1)
     expect(detail).toMatchObject({ entitlement: { state: 'active', current: {
-      id: instance.id, expiresAt: null, plan: { name: 'Alice plan', groupIds: ['grp_1'] },
+      id: instance.id, expiresAt: null, plan: { name: 'Alice plan', nodeIds: ['node_1'] },
     } } })
     expect(detail.subscriptions).toEqual([])
 
@@ -291,14 +294,11 @@ describe('D1 admin user management (batch 8)', () => {
     }))
     const sourceId = ((await sourceResponse.json()) as { source: { id: string } }).source.id
     const catalog = await (await adminCall(admin, '/api/admin/catalog')).json() as { nodes: Array<{ id: string }> }
-    const groupResponse = await adminCall(admin, '/api/admin/catalog/groups', jsonRequest({
-      name: 'Dave group', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [catalog.nodes[0].id],
-    }))
-    const groupId = ((await groupResponse.json()) as { group: { id: string } }).group.id
-    await bindFixtureTemplate(dave.id, { name: 'Dave access', groupIds: [groupId] })
+    await bindFixtureTemplate(dave.id, { name: 'Dave access', nodeIds: [catalog.nodes[0].id] })
     const plan = await createDefinition(env.DB, {
-      name: 'Dave plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+      name: 'Dave plan', description: '', enabled: true, remark: null, durationSeconds: null,
     }, 'usr_1')
+    await addPlanMembers(plan.id, [catalog.nodes[0].id])
     await assignPlan(env, dave.id, plan.id, { durationMode: 'permanent' }, 'usr_1')
     const summary = await fetchApi('/api/user/subscription', withCookie(daveCookie))
     const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
@@ -341,7 +341,7 @@ describe('D1 admin user management (batch 8)', () => {
     await bindEmailD1(erin.id, 'erin@example.com')
     const frank = await createAccountUser('frank', 'frank password 1')
 
-    await seedGroup('grp_1')
+    await seedNode('node_1')
     await env.DB.prepare(
       `INSERT INTO shares (
          id, schema_version, owner_user_id, subscription_id, token_hash, token_prefix,
@@ -387,7 +387,7 @@ describe('D1 admin user management (batch 8)', () => {
         id: 'sub_31',
         userId: erin.id,
         name: 'Erin KV sub',
-        groupIds: [],
+        nodeIds: [],
         tokenHash: kvTokenHash,
         tokenPrefix: 'KvPrefx1',
         encryptedToken: { version: 1, algorithm: 'AES-GCM', iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'A'.repeat(24) },

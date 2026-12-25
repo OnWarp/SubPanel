@@ -9,7 +9,7 @@ import { DomainService, invalidateGateCache, normalizeHostname } from '../../../
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { invalidatePlatformRendererCache } from '../../../worker/domains/service'
 import { applyMigrations } from './d1'
-import {
+import {addPlanMembers, 
   ADMIN_PASSWORD,
   ADMIN_USERNAME,
   bindFixtureTemplate,
@@ -488,14 +488,10 @@ describe('delivery links and share links', () => {
     expect(source.status).toBe(201)
     const { nodes } = await (await fetchApi('/api/admin/catalog', auth)).json<{ nodes: { id: string }[] }>()
     const template = await bindFixtureTemplate('usr_1', { name: 'Domain template', nodeIds: [nodes[0].id] })
-    const group = await fetchApi('/api/admin/catalog/groups', jsonRequest({
-      name: 'Domain plan group', sourceIds: [], includedNodeIds: [nodes[0].id], excludedNodeIds: [], nodeOrder: [],
-    }, auth))
-    expect(group.status).toBe(201)
-    const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
     const plan = await createDefinition(env.DB, {
-      name: 'Domain plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+      name: 'Domain plan', description: '', enabled: true, remark: null, durationSeconds: null,
     }, 'usr_1')
+    await addPlanMembers(plan.id, [nodes[0].id])
     await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
     const summary = await fetchApi('/api/user/subscription', auth)
     expect(summary.status).toBe(200)

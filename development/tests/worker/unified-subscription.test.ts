@@ -9,7 +9,7 @@ import { readUserAccess, userSubscriptionPublicReady } from '../../../worker/del
 import { enforceUnifiedOutputLimit, loadUnifiedArtifact } from '../../../worker/delivery/unified-artifacts'
 import { assignPlan, changeToken, createDefinition, updateDefinition } from '../../../worker/plans/service'
 import { createToken } from '../../../worker/delivery/service'
-import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const userId = 'usr_1'
 const instant = Date.parse('2027-01-31T13:00:00.000Z')
@@ -18,11 +18,9 @@ let cookie: string
 let templateId: string
 let nodeId: string
 let otherNodeId: string
-let groupId: string
-let planGroupIds: string[]
 
 const config = (nodeIds: string[], quotaBytes: number | null = null) => ({
-  groupIds: [], nodeIds, duration: { unit: 'month' as const, value: 1 }, quotaBytes,
+  nodeIds, duration: { unit: 'month' as const, value: 1 }, quotaBytes,
   resetPolicy: 'none' as const, limits: { speedLimitMbps: 0 },
 })
 const makeTemplate = (nodes: string[], quota?: number, owner?: string) => createEntitlementTemplate(env.DB, {
@@ -34,9 +32,13 @@ const assign = (expectedRevision: number, startsAt: number, expiresAt: number | 
 })
 const resolve = async (now: number, id = userId) => resolveUserSubscription(env.DB, id, now, await readCatalog(env))
 
-const createPlan = (nodeGroupIds = [planGroupIds[0]]) => createDefinition(env.DB, {
-  name: 'Unified plan fixture', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds,
-}, userId)
+const createPlan = async (memberNodeIds = [nodeId]) => {
+  const plan = await createDefinition(env.DB, {
+    name: 'Unified plan fixture', description: '', enabled: true, remark: null, durationSeconds: null,
+  }, userId)
+  await addPlanMembers(plan.id, memberNodeIds)
+  return plan
+}
 const grantPlan = (planId: string, startsAt: number, expiresAt: number | null) => assignPlan(env, userId, planId,
   expiresAt === null ? { durationMode: 'permanent', startsAt } : { durationMode: 'custom', startsAt, expiresAt }, userId)
 
@@ -49,20 +51,11 @@ beforeEach(async () => {
     return response.json() as Promise<Record<string, { id: string }>>
   }
   const userInfo = btoa(`aes-128-gcm:${crypto.randomUUID()}`)
-  const { source } = await create('/api/admin/catalog/sources', {
+  await create('/api/admin/catalog/sources', {
     name: 'Unified test source', type: 'manual',
     content: `ss://${userInfo}@one.example:8388#One\nss://${userInfo}@two.example:8388#Two`,
   })
-  const { group } = await create('/api/admin/catalog/groups', { name: 'Unified group', sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] })
-  groupId = group.id
   ;[nodeId, otherNodeId] = (await readCatalog(env)).nodes.map(({ id }) => id)
-  planGroupIds = []
-  for (const id of [nodeId, otherNodeId]) {
-    const { group: nodeGroup } = await create('/api/admin/catalog/groups', {
-      name: `Single node ${id}`, sourceIds: [], includedNodeIds: [id], excludedNodeIds: [], nodeOrder: [],
-    })
-    planGroupIds.push(nodeGroup.id)
-  }
   templateId = (await makeTemplate([nodeId])).id
 })
 
@@ -190,7 +183,7 @@ it('validates conditional GET, retains the migrated aggregate link and renders c
   expect(tag).toBeTruthy()
   const conditional = { headers: { 'If-None-Match': tag } }
   expect((await invoke(path, conditional)).status).toBe(304)
-  await updateDefinition(env.DB, plan.id, 1, { nodeGroupIds: [planGroupIds[1]] }, userId)
+  await env.DB.prepare('UPDATE plan_node_members SET node_id=? WHERE plan_id=?').bind(otherNodeId, plan.id).run()
   const changed = await invoke(path, conditional)
   expect(changed.status).toBe(200)
   expect(changed.headers.get('etag')).not.toBe(tag)
@@ -310,22 +303,27 @@ it('bounds a synthetic 32-binding aggregate, rejects the next binding and node, 
   const current = await readCatalog(env)
   const template = await createEntitlementTemplate(env.DB, {
     name: 'Load fixture', description: '', allowRedemption: false,
-    config: { ...config([]), groupIds: [groupId] },
+    config: config([nodeId, otherNodeId]),
   }, userId)
   const now = Date.now()
   await mutateBinding(env, userId, template.id, assign(0, now - 1000, null), userId, now)
   const [base] = await readBindings(env.DB, userId)
   const access = await readUserAccess(env.DB, { userId })
-  const bindings = Array.from({ length: 32 }, (_, index) => ({ ...base, template_id: `synthetic-${index}` }))
   const nodes = Array.from({ length: 2001 }, (_, index) => ({
     ...current.nodes[0], id: `node_${index + 1}`, server: `node-${index + 1}.example.test`, order: index,
+  }))
+  const syntheticConfig = JSON.stringify({
+    ...JSON.parse(base.config_json), nodeIds: nodes.map(node => node.id),
+  })
+  const bindings = Array.from({ length: 32 }, (_, index) => ({
+    ...base, template_id: `synthetic-${index}`, config_json: syntheticConfig,
   }))
   const start = performance.now()
   const result = aggregateBindings(access, bindings, now, { ...current, nodes: nodes.slice(0, 2000) })
   const duration = performance.now() - start
   expect(result.nodes).toHaveLength(2000)
   console.info(JSON.stringify({ event: 'pr5_aggregate_load', bindings: bindings.length, nodes: result.nodes.length, wallMs: duration }))
-  expect(() => aggregateBindings(access, [...bindings, base], now, { ...current, nodes }))
+  expect(() => aggregateBindings(access, [...bindings, { ...base, config_json: syntheticConfig }], now, { ...current, nodes }))
     .toThrow('授权资源数量超出限制')
   expect(() => aggregateBindings(access, bindings, now, { ...current, nodes }))
     .toThrow('授权资源数量超出限制')

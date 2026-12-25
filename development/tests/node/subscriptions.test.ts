@@ -22,7 +22,7 @@ beforeEach(() => {
 })
 it('retains and disables at exact expiry and restores after extension and enable', async () => {
   const now = Date.now()
-  const created = await createSubscription(env, { userId: 'usr_1', name: 'Expiry', groupIds: [], expiresAt: now + 10000 })
+  const created = await createSubscription(env, { userId: 'usr_1', name: 'Expiry', expiresAt: now + 10000 })
   await disableExpiredSubscriptions(env, new Date(now + 10000).toISOString())
   const snapshot = await readDelivery(env)
   expect(snapshot.subscriptions).toHaveLength(1)
@@ -35,7 +35,7 @@ it('retains and disables at exact expiry and restores after extension and enable
 
 it('uses existing share storage and guards for temporary links and preserves other shares', async () => {
   const now = new Date()
-  const subscription = await createSubscription(env, { userId: 'usr_1', name: 'Sharing', groupIds: [] })
+  const subscription = await createSubscription(env, { userId: 'usr_1', name: 'Sharing', })
   const expiresAt = new Date(now.getTime() + 3600000).toISOString()
   const temporary = await createShare(env, 'usr_1', { subscriptionId: subscription.subscription.id, expiresAt }, now)
   const existing = await createShare(env, 'usr_1', { subscriptionId: subscription.subscription.id }, now)

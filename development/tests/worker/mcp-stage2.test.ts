@@ -177,10 +177,7 @@ it('keeps web search and plan assignment compatible with MCP assignment and reco
   const webSearch = await adminApi(cookie, '/users?q=compare-web&page=1&pageSize=1')
   expect(webSearch.status).toBe(200)
   expect(await webSearch.json()).toMatchObject({ users: [{ id: webUser, username: 'compare-web' }], total: 1, page: 1, pageSize: 1 })
-  const groupResponse = await adminApi(cookie, '/catalog/groups', { name: 'test group', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] })
-  expect(groupResponse.status).toBe(201)
-  const { group } = await groupResponse.json<{ group: { id: string } }>()
-  const planResponse = await adminApi(cookie, '/plan-definitions', { name: 'test plan', nodeGroupIds: [group.id], durationSeconds: 60 })
+  const planResponse = await adminApi(cookie, '/plan-definitions', { name: 'test plan', durationSeconds: 60 })
   expect(planResponse.status).toBe(201)
   const { plan } = await planResponse.json<{ plan: { id: string; name: string } }>()
   const assignment = { planId: plan.id, durationMode: 'inherit', startsAt: Date.now() - 1000 }
@@ -276,17 +273,19 @@ it('preserves the web user detail envelope and limits scoped MCP detail to safe 
   expect((await result(await call('user_detail', { userId: outsideId }))).content?.[0].text).toContain('OBJECT_NOT_FOUND')
 })
 
-it('serves the single plan preview path and records one source-specific audit per execution', async () => {
+it('serves the saved plan preview path and records one source-specific audit per execution', async () => {
   const cookie = await login()
-  const input = { nodeGroupIds: [] }
-  const expected = { nodeCount: 0, nodeGroups: [], emptyGroupIds: [] }
-  const web = await adminApi(cookie, '/plan-definitions/preview', input)
+  const created = await adminApi(cookie, '/plan-definitions', { name: 'Preview fixture', durationSeconds: 60 })
+  expect(created.status).toBe(201)
+  const { plan } = await created.json<{ plan: { id: string } }>()
+  const expected = { nodeCount: 0, nodeIds: [] }
+  const web = await adminApi(cookie, `/plan-definitions/${plan.id}/preview`, undefined, 'GET')
   expect(web.status).toBe(200)
   expect(await web.json()).toEqual(expected)
   await db.prepare('UPDATE mcp_grants SET permissions=?').bind(JSON.stringify(['plan_definitions.read'])).run()
-  expect((await result(await call('plan_definitions_preview', input))).structuredContent).toEqual(expected)
+  expect((await result(await call('plan_definitions_preview_saved', { planId: plan.id }))).structuredContent).toEqual(expected)
   const { results } = await db.prepare(`SELECT json_extract(detail,'$.source') AS source, count(*) AS count
-    FROM audit_logs WHERE action='plan_definitions_preview' GROUP BY source ORDER BY source`).all()
+    FROM audit_logs WHERE action='plan_definitions_preview_saved' GROUP BY source ORDER BY source`).all()
   expect(results).toEqual([{ source: 'mcp', count: 1 }, { source: 'web', count: 1 }])
 })
 
@@ -294,7 +293,7 @@ it('enforces plan action permissions, user scope and the renewal version through
   const userId = await fixtureUser('renew-subject')
   const outsideId = await fixtureUser('renew-outside')
   const cookie = await login()
-  const planResponse = await adminApi(cookie, '/plan-definitions', { name: 'Renew fixture', nodeGroupIds: [], durationSeconds: 86_400 })
+  const planResponse = await adminApi(cookie, '/plan-definitions', { name: 'Renew fixture', durationSeconds: 86_400 })
   expect(planResponse.status).toBe(201)
   const { plan } = await planResponse.json<{ plan: { id: string } }>()
   const assignment = await adminApi(cookie, '/users/' + userId + '/plans', { planId: plan.id, durationMode: 'inherit' })

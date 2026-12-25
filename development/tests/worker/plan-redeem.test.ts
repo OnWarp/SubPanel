@@ -8,13 +8,12 @@ import { assignPlan, createDefinition, updateDefinition } from '../../../worker/
 import { normalizeCode } from '../../../shared/redemption-code'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
 import { tokenDigest } from '../../../worker/mcp/oauth'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
@@ -23,7 +22,6 @@ let bindings: Env
 let adminCookie: string
 let member: { id: string; cookie: string }
 let other: { id: string; cookie: string }
-let groupIds: string[]
 let nodeIds: string[]
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
@@ -59,8 +57,6 @@ beforeEach(async () => {
   await setupContractedAdmin()
   await run(schema)
   await installP5Schema(db)
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
     REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()
@@ -77,20 +73,14 @@ beforeEach(async () => {
   expect(source.status).toBe(201)
   const catalog = await readCatalog(env)
   nodeIds = catalog.nodes.map(node => node.id)
-  groupIds = []
-  for (const nodeId of nodeIds) {
-    const response = await admin('/catalog/groups', {
-      name: nodeId, sourceIds: [], includedNodeIds: [nodeId], excludedNodeIds: [], nodeOrder: [],
-    })
-    expect(response.status).toBe(201)
-    groupIds.push((await response.json<{ group: { id: string } }>()).group.id)
-  }
 })
 
-async function plan(durationSeconds: number | null = 30 * 86400, nodeGroupIds = [groupIds[0]]) {
-  return createDefinition(db, {
-    nodeGroupIds, name: 'Redeem plan', description: '', enabled: true, remark: null, durationSeconds,
+async function plan(durationSeconds: number | null = 30 * 86400, memberNodeIds = [nodeIds[0]]) {
+  const definition = await createDefinition(db, {
+    name: 'Redeem plan', description: '', enabled: true, remark: null, durationSeconds,
   }, actor)
+  await addPlanMembers(definition.id, memberNodeIds)
+  return definition
 }
 
 it('creates a new instance per successful redeem and replays the same idempotency key once', async () => {
@@ -186,14 +176,14 @@ it('keeps code lifetime, duration snapshot and issued instances independent', as
   expect(await counts(pending.id)).toMatchObject({ used: 0 })
 })
 
-it('keeps the selected groups fixed after definition edits', async () => {
-  const definition = await plan(60, groupIds.slice(0, 1))
+it('keeps the snapshot nodes fixed after member edits', async () => {
+  const definition = await plan(60, nodeIds.slice(0, 1))
   const code = await issue(definition.id)
   const granted = await redeem(code.code)
   const user = (await readPlanUser(db, member.id))!
   const resolver = new EntitlementResolver(db)
   expect((await resolver.resolve(user, granted.instance.id, Date.now())).nodes.map(node => node.id)).toEqual([nodeIds[0]])
-  await updateDefinition(db, definition.id, 1, { nodeGroupIds: groupIds }, actor)
+  await addPlanMembers(definition.id, nodeIds)
   expect((await resolver.resolve(user, null, Date.now())).nodes.map(node => node.id)).toEqual([nodeIds[0]])
   expect(await db.prepare('SELECT count(*) AS count FROM subscription_tokens WHERE scope=? AND user_id=?')
     .bind('aggregate', member.id).first<number>('count')).toBe(0)

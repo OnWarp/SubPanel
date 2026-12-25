@@ -1347,437 +1347,6 @@
     }
   },
   {
-    "id": "catalog_groups_create",
-    "title": "新建节点组",
-    "description": "新建节点组，可包含来源、包含、排除和排序。相同重试键和相同参数返回原结果，不同参数冲突",
-    "permission": "catalog.groups.create",
-    "risk": "write",
-    "retry": "idempotency_key",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string",
-          "format": "uuid",
-          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-        },
-        "name": {
-          "type": "string"
-        },
-        "sourceIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "includedNodeIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "excludedNodeIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "nodeOrder": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "rules": {
-          "type": "object",
-          "properties": {
-            "tags": {
-              "maxItems": 32,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              }
-            },
-            "protocols": {
-              "maxItems": 17,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "shadowsocks",
-                  "ss2022",
-                  "ssr",
-                  "vmess",
-                  "vless",
-                  "trojan",
-                  "hysteria",
-                  "hysteria2",
-                  "tuic",
-                  "wireguard",
-                  "anytls",
-                  "naive",
-                  "snell",
-                  "shadowtls",
-                  "http",
-                  "https",
-                  "socks5"
-                ]
-              }
-            },
-            "region": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "namePattern": {
-              "type": "string",
-              "maxLength": 128
-            }
-          }
-        }
-      },
-      "required": [
-        "key",
-        "name",
-        "sourceIds",
-        "includedNodeIds",
-        "excludedNodeIds",
-        "nodeOrder"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "catalog_groups_delete",
-    "title": "删除节点组",
-    "description": "删除未被套餐或模板引用的节点组。仍被引用时返回冲突，不进入审批",
-    "permission": "catalog.groups.delete",
-    "risk": "write",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "groupId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "groupId"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "catalog_groups_detail",
-    "title": "读取节点组",
-    "description": "读取节点组及其解析后的节点顺序",
-    "permission": "catalog.groups.read",
-    "risk": "read",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "groupId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "groupId"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "catalog_groups_plans_list",
-    "title": "读取节点组关联套餐",
-    "description": "读取引用该节点组的套餐",
-    "permission": "catalog.groups.plans",
-    "risk": "read",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "groupId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "groupId"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "catalog_groups_preview_create",
-    "title": "预览节点组",
-    "description": "预览节点组匹配、排序和客户端可输出数量。不保存目录",
-    "permission": "catalog.groups.preview",
-    "risk": "read",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "input": {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string"
-            },
-            "sourceIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "includedNodeIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "excludedNodeIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "nodeOrder": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "rules": {
-              "type": "object",
-              "properties": {
-                "tags": {
-                  "maxItems": 32,
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
-                  }
-                },
-                "protocols": {
-                  "maxItems": 17,
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "enum": [
-                      "shadowsocks",
-                      "ss2022",
-                      "ssr",
-                      "vmess",
-                      "vless",
-                      "trojan",
-                      "hysteria",
-                      "hysteria2",
-                      "tuic",
-                      "wireguard",
-                      "anytls",
-                      "naive",
-                      "snell",
-                      "shadowtls",
-                      "http",
-                      "https",
-                      "socks5"
-                    ]
-                  }
-                },
-                "region": {
-                  "type": "string",
-                  "maxLength": 64
-                },
-                "namePattern": {
-                  "type": "string",
-                  "maxLength": 128
-                }
-              }
-            }
-          },
-          "required": [
-            "name",
-            "sourceIds",
-            "includedNodeIds",
-            "excludedNodeIds",
-            "nodeOrder"
-          ],
-          "additionalProperties": false
-        },
-        "groupId": {
-          "type": "string"
-        },
-        "subscriptionId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "client": {
-          "type": "string",
-          "enum": [
-            "mihomo",
-            "singbox",
-            "surge",
-            "loon",
-            "quantumultx",
-            "v2rayn",
-            "nekobox",
-            "shadowrocket",
-            "generic"
-          ]
-        }
-      },
-      "required": [
-        "input",
-        "client"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
-    "id": "catalog_groups_update",
-    "title": "更新节点组",
-    "description": "更新节点组的来源、包含、排除和排序",
-    "permission": "catalog.groups.update",
-    "risk": "write",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "groupId": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "sourceIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "includedNodeIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "excludedNodeIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "nodeOrder": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "rules": {
-          "type": "object",
-          "properties": {
-            "tags": {
-              "maxItems": 32,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              }
-            },
-            "protocols": {
-              "maxItems": 17,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "shadowsocks",
-                  "ss2022",
-                  "ssr",
-                  "vmess",
-                  "vless",
-                  "trojan",
-                  "hysteria",
-                  "hysteria2",
-                  "tuic",
-                  "wireguard",
-                  "anytls",
-                  "naive",
-                  "snell",
-                  "shadowtls",
-                  "http",
-                  "https",
-                  "socks5"
-                ]
-              }
-            },
-            "region": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "namePattern": {
-              "type": "string",
-              "maxLength": 128
-            }
-          }
-        }
-      },
-      "required": [
-        "groupId",
-        "name",
-        "sourceIds",
-        "includedNodeIds",
-        "excludedNodeIds",
-        "nodeOrder"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": {}
-    }
-  },
-  {
     "id": "catalog_list",
     "title": "读取节点目录",
     "description": "读取来源摘要、节点安全投影和分组解析结果。响应不含凭据、订阅正文或远程地址",
@@ -6857,15 +6426,6 @@
             }
           ]
         },
-        "nodeGroupIds": {
-          "maxItems": 1000,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512
-          }
-        },
         "key": {
           "type": "string",
           "format": "uuid",
@@ -6875,7 +6435,6 @@
       "required": [
         "name",
         "durationSeconds",
-        "nodeGroupIds",
         "key"
       ],
       "additionalProperties": false
@@ -7021,45 +6580,6 @@
                 "disabled",
                 "archived"
               ]
-            },
-            "nodeGroupIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "nodeGroups": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "nodeCount": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "empty": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "enabled",
-                  "nodeCount",
-                  "empty"
-                ],
-                "additionalProperties": false
-              }
             }
           },
           "required": [
@@ -7081,9 +6601,7 @@
             "created_at",
             "updated_at",
             "note",
-            "status",
-            "nodeGroupIds",
-            "nodeGroups"
+            "status"
           ],
           "additionalProperties": false
         }
@@ -7167,7 +6685,7 @@
   {
     "id": "plan_definitions_detail",
     "title": "读取套餐定义",
-    "description": "按套餐 ID 读取定义、节点组和使用统计",
+    "description": "按套餐 ID 读取定义、节点数量和使用统计",
     "permission": "plan_definitions.detail",
     "risk": "read",
     "retry": "safe",
@@ -7325,45 +6843,6 @@
                 "disabled",
                 "archived"
               ]
-            },
-            "nodeGroupIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "nodeGroups": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "nodeCount": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "empty": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "enabled",
-                  "nodeCount",
-                  "empty"
-                ],
-                "additionalProperties": false
-              }
             }
           },
           "required": [
@@ -7385,9 +6864,7 @@
             "created_at",
             "updated_at",
             "note",
-            "status",
-            "nodeGroupIds",
-            "nodeGroups"
+            "status"
           ],
           "additionalProperties": false
         }
@@ -7567,45 +7044,6 @@
                 "disabled",
                 "archived"
               ]
-            },
-            "nodeGroupIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "nodeGroups": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "nodeCount": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "empty": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "enabled",
-                  "nodeCount",
-                  "empty"
-                ],
-                "additionalProperties": false
-              }
             }
           },
           "required": [
@@ -7627,9 +7065,7 @@
             "created_at",
             "updated_at",
             "note",
-            "status",
-            "nodeGroupIds",
-            "nodeGroups"
+            "status"
           ],
           "additionalProperties": false
         }
@@ -7643,7 +7079,7 @@
   {
     "id": "plan_definitions_list",
     "title": "列出套餐定义",
-    "description": "按状态、搜索词及分页参数读取套餐定义，包含节点组、使用统计及总数",
+    "description": "按状态、搜索词及分页参数读取套餐定义，包含节点数量、使用统计及总数",
     "permission": "plan_definitions.list",
     "risk": "read",
     "retry": "safe",
@@ -7821,45 +7257,6 @@
                   "disabled",
                   "archived"
                 ]
-              },
-              "nodeGroupIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "nodeGroups": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "enabled": {
-                      "type": "boolean"
-                    },
-                    "nodeCount": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
-                    "empty": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "name",
-                    "enabled",
-                    "nodeCount",
-                    "empty"
-                  ],
-                  "additionalProperties": false
-                }
               }
             },
             "required": [
@@ -7881,9 +7278,7 @@
               "created_at",
               "updated_at",
               "note",
-              "status",
-              "nodeGroupIds",
-              "nodeGroups"
+              "status"
             ],
             "additionalProperties": false
           }
@@ -7918,92 +7313,9 @@
     }
   },
   {
-    "id": "plan_definitions_preview",
-    "title": "预览套餐节点组",
-    "description": "根据节点组 ID 计算节点数量和空组，无配置变更",
-    "permission": "plan_definitions.read",
-    "risk": "read",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "nodeGroupIds": {
-          "maxItems": 1000,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512
-          }
-        }
-      },
-      "required": [
-        "nodeGroupIds"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "nodeCount": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "nodeGroups": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "enabled": {
-                "type": "boolean"
-              },
-              "nodeCount": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "empty": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "enabled",
-              "nodeCount",
-              "empty"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "emptyGroupIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "nodeCount",
-        "nodeGroups",
-        "emptyGroupIds"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
     "id": "plan_definitions_preview_saved",
-    "title": "预览已有套餐的节点组",
-    "description": "读取套餐关联的节点组、节点数量和空组，无配置变更",
+    "title": "预览已有套餐的节点",
+    "description": "读取套餐直含的启用节点数量与节点 ID，无配置变更",
     "permission": "plan_definitions.read",
     "risk": "read",
     "retry": "safe",
@@ -8029,40 +7341,7 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "nodeGroups": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "enabled": {
-                "type": "boolean"
-              },
-              "nodeCount": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "empty": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "enabled",
-              "nodeCount",
-              "empty"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "emptyGroupIds": {
+        "nodeIds": {
           "type": "array",
           "items": {
             "type": "string"
@@ -8071,8 +7350,7 @@
       },
       "required": [
         "nodeCount",
-        "nodeGroups",
-        "emptyGroupIds"
+        "nodeIds"
       ],
       "additionalProperties": false
     }
@@ -8122,15 +7400,6 @@
               "type": "null"
             }
           ]
-        },
-        "nodeGroupIds": {
-          "maxItems": 1000,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512
-          }
         },
         "version": {
           "type": "integer",
@@ -8288,45 +7557,6 @@
                 "disabled",
                 "archived"
               ]
-            },
-            "nodeGroupIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "nodeGroups": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "nodeCount": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "empty": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "enabled",
-                  "nodeCount",
-                  "empty"
-                ],
-                "additionalProperties": false
-              }
             }
           },
           "required": [
@@ -8348,9 +7578,7 @@
             "created_at",
             "updated_at",
             "note",
-            "status",
-            "nodeGroupIds",
-            "nodeGroups"
+            "status"
           ],
           "additionalProperties": false
         }
@@ -8649,87 +7877,6 @@
     }
   },
   {
-    "id": "plan_nodes_backfill",
-    "title": "回填套餐节点成员",
-    "description": "幂等回填：把每个套餐经旧分组可见的节点集固化为直含成员、来源绑定转为纳入规则、补齐地区标注，并逐套餐报告新旧节点集差异。已有成员与排除关系不覆盖，可重复执行",
-    "permission": "plan_definitions.nodes.backfill",
-    "risk": "write",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "plans": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "planId": {
-                "type": "string"
-              },
-              "planName": {
-                "type": "string"
-              },
-              "legacyNodeCount": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "memberNodeCount": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "missingNodeIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "extraNodeIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceRulesCreated": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": [
-              "planId",
-              "planName",
-              "legacyNodeCount",
-              "memberNodeCount",
-              "missingNodeIds",
-              "extraNodeIds",
-              "sourceRulesCreated"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "regionLabelsFilled": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        }
-      },
-      "required": [
-        "plans",
-        "regionLabelsFilled"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
     "id": "plan_nodes_candidates",
     "title": "筛选套餐候选节点",
     "description": "按地区标注、来源或名称筛选可加入套餐的节点，并标出每个节点当前与套餐的关系",
@@ -8883,7 +8030,7 @@
   {
     "id": "plan_nodes_list",
     "title": "读取套餐节点成员",
-    "description": "读取套餐直含节点成员、来源纳入规则、出站重命名与模式。mode 为 legacy-groups 表示尚未回填、仍走旧分组路径",
+    "description": "读取套餐直含节点成员、来源纳入规则与出站重命名",
     "permission": "plan_definitions.nodes.list",
     "risk": "read",
     "retry": "safe",
@@ -8911,13 +8058,6 @@
         },
         "planName": {
           "type": "string"
-        },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "members",
-            "legacy-groups"
-          ]
         },
         "members": {
           "type": "array",
@@ -9109,22 +8249,14 @@
               "type": "null"
             }
           ]
-        },
-        "legacyGroupIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
         "planId",
         "planName",
-        "mode",
         "members",
         "sourceRules",
-        "outboundRename",
-        "legacyGroupIds"
+        "outboundRename"
       ],
       "additionalProperties": false
     }
@@ -9185,13 +8317,6 @@
         "planName": {
           "type": "string"
         },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "members",
-            "legacy-groups"
-          ]
-        },
         "members": {
           "type": "array",
           "items": {
@@ -9382,22 +8507,14 @@
               "type": "null"
             }
           ]
-        },
-        "legacyGroupIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
         "planId",
         "planName",
-        "mode",
         "members",
         "sourceRules",
-        "outboundRename",
-        "legacyGroupIds"
+        "outboundRename"
       ],
       "additionalProperties": false
     }
@@ -9480,13 +8597,6 @@
         "planName": {
           "type": "string"
         },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "members",
-            "legacy-groups"
-          ]
-        },
         "members": {
           "type": "array",
           "items": {
@@ -9677,22 +8787,14 @@
               "type": "null"
             }
           ]
-        },
-        "legacyGroupIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
         "planId",
         "planName",
-        "mode",
         "members",
         "sourceRules",
-        "outboundRename",
-        "legacyGroupIds"
+        "outboundRename"
       ],
       "additionalProperties": false
     }
@@ -9769,13 +8871,6 @@
         "planName": {
           "type": "string"
         },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "members",
-            "legacy-groups"
-          ]
-        },
         "members": {
           "type": "array",
           "items": {
@@ -9966,22 +9061,14 @@
               "type": "null"
             }
           ]
-        },
-        "legacyGroupIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
         "planId",
         "planName",
-        "mode",
         "members",
         "sourceRules",
-        "outboundRename",
-        "legacyGroupIds"
+        "outboundRename"
       ],
       "additionalProperties": false
     }
@@ -10105,14 +9192,6 @@
               "type": "string",
               "const": "none"
             },
-            "groupIds": {
-              "maxItems": 100,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^grp_[1-9]\\d*$"
-              }
-            },
             "nodeIds": {
               "maxItems": 100,
               "type": "array",
@@ -10140,7 +9219,6 @@
             "duration",
             "quotaBytes",
             "resetPolicy",
-            "groupIds",
             "nodeIds",
             "limits"
           ],
@@ -10373,14 +9451,6 @@
               "type": "string",
               "const": "none"
             },
-            "groupIds": {
-              "maxItems": 100,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^grp_[1-9]\\d*$"
-              }
-            },
             "nodeIds": {
               "maxItems": 100,
               "type": "array",
@@ -10408,7 +9478,6 @@
             "duration",
             "quotaBytes",
             "resetPolicy",
-            "groupIds",
             "nodeIds",
             "limits"
           ],
@@ -19130,14 +18199,6 @@
               "type": "string",
               "const": "none"
             },
-            "groupIds": {
-              "maxItems": 100,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^grp_[1-9]\\d*$"
-              }
-            },
             "nodeIds": {
               "maxItems": 100,
               "type": "array",
@@ -19165,7 +18226,6 @@
             "duration",
             "quotaBytes",
             "resetPolicy",
-            "groupIds",
             "nodeIds",
             "limits"
           ],

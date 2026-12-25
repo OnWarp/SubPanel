@@ -82,33 +82,48 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByText('暂无公告')).toBeVisible()
     })
 
-    test('group opens an L node picker within the L draft', async ({ page }) => {
-      let created = false
+    test('plan nodes opens an L picker and saves the included node', async ({ page }) => {
+      let saved = false
+      const candidate = {
+        nodeId: 'node-1', displayName: '测试节点', originalName: null, protocol: 'ss',
+        regionLabel: null, sourceIds: [], enabled: true, relation: null, origin: null,
+      }
+      const result = () => ({
+        planId: 'plan', planName: '测试套餐',
+        members: saved ? [{ ...candidate, relation: 'included', origin: 'manual' }] : [],
+        sourceRules: [], outboundRename: null,
+      })
       await mock(page, {
-        '/api/admin/catalog': { nodes: [], groups: [], sources: [] },
-        '/api/admin/subscriptions': { subscriptions: [] },
-        '/api/admin/catalog/groups/preview': { matched: 0, disabled: 0, incompatible: 0, outputNodes: 0, affectedSubscriptions: 0, nodes: [] },
-        '/api/admin/catalog/groups': async (route: Route) => {
-          expect(route.request().postDataJSON()).toMatchObject({ name: '测试分组' })
-          created = true
-          await route.fulfill({ json: {} })
+        '/api/admin/catalog': { schemaVersion: 2, revision: 1, updatedAt: '2026-01-01T00:00:00Z', sources: [], nodes: [] },
+        '/api/admin/plan-definitions/plan': { plan: {
+          id: 'plan', name: '测试套餐', description: '', remark: null, note: '',
+          duration_seconds: null, enabled: true, archived_at: null, version: 1, status: 'enabled',
+          nodeCount: saved ? 1 : 0, userCount: 0, instanceCount: 0,
+          created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+        } },
+        '/api/admin/plan-definitions/plan/nodes': async (route: Route) => {
+          if (route.request().method() === 'PUT') {
+            expect(route.request().postDataJSON()).toEqual({ includedNodeIds: ['node-1'], excludedNodeIds: [], clearedNodeIds: [] })
+            saved = true
+          }
+          await route.fulfill({ json: result() })
+        },
+        '/api/admin/plan-definitions/plan/node-candidates': async (route: Route) => {
+          await route.fulfill({ json: { candidates: [{ ...candidate, relation: saved ? 'included' : null }] } })
         },
       })
-      await page.goto('/catalog/groups')
-      const trigger = page.getByRole('button', { name: '添加分组', exact: true })
+      await page.goto('/plans/plan?tab=nodes')
+      const trigger = page.getByRole('button', { name: '选节点', exact: true })
       await trigger.click()
-      const editor = page.getByRole('dialog', { name: '添加分组' })
-      await verify(editor, 'l', width)
-      await editor.getByLabel('分组名称').fill('测试分组')
-      await editor.getByRole('button', { name: '选择关联节点' }).click()
-      const picker = page.getByRole('dialog', { name: '选择关联节点' })
-      await verify(picker, 'l', width, 'group-nodes')
+      const picker = page.getByRole('dialog', { name: '选节点' })
+      await verify(picker, 'l', width, 'plan-nodes')
       await expect(page.locator('dialog:modal')).toHaveCount(1)
-      await picker.getByRole('button', { name: '完成' }).click()
-      await expect(editor.getByLabel('分组名称')).toHaveValue('测试分组')
-      await editor.getByRole('button', { name: '保存分组' }).click()
-      await expect(editor).toBeHidden()
-      expect(created).toBe(true)
+      await picker.getByRole('checkbox', { name: '包含节点 测试节点' }).check()
+      await expect(picker.getByRole('status').filter({ hasText: '已包含 1 个' })).toBeVisible()
+      await picker.getByRole('button', { name: '保存节点', exact: true }).click()
+      await expect(picker).toBeHidden()
+      expect(saved).toBe(true)
+      await expect(page.getByText('包含节点（1）')).toBeVisible()
       await expect(trigger).toBeFocused()
     })
 
@@ -434,27 +449,21 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByRole('button', { name: '重开工单' })).toBeVisible()
     })
 
-    test('plan editor submits node groups and duration from L', async ({ page }) => {
+    test('plan editor submits name and duration from L; nodes are picked on the detail page', async ({ page }) => {
       const name = '测试套餐'
-      const group = { id: 'group', name: '测试分组', nodeCount: 1, enabled: true, empty: false }
       let created = false
       await mock(page, {
-        '/api/admin/catalog': { sources: [], nodes: [], groups: [group] },
-        '/api/admin/plan-definitions/preview': async (route: Route) => {
-          expect(route.request().postDataJSON()).toEqual({ nodeGroupIds: [group.id] })
-          await route.fulfill({ json: { nodeCount: 1, nodeGroups: [group], emptyGroupIds: [] } })
-        },
         '/api/admin/plan-definitions': async (route: Route) => {
           if (route.request().method() === 'POST') {
             expect(route.request().postDataJSON()).toEqual({
-              name, description: '', nodeGroupIds: [group.id], durationSeconds: 7 * 86_400, remark: null, enabled: true,
+              name, description: '', durationSeconds: 7 * 86_400, remark: null, enabled: true,
             })
             created = true
             return route.fulfill({ status: 201, json: {} })
           }
           await route.fulfill({ json: { plans: created ? [{
-            id: 'plan', name, nodeGroups: [group], duration_seconds: 7 * 86_400, userCount: 0, status: 'enabled',
-          }] : [] } })
+            id: 'plan', name, nodeCount: 0, duration_seconds: 7 * 86_400, userCount: 0, instanceCount: 0, status: 'enabled', version: 1,
+          }] : [], total: created ? 1 : 0, limit: 50, offset: 0 } })
         },
       })
       await page.goto('/delivery/templates')
@@ -462,19 +471,18 @@ for (const width of [1440, 1024, 390]) {
       await page.getByRole('button', { name: '新建套餐' }).click()
       const dialog = page.getByRole('dialog', { name: '新建套餐' })
       await verify(dialog, 'l', width)
-      await dialog.getByLabel('套餐名称').fill(name)
-      await dialog.getByLabel('默认时长').click()
-      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
       const save = dialog.getByRole('button', { name: '保存套餐' })
       await save.click()
-      await expect(dialog.getByText('请至少选择一个节点组')).toBeVisible()
+      await expect(dialog.getByText('请填写套餐名称')).toBeVisible()
       expect(created).toBe(false)
-      await dialog.getByRole('checkbox', { name: '节点组 测试分组' }).check()
-      await expect(dialog.getByRole('status')).toHaveText('已选 1 个节点组 · 去重后 1 个节点')
+      await dialog.getByLabel('套餐名称').fill(name)
+      await expect(dialog.getByText('创建后在套餐详情的「节点」页选节点')).toBeVisible()
+      await dialog.getByLabel('默认时长').click()
+      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
       await save.click()
       await expect(dialog).toBeHidden()
       const row = page.getByRole('row').filter({ hasText: name })
-      await expect(row.locator('td[data-label="节点组"]')).toHaveText(group.name)
+      await expect(row.locator('td[data-label="节点"]')).toHaveText('0 个')
       await expect(row.locator('td[data-label="用户数"]')).toHaveText('0')
       await expect(row.locator('td[data-label="默认时长"]')).toHaveText('7 天')
     })

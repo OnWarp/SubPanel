@@ -8,7 +8,6 @@ import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { Section } from '../../ui/Section'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 import {
@@ -40,11 +39,9 @@ type SourceRule = {
 type PlanNodesResult = {
   planId: string
   planName: string
-  mode: 'members' | 'legacy-groups'
   members: PlanNodeSummary[]
   sourceRules: SourceRule[]
   outboundRename: RenameRule | null
-  legacyGroupIds: string[]
 }
 
 const originLabels = { manual: '手动', backfill: '迁移', auto: '自动纳入' } as const
@@ -137,21 +134,6 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
     }
   }
 
-  const backfill = async () => {
-    if (busy) return
-    setBusy('backfill')
-    try {
-      await api('/api/admin/plan-nodes/backfill', { method: 'POST', body: jsonBody({}) })
-      await load()
-      toast.notify('已把现有节点同步到套餐')
-      onChanged?.()
-    } catch (cause) {
-      toast.notifyError(errorText(cause, '同步现有节点失败'))
-    } finally {
-      setBusy('')
-    }
-  }
-
   const rules = rulesDraft ?? data?.sourceRules ?? []
   const rulesDirty = rulesDraft !== null
     && JSON.stringify(rulesDraft) !== JSON.stringify(data?.sourceRules ?? [])
@@ -210,17 +192,6 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
 
   return (
     <div className="form-stack plan-nodes-panel">
-      {data.mode === 'legacy-groups' ? (
-        <div className="form-stack">
-          <StatusMessage tone="warning">这个套餐还没有直含节点，当前仍按旧配置分发</StatusMessage>
-          <div className="dialog-inline-actions">
-            <Button variant="secondary" type="button" disabled={busy !== ''} onClick={() => void backfill()}>
-              {busy === 'backfill' ? '同步中' : '同步现有节点到套餐'}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
       <Section
         title={`包含节点（${included.length}）`}
         actions={<Button variant="primary" type="button" onClick={() => setPicking(true)}>选节点</Button>}

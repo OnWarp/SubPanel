@@ -57,8 +57,9 @@ export type BindingRow = Binding & Template & {
 
 async function definitionBinding(db: D1Database, definition: PlanDefinitionRow): Promise<Template> {
   const metadata = planMetadata(definition.remark)
-  const groups = await db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
-    .bind(definition.id).all<{ group_id: string }>()
+  const members = await db.prepare(`SELECT node_id FROM plan_node_members
+    WHERE plan_id=? AND relation='included' ORDER BY position, node_id`)
+    .bind(definition.id).all<{ node_id: string }>()
   return {
     template_status: definitionStatus(definition), template_revision: definition.version,
     owner_user_id: definition.owner_user_id, version_id: definition.id, schema_version: 1,
@@ -66,7 +67,10 @@ async function definitionBinding(db: D1Database, definition: PlanDefinitionRow):
       duration: metadata.template_duration ??
         { unit: 'day', value: Math.min(36500, Math.max(1, Math.ceil((definition.duration_seconds ?? 0) / 86400))) },
       quotaBytes: metadata.old_quota_bytes ?? null, resetPolicy: 'none',
-      groupIds: groups.results.map(group => group.group_id), nodeIds: metadata.direct_node_ids ?? [],
+      nodeIds: [...new Set([
+        ...members.results.map(member => member.node_id),
+        ...(Array.isArray(metadata.direct_node_ids) ? metadata.direct_node_ids : []),
+      ])],
       limits: { speedLimitMbps: definition.source_type === 'template' ? metadata.old_speed_limit_mbps ?? 0 : 0 },
     }),
   }

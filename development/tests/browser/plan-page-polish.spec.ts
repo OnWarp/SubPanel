@@ -30,15 +30,9 @@ async function openSeededPlans(page: Page) {
   await loginAdmin(page)
   const seed = `搜索布局检查 ${Date.now()}`
   const headers = { origin: new URL(page.url()).origin }
-  const groupResponse = await page.request.post('/api/admin/catalog/groups', {
-    headers,
-    data: { name: `${seed} 节点组`, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] },
-  })
-  expect(groupResponse.ok(), await groupResponse.text()).toBe(true)
-  const { group } = await groupResponse.json()
   const planResponse = await page.request.post('/api/admin/plan-definitions', {
     headers,
-    data: { name: `${seed} 套餐`, nodeGroupIds: [group.id], durationSeconds: 30 * 86400 },
+    data: { name: `${seed} 套餐`, durationSeconds: 30 * 86400 },
   })
   expect(planResponse.ok(), await planResponse.text()).toBe(true)
   await page.goto('/plans')

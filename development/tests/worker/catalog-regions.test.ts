@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { classifyCatalogName } from '../../../worker/catalog/regions.js'
-import { resolveGroupCandidates } from '../../../worker/catalog/groups.js'
 
 describe('source-scoped region matching', () => {
   it.each([
@@ -15,22 +14,4 @@ describe('source-scoped region matching', () => {
     expect(classifyCatalogName(name)).toBe(region)
   })
 
-  it('updates membership with the current name and skips unrelated or disabled sources', () => {
-    const node = { id: 'node_1', protocol: 'ss' as const, displayName: 'SG 01', sourceIds: ['src_22' as const], retained: false }
-    const group = {
-      sourceIds: [], includedNodeIds: [], excludedNodeIds: [],
-      rules: { sourceRegions: [{ sourceId: 'src_22' as const, regions: ['sg' as const] }] },
-    }
-    const snapshot = { sources: [{ id: 'src_22' as const, enabled: true }], nodes: [node] }
-    expect(resolveGroupCandidates(snapshot, group)).toEqual([node])
-    node.displayName = 'Tokyo 01'
-    expect(resolveGroupCandidates(snapshot, group)).toEqual([])
-    node.displayName = 'SG 套餐：'
-    expect(resolveGroupCandidates(snapshot, group)).toEqual([])
-    node.displayName = 'Singapore 02'
-    snapshot.sources[0].enabled = false
-    expect(resolveGroupCandidates(snapshot, group)).toEqual([])
-    snapshot.sources[0].enabled = true
-    expect(resolveGroupCandidates({ ...snapshot, nodes: [{ ...node, sourceIds: ['src_99'] }] }, group)).toEqual([])
-  })
 })

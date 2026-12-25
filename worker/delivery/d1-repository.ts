@@ -9,14 +9,8 @@ import {
   upsertSettingStatement,
 } from '../db/module-switch.js'
 import { decodeSettingJson } from '../db/settings-repository.js'
-import { convertDelivery, type SubscriptionGroupRow, type SubscriptionRow } from '../migration/delivery.js'
+import { convertDelivery, type SubscriptionRow } from '../migration/delivery.js'
 import { deliverySnapshotSchema, emptyDeliverySnapshot, type DeliverySnapshot } from './schema.js'
-
-type SubscriptionGroupSql = {
-  subscription_id: string
-  group_id: string
-  position: number
-}
 
 const DELIVERY_META_KEYS = [
   DELIVERY_SETTING_KEYS.schemaVersion,
@@ -74,10 +68,6 @@ export function resolveSubscriptionOrder<T extends { id: string }>(rows: T[], st
   return resolved.map((id) => byId.get(id)!)
 }
 
-function idsByPosition(rows: { position: number, id: string }[]): string[] {
-  return [...rows].sort((left, right) => left.position - right.position).map((row) => row.id)
-}
-
 export async function clearDeliveryStorage(db: AppDatabase): Promise<void> {
   await batch(db, [
     db.prepare('DELETE FROM delivery_subscriptions'),
@@ -88,14 +78,13 @@ export async function clearDeliveryStorage(db: AppDatabase): Promise<void> {
 export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnapshot> {
   try {
     const placeholders = DELIVERY_META_KEYS.map(() => '?').join(', ')
-    const [subscriptions, groups, metadata, nodes] = await batch(db, [
+    const [subscriptions, metadata, nodes] = await batch(db, [
       db.prepare(`SELECT s.*, CASE WHEN origin.redeemed=1 THEN 'redemption'
         ELSE coalesce(sc.source_type, 'legacy') END AS source_type,
         origin.version_id AS entitlement_version_id, origin.version_no AS entitlement_version_no,
         origin.template_name AS entitlement_template_name
         FROM delivery_subscriptions s LEFT JOIN subscription_creation sc ON sc.subscription_id = s.id
         LEFT JOIN delivery_template_provenance origin ON origin.subscription_id = s.id`),
-      db.prepare('SELECT subscription_id, group_id, position FROM delivery_group_order ORDER BY subscription_id, position'),
       db.prepare(`SELECT key, value FROM system_settings WHERE key IN (${placeholders})`).bind(...DELIVERY_META_KEYS),
       db.prepare('SELECT subscription_id, node_id FROM subscription_nodes ORDER BY subscription_id, position'),
     ])
@@ -111,7 +100,6 @@ export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnaps
       ids.push(node_id)
       directIds.set(subscription_id, ids)
     }
-    const groupRows = groups.results as SubscriptionGroupSql[]
     const metadataRows = metadata.results as { key: string; value: string }[]
     const storedOrderRaw = metadataRows.find(row => row.key === DELIVERY_SETTING_KEYS.entityOrder)?.value ?? null
     const settings = new Map(metadataRows
@@ -140,15 +128,10 @@ export async function readDeliveryFromD1(db: AppDatabase): Promise<DeliverySnaps
         id: row.id,
         userId: row.user_id,
         name: row.name,
-        groupIds: idsByPosition(
-          groupRows
-            .filter((group) => group.subscription_id === row.id)
-            .map((group) => ({ position: group.position, id: group.group_id })),
-        ),
         tokenHash: row.token_hash,
         tokenPrefix: row.token_prefix,
         encryptedToken: row.encrypted_token === '{}' ? null : parseJson(row.encrypted_token),
-        ...(directIds.has(row.id) ? { nodeIds: directIds.get(row.id) } : {}),
+        nodeIds: directIds.get(row.id) ?? [],
         ...(row.entitlement_version_id ? {
           sourceType: row.source_type === 'redemption' ? 'redemption' : 'template',
           templateVersionId: row.entitlement_version_id,
@@ -226,12 +209,6 @@ function subscriptionInsert(
   ).bind(row.id, ...values)
 }
 
-function groupInsert(db: AppDatabase, row: SubscriptionGroupRow): D1PreparedStatement {
-  return db.prepare(
-    `INSERT INTO delivery_group_order (subscription_id, group_id, position) VALUES (?, ?, ?)`,
-  ).bind(row.subscription_id, row.group_id, row.position)
-}
-
 export type DeliveryCreationRequest = { id: string; keyHash: string; fingerprint: string }
 export type DeliveryNodePolicyWrite = { id: string; nodeIds?: string[]; templateVersionId?: string }
 
@@ -260,8 +237,22 @@ export async function persistDeliverySnapshot(
       snapshot.subscriptions.filter((row) => row.sourceType === 'manual').map(({ id }) => id),
     )),
     db.prepare('DELETE FROM subscription_creation WHERE subscription_id IS NULL AND request_key_hash IS NULL'),
-    db.prepare('DELETE FROM delivery_group_order WHERE subscription_id IN (SELECT value FROM json_each(?))').bind(idJson),
-    ...converted.rows.groupAssignments.map((row) => groupInsert(db, row)),
+    // Direct node selections ride on the snapshot; subscriptions that do
+    // not carry nodeIds keep their stored selection (template policy).
+    ...snapshot.subscriptions.filter(subscription => subscription.nodeIds !== undefined).flatMap(subscription => {
+      const nodes = JSON.stringify(subscription.nodeIds)
+      return [
+        db.prepare('DELETE FROM subscription_nodes WHERE subscription_id = ? AND node_id NOT IN (SELECT value FROM json_each(?))')
+          .bind(subscription.id, nodes),
+        db.prepare(`UPDATE subscription_nodes SET position = selected.key FROM json_each(?) AS selected
+          WHERE subscription_id = ? AND node_id = selected.value AND position <> selected.key`)
+          .bind(nodes, subscription.id),
+        db.prepare(`INSERT INTO subscription_nodes (subscription_id, node_id, position)
+          SELECT ?, selected.value, selected.key FROM json_each(?) AS selected WHERE NOT EXISTS (
+            SELECT 1 FROM subscription_nodes WHERE subscription_id = ? AND node_id = selected.value
+          )`).bind(subscription.id, nodes, subscription.id),
+      ]
+    }),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.schemaVersion, snapshot.schemaVersion, snapshot.updatedAt),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.revision, snapshot.revision, snapshot.updatedAt),
     upsertSettingStatement(db, DELIVERY_SETTING_KEYS.updatedAt, snapshot.updatedAt, snapshot.updatedAt),
@@ -312,7 +303,7 @@ export async function persistDeliverySnapshot(
       throw apiError(422, 'SUBSCRIPTION_NODE_UNAVAILABLE', '请选择当前可用的节点')
     }
     if (policy && error instanceof Error && error.message.includes('FOREIGN KEY constraint failed')) {
-      throw apiError(409, 'SUBSCRIPTION_REFERENCE_CHANGED', '节点或分组已变更，请刷新后重试')
+      throw apiError(409, 'SUBSCRIPTION_REFERENCE_CHANGED', '节点已变更，请刷新后重试')
     }
     throw error
   }

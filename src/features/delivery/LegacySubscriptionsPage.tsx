@@ -26,8 +26,9 @@ import { SubscriptionImports } from './SubscriptionImports'
 const EMPTY_SUBSCRIPTIONS: AdminSubscription[] = []
 
 
-function groupSummary(groupIds: string[]): string {
-  return groupIds.length ? `${groupIds.length} 个分组` : '未选择分组'
+function nodeSummary(subscription: AdminSubscription): string {
+  const count = subscription.authorizedNodeCount ?? subscription.directNodeCount ?? subscription.nodeIds?.length ?? 0
+  return count ? `${count} 个节点` : '暂无节点'
 }
 
 export function LegacySubscriptionsPage() {
@@ -247,7 +248,7 @@ export function LegacySubscriptionsPage() {
 
           <section className="user-subscription-overview" aria-label="订阅计划">
             <h2>订阅计划</h2>
-            <p className="del-status-group">{groupSummary(selected.groupIds)}</p>
+            <p className="del-status-group">{nodeSummary(selected)}</p>
             <dl className="exp-status-meta">
               <div><dt>订阅计划</dt><dd>{selected.planName ?? '未分配计划'}</dd></div>
                 <div><dt>流量额度</dt><dd>{selected.trafficGb ? `${selected.trafficGb} GB` : '不限'} · 配额定义／未强制执行</dd></div>

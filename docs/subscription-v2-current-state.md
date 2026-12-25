@@ -1,5 +1,7 @@
 # SubPanel 订阅 V2 · P0 仓库现状
 
+> 历史审计（2026-11-22，基底 `9f1aaa1`）。其中节点组相关现状已被节点模型重构阶段 C 取代：分组页面/API/动作已删除，套餐直接包含节点（`plan_node_members` / `plan_source_rules`），迁移 0078 删除全部分组表。现行映射见 `docs/feature-map.md` §7。下文保留审计原文作历史记录。
+
 审计于 2026-11-22 13:21 UTC 开始。远端默认分支为 `main`，通过 `git ls-remote --symref origin HEAD` 确认远端与审计分支 `task/sub-v2-audit` 的基底均为 `9f1aaa1b9c0dd95bca7cea9ab78c29ebeeb79fef`（CORE-D 合并提交）。Git 身份为 Muse / muse@outtw.com。证据来自此提交的源码、SQL、测试、历史交付报告和仓库内截图。生产实际 D1 结构、数据、域名设置和 Cloudflare 控制台配置未查询。
 
 ## 1. 十项现状核查

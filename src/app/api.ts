@@ -54,7 +54,7 @@ export type AdminUserSubscription = {
   revision: number
   startsAt: number | null
   expiresAt: number | null
-  groupIds: string[]
+  nodeIds?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -144,26 +144,12 @@ export type CatalogNode = {
   updatedAt: string
 }
 
-export type CatalogGroup = {
-  id: string
-  name: string
-  sourceIds: string[]
-  includedNodeIds: string[]
-  excludedNodeIds: string[]
-  nodeOrder: string[]
-  resolvedNodeIds?: string[]
-  rules?: { tags?: string[]; protocols?: string[]; region?: string; namePattern?: string }
-  createdAt: string
-  updatedAt: string
-}
-
 export type CatalogResponse = {
   schemaVersion: 2
   revision: number
   updatedAt: string
   sources: CatalogSource[]
   nodes: CatalogNode[]
-  groups: CatalogGroup[]
 }
 
 export type SubscriptionDiagnostic = {
@@ -182,7 +168,7 @@ export type SubscriptionDiagnostic = {
   available: boolean
 }
 
-export type SubscriptionLifecycleStatus = 'pending' | 'active' | 'disabled' | 'expired' | 'revoked' | 'owner_unavailable' | 'no_plan' | 'no_groups' | 'no_nodes' | 'incompatible'
+export type SubscriptionLifecycleStatus = 'pending' | 'active' | 'disabled' | 'expired' | 'revoked' | 'owner_unavailable' | 'no_plan' | 'no_nodes' | 'incompatible'
 
 export type SubscriptionFormat = {
   platform: string
@@ -228,7 +214,6 @@ export type AdminSubscription = {
   id: string
   userId: string | null
   name: string
-  groupIds: string[]
   tokenPrefix: string
   enabled: boolean
   defaultClient: string

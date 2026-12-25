@@ -13,7 +13,7 @@ const expired: PlanSummary = {
 }
 const plan: PlanListItem = {
   instanceId: 'test-plan', planId: 'test', name: '测试套餐', status: 'active', bucket: 'active',
-  startsAt: Date.UTC(2025, 0, 1), expiresAt: active.validUntil, createdAt: '2025-01-01T00:00:00Z', nodeGroupCount: 2,
+  startsAt: Date.UTC(2025, 0, 1), expiresAt: active.validUntil, createdAt: '2025-01-01T00:00:00Z', nodeCount: 2,
 }
 const avatarUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 

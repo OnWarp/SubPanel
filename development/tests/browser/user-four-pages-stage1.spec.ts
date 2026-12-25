@@ -14,9 +14,8 @@ test('aligns five local account fixtures with the actual subscription output', a
   test.setTimeout(120_000)
   const origin = new URL(baseURL!).origin
   expect(new URL(origin).hostname).toBe('127.0.0.1')
-  // Plans validate node groups against the D1 `groups` table, so catalog writes must land in D1.
-  // Same seven flags as development/test-e2e.mjs; without them the catalog stays KV-backed and
-  // plan creation fails with GROUP_NOT_FOUND.
+  // Catalog writes must land in D1 so plan members resolve against the same nodes.
+  // Same seven flags as development/test-e2e.mjs.
   execFileSync(process.execPath, ['./node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', 'subpanel-d1',
     '--local', '--command',
     `INSERT INTO system_settings (key,value,updated_at) VALUES ('accounts_d1_ready','true','1970-01-01T00:00:00.000Z'),('catalog_d1_ready','true','1970-01-01T00:00:00.000Z'),('apps_d1_ready','true','1970-01-01T00:00:00.000Z'),('delivery_d1_ready','true','1970-01-01T00:00:00.000Z'),('shares_d1_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_public_ready','true','1970-01-01T00:00:00.000Z') ON CONFLICT (key) DO NOTHING`],
@@ -52,24 +51,26 @@ test('aligns five local account fixtures with the actual subscription output', a
   const member = await account('member')
   const pending = await account('pending')
   const empty = await account('empty')
-  const groups: string[] = []
+  const nodeIds: string[] = []
   for (const name of ['N1', 'N2', 'N3']) {
-    const { source } = await json(await admin('/api/admin/catalog/sources', {
+    await json(await admin('/api/admin/catalog/sources', {
       name: `${name}-${suffix}`, type: 'manual',
       content: `ss://${btoa('aes-128-gcm:fixture')}@${name.toLowerCase()}-${suffix}.example.test:8388#${name}`,
     }), 201)
-    const { group } = await json(await admin('/api/admin/catalog/groups', {
-      name: `${name}-${suffix}`, sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-    }), 201)
-    groups.push(group.id)
+    const { nodes } = await json(await admin('/api/admin/catalog', {}, 'GET'), 200)
+    nodeIds.push(nodes.find((node: { displayName: string }) => node.displayName === name).id)
   }
-  const plan = async (name: string, nodeGroupIds: string[]) => (await json(await admin('/api/admin/plan-definitions', {
-    name: `${name}-${suffix}`, nodeGroupIds, durationSeconds: 30 * 86400,
-  }), 201)).plan.id as string
-  const planA = await plan('A', groups.slice(0, 2))
-  const planB = await plan('B', groups.slice(1))
-  const oldPlan = await plan('Legacy', groups.slice(0, 1))
-  const pendingPlan = await plan('Pending', groups.slice(2))
+  const plan = async (name: string, memberNodeIds: string[]) => {
+    const planId = (await json(await admin('/api/admin/plan-definitions', {
+      name: `${name}-${suffix}`, durationSeconds: 30 * 86400,
+    }), 201)).plan.id as string
+    await json(await admin(`/api/admin/plan-definitions/${planId}/nodes`, { includedNodeIds: memberNodeIds }, 'PUT'), 200)
+    return planId
+  }
+  const planA = await plan('A', nodeIds.slice(0, 2))
+  const planB = await plan('B', nodeIds.slice(1))
+  const oldPlan = await plan('Legacy', nodeIds.slice(0, 1))
+  const pendingPlan = await plan('Pending', nodeIds.slice(2))
   const startsAt = Date.now() - 60_000
   const grant = async (id: string, planId: string) => (await json(await admin(`/api/admin/users/${id}/plans`, {
     planId, durationMode: 'custom', startsAt, expiresAt: Date.now() + 86_400_000,
@@ -81,7 +82,7 @@ test('aligns five local account fixtures with the actual subscription output', a
   const oldRaw = randomUUID().replaceAll('-', '').slice(0, 16) // /sub/ only accepts 16-char alnum legacy aliases (tokenPattern)
   const digest = createHash('sha256').update(oldRaw).digest('base64url')
   const snapshot = randomUUID()
-  const config = JSON.stringify({ name: 'Fixture A', groupIds: groups.slice(0, 2), nodeIds: [], duration: null,
+  const config = JSON.stringify({ name: 'Fixture A', nodeIds: nodeIds.slice(0, 2), duration: null,
     quotaKind: 'unknown', quotaBytes: null, templateId: null, templateVersionId: null })
   const stamp = quote(new Date().toISOString())
   // These fixture-only rows reproduce historical routing and an immutable shared snapshot.

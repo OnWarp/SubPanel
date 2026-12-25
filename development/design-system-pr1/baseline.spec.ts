@@ -20,7 +20,7 @@ const plan: PlanDetail = {
   description: '每月个人使用套餐', status: 'active', bucket: 'active',
   startsAt, expiresAt, createdAt: new Date(startsAt).toISOString(), updatedAt: now,
   remainingSeconds: (expiresAt - Date.parse(now)) / 1000, source: 'admin',
-  nodeGroupCount: 1, nodeGroups: [{ id: 'baseline-group', name: '常用节点', enabled: true }],
+  nodeCount: 1,
   activationStatus: 'activated', activatedAt: startsAt,
 }
 

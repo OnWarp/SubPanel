@@ -10,7 +10,6 @@ const suffix = randomUUID().slice(0, 8)
 const username = `phase6-member-${suffix}`
 const userEmail = `${username}@example.com`
 const sourceName = `Phase 6 source ${suffix}`
-const groupName = `阶段六节点组 ${suffix}`
 const planName = `阶段六套餐 ${suffix}`
 
 function escapeRegExp(value: string) {
@@ -83,17 +82,16 @@ test.describe.serial('Phase 6 user plans', () => {
       data: { username: 'admin', password: adminPassword },
     })).ok()).toBe(true)
 
-    const source = await adminApi(page, '/catalog/sources', {
+    await adminApi(page, '/catalog/sources', {
       name: sourceName, type: 'manual',
       content: `ss://${btoa('aes-128-gcm:fixture')}@p6.example.com:8388#P6Node`,
-    }) as { source: { id: string } }
-    const groups = await adminApi(page, '/catalog/groups', {
-      name: groupName, sourceIds: [source.source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-    }) as { group: { id: string } }
+    })
+    const { nodes } = await adminApi(page, '/catalog', undefined, 'GET') as { nodes: Array<{ id: string }> }
     const { plan } = await adminApi(page, '/plans', {
-      name: planName, description: '阶段六个人中心套餐', nodeGroupIds: [groups.group.id],
+      name: planName, description: '阶段六个人中心套餐',
       durationSeconds: 30 * 86400, enabled: true, remark: null,
     }) as { plan: { id: string } }
+    await adminApi(page, `/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodes[0].id] }, 'PUT')
     const generated = await adminApi(page, '/redeem-codes', {
       planId: plan.id, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
     }) as { codes: Array<{ code: string }> }

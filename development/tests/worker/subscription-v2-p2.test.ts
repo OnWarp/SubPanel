@@ -11,7 +11,6 @@ const config = {
   quotaBytes: 15 * GIB,
   resetPolicy: 'none',
   limits: { speedLimitMbps: 0 },
-  groupIds: [] as string[],
   nodeIds: [] as string[],
 }
 
@@ -34,19 +33,15 @@ async function setup() {
   expect(source.status).toBe(201)
   const snapshot = await readCatalog(env)
   const nodes = ['Alpha', 'Beta', 'Gamma'].map((name) => snapshot.nodes.find((node) => node.displayName === name)!)
-  const groupInput = (includedNodeIds: string[]) => ({ name: 'Dynamic group', sourceIds: [], includedNodeIds, excludedNodeIds: [], nodeOrder: includedNodeIds })
-  const group = await mutate(`${CATALOG}/groups`, groupInput([nodes[0].id]))
-  expect(group.status).toBe(201)
-  const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
-  return { get, mutate, userId: user.id, cookie, groupId, groupInput, nodes }
+  return { get, mutate, userId: user.id, cookie, nodes }
 }
 
 type Template = { id: string; description: string; allowRedemption: boolean; revision: number; subscriptionCount: number; currentVersion: { id: string; number: number; config: typeof config } }
 const templateData = (response: Response) => response.json<{ template: Template }>().then((value) => value.template)
 it('updates plan template revisions and supports archive and copy', async () => {
-  const { get, mutate, cookie, groupId } = await setup()
+  const { get, mutate, cookie, nodes } = await setup()
   expect((await get(ROOT, cookie)).status).toBe(403)
-  const created = await mutate(ROOT, { name: 'Standard', description: 'Initial', allowRedemption: true, config: { ...config, groupIds: [groupId] } })
+  const created = await mutate(ROOT, { name: 'Standard', description: 'Initial', allowRedemption: true, config: { ...config, nodeIds: [nodes[0].id] } })
   expect(created.status).toBe(201)
   const template = await templateData(created)
   const path = `${ROOT}/${template.id}`
@@ -59,7 +54,7 @@ it('updates plan template revisions and supports archive and copy', async () => 
   expect(changedMetadata).toMatchObject({ allowRedemption: true, currentVersion: { number: template.revision + 1, config: template.currentVersion.config } })
   expect(changedMetadata.currentVersion.id).not.toBe(template.currentVersion.id)
   const change = await mutate(path, { expectedRevision: changedMetadata.revision, config: {
-    ...config, groupIds: [groupId], duration: { value: 2, unit: 'week' }, quotaBytes: 22 * GIB,
+    ...config, nodeIds: [nodes[0].id], duration: { value: 2, unit: 'week' }, quotaBytes: 22 * GIB,
   } }, 'PATCH')
   expect(change.status).toBe(200)
   const latest = await templateData(change)
@@ -75,9 +70,9 @@ it('updates plan template revisions and supports archive and copy', async () => 
   expect(await templateData(copied)).toMatchObject({ status: 'disabled', currentVersion: { number: 1, config: latest.currentVersion.config } })
 })
 
-it('updates mixed group output while retaining ordered explicit assignments and rejects unsafe group deletion', async () => {
-  const { get, mutate, userId, cookie, groupId, groupInput, nodes: [alpha, beta, gamma] } = await setup()
-  const mixed = await bindFixtureTemplate(userId, { name: 'Mixed', groupIds: [groupId], nodeIds: [alpha.id, beta.id] })
+it('updates template node output while retaining ordered explicit assignments', async () => {
+  const { get, mutate, userId, cookie, nodes: [alpha, beta, gamma] } = await setup()
+  const mixed = await bindFixtureTemplate(userId, { name: 'Mixed', nodeIds: [alpha.id, beta.id] })
   const direct = await bindFixtureTemplate(userId, { name: 'Explicit', nodeIds: [alpha.id, beta.id] })
   const instanceId = (planId: string) => env.DB.prepare('SELECT id FROM user_plans WHERE user_id=? AND plan_id=?')
     .bind(userId, planId).first<string>('id')
@@ -91,27 +86,15 @@ it('updates mixed group output while retaining ordered explicit assignments and 
     return nodes
   }
   expect((await output()).map(node => node.id)).toEqual([alpha.id, beta.id])
-  expect((await mutate(`${CATALOG}/groups/${groupId}`, groupInput([gamma.id, beta.id]), 'PUT')).status).toBe(200)
+  const updated = await mutate(`${ROOT}/${mixed.id}`, {
+    expectedRevision: mixed.revision,
+    config: { ...mixed.currentVersion.config, nodeIds: [alpha.id, beta.id, gamma.id] },
+  }, 'PATCH')
+  expect(updated.status).toBe(200)
   const visible = await output()
   expect(visible.map(node => node.id)).toEqual([alpha.id, beta.id, gamma.id])
   expect(visible.find(node => node.id === alpha.id)?.subscriptions.map(ref => ref.id)).toEqual(expect.arrayContaining([mixedInstance, directInstance]))
   expect(visible.find(node => node.id === gamma.id)?.subscriptions.map(ref => ref.id)).toEqual([mixedInstance])
-  const removeGroup = () => mutate(`${CATALOG}/groups/${groupId}`, {}, 'DELETE')
-  expect((await removeGroup()).status).toBe(409)
-  const bindings = `/api/admin/users/${userId}/template-bindings`
-  const { revision } = await (await get(bindings)).json<{ revision: number }>()
-  const removed = await mutate(`${bindings}/${mixed.id}`, {
-    requestId: crypto.randomUUID(), expectedRevision: revision,
-  }, 'DELETE')
-  expect(removed.status).toBe(200)
-  const detached = await mutate(`${ROOT}/${mixed.id}`, {
-    expectedRevision: mixed.revision,
-    config: { ...mixed.currentVersion.config, groupIds: [] },
-  }, 'PATCH')
-  expect(detached.status).toBe(200)
-  const { revision: detachedRevision } = await templateData(detached)
-  expect((await mutate(`${ROOT}/${mixed.id}`, { expectedRevision: detachedRevision }, 'DELETE')).status).toBe(200)
-  expect((await removeGroup()).status).toBe(204)
   expect((await mutate(`${CATALOG}/nodes/${beta.id}`, { enabled: false }, 'PATCH')).status).toBe(200)
-  expect((await output()).map(node => node.id)).toEqual([alpha.id])
+  expect((await output()).map(node => node.id)).toEqual([alpha.id, gamma.id])
 })

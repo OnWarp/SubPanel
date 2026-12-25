@@ -32,7 +32,6 @@ describe('catalog snapshot migration', () => {
       updatedAt: NOW,
       nextSourceId: 2,
       nextNodeId: 2,
-      nextGroupId: 1,
       sources: [{
         id: 'src_1',
         name: 'legacy',
@@ -65,7 +64,6 @@ describe('catalog snapshot migration', () => {
         createdAt: NOW,
         updatedAt: NOW,
       }],
-      groups: [],
     }))
 
     const snapshot = await readCatalog(env)

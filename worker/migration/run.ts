@@ -83,10 +83,6 @@ async function importCatalog(env: DataEnv, now: string): Promise<MigrationReport
   const countsMatch = counts.sources === rows.sources.length
     && counts.nodes === rows.nodes.length
     && counts.nodeRawVariants === rows.node_raw_variants.length
-    && counts.groups === rows.groups.length
-    && counts.groupSources === rows.group_sources.length
-    && counts.groupNodes === rows.group_nodes.length
-    && counts.groupNodeOrder === rows.group_node_order.length
   const relationsMatch = stored !== null && sameJson(stored, snapshot)
   const report: MigrationReport = {
     module: 'catalog',

@@ -3,14 +3,13 @@ import {
   copyUserPlanSubscriptionLink, createPlanAssignment, createPlanDefinition, createRedeemCodes, deletePlanDefinitionPermanent,
   deleteRedeemCode, disableRedeemCodeBatch, duplicatePlanDefinition, listPlanDefinitionUsers, listPlanDefinitions,
   listRedeemCodeRedemptions, listRedeemCodesAction, listUserPlanMembers, listUserPlans, pauseUserPlan, previewPlanAssignment,
-  previewPlanDefinitionGroups, previewUserPlan, readPlanAssignment, readPlanAssignmentVersions, readPlanDefinition,
+  previewUserPlan, readPlanAssignment, readPlanAssignmentVersions, readPlanDefinition,
   readUserPlansBatchRevoke, removeUserPlanMember, renewUserPlan, resetAggregateSubscriptionToken, resetUserPlanToken,
   resumeUserPlan, revokeTrafficGrantAction, revokeUserPlan, revokeUserPlansBatch, updatePlanDefinition, updateRedeemCodeAction,
   updateUserPlan,
 } from './admin-actions.js'
 import { consumeSensitiveDelivery } from './admin-runtime.js'
 import { runPlanRevokes } from './batch-revoke.js'
-import { previewInput } from './definition-preview.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { assignmentInput } from './assignment-input.js'
 import { recordActivity } from '../activity/events.js'
@@ -39,7 +38,7 @@ import { listMyPlans, planFilters, planListItem, readMyPlanDetail, readOverview,
 import { changeToken, listActiveTokens } from './service.js'
 import { resolveForApi } from './resolve-api.js'
 import {
-  backfillPlanNodesAction, listPlanNodeCandidatesAction, listPlanNodesAction,
+  listPlanNodeCandidatesAction, listPlanNodesAction,
   updatePlanNodesAction, updatePlanOutboundRenameAction, updatePlanSourceRulesAction,
 } from './plan-node-admin-actions.js'
 import { planSourceRuleInputSchema } from './plan-nodes.js'
@@ -112,8 +111,6 @@ adminPhase3Routes.delete('/plan-definitions/:id/permanent', async c => {
   await executeWebAction(c, deletePlanDefinitionPermanent, { planId: c.req.param('id'), version })
   return c.body(null, 204)
 })
-adminPhase3Routes.post('/plan-definitions/preview', async c =>
-  c.json(await executeWebAction(c, previewPlanDefinitionGroups, await readJson(c, previewInput))))
 adminPhase3Routes.get('/plan-definitions/:id', async c =>
   c.json(await executeWebAction(c, readPlanDefinition, { planId: c.req.param('id') })))
 adminPhase3Routes.patch('/plan-definitions/:id', async c =>
@@ -154,9 +151,6 @@ adminPhase3Routes.put('/plan-definitions/:id/outbound-rename', async c =>
     planId: c.req.param('id'),
     ...await readJson(c, z.object({ rename: renameRuleSchema.nullable() })),
   })))
-adminPhase3Routes.post('/plan-nodes/backfill', async c =>
-  c.json(await executeWebAction(c, backfillPlanNodesAction, {})))
-
 adminPhase3Routes.get('/users/:id/plans', async c => {
   const page = parsePage(instanceFilters, c.req.query())
   return c.json(await executeWebAction(c, listUserPlans, { userId: c.req.param('id'), ...page }))

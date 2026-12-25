@@ -5,7 +5,7 @@ import { codeDigest, generateCode, matchesCodeTag, readKeyring } from '../../../
 import { beforeEach, expect, it } from 'vitest'
 import { app } from '../../../worker/app'
 import { toBase64Url } from '../../../worker/platform/crypto'
-import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const codesPath = '/api/admin/redeem-codes'
 const redeemPath = '/api/me/redeem'
@@ -49,17 +49,13 @@ async function fixture() {
     content: `ss://${btoa(`aes-128-gcm:${crypto.randomUUID()}`)}@redemption.example.test:8388#Redemption`,
   })
   expect(sourceResponse.status).toBe(201)
-  const { source } = await sourceResponse.json<{ source: { id: string } }>()
-  const groupResponse = await call(`${catalog}/groups`, admin, {
-    name: 'Redeem group', sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(groupResponse.status).toBe(201)
-  const { group } = await groupResponse.json<{ group: { id: string } }>()
+  const { nodes } = await (await call(catalog, admin, undefined, 'GET')).json<{ nodes: Array<{ id: string }> }>()
   const planResponse = await call(plansPath, admin, {
-    name: 'Redeem monthly', durationSeconds: monthSeconds, nodeGroupIds: [group.id],
+    name: 'Redeem monthly', durationSeconds: monthSeconds,
   })
   expect(planResponse.status).toBe(201)
   const { plan } = await planResponse.json<{ plan: Plan }>()
+  await addPlanMembers(plan.id, [nodes[0].id])
   const issue = async (overrides: object = {}) => {
     const response = await call(codesPath, admin, {
       planId: plan.id, quantity: 3, validUntil: Date.now() + 600_000, ...overrides,

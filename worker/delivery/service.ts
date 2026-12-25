@@ -27,7 +27,6 @@ export type SubscriptionInput = {
   planId?: string | null
   userId?: string | null
   name: string
-  groupIds: string[]
   nodeIds?: string[]
   enabled?: boolean
   defaultClient?: ClientId
@@ -92,20 +91,16 @@ function assertWindow(startsAt: number | null, expiresAt: number | null): void {
   if (startsAt !== null && expiresAt !== null && expiresAt <= startsAt) fail('SUBSCRIPTION_WINDOW_INVALID')
 }
 
-async function assertReferences(env: DataEnv, userId: string | null | undefined, groupIds: string[]) {
+async function assertReferences(env: DataEnv, userId: string | null | undefined) {
   const accounts = await readAccounts(env)
   if (userId != null && !accounts.users.some((user) => user.id === userId && !user.deletedAt)) fail('USER_NOT_FOUND')
-  const catalog = await readCatalog(env)
-  const groups = new Set(catalog.groups.map((group) => group.id))
-  if (groupIds.some((groupId) => !groups.has(groupId))) fail('GROUP_NOT_FOUND')
-  if (new Set(groupIds).size !== groupIds.length) fail('SUBSCRIPTION_INVALID')
-  return catalog
+  return readCatalog(env)
 }
 
 async function assertDirectNodes(
   env: DataEnv, catalog: Awaited<ReturnType<typeof readCatalog>>, ids: string[], planId: string | null | undefined,
 ) {
-  if (planId) throw apiError(422, 'SUBSCRIPTION_DIRECT_NODES_WITH_PLAN', '关联旧计划的订阅只能通过分组选节点')
+  if (planId) throw apiError(422, 'SUBSCRIPTION_DIRECT_NODES_WITH_PLAN', '关联旧计划的订阅节点由套餐决定')
   if (!await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) throw apiError(409, 'CATALOG_STORAGE_NOT_READY', '请先完成目录 D1 迁移')
   const nodes = new Set(catalog.nodes.filter((node) => node.enabled).map((node) => node.id))
   if (ids.some((id) => !nodes.has(id))) throw apiError(422, 'SUBSCRIPTION_NODE_UNAVAILABLE', '请选择当前可用的节点')
@@ -163,7 +158,6 @@ async function prepareSubscription(
   const subscription: Omit<Subscription, 'id'> = {
     userId: input.userId ?? null,
     name: normalizedName(input.name),
-    groupIds: [...input.groupIds],
     ...(input.nodeIds?.length ? { nodeIds: [...input.nodeIds] } : {}),
     ...await createToken(env.DATA, token),
     ...subscriptionEntitlementFields(null, input),
@@ -221,11 +215,10 @@ export async function createSubscription(
       duration: request.expiresAt !== undefined ? undefined : config.duration,
       trafficGb: (config.quotaBytes ?? 0) / bytesPerGiB,
       speedLimitMbps: config.limits.speedLimitMbps,
-      groupIds: config.groupIds,
       nodeIds: config.nodeIds,
       ...request,
     }
-    if (!input.groupIds.length && !input.nodeIds?.length) fail('SUBSCRIPTION_INVALID')
+    if (!input.nodeIds?.length) fail('SUBSCRIPTION_INVALID')
     if (request.trafficGb !== undefined) {
       const quotaBytes = Math.round(request.trafficGb * bytesPerGiB)
       if (!Number.isSafeInteger(quotaBytes) || (request.trafficGb > 0 && quotaBytes === 0)) fail('SUBSCRIPTION_INVALID')
@@ -234,7 +227,7 @@ export async function createSubscription(
   } else {
     input = request
   }
-  const catalog = await assertReferences(env, input.userId, input.groupIds)
+  const catalog = await assertReferences(env, input.userId)
   if (input.nodeIds?.length) {
     if (new Set(input.nodeIds).size !== input.nodeIds.length) fail('SUBSCRIPTION_INVALID')
     await assertDirectNodes(env, catalog, input.nodeIds, input.planId)
@@ -280,7 +273,7 @@ export async function getSubscription(env: DataEnv, id: string, ownerUserId?: st
   return subscription
 }
 
-export type UpdateSubscriptionInput = Partial<Pick<SubscriptionInput, 'name' | 'groupIds' | 'nodeIds' | 'enabled' | 'defaultClient' | 'startsAt' | 'expiresAt' | 'templateBinding' | 'planId' | 'trafficGb' | 'speedLimitMbps' | 'deviceLimit'>>
+export type UpdateSubscriptionInput = Partial<Pick<SubscriptionInput, 'name' | 'nodeIds' | 'enabled' | 'defaultClient' | 'startsAt' | 'expiresAt' | 'templateBinding' | 'planId' | 'trafficGb' | 'speedLimitMbps' | 'deviceLimit'>>
 
 type PlanOperation = {
   action: 'grant' | 'renew' | 'switch' | 'revoke'
@@ -332,8 +325,7 @@ export async function updateSubscription(
   const plan = input.planId === undefined || input.planId === (current.planId ?? null)
     ? undefined : await subscriptionPlanFields(env, input.planId)
   const nextName = input.name === undefined ? current.name : normalizedName(input.name)
-  const nextGroups = input.groupIds === undefined ? current.groupIds : [...input.groupIds]
-  const catalog = await assertReferences(env, current.userId, nextGroups)
+  const catalog = await assertReferences(env, current.userId)
   const nextNodeIds = input.nodeIds
   const currentNodeIds = current.nodeIds ?? []
   if (nextNodeIds) {
@@ -353,7 +345,6 @@ export async function updateSubscription(
     speedLimitMbps: input.speedLimitMbps ?? plan?.speedLimitMbps ?? current.speedLimitMbps,
     deviceLimit: input.deviceLimit ?? plan?.deviceLimit ?? current.deviceLimit,
     name: nextName,
-    groupIds: nextGroups as Subscription['groupIds'],
     ...(input.nodeIds ? { nodeIds: input.nodeIds } : {}),
     enabled: input.enabled ?? current.enabled,
     defaultClient: input.defaultClient === undefined ? current.defaultClient : clientIdSchema.parse(input.defaultClient),

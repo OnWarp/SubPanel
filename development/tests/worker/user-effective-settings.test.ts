@@ -130,7 +130,7 @@ describe('nodes page interception (§6)', () => {
 
   it('keeps the subscription client link working while the nodes page is closed', async () => {
     const plan = await call('/api/admin/plan-definitions', admin,
-      jsonRequest({ name: 'Stage3 plan', nodeGroupIds: [], durationSeconds: 3600 }))
+      jsonRequest({ name: 'Stage3 plan', durationSeconds: 3600 }))
     expect(plan.status).toBe(201)
     const planId = (await plan.json<{ plan: { id: string } }>()).plan.id
     const assigned = await call(`/api/admin/users/${userId}/plans`, admin,
@@ -211,7 +211,7 @@ describe('reset-token page interception (stage3 patch)', () => {
   const resetToken = () => call('/api/user/subscription/reset-token', user, jsonRequest({}))
   const assignPlan = async () => {
     const plan = await call('/api/admin/plan-definitions', admin,
-      jsonRequest({ name: 'Reset-token plan', nodeGroupIds: [], durationSeconds: 3600 }))
+      jsonRequest({ name: 'Reset-token plan', durationSeconds: 3600 }))
     expect(plan.status).toBe(201)
     const planId = (await plan.json<{ plan: { id: string } }>()).plan.id
     const assigned = await call(`/api/admin/users/${userId}/plans`, admin,

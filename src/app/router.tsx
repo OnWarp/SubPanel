@@ -119,7 +119,6 @@ export function AppRouter() {
       <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/catalog/groups" element={user?.role === 'admin' ? <Navigate to="/catalog/nodes" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/templates" element={user?.role === 'admin' ? <Navigate to="/plans" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/shares" element={user?.role === 'admin' ? shell(<AdminSharesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />

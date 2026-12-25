@@ -19,10 +19,6 @@ export interface CatalogConversionResult {
     sources: SourceRow[]
     nodes: NodeRow[]
     node_raw_variants: NodeRawVariantRow[]
-    groups: GroupRow[]
-    group_sources: GroupSourceRow[]
-    group_nodes: GroupNodeRow[]
-    group_node_order: GroupNodeOrderRow[]
   }
   report: ConversionReport
 }
@@ -82,32 +78,6 @@ export interface NodeRawVariantRow {
   extensions: string
 }
 
-export interface GroupRow {
-  id: string
-  name: string
-  created_at: string
-  updated_at: string
-}
-
-export interface GroupSourceRow {
-  group_id: string
-  source_id: string
-  position: number
-}
-
-export interface GroupNodeRow {
-  group_id: string
-  node_id: string
-  relation: 'included' | 'excluded'
-  position: number
-}
-
-export interface GroupNodeOrderRow {
-  group_id: string
-  node_id: string
-  position: number
-}
-
 export function convertCatalog(kvValue: unknown): CatalogConversionResult {
   const report: ConversionReport = { converted: 0, skipped: 0, anomalies: [] }
   const strict = catalogSnapshotSchema.safeParse(kvValue)
@@ -116,7 +86,6 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
     : { ...structuralCatalogSnapshotSchema.parse(kvValue), schemaVersion: 2 }
 
   const sourceIdSet = new Set(snapshot.sources.map((s) => s.id))
-  const nodeIdSet = new Set(snapshot.nodes.map((n) => n.id))
 
 
   // Convert sources
@@ -208,83 +177,13 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
     }
   }
 
-  // Convert groups
-  const groups: GroupRow[] = []
-  const group_sources: GroupSourceRow[] = []
-  const group_nodes: GroupNodeRow[] = []
-  const group_node_order: GroupNodeOrderRow[] = []
-
-  for (const group of snapshot.groups) {
-    // Check for dangling source references
-    for (const sourceId of group.sourceIds) {
-      if (!sourceIdSet.has(sourceId)) {
-        report.anomalies.push(`Group ${group.id} references missing source ${sourceId}`)
-        report.skipped++
-      }
-    }
-
-    // Check for dangling node references
-    for (const nodeId of [...group.includedNodeIds, ...group.excludedNodeIds, ...group.nodeOrder]) {
-      if (!nodeIdSet.has(nodeId)) {
-        report.anomalies.push(`Group ${group.id} references missing node ${nodeId}`)
-        report.skipped++
-      }
-    }
-
-    groups.push({
-      id: group.id,
-      name: group.name,
-      created_at: group.createdAt,
-      updated_at: group.updatedAt,
-    })
-
-    for (let i = 0; i < group.sourceIds.length; i++) {
-      group_sources.push({
-        group_id: group.id,
-        source_id: group.sourceIds[i],
-        position: i,
-      })
-    }
-
-    for (let i = 0; i < group.includedNodeIds.length; i++) {
-      group_nodes.push({
-        group_id: group.id,
-        node_id: group.includedNodeIds[i],
-        relation: 'included',
-        position: i,
-      })
-    }
-
-    for (let i = 0; i < group.excludedNodeIds.length; i++) {
-      group_nodes.push({
-        group_id: group.id,
-        node_id: group.excludedNodeIds[i],
-        relation: 'excluded',
-        position: i,
-      })
-    }
-
-    for (let i = 0; i < group.nodeOrder.length; i++) {
-      group_node_order.push({
-        group_id: group.id,
-        node_id: group.nodeOrder[i],
-        position: i,
-      })
-    }
-  }
-
-  report.converted = sources.length + nodes.length + node_raw_variants.length + groups.length +
-    group_sources.length + group_nodes.length + group_node_order.length
+  report.converted = sources.length + nodes.length + node_raw_variants.length
 
   return {
     rows: {
       sources,
       nodes,
       node_raw_variants,
-      groups,
-      group_sources,
-      group_nodes,
-      group_node_order,
     },
     report,
   }

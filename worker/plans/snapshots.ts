@@ -5,7 +5,7 @@ import { checkWindow, durationEnd, notAssignable } from './service.js'
 const ids = z.array(z.string().min(1))
 const duration = z.object({ value: z.number().int().positive(), unit: z.enum(['second', 'day', 'week', 'month', 'year']) })
 const configSchema = z.object({
-  name: z.string(), groupIds: ids, nodeIds: ids, duration: duration.nullable(),
+  name: z.string(), nodeIds: ids, duration: duration.nullable(),
   quotaKind: z.enum(['finite', 'unlimited', 'unknown']), quotaBytes: z.number().int().positive().nullable(),
   templateId: z.string().nullable(), templateVersionId: z.string().nullable(),
 })
@@ -16,15 +16,16 @@ export function snapshotConfig(json: string | null) {
 }
 
 export const snapshotDefinitionSql = `SELECT p.id, p.name, p.version, p.duration_seconds, p.remark, p.source_type, p.source_id,
-  (SELECT json_group_array(group_id) FROM
-    (SELECT group_id FROM plan_node_groups WHERE plan_id=p.id ORDER BY group_id)) AS groups_json
+  (SELECT json_group_array(node_id) FROM
+    (SELECT node_id FROM plan_node_members WHERE plan_id=p.id AND relation='included'
+     ORDER BY position, node_id)) AS members_json
   FROM plan_definitions p
   WHERE p.id=? AND p.enabled=1 AND p.archived_at IS NULL`
 
 export async function readSnapshotDefinition(db: D1Database, id: string) {
   const row = await db.prepare(snapshotDefinitionSql).bind(id).first<{
     id: string; name: string; version: number; duration_seconds: number | null; remark: string | null
-    source_type: string | null; source_id: string | null; groups_json: string
+    source_type: string | null; source_id: string | null; members_json: string
   }>()
   if (!row) throw notAssignable()
   let metadata: Record<string, unknown> = {}
@@ -42,7 +43,8 @@ export async function readSnapshotDefinition(db: D1Database, id: string) {
   const bytes = row.source_type === 'template' ? quota.data ?? null
     : legacyBytes !== null && Number.isSafeInteger(legacyBytes) && legacyBytes > 0 ? legacyBytes : null
   const config: SnapshotConfig = {
-    name: row.name, groupIds: ids.parse(JSON.parse(row.groups_json)), nodeIds: direct.data,
+    name: row.name,
+    nodeIds: [...new Set([...ids.parse(JSON.parse(row.members_json)), ...direct.data])],
     duration: row.duration_seconds === null ? null : { value: row.duration_seconds, unit: 'second' },
     quotaKind: bytes !== null ? 'finite' : row.source_type === 'template' || legacyBytes === 0 ? 'unlimited' : 'unknown',
     quotaBytes: bytes, templateId: row.source_type === 'template' ? row.source_id : null,

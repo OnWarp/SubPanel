@@ -73,7 +73,6 @@ function catalogFixture(): CatalogSnapshot {
     updatedAt: NOW,
     nextSourceId: 2,
     nextNodeId: 2,
-    nextGroupId: 3,
     sources: [
       {
         id: 'src_1',
@@ -105,28 +104,6 @@ function catalogFixture(): CatalogSnapshot {
         updatedAt: NOW,
       },
     ],
-    groups: [
-      {
-        id: 'grp_1',
-        name: '后组',
-        sourceIds: ['src_1'],
-        includedNodeIds: [],
-        excludedNodeIds: [],
-        nodeOrder: ['node_1'],
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-      {
-        id: 'grp_2',
-        name: '前组',
-        sourceIds: [],
-        includedNodeIds: ['node_1'],
-        excludedNodeIds: [],
-        nodeOrder: ['node_1'],
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    ],
   }
 }
 
@@ -141,7 +118,7 @@ function deliveryFixture(): DeliverySnapshot {
         id: 'sub_2',
         userId: USER_ID,
         name: '停用',
-        groupIds: [],
+        nodeIds: [],
         tokenHash: HASH_SUB_2,
         tokenPrefix: 'tokpre02',
         encryptedToken: ENCRYPTED,
@@ -157,7 +134,7 @@ function deliveryFixture(): DeliverySnapshot {
         id: 'sub_1',
         userId: USER_ID,
         name: '主订阅',
-        groupIds: ['grp_2', 'grp_1'],
+        nodeIds: ['node_1'],
         tokenHash: HASH_SUB_1,
         tokenPrefix: 'tokpre01',
         encryptedToken: ENCRYPTED,
@@ -233,7 +210,7 @@ beforeEach(async () => {
   ).run()
 })
 
-it('preserves subscription and group order through a D1 snapshot update', async () => {
+it('preserves subscription and node order through a D1 snapshot update', async () => {
   await setupAdmin()
   await markModuleReady(env.DB, CATALOG_D1_READY_KEY, NOW)
   await writeCatalog(env, { ...catalogFixture(), revision: 0 }, NOW)
@@ -241,7 +218,7 @@ it('preserves subscription and group order through a D1 snapshot update', async 
   const saved = await writeDelivery(env, { ...deliveryFixture(), revision: 0 }, NOW)
   expect(await readDelivery(env)).toEqual(saved)
   expect(saved.subscriptions.map(({ id }) => id)).toEqual(['sub_2', 'sub_1'])
-  expect(saved.subscriptions.find(({ id }) => id === 'sub_1')?.groupIds).toEqual(['grp_2', 'grp_1'])
+  expect(saved.subscriptions.find(({ id }) => id === 'sub_1')?.nodeIds).toEqual(['node_1'])
   const updated = await writeDelivery(env, {
     ...saved,
     subscriptions: saved.subscriptions.map((item) => item.id === 'sub_1' ? { ...item, name: '改名' } : item),
@@ -425,7 +402,7 @@ describe('subscription compile on D1 matches KV', () => {
     await runModuleImport(env, 'catalog', LATER)
     const fixture = deliveryFixture()
     const enabledFixture = fixture.subscriptions.find((item) => item.id === 'sub_1')!
-    const plan = await createDeliveryFixturePlan(enabledFixture.groupIds)
+    const plan = await createDeliveryFixturePlan(enabledFixture.nodeIds)
     await applyBackfillMigration(env.DB)
     await installP5Schema(env.DB)
     const { users } = await readAccounts(env)

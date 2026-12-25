@@ -5,7 +5,7 @@ import {
   applyRenameRule, defaultInboundFilter, isFilteredNodeName, partitionFilteredNodes,
 } from '../../../worker/catalog/node-rules'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const fetchApi = (path: string, init: RequestInit = {}) => exports.default.fetch(`${TEST_ORIGIN}${path}`, init)
 let cookie: string
@@ -137,47 +137,27 @@ describe('plan node membership', () => {
     ].join('\n'))
     const { nodes } = await catalog()
     const byName = Object.fromEntries(nodes.map((node: any) => [node.displayName, node.id]))
-    const groupResponse = await admin('/api/admin/catalog/groups', {
-      name: 'JP+SG', sourceIds: [], includedNodeIds: [byName['日本东京 01'], byName['新加坡 01']],
-      excludedNodeIds: [], nodeOrder: [],
-    })
-    expect(groupResponse.status).toBe(201)
-    const groupId = (await groupResponse.json() as any).group.id
     const plan = await createDefinition(env.DB, {
       name: 'AI订阅', description: '', enabled: true, remark: null,
-      durationSeconds: null, nodeGroupIds: [groupId],
+      durationSeconds: null,
     }, 'usr_1')
+    await addPlanMembers(plan.id, [byName['日本东京 01'], byName['新加坡 01']])
     await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
-    return { source, byName, groupId, plan }
+    return { source, byName, plan }
   }
 
-  it('backfills members equal to the legacy group set, idempotently', async () => {
+  it('members are the only node path for the plan', async () => {
     const { byName, plan } = await fixture()
     expect((await downloadNames()).sort()).toEqual(['新加坡 01', '日本东京 01'])
-    const before = await adminGet(`/api/admin/plan-definitions/${plan.id}/nodes`)
-    expect(before.mode).toBe('legacy-groups')
-
-    const backfill = await admin('/api/admin/plan-nodes/backfill', {})
-    expect(backfill.status).toBe(200)
-    const report = await backfill.json() as any
-    const entry = report.plans.find((row: any) => row.planId === plan.id)
-    expect(entry).toMatchObject({ legacyNodeCount: 2, memberNodeCount: 2, missingNodeIds: [], extraNodeIds: [] })
-
-    const after = await adminGet(`/api/admin/plan-definitions/${plan.id}/nodes`)
-    expect(after.mode).toBe('members')
-    expect(after.members.map((member: any) => member.nodeId).sort())
+    const view = await adminGet(`/api/admin/plan-definitions/${plan.id}/nodes`)
+    expect(view).not.toHaveProperty('mode')
+    expect(view).not.toHaveProperty('legacyGroupIds')
+    expect(view.members.map((member: any) => member.nodeId).sort())
       .toEqual([byName['日本东京 01'], byName['新加坡 01']].sort())
-    // Subscription output is unchanged after cutover to members.
-    expect((await downloadNames()).sort()).toEqual(['新加坡 01', '日本东京 01'])
-
-    const again = await (await admin('/api/admin/plan-nodes/backfill', {})).json() as any
-    expect(again.plans.find((row: any) => row.planId === plan.id))
-      .toMatchObject({ legacyNodeCount: 2, memberNodeCount: 2, missingNodeIds: [], extraNodeIds: [] })
   })
 
   it('member exclusion and outbound rename shape the subscription', async () => {
     const { byName, plan } = await fixture()
-    await admin('/api/admin/plan-nodes/backfill', {})
     const excluded = await admin(`/api/admin/plan-definitions/${plan.id}/nodes`, {
       excludedNodeIds: [byName['新加坡 01']],
       includedNodeIds: [byName['美国洛杉矶 01']],
@@ -202,7 +182,6 @@ describe('plan node membership', () => {
     }, 'PUT')
     expect(rules.status).toBe(200)
     let view = await adminGet(`/api/admin/plan-definitions/${plan.id}/nodes`)
-    expect(view.mode).toBe('members')
     expect(view.members.filter((m: any) => m.relation === 'included')).toHaveLength(3)
 
     await admin(`/api/admin/plan-definitions/${plan.id}/nodes`, {
@@ -230,7 +209,6 @@ describe('plan node membership', () => {
 
   it('member mode drives plan counts and the user node list', async () => {
     const { byName, plan } = await fixture()
-    await admin('/api/admin/plan-nodes/backfill', {})
     await admin(`/api/admin/plan-definitions/${plan.id}/nodes`, {
       excludedNodeIds: [byName['新加坡 01']],
     }, 'PUT')
@@ -252,7 +230,6 @@ describe('plan node membership', () => {
 
   it('candidates filter by region and source with current relation', async () => {
     const { source, plan } = await fixture()
-    await admin('/api/admin/plan-nodes/backfill', {})
     const jp = await adminGet(`/api/admin/plan-definitions/${plan.id}/node-candidates?region=jp`)
     expect(jp.candidates).toHaveLength(1)
     expect(jp.candidates[0]).toMatchObject({ displayName: '日本东京 01', relation: 'included' })

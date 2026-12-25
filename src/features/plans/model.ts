@@ -8,14 +8,6 @@ export type InstanceStatus = 'pending' | 'active' | 'paused' | 'expired' | 'revo
 export type PlanSource = 'admin' | 'redeem' | 'manual' | 'migration' | 'trial'
 export type RedeemStatus = 'active' | 'disabled' | 'expired' | 'exhausted'
 
-export type PlanGroup = {
-  id: string
-  name: string
-  enabled: boolean
-  nodeCount: number
-  empty: boolean
-}
-
 export type PlanStats = {
   userCount: number
   instanceCount: number
@@ -38,8 +30,6 @@ export type PlanDefinition = {
   archived_at: string | null
   version: number
   status: PlanStatus
-  nodeGroupIds: string[]
-  nodeGroups: PlanGroup[]
   nodeCount: number
   userCount: number
   instanceCount: number

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { encryptedValueSchema, type EncryptedValue } from '../platform/crypto.js'
-import { groupIdSchema, nodeIdSchema } from '../catalog/schema.js'
+import { nodeIdSchema } from '../catalog/schema.js'
 import { userIdSchema } from '../accounts/schema.js'
 
 export const subscriptionIdSchema = z.string().regex(/^sub_[1-9]\d*$/)
@@ -29,16 +29,10 @@ export const renderDiagnosticSchema = z.object({
   message: z.string().min(1),
 })
 
-const uniqueGroupIds = z.array(groupIdSchema).refine(
-  (values) => new Set(values).size === values.length,
-  'Duplicate group identifiers are not allowed',
-)
-
 export const subscriptionSchema = z.object({
   id: subscriptionIdSchema,
   userId: userIdSchema.nullable(),
   name: z.string().trim().min(1).max(128),
-  groupIds: uniqueGroupIds,
   nodeIds: z.array(nodeIdSchema).optional(),
   templateVersionId: z.uuid().optional(),
   entitlementTemplateName: z.string().optional(),

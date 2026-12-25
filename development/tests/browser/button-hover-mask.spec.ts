@@ -58,7 +58,7 @@ test.describe('desktop hover audit', () => {
     mkdirSync(outDir, { recursive: true })
     await loginAdmin(page)
     const routes = [
-      '/dashboard', '/catalog/nodes', '/catalog/sources', '/catalog/groups',
+      '/dashboard', '/catalog/nodes', '/catalog/sources',
       '/delivery/templates', '/delivery/shares', '/plans', '/users',
       '/system/registration', '/system/distribution', '/audit-logs', '/tickets', '/kb/manage',
     ]

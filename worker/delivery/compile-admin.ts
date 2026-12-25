@@ -6,14 +6,14 @@ import { apiError } from '../platform/api-error.js'
 import { type RenderClient } from '../renderers/index.js'
 
 type Job = {
-  id: string; actor_user_id: string; platform: RenderClient; plan_id: string | null; group_id: string | null;
+  id: string; actor_user_id: string; platform: RenderClient; plan_id: string | null;
   operation_json: string | null; cursor: string; status: string; lease: string | null; lease_until: number | null;
 }
 type ProjectedJob = Job & { action: string | null }
 const pageSize = 4
 const leaseMs = 120_000
 
-const jobFields = `id, platform, json_extract(operation_json,'$.input.action') AS action, plan_id AS planId, group_id AS groupId, status, total,
+const jobFields = `id, platform, json_extract(operation_json,'$.input.action') AS action, plan_id AS planId, status, total,
   compiled, cache_hits AS cacheHits, skipped, failures, (compiled+cache_hits+skipped+failures) AS processed,
   last_failure_id AS lastFailureId,
   error_code AS errorCode, created_at AS createdAt, updated_at AS updatedAt, run_ms AS durationMs,

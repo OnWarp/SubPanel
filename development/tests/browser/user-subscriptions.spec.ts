@@ -60,19 +60,13 @@ test.describe.serial('Ordinary user subscription workspace', () => {
       name: 'User source',
       content: nodeLine,
     })
-    const sourceId = String(sourceResult.source.id)
-    const groupResult = await post(page, '/api/admin/catalog/groups', {
-      name: 'User group',
-      sourceIds: [sourceId],
-      includedNodeIds: [],
-      excludedNodeIds: [],
-      nodeOrder: [],
-    })
-    const groupId = String(groupResult.group.id)
+    const catalog = await page.evaluate(async () => (await fetch('/api/admin/catalog', { credentials: 'same-origin' })).json())
+    const nodeId = String(catalog.nodes[0].id)
 
     const { plan } = await post(page, '/api/admin/plan-definitions', {
-      name: 'Unified browser authorization', durationSeconds: null, nodeGroupIds: [groupId],
+      name: 'Unified browser authorization', durationSeconds: null,
     })
+    await post(page, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodeId] }, 'PUT')
     await post(page, `/api/admin/users/${userId}/plans`, {
       planId: plan.id, durationMode: 'permanent', idempotencyKey: crypto.randomUUID(),
     })

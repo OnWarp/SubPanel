@@ -16,7 +16,7 @@ const names = [
 const packages = names.map((name, index) => ({
   instanceId: `instance-${index}`, planId: `plan-${index}`, name, status: 'active', bucket: 'active',
   startsAt: Date.UTC(2026, 0, 1), expiresAt: null, permanent: true, nodeCount: 2,
-  nodeGroupCount: 1, copyable: true, issued: false, subscriptionUrl: null,
+  nodeCount: 1, copyable: true, issued: false, subscriptionUrl: null,
 }))
 const subscriptions = packages.map(item => ({ id: item.instanceId, name: item.name }))
 const nodes = ['东京', '新加坡', '法兰克福'].map((name, index) => ({
@@ -149,9 +149,10 @@ for (const width of [390, 1440]) {
       await page.waitForTimeout(1500)
       await snapshot('dashboard')
 
-      await page.goto('/catalog/groups')
-      await expect(page.getByRole('region', { name: '节点组', exact: true }).getByText('暂无分组', { exact: true })).toBeVisible()
-      await snapshot('groups')
+      await page.goto('/catalog/nodes')
+      await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
+      await page.waitForTimeout(1000)
+      await snapshot('nodes')
 
       await page.goto('/catalog/sources')
       await expect(page.locator('main')).toBeVisible()
@@ -383,90 +384,68 @@ test('keeps the users dialog and toast accessible with reduced motion', async ({
   await expect(toast).toHaveCSS('animation-name', 'none')
 })
 
-test('moves group nodes by keyboard and drag, discards drafts, and persists the saved order', async ({ page }) => {
+test('picks plan nodes in the dialog, discards drafts, and persists the saved selection', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockAdmin(page)
   const names = Array.from({ length: 9 }, (_, index) => `测试节点 ${index + 1}`)
-  const fixtureNodes = names.map((displayName, order) => ({
-    id: `fixture-node-${order}`, displayName, order, protocol: 'ss', sourceIds: [], enabled: true, retained: false,
+  const candidates = names.map((displayName, order) => ({
+    nodeId: `fixture-node-${order}`, displayName, originalName: null, protocol: 'ss',
+    regionLabel: null, sourceIds: [], enabled: true, relation: null, origin: null,
   }))
-  const original = fixtureNodes.map(node => node.id)
-  let saved = original
-  let revision = 1
-  await page.route('**/api/admin/catalog', route => route.fulfill({ json: {
-    schemaVersion: 2, revision, updatedAt: collectedAt, sources: [], nodes: fixtureNodes,
-    groups: [{
-      id: 'uiux-group', name: '排序测试', sourceIds: [], includedNodeIds: original,
-      excludedNodeIds: [], nodeOrder: saved, updatedAt: collectedAt,
-    }],
-  } }))
-  await page.route('**/api/admin/subscriptions', route => route.fulfill({ json: { subscriptions: [] } }))
-  await page.route('**/api/admin/catalog/groups/uiux-group/plans', route => route.fulfill({ json: { plans: [] } }))
-  await page.route('**/api/admin/catalog/groups/preview', route => route.fulfill({ json: {
-    matched: names.length, disabled: 0, incompatible: 0, outputNodes: names.length, affectedSubscriptions: 0, nodes: [],
-  } }))
-  await page.route('**/api/admin/catalog/groups/uiux-group', route => {
-    saved = route.request().postDataJSON().nodeOrder
-    revision++
-    return route.fulfill({ json: { success: true } })
+  let included: string[] = []
+  const result = () => ({
+    planId: 'uiux-plan', planName: '排序测试',
+    members: candidates.filter(node => included.includes(node.nodeId))
+      .map(node => ({ ...node, relation: 'included', origin: 'manual' })),
+    sourceRules: [], outboundRename: null,
   })
-  await page.goto('/catalog/groups')
-  const editor = page.getByRole('dialog', { name: '编辑分组' })
-  const picker = page.getByRole('dialog', { name: '选择关联节点' })
-  const order = picker.locator('.order-node-name')
-  const openOrder = async () => {
-    await page.getByRole('button', { name: '更多操作' }).click()
-    await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '编辑' }).click()
-    await editor.getByRole('button', { name: '选择关联节点' }).click()
+  await page.route('**/api/admin/catalog', route => route.fulfill({ json: {
+    schemaVersion: 2, revision: 1, updatedAt: collectedAt, sources: [], nodes: [],
+  } }))
+  await page.route('**/api/admin/plan-definitions/uiux-plan', route => route.fulfill({ json: { plan: {
+    id: 'uiux-plan', name: '排序测试', description: '', remark: null, note: '',
+    duration_seconds: null, enabled: true, archived_at: null, version: 1, status: 'enabled',
+    nodeCount: included.length, userCount: 0, instanceCount: 0,
+    created_at: collectedAt, updated_at: collectedAt,
+  } } }))
+  await page.route('**/api/admin/plan-definitions/uiux-plan/node-candidates*', route => route.fulfill({ json: {
+    candidates: candidates.map(node => ({ ...node, relation: included.includes(node.nodeId) ? 'included' : null })),
+  } }))
+  await page.route('**/api/admin/plan-definitions/uiux-plan/nodes', route => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON()
+      included = [...new Set([...included, ...body.includedNodeIds])]
+        .filter(id => !body.clearedNodeIds.includes(id) && !body.excludedNodeIds.includes(id))
+    }
+    return route.fulfill({ json: result() })
+  })
+  await page.goto('/plans/uiux-plan?tab=nodes')
+  const picker = page.getByRole('dialog', { name: '选节点' })
+  const openPicker = async () => {
+    await page.getByRole('button', { name: '选节点', exact: true }).click()
+    await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` })).toBeVisible()
   }
 
-  await openOrder()
-  await expect(order).toHaveText(names)
-  const handle = picker.getByRole('button', { name: `拖动 ${names[0]}` })
-  await handle.focus()
-  await expect(handle).toBeFocused()
-  await picker.getByRole('button', { name: `上移 ${names[1]}` }).press('Enter')
-  const swapped = [names[1], names[0], ...names.slice(2)]
-  await expect(order).toHaveText(swapped)
-  await picker.getByRole('button', { name: `下移 ${names[1]}` }).press('Space')
-  await expect(order).toHaveText(names)
-  await picker.getByRole('button', { name: `上移 ${names[1]}` }).press('Enter')
-  await picker.getByRole('button', { name: '完成' }).click()
-  await editor.getByRole('button', { name: '取消' }).click()
-  await editor.getByRole('button', { name: '放弃更改' }).click()
-  await expect(editor).toBeHidden()
-  expect(saved).toEqual(original)
+  await openPicker()
+  await picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` }).check()
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await picker.getByRole('button', { name: '放弃更改' }).click()
+  await expect(picker).toBeHidden()
+  expect(included).toEqual([])
 
-  await openOrder()
-  await expect(order).toHaveText(names)
-  const list = picker.locator('.order-list')
-  await list.scrollIntoViewIfNeeded()
-  await handle.scrollIntoViewIfNeeded()
-  const start = (await handle.boundingBox())!
-  const bounds = (await list.boundingBox())!
-  const x = start.x + start.width / 2
-  await page.mouse.move(x, start.y + start.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(x, bounds.y + bounds.height - 13, { steps: 10 })
-  await expect(list.locator('.is-dragging')).toHaveCount(1)
-  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-  await expect(list.locator('.is-drop-target')).toHaveCount(1)
-  // Move off the scroll edge so the target stays stable until pointer up.
-  await page.mouse.move(x, bounds.y + bounds.height / 2)
-  const target = list.locator('.is-drop-target .order-node-name')
-  await expect(target).toBeVisible()
-  const destination = names.indexOf((await target.textContent())!)
-  expect(destination).toBeGreaterThan(0)
-  await page.mouse.up()
-  await expect(list.locator('.is-dragging, .is-drop-target')).toHaveCount(0)
-  const reordered = [...names.slice(1, destination + 1), names[0], ...names.slice(destination + 1)]
-  await expect(order).toHaveText(reordered)
-  await picker.getByRole('button', { name: '完成' }).click()
-  await editor.getByRole('button', { name: '保存修改' }).click()
-  await expect(editor).toBeHidden()
-  expect(saved).toEqual(reordered.map(name => original[names.indexOf(name)]))
-  await openOrder()
-  await expect(order).toHaveText(reordered)
+  await openPicker()
+  await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` })).not.toBeChecked()
+  await picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` }).check()
+  await picker.getByRole('checkbox', { name: `包含节点 ${names[1]}` }).check()
+  await expect(picker.getByRole('status').filter({ hasText: '已包含 2 个' })).toBeVisible()
+  await picker.getByRole('button', { name: '保存节点', exact: true }).click()
+  await expect(picker).toBeHidden()
+  expect(included).toEqual(['fixture-node-0', 'fixture-node-1'])
+  await expect(page.getByText('包含节点（2）')).toBeVisible()
+
+  await openPicker()
+  await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` })).toBeChecked()
+  await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[1]}` })).toBeChecked()
 })
 
 for (const theme of ['light', 'dark'] as const) {

@@ -66,8 +66,19 @@ beforeEach(async () => {
     .bind(await tokenDigest(access), grant, 'access', expiry).run()
 })
 
+
+async function createNode(cookie: string) {
+  const source = await adminApi(cookie, '/catalog/sources', {
+    type: 'manual', name: 'Template source',
+    content: `ss://${btoa('aes-128-gcm:password')}@template.example.com:8388#TemplateNode`,
+  })
+  expect(source.status).toBe(201)
+  const catalog = await (await adminApi(cookie, '/catalog', undefined, 'GET')).json<{ nodes: Array<{ id: string }> }>()
+  return catalog.nodes[0].id
+}
+
 async function createPlan(cookie: string, name: string) {
-  const response = await adminApi(cookie, '/plan-definitions', { name, nodeGroupIds: [], durationSeconds: 86_400 })
+  const response = await adminApi(cookie, '/plan-definitions', { name, durationSeconds: 86_400 })
   expect(response.status).toBe(201)
   const body = await response.json<{ plan: { id: string; version: number; name: string } }>()
   const detail = await adminApi(cookie, '/plan-definitions/' + body.plan.id, undefined, 'GET')
@@ -84,7 +95,7 @@ it('preserves plan create responses and replays the same MCP retry key', async (
   expect(webAudits.results).toEqual([{ source: 'web' }])
 
   const key = crypto.randomUUID()
-  const input = { name: '委托套餐', nodeGroupIds: [], durationSeconds: 86_400, description: '', enabled: true, remark: null, key }
+  const input = { name: '委托套餐', durationSeconds: 86_400, description: '', enabled: true, remark: null, key }
   const first = await tool('plan_definitions_create', input)
   const planId = (first.structuredContent?.plan as { id: string }).id
   expect(await tool('plan_definitions_create', input)).toEqual(first)
@@ -143,14 +154,10 @@ it('edits, duplicates and archives plan definitions through both entries', async
 it('preserves template create, update, copy and archive responses and audit sources', async () => {
   const cookie = await login()
   const root = '/plan-templates'
-  const grouped = await adminApi(cookie, '/catalog/groups', {
-    name: 'Template group', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(grouped.status).toBe(201)
-  const { group } = await grouped.json<{ group: { id: string } }>()
+  const nodeId = await createNode(cookie)
   const config = {
     duration: { value: 1, unit: 'month' }, quotaBytes: null, resetPolicy: 'none',
-    limits: { speedLimitMbps: 0 }, groupIds: [group.id], nodeIds: [],
+    limits: { speedLimitMbps: 0 }, nodeIds: [nodeId],
   }
   type Template = { id: string; revision: number }
   for (const source of ['web', 'mcp']) {
@@ -194,14 +201,10 @@ it('creates and manages private template bindings through both entries', async (
   await db.prepare(`INSERT INTO system_settings(key,value,updated_at)
     VALUES ('unified_subscription_ready','true',?) ON CONFLICT(key) DO UPDATE SET value='true'`)
     .bind(new Date().toISOString()).run()
-  const groupResponse = await adminApi(cookie, '/catalog/groups', {
-    name: 'Private binding group', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(groupResponse.status).toBe(201)
-  const { group } = await groupResponse.json<{ group: { id: string } }>()
+  const nodeId = await createNode(cookie)
   const config = {
     duration: { value: 30, unit: 'day' }, quotaBytes: null, resetPolicy: 'none',
-    limits: { speedLimitMbps: 0 }, groupIds: [group.id], nodeIds: [],
+    limits: { speedLimitMbps: 0 }, nodeIds: [nodeId],
   }
   for (const source of ['web', 'mcp']) {
     const account = await createFixtureAccount(`binding-${source}`, password)
@@ -455,7 +458,7 @@ it('submits and cancels batch assignments through both entries', async () => {
   const snapshot = crypto.randomUUID()
   await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at)
     VALUES (?,?,?,?,?)`).bind(snapshot, plan.id, plan.version, JSON.stringify({
-    name: plan.name, groupIds: [], nodeIds: [], duration: { unit: 'second', value: 86400 },
+    name: plan.name, nodeIds: [], duration: { unit: 'second', value: 86400 },
     quotaKind: 'unknown', quotaBytes: null, templateId: null, templateVersionId: null,
   }), Date.now()).run()
   const input = {

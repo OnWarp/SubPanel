@@ -32,7 +32,6 @@ function catalogFixture(): CatalogSnapshot {
     updatedAt: NOW,
     nextSourceId: 4,
     nextNodeId: 3,
-    nextGroupId: 2,
     sources: [
       {
         id: 'src_1',
@@ -108,18 +107,6 @@ function catalogFixture(): CatalogSnapshot {
         enabled: false,
         retained: true,
         order: 1,
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    ],
-    groups: [
-      {
-        id: 'grp_1',
-        name: 'Ordered',
-        sourceIds: ['src_3', 'src_1'],
-        includedNodeIds: ['node_1'],
-        excludedNodeIds: ['node_2'],
-        nodeOrder: ['node_2', 'node_1'],
         createdAt: NOW,
         updatedAt: NOW,
       },
@@ -209,13 +196,9 @@ describe('catalog D1 repository and import', () => {
         sources: 3,
         nodes: 2,
         nodeRawVariants: 3,
-        groups: 1,
-        groupSources: 2,
-        groupNodes: 2,
-        groupNodeOrder: 2,
       },
     })
-    expect(report.converted).toBe(3 + 2 + 3 + 1 + 2 + 2 + 2)
+    expect(report.converted).toBe(3 + 2 + 3)
     expect(await readCatalog(env)).toEqual(saved)
     expect(await isModuleReady(env.DB, CATALOG_D1_READY_KEY)).toBe(true)
 
@@ -236,11 +219,6 @@ describe('catalog D1 repository and import', () => {
     expect(await counts('nodes')).toBe(2)
     expect(await counts('node_raw_variants')).toBe(3)
     expect(await readCatalog(env)).toEqual(saved)
-    const group = (await readCatalog(env)).groups[0]
-    expect(group.sourceIds).toEqual(['src_3', 'src_1'])
-    expect(group.includedNodeIds).toEqual(['node_1'])
-    expect(group.excludedNodeIds).toEqual(['node_2'])
-    expect(group.nodeOrder).toEqual(['node_2', 'node_1'])
     const node = (await readCatalog(env)).nodes.find((item) => item.id === 'node_1')
     expect(node?.sourceIds).toEqual(['src_1', 'src_2'])
     expect(node?.rawVariants.map((variant) => variant.raw)).toEqual(['vless://one', 'vless://two'])

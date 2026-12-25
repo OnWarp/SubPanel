@@ -78,13 +78,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
           return response.json()
         }
         const fixture = `${viewport.width} ${colorScheme} ${Date.now()}`
-        const groupName = `硬删除节点组 ${fixture}`
-        const { group } = await post('/api/admin/catalog/groups', {
-          name: groupName, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-        })
         const assignedName = `已有实例 ${fixture}`
         const { plan: assignedPlan } = await post('/api/admin/plan-definitions', {
-          name: assignedName, nodeGroupIds: [group.id], durationSeconds: null,
+          name: assignedName, durationSeconds: null,
         })
         const usersResponse = await page.request.get('/api/admin/users?q=admin')
         expect(usersResponse.ok()).toBe(true)

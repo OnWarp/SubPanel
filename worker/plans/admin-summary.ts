@@ -18,8 +18,9 @@ export async function getAdminSubscriptionPlanSummary(
       & { plan_remark: string | null; plan_created_at: string; plan_updated_at: string }>()
   if (!row) return { state: 'none', current: null, latest: null }
 
-  const groups = await db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
-    .bind(row.plan_id).all<{ group_id: string }>()
+  const members = await db.prepare(`SELECT node_id FROM plan_node_members
+    WHERE plan_id=? AND relation='included' ORDER BY position, node_id`)
+    .bind(row.plan_id).all<{ node_id: string }>()
   const enabled = definitionStatus(row) === 'enabled'
   const state = row.status === 'revoked' ? 'revoked'
     : row.status === 'paused' || !enabled ? 'disabled'
@@ -37,7 +38,7 @@ export async function getAdminSubscriptionPlanSummary(
     plan: {
       id: row.plan_id, name: row.name, description: row.description,
       durationDays: row.duration_seconds === null ? 0 : Math.ceil(row.duration_seconds / 86400),
-      groupIds: groups.results.map(({ group_id }) => group_id),
+      nodeIds: members.results.map(({ node_id }) => node_id),
       ...metadata, enabled,
       createdAt: row.plan_created_at, updatedAt: row.plan_updated_at,
     },

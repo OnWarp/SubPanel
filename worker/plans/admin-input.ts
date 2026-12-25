@@ -17,10 +17,9 @@ export const instanceEditInput = z.strictObject({
 })
 export const instanceRenewInput = z.strictObject({ durationSeconds: seconds, version: version.optional() })
 const remark = z.string().max(2000).nullable()
-const id = z.string().min(1).max(512)
 const fields = z.strictObject({
   name: z.string().trim().min(1).max(200), description: z.string().max(2000),
-  durationSeconds: seconds.nullable(), enabled: z.boolean(), remark, nodeGroupIds: z.array(id).max(1000),
+  durationSeconds: seconds.nullable(), enabled: z.boolean(), remark,
 })
 export const createInput = fields.extend({
   description: fields.shape.description.default(''), enabled: z.boolean().default(true), remark: remark.default(null),

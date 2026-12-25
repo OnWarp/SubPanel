@@ -121,7 +121,7 @@ const setChannel = (id: string, enabled: boolean) =>
   env.DB.prepare('UPDATE notification_channels SET enabled=?, updated_at=? WHERE id=?')
     .bind(enabled ? 1 : 0, new Date().toISOString(), id).run()
 
-const createPlan = () => send('/api/admin/plan-definitions', { name: `P4 plan ${crypto.randomUUID()}`, nodeGroupIds: [], durationSeconds: 3600 }, 'POST')
+const createPlan = () => send('/api/admin/plan-definitions', { name: `P4 plan ${crypto.randomUUID()}`, durationSeconds: 3600 }, 'POST')
 const setProducerMode = (body: unknown) => send('/api/admin/notifications/producer-modes', body, 'PATCH')
 
 beforeEach(async () => {

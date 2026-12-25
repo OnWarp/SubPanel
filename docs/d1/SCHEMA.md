@@ -16,12 +16,12 @@
 
 ## 初始迁移约定
 
-- 主键沿用现有文本 id：`usr_N`、`src_N`、`node_N`、`grp_N`、`sub_N`、`app_N`、`plt_N`、`shr_N`。邀请主键是令牌哈希。
+- 主键沿用现有文本 id：`usr_N`、`src_N`、`node_N`、`sub_N`、`app_N`、`plt_N`、`shr_N`。节点组 id（`grp_N`）已随阶段 C 删除。邀请主键是令牌哈希。
 - 布尔值用 `INTEGER`，只允许 `0` 和 `1`。
 - 业务时间用 ISO 8601 文本，与 `z.iso.datetime()` 的 `toISOString()` 一致。
 - 订阅的 `startsAt` / `expiresAt` 是毫秒整数或 `NULL`，因为 Zod 里它们就是 epoch millis。
 - 外键：行在写入时已经存在的引用使用外键。邀请预分配的 `user_id` 除外，兑换前用户行还不存在。
-- 删除语义：聚合内部的子行 `ON DELETE CASCADE`（平台、原始变体、分组成员）。跨聚合引用 `ON DELETE RESTRICT`（订阅和分享指向用户，分享指向订阅）。定时运行的 `source_id`、审计的 `actor_user_id` 使用 `ON DELETE SET NULL`。
+- 删除语义：聚合内部的子行 `ON DELETE CASCADE`（平台、原始变体、套餐成员）。跨聚合引用 `ON DELETE RESTRICT`（订阅和分享指向用户，分享指向订阅）。定时运行的 `source_id`、审计的 `actor_user_id` 使用 `ON DELETE SET NULL`。
 - 唯一约束覆盖 Zod 已经拒绝的重复项：用户名、节点指纹、订阅令牌哈希、分享令牌哈希，以及任务点名的 `email_normalized`、`token_hash`。
 - 部分唯一索引 `users_single_admin` 保证最多一名管理员，对应账户快照的 superRefine。
 - SQLite 的 `UNIQUE` 允许多个 `NULL`，所以未填写的 `email_normalized` 可以重复为空。
@@ -63,7 +63,6 @@ KV 的 `encryptionKey` 和 `sessionKey` 是 32 字节原始密钥的无填充 ba
 | `catalog_updated_at` | ISO 时间 | `state:catalog.updatedAt` |
 | `next_source_id` | 正整数 | `state:catalog.nextSourceId` |
 | `next_node_id` | 正整数 | `state:catalog.nextNodeId` |
-| `next_group_id` | 正整数 | `state:catalog.nextGroupId` |
 | `delivery_schema_version` | `1` | `state:delivery.schemaVersion` |
 | `delivery_revision` | 非负整数 | `state:delivery.revision` |
 | `delivery_updated_at` | ISO 时间 | `state:delivery.updatedAt` |
@@ -201,29 +200,26 @@ KV 兑换成功后删除邀请键，没有独立记录。
 
 同一节点、同一来源、同一格式是否重复，Zod 没有禁止，所以这里不加这三列的唯一约束。
 
-### groups、group_sources、group_nodes、group_node_order ← `groupSchema`
+### 套餐成员（阶段 C，分组表已删除）
 
-`groups` 只留 `id`、`name`、`created_at`、`updated_at`。
+节点组已删除：迁移 0078 把 `delivery_group_order` 与快照配置 `groupIds` 的静态成员冻结为直选节点后，删除 `groups`、`group_sources`、`group_nodes`、`group_node_order`、`plan_node_groups`、`delivery_group_order` 及历史 `subscription_groups`、`plan_groups`，并删除 `compile_jobs.group_id` 与 `next_group_id` 设置。套餐直接包含节点，成员模式是唯一路径：
 
-| 数组 | 表 | 列 |
-| --- | --- | --- |
-| `sourceIds` | `group_sources` | `group_id`、`source_id`、`position` |
-| `includedNodeIds` | `group_nodes` | `relation = included`，另有 `position` |
-| `excludedNodeIds` | `group_nodes` | `relation = excluded`，另有 `position` |
-| `nodeOrder` | `group_node_order` | `group_id`、`node_id`、`position` |
+| 表 | 说明 |
+| --- | --- |
+| `plan_node_members` | 套餐—节点成员，`relation` 为 `included` / `excluded`，`origin` 为 `manual` / `backfill` / `auto`；逐节点排除阻止来源自动纳入 |
+| `plan_source_rules` | 按来源自动纳入，可限定地区标注；目录持久化时物化为成员 |
+| `subscription_nodes` | 旧 delivery 订阅的直选节点（0078 冻结分组静态成员到此表） |
 
-`group_nodes` 的主键是 `(group_id, node_id)`，因此一个节点不能同时被包含和排除。`position` 从 0 开始，保留数组顺序。`sourceIds` 的顺序会参与 `resolveGroupNodes` 的来源优先级，所以 `group_sources.position` 必须保留。
+### subscriptions ← `subscriptionSchema`
 
-### subscriptions、subscription_groups ← `subscriptionSchema`
-
-迁移 `0014_subscription_pool.sql` 起，`subscriptions.user_id` 可为 NULL，表示未分配订阅；保留用户外键与订阅分组顺序。过期订阅保留并置为禁用
+迁移 `0014_subscription_pool.sql` 起，`subscriptions.user_id` 可为 NULL，表示未分配订阅。过期订阅保留并置为禁用。订阅节点只读直选 `nodeIds`（`subscription_nodes`），不再有 `groupIds`。
 
 | KV / Zod | 列 |
 | --- | --- |
 | `id` | `id` |
 | `userId` | `user_id` |
 | `name` | `name` |
-| `groupIds` | `subscription_groups` |
+| `nodeIds` | `subscription_nodes` |
 | `tokenHash` | `token_hash`，唯一 |
 | `tokenPrefix` | `token_prefix` |
 | `encryptedToken` | `encrypted_token` |
@@ -235,7 +231,7 @@ KV 兑换成功后删除邀请键，没有独立记录。
 | `createdAt` | `created_at` |
 | `updatedAt` | `updated_at` |
 
-`subscription_groups.position` 对应 `groupIds` 的下标。`starts_at <= expires_at` 在两者都有值时成立。
+`subscription_nodes.position` 对应 `nodeIds` 的下标。`starts_at <= expires_at` 在两者都有值时成立。
 
 ### apps、app_platforms ← `appSchema`、`platformSchema`
 

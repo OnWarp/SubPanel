@@ -25,7 +25,7 @@ export async function adminStats(db:D1Database,now=new Date().toISOString()) {
   const [stats, active] = await Promise.all([
    db.prepare(`SELECT (SELECT count(*) FROM users WHERE deleted_at IS NULL) users,
      (SELECT count(*) FROM tickets WHERE status='open') pendingTickets,
-     (SELECT count(*) FROM plan_definitions) plans,(SELECT count(*) FROM groups) groups,(SELECT count(*) FROM nodes) nodes`).first(),
+     (SELECT count(*) FROM plan_definitions) plans,(SELECT count(*) FROM nodes) nodes`).first(),
    recipients(db,'active',now),
   ])
   const deadline = Date.parse(now) + 7 * 86_400_000

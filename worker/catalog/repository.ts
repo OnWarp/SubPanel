@@ -67,7 +67,7 @@ export async function writeCatalog(
     try {
       const current = await readCatalogFromD1(env.DB)
       const impacts = catalogDependencyChange(current, next)
-      const audit = impacts.groupIds.length || impacts.directNodeIds.length
+      const audit = impacts.directNodeIds.length
         ? env.DB.prepare(`INSERT INTO audit_logs (id, action, target_type, detail, created_at)
           SELECT ?, 'compile.invalidate.catalog', 'catalog',
             ?, ?`).bind(crypto.randomUUID(), JSON.stringify(impacts), now)
@@ -76,12 +76,6 @@ export async function writeCatalog(
     } catch (error) {
       if (error instanceof Error && error.message.includes('NOT NULL constraint failed: system_settings.value')) {
         throw apiError(409, 'CATALOG_WRITE_CONFLICT', '目录已更新，请重新加载后再试')
-      }
-      if (error instanceof Error && error.message.includes('REDEMPTION_GROUP_IN_USE')) {
-        throw apiError(409, 'GROUP_IN_USE', '分组仍有可用的兑换码引用，请先停用对应批次')
-      }
-      if (error instanceof Error && (error.message.includes('CHECK constraint failed: length(key) > 0') || error.message.includes('ENTITLEMENT_GROUP_IN_USE'))) {
-        throw apiError(409, 'GROUP_IN_USE', '请先在计划、订阅和订阅模板中更换或移除此分组')
       }
       throw error
     }

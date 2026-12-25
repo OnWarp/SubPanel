@@ -58,10 +58,9 @@ export function PlanEditor({
     }
     setBusy(true)
     setError('')
-    // Nodes are managed on the plan detail page. Editing keeps any legacy
-    // bindings untouched; a new plan starts empty and gains nodes there.
+    // Nodes are managed on the plan detail page; a new plan starts empty.
     const body = {
-      name: name.trim(), description, nodeGroupIds: plan?.nodeGroupIds ?? [],
+      name: name.trim(), description,
       durationSeconds: seconds, remark: note.trim() || null,
     }
     try {

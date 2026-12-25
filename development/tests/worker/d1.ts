@@ -12,6 +12,7 @@ import sessionRevocationsSql from '../../../migrations/0068_session_revocations.
 import consolidateDownloadsSql from '../../../migrations/0075_consolidate_downloads.sql?raw'
 import catalogNodeLabelsSql from '../../../migrations/0076_catalog_node_labels.sql?raw'
 import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
+import dropNodeGroupsSql from '../../../migrations/0078_drop_node_groups.sql?raw'
 import readinessAlertStateSql from '../../../migrations/0073_readiness_alert_state.sql?raw'
 import cronTaskStatusSql from '../../../migrations/0072_cron_task_status.sql?raw'
 import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
@@ -563,4 +564,13 @@ export async function applyContraction(db: D1Database = env.DB) {
   const queries = splitSqlStatements(contractSql.replace(triggerPattern, () => 'PR6_TRIGGER_PLACEHOLDER;'))
     .map(query => query === 'PR6_TRIGGER_PLACEHOLDER' ? triggers.shift()! : query)
   await applyD1Migrations(db, [{ name: 'pr6-full-contraction', queries }])
+}
+
+export const dropNodeGroupsMigration = {
+  name: '0078_drop_node_groups.sql',
+  queries: orderedMigrationQueries(dropNodeGroupsSql),
+}
+
+export async function applyDropNodeGroupsMigration(db: D1Database = env.DB) {
+  await applyD1Migrations(db, [dropNodeGroupsMigration])
 }

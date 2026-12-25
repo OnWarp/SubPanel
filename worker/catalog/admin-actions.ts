@@ -13,13 +13,13 @@ import { CLIENT_IDS } from '../renderers/index.js'
 import { syncPreviewIdentity } from './import-service.js'
 import { readCatalog } from './repository.js'
 import { getRefreshJob, listRefreshJobs, readRefreshAttempts, readRefreshDetails, submitRefreshJob } from './refresh-jobs.js'
-import { formatOverrideSchema, groupRulesSchema, MAX_NODES, sourceEgressSchema, tagsSchema } from './schema.js'
+import { formatOverrideSchema, MAX_NODES, sourceEgressSchema, tagsSchema } from './schema.js'
 import {
-  auditCatalog, cancelCatalogSync, catalogResult, confirmSourceSync, createCatalogGroup, createCatalogNode,
-  createCatalogSource, createSourceSchema, deleteCatalogGroup, deleteCatalogSource, listCatalog, listGroupPlans,
+  auditCatalog, cancelCatalogSync, catalogResult, confirmSourceSync, createCatalogNode,
+  createCatalogSource, createSourceSchema, deleteCatalogSource, listCatalog,
   listSourceSyncRuns, nodeCreateSchema, nodePatchSchema, openCatalogApproval, previewCatalogContent,
-  previewCatalogGroup, previewSourceDiff, readCatalogGroup, readNodeDetails, refreshCatalogSource, renderNodeTest,
-  sourceRemovalPlan, takeMaterial, updateCatalogGroup, updateCatalogNode, updateCatalogSource,
+  previewSourceDiff, readNodeDetails, refreshCatalogSource, renderNodeTest,
+  sourceRemovalPlan, takeMaterial, updateCatalogNode, updateCatalogSource,
   updateCatalogSourceEgress, updateSourceSchema,
 } from './admin-service.js'
 
@@ -474,118 +474,6 @@ export const renderNodeTestAction = defineAdminAction({
   handler: (context, { nodeId, client }) => {
     requireCatalogScope(context)
     return renderNodeTest(context.env, nodeId, client, !context.grantId)
-  },
-})
-
-const groupFields = {
-  name: z.string(),
-  sourceIds: z.array(z.string()),
-  includedNodeIds: z.array(z.string()),
-  excludedNodeIds: z.array(z.string()),
-  nodeOrder: z.array(z.string()),
-  rules: groupRulesSchema.optional(),
-}
-
-export const previewCatalogGroupAction = defineAdminAction({
-  id: 'catalog_groups_preview_create',
-  title: '预览节点组',
-  description: '预览节点组匹配、排序和客户端可输出数量。不保存目录',
-  permission: 'catalog.groups.preview',
-  risk: 'read',
-  retry: 'safe',
-  input: z.strictObject({
-    input: z.strictObject(groupFields),
-    groupId: z.string().optional(),
-    subscriptionId: z.string().max(128).optional(),
-    client: z.enum(CLIENT_IDS),
-  }),
-  output: catalogResult,
-  handler: (context, input) => {
-    requireCatalogScope(context)
-    return previewCatalogGroup(context.env, input)
-  },
-})
-
-export const createCatalogGroupAction = defineAdminAction({
-  id: 'catalog_groups_create',
-  title: '新建节点组',
-  description: '新建节点组，可包含来源、包含、排除和排序。相同重试键和相同参数返回原结果，不同参数冲突',
-  permission: 'catalog.groups.create',
-  risk: 'write',
-  retry: 'idempotency_key',
-  input: z.strictObject({ key: z.uuid(), ...groupFields }),
-  output: catalogResult,
-  async handler(context, { key, ...fields }) {
-    requireCatalogScope(context)
-    return withIdempotency(context, 'catalog_groups_create', key, fields, async () => {
-      const result = await createCatalogGroup(context.env, fields)
-      await auditCatalog(context, 'catalog.group.create', 'catalog_group', result.group?.id ?? null)
-      return result
-    })
-  },
-})
-
-export const updateCatalogGroupAction = defineAdminAction({
-  id: 'catalog_groups_update',
-  title: '更新节点组',
-  description: '更新节点组的来源、包含、排除和排序',
-  permission: 'catalog.groups.update',
-  risk: 'write',
-  retry: 'safe',
-  input: z.strictObject({ groupId: z.string(), ...groupFields }),
-  output: catalogResult,
-  async handler(context, { groupId, ...fields }) {
-    requireCatalogScope(context)
-    const result = await updateCatalogGroup(context.env, groupId, fields)
-    await auditCatalog(context, 'catalog.group.update', 'catalog_group', groupId)
-    return result
-  },
-})
-
-export const readCatalogGroupAction = defineAdminAction({
-  id: 'catalog_groups_detail',
-  title: '读取节点组',
-  description: '读取节点组及其解析后的节点顺序',
-  permission: 'catalog.groups.read',
-  risk: 'read',
-  retry: 'safe',
-  input: z.strictObject({ groupId: z.string() }),
-  output: catalogResult,
-  handler: (context, { groupId }) => {
-    requireCatalogScope(context)
-    return readCatalogGroup(context.env, groupId)
-  },
-})
-
-export const listGroupPlansAction = defineAdminAction({
-  id: 'catalog_groups_plans_list',
-  title: '读取节点组关联套餐',
-  description: '读取引用该节点组的套餐',
-  permission: 'catalog.groups.plans',
-  risk: 'read',
-  retry: 'safe',
-  input: z.strictObject({ groupId: z.string() }),
-  output: catalogResult,
-  handler: (context, { groupId }) => {
-    requireCatalogScope(context)
-    return listGroupPlans(context.env, groupId)
-  },
-})
-
-export const deleteCatalogGroupAction = defineAdminAction({
-  id: 'catalog_groups_delete',
-  title: '删除节点组',
-  description: '删除未被套餐或模板引用的节点组。仍被引用时返回冲突，不进入审批',
-  permission: 'catalog.groups.delete',
-  risk: 'write',
-  retry: 'safe',
-  input: z.strictObject({ groupId: z.string() }),
-  output: catalogResult,
-  async handler(context, { groupId }) {
-    requireCatalogScope(context)
-    const result = await deleteCatalogGroup(context.env, groupId)
-    await auditCatalog(context, 'catalog.group.delete', 'catalog_group', result.groupId)
-    return result
   },
 })
 

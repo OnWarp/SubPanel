@@ -194,7 +194,7 @@ export function PlanDetailPage() {
 function PlanDetail({ id }: { id: string }) {
   const toast = useToast()
   const [params] = useSearchParams()
-  const tab = params.get('tab') === 'nodes' || params.get('tab') === 'groups' ? 'nodes' : params.get('tab') === 'instances' ? 'instances' : 'overview'
+  const tab = params.get('tab') === 'nodes' ? 'nodes' : params.get('tab') === 'instances' ? 'instances' : 'overview'
   const [plan, setPlan] = useState<PlanDefinition | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
   const [instanceTotal, setInstanceTotal] = useState(0)

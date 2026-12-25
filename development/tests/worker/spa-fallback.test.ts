@@ -22,7 +22,7 @@ describe('SPA fallback', () => {
 
   it.each([
     '/', '/home', '/home/', '/dashboard',
-    '/catalog/nodes', '/catalog/sources', '/catalog/groups',
+    '/catalog/nodes', '/catalog/sources',
     '/delivery/subscriptions', '/delivery/shares', '/plans',
     '/users', '/invites', '/users/recycle-bin',
     '/delivery/tickets', '/delivery/tickets/tkt_1', '/operations/notices', '/kb/manage', '/catalog/apps',

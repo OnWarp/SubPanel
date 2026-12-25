@@ -62,7 +62,7 @@ export function aggregateBindings(access: UserAccess | null, rows: BindingRow[],
 
   const selections = new Set<string>()
   const nodes = conflict ? [] : uniqueConnections(usable.flatMap(({ config }) => {
-    const key = JSON.stringify([config.groupIds, config.nodeIds])
+    const key = JSON.stringify(config.nodeIds)
     if (selections.has(key)) return []
     selections.add(key)
     return selectedNodes(catalog, config)

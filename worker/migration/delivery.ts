@@ -9,7 +9,6 @@ export interface ConversionReport {
 export interface DeliveryConversionResult {
   rows: {
     subscriptions: SubscriptionRow[]
-    groupAssignments: SubscriptionGroupRow[]
   }
   report: ConversionReport
 }
@@ -36,12 +35,6 @@ export interface SubscriptionRow {
   expires_at: number | null
   created_at: string
   updated_at: string
-}
-
-export interface SubscriptionGroupRow {
-  subscription_id: string
-  group_id: string
-  position: number
 }
 
 export function subscriptionToColumns(sub: Omit<DeliverySnapshot['subscriptions'][number], 'id'>): Omit<SubscriptionRow, 'id'> {
@@ -76,19 +69,7 @@ export function convertDelivery(kvValue: unknown): DeliveryConversionResult {
   // Convert subscriptions
   const subscriptions = snapshot.subscriptions.map((sub) => ({ id: sub.id, ...subscriptionToColumns(sub) }))
 
-  // Preserve each subscription’s group order.
-  const groupAssignments: SubscriptionGroupRow[] = []
-  for (const sub of snapshot.subscriptions) {
-    for (let i = 0; i < sub.groupIds.length; i++) {
-      groupAssignments.push({
-        subscription_id: sub.id,
-        group_id: sub.groupIds[i],
-        position: i,
-      })
-    }
-  }
+  report.converted = subscriptions.length
 
-  report.converted = subscriptions.length + groupAssignments.length
-
-  return { rows: { subscriptions, groupAssignments }, report }
+  return { rows: { subscriptions }, report }
 }

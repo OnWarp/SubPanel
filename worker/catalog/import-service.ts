@@ -379,12 +379,6 @@ async function applyImport(
         regionLabel: original.regionLabel ?? node.regionLabel,
         regionLabelManual: original.regionLabelManual,
       })
-      for (const group of next.groups) {
-        for (const list of [group.includedNodeIds, group.excludedNodeIds, group.nodeOrder]) {
-          const position = list.indexOf(originNodeId)
-          if (position >= 0) list.splice(position + 1, 0, node.id)
-        }
-      }
     }
     next.nextNodeId += 1
     next.nodes.push(node)
@@ -406,14 +400,6 @@ async function applyImport(
     deletedIds.add(node.id)
     return false
   })
-  if (deletedIds.size > 0) {
-    for (const group of next.groups) {
-      group.includedNodeIds = group.includedNodeIds.filter((id) => !deletedIds.has(id))
-      group.excludedNodeIds = group.excludedNodeIds.filter((id) => !deletedIds.has(id))
-      group.nodeOrder = group.nodeOrder.filter((id) => !deletedIds.has(id))
-      group.updatedAt = now
-    }
-  }
   if (next.nodes.length > MAX_NODES) fail('CATALOG_NODE_LIMIT')
   return next
 }
@@ -954,12 +940,5 @@ export async function deleteSource(
     deletedIds.add(node.id)
     return false
   })
-  for (const group of snapshot.groups) {
-    group.sourceIds = group.sourceIds.filter((id) => id !== source.id)
-    group.includedNodeIds = group.includedNodeIds.filter((id) => !deletedIds.has(id))
-    group.excludedNodeIds = group.excludedNodeIds.filter((id) => !deletedIds.has(id))
-    group.nodeOrder = group.nodeOrder.filter((id) => !deletedIds.has(id))
-    group.updatedAt = now
-  }
   await writeCatalog(env, snapshot, now)
 }

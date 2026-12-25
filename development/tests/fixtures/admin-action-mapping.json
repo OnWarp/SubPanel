@@ -6,13 +6,8 @@
       "action": "apps_delete"
     },
     {
-      "endpoint": "DELETE /api/admin/catalog/groups/:groupId",
-      "module": "节点与节点组",
-      "action": "catalog_groups_delete"
-    },
-    {
       "endpoint": "DELETE /api/admin/catalog/sources/:sourceId",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_delete"
     },
     {
@@ -117,62 +112,52 @@
     },
     {
       "endpoint": "GET /api/admin/catalog",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_list"
     },
     {
-      "endpoint": "GET /api/admin/catalog/groups/:groupId",
-      "module": "节点与节点组",
-      "action": "catalog_groups_detail"
-    },
-    {
-      "endpoint": "GET /api/admin/catalog/groups/:groupId/plans",
-      "module": "节点与节点组",
-      "action": "catalog_groups_plans_list"
-    },
-    {
       "endpoint": "GET /api/admin/catalog/refresh-jobs",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_refresh_jobs_list"
     },
     {
       "endpoint": "GET /api/admin/catalog/refresh-jobs/:id",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_refresh_jobs_detail"
     },
     {
       "endpoint": "GET /api/admin/catalog/refresh-jobs/:id/attempts",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_refresh_jobs_attempts_list"
     },
     {
       "endpoint": "GET /api/admin/catalog/refresh-jobs/:id/items",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_refresh_jobs_items_list"
     },
     {
       "endpoint": "GET /api/admin/catalog/sources/:sourceId/sync-runs",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_sync_runs_list"
     },
     {
       "endpoint": "GET /api/admin/compile-jobs",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_list"
     },
     {
       "endpoint": "GET /api/admin/compile-jobs/:id",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_detail"
     },
     {
       "endpoint": "GET /api/admin/compile-jobs/:id/items",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_items_list"
     },
     {
       "endpoint": "GET /api/admin/compile-jobs/batch/capabilities",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_batch_capabilities_list"
     },
     {
@@ -503,7 +488,7 @@
     },
     {
       "endpoint": "PATCH /api/admin/catalog/nodes/:nodeId",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_nodes_update"
     },
     {
@@ -607,88 +592,78 @@
       "action": "apps_enabled"
     },
     {
-      "endpoint": "POST /api/admin/catalog/groups",
-      "module": "节点与节点组",
-      "action": "catalog_groups_create"
-    },
-    {
-      "endpoint": "POST /api/admin/catalog/groups/preview",
-      "module": "节点与节点组",
-      "action": "catalog_groups_preview_create"
-    },
-    {
       "endpoint": "POST /api/admin/catalog/nodes",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_nodes_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/nodes/:nodeId/details",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_nodes_details_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/nodes/:nodeId/test-output",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_nodes_test_output_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/preview",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_preview_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/refresh-jobs",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_refresh_jobs_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/sources",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/cancel-sync",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_cancel_sync_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/confirm-sync",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_confirm_sync_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/preview-diff",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_preview_diff_create"
     },
     {
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/refresh",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_refresh_create"
     },
     {
       "endpoint": "POST /api/admin/compile-jobs/:id/cancel",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_cancel"
     },
     {
       "endpoint": "POST /api/admin/compile-jobs/:id/retry",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_retry"
     },
     {
       "endpoint": "POST /api/admin/compile-jobs/:id/run",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_run"
     },
     {
       "endpoint": "POST /api/admin/compile-jobs/batch",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_batch_create"
     },
     {
       "endpoint": "POST /api/admin/compile-jobs/batch/preview",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "compile_jobs_batch_preview_create"
     },
     {
@@ -785,11 +760,6 @@
       "endpoint": "POST /api/admin/plan-definitions/:id/duplicate",
       "module": "套餐与订阅",
       "action": "plan_definitions_duplicate"
-    },
-    {
-      "endpoint": "POST /api/admin/plan-definitions/preview",
-      "module": "套餐与订阅",
-      "action": "plan_definitions_preview"
     },
     {
       "endpoint": "POST /api/admin/plan-templates",
@@ -1019,13 +989,8 @@
       "action": "apps_update"
     },
     {
-      "endpoint": "PUT /api/admin/catalog/groups/:groupId",
-      "module": "节点与节点组",
-      "action": "catalog_groups_update"
-    },
-    {
       "endpoint": "PUT /api/admin/catalog/sources/:sourceId",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_update"
     },
     {
@@ -1130,7 +1095,7 @@
     },
     {
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/egress",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_egress_update"
     },
     {
@@ -1159,18 +1124,13 @@
       "action": "plan_outbound_rename_update"
     },
     {
-      "endpoint": "POST /api/admin/plan-nodes/backfill",
-      "module": "套餐与订阅",
-      "action": "plan_nodes_backfill"
-    },
-    {
       "endpoint": "PUT /api/admin/catalog/sources/:sourceId/inbound",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_sources_inbound_update"
     },
     {
       "endpoint": "PUT /api/admin/catalog/nodes/:nodeId/region",
-      "module": "节点与节点组",
+      "module": "节点",
       "action": "catalog_nodes_region_update"
     }
   ],

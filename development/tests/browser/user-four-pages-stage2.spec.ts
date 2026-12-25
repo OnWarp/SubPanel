@@ -30,25 +30,24 @@ test('copies each subscription scope and browses the same owned nodes before and
       username, password, email: 'stage2-browser-user@example.test', inviteCode: invite.code,
     })
     const auth = btoa('aes-128-gcm:fixture')
-    const groups = []
+    const nodeIds: string[] = []
     for (const [index, name] of ['N1', 'N2', 'N3'].entries()) {
-      const { source } = await send(admin.request, '/api/admin/catalog/sources', {
+      await send(admin.request, '/api/admin/catalog/sources', {
         type: 'manual', name, content: `ss://${auth}@stage2-${index}.example.test:8388#${name}`,
       })
-      const { group } = await send(admin.request, '/api/admin/catalog/groups', {
-        name, sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-      })
-      groups.push(group.id as string)
+      const { nodes } = await send(admin.request, '/api/admin/catalog', undefined, 'GET')
+      nodeIds.push(nodes.find((node: { displayName: string }) => node.displayName === name).id as string)
     }
-    const assign = async (name: string, nodeGroupIds: string[]) => {
-      const { plan } = await send(admin.request, '/api/admin/plan-definitions', { name, durationSeconds: null, nodeGroupIds })
+    const assign = async (name: string, memberNodeIds: string[]) => {
+      const { plan } = await send(admin.request, '/api/admin/plan-definitions', { name, durationSeconds: null })
+      await send(admin.request, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: memberNodeIds }, 'PUT')
       const { instance } = await send(admin.request, `/api/admin/users/${user.id}/plans`, {
         planId: plan.id, durationMode: 'permanent', startsAt: Date.now() - 60_000, idempotencyKey: crypto.randomUUID(),
       })
       return instance as { id: string; version: number }
     }
-    const a = await assign('Stage 2 A', groups.slice(0, 2))
-    await assign('Stage 2 B', groups.slice(1))
+    const a = await assign('Stage 2 A', nodeIds.slice(0, 2))
+    await assign('Stage 2 B', nodeIds.slice(1))
     await send(context.request, '/api/login', { username, password })
 
     // Keep the credential in the browser clipboard. Only return node names to assertions.

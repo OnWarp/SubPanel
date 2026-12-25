@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { resolveGroupNodes } from '../catalog/groups.js'
 import {
   defaultInboundFilter, inboundFilterSchema, parseRenameRule, regionLabelForName,
   regionLabelSchema, renameRuleSchema, type InboundFilter, type RenameRule,
@@ -8,9 +7,8 @@ import { readCatalog, writeCatalog } from '../catalog/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 
-// Stage A plan-node membership service. A plan is in "member mode" once it
-// has any plan_node_members row or plan_source_rules row; until then the
-// legacy plan_node_groups path keeps serving it (one compatibility release).
+// Plan-node membership service: plans contain nodes directly through
+// plan_node_members (included/excluded) and plan_source_rules auto-include.
 
 export const planNodeRelationSchema = z.enum(['included', 'excluded'])
 
@@ -35,7 +33,6 @@ const nodeSummarySchema = z.strictObject({
 export const planNodesResultSchema = z.strictObject({
   planId: z.string(),
   planName: z.string(),
-  mode: z.enum(['members', 'legacy-groups']),
   members: z.array(nodeSummarySchema),
   sourceRules: z.array(z.strictObject({
     sourceId: z.string(),
@@ -44,7 +41,6 @@ export const planNodesResultSchema = z.strictObject({
     regions: z.array(regionLabelSchema).nullable(),
   })),
   outboundRename: renameRuleSchema.nullable(),
-  legacyGroupIds: z.array(z.string()),
 })
 export type PlanNodesResult = z.infer<typeof planNodesResultSchema>
 
@@ -66,14 +62,6 @@ async function requirePlan(db: D1Database, planId: string) {
   ).bind(planId).first<{ id: string; name: string; outbound_rename: string | null }>()
   if (!plan) throw apiError(404, 'PLAN_NOT_FOUND', '套餐不存在')
   return plan
-}
-
-export async function planMemberMode(db: D1Database, planId: string): Promise<boolean> {
-  const row = await db.prepare(`SELECT
-    EXISTS (SELECT 1 FROM plan_node_members WHERE plan_id = ?) AS members,
-    EXISTS (SELECT 1 FROM plan_source_rules WHERE plan_id = ?) AS rules`)
-    .bind(planId, planId).first<{ members: number; rules: number }>()
-  return Boolean(row && (row.members || row.rules))
 }
 
 async function readMembers(db: D1Database, planId: string): Promise<MemberRow[]> {
@@ -118,25 +106,21 @@ function summarizeNode(
 
 export async function listPlanNodes(env: DataEnv, planId: string): Promise<PlanNodesResult> {
   const plan = await requirePlan(env.DB, planId)
-  const [catalog, members, sourceRules, legacy] = await Promise.all([
+  const [catalog, members, sourceRules] = await Promise.all([
     readCatalog(env),
     readMembers(env.DB, planId),
     readSourceRules(env.DB, planId),
-    env.DB.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id = ? ORDER BY group_id')
-      .bind(planId).all<{ group_id: string }>(),
   ])
   const byId = new Map(catalog.nodes.map(node => [node.id, node]))
   return {
     planId: plan.id,
     planName: plan.name,
-    mode: members.length || sourceRules.length ? 'members' : 'legacy-groups',
     members: members.flatMap(member => {
       const node = byId.get(member.node_id)
       return node ? [summarizeNode(node, member)] : []
     }),
     sourceRules,
     outboundRename: parseRenameRule(plan.outbound_rename) ?? null,
-    legacyGroupIds: legacy.results.map(row => row.group_id),
   }
 }
 
@@ -321,117 +305,3 @@ export async function updateNodeRegion(
   }
 }
 
-export const planNodesBackfillResultSchema = z.strictObject({
-  plans: z.array(z.strictObject({
-    planId: z.string(),
-    planName: z.string(),
-    legacyNodeCount: z.number().int().nonnegative(),
-    memberNodeCount: z.number().int().nonnegative(),
-    missingNodeIds: z.array(z.string()),
-    extraNodeIds: z.array(z.string()),
-    sourceRulesCreated: z.number().int().nonnegative(),
-  })),
-  regionLabelsFilled: z.number().int().nonnegative(),
-})
-
-// Idempotent backfill: freeze each plan's legacy group-visible node set into
-// plan_node_members using the exact group resolver the entitlement path
-// uses, convert plain source bindings / source-region rules into plan
-// source rules, and fill missing region labels. Existing member rows
-// (including exclusions) are never overwritten, so re-running is safe and
-// the per-plan missing/extra comparison is the pre-cutover check.
-export async function backfillPlanNodes(env: DataEnv, now = new Date().toISOString()) {
-  const catalog = await readCatalog(env)
-  const { results: plans } = await env.DB.prepare(
-    'SELECT id, name FROM plan_definitions ORDER BY id',
-  ).all<{ id: string; name: string }>()
-  const { results: bindings } = await env.DB.prepare(
-    'SELECT plan_id, group_id FROM plan_node_groups ORDER BY plan_id, group_id',
-  ).all<{ plan_id: string; group_id: string }>()
-  const groupsByPlan = new Map<string, string[]>()
-  for (const binding of bindings) {
-    const list = groupsByPlan.get(binding.plan_id) ?? []
-    list.push(binding.group_id)
-    groupsByPlan.set(binding.plan_id, list)
-  }
-
-  let regionLabelsFilled = 0
-  const labeled = catalog.nodes.map(node => {
-    if (node.regionLabel || node.regionLabelManual) return node
-    const regionLabel = regionLabelForName(node.originalName ?? node.displayName)
-    if (!regionLabel) return node
-    regionLabelsFilled += 1
-    return { ...node, regionLabel, region: node.region ?? regionLabel }
-  })
-  const effectiveCatalog = regionLabelsFilled ? await writeCatalog(env, { ...catalog, nodes: labeled }, now) : catalog
-
-  const report = []
-  for (const plan of plans) {
-    const legacyIds: string[] = []
-    const seen = new Set<string>()
-    const sourceRuleCandidates = new Map<string, string[] | null>()
-    for (const groupId of groupsByPlan.get(plan.id) ?? []) {
-      const group = effectiveCatalog.groups.find(candidate => candidate.id === groupId)
-      if (!group) continue
-      for (const node of resolveGroupNodes(effectiveCatalog, groupId)) {
-        if (!seen.has(node.id)) {
-          seen.add(node.id)
-          legacyIds.push(node.id)
-        }
-      }
-      // Plain source bindings become auto-include rules; source-region
-      // rules keep their region restriction. Dynamic tag/protocol/name
-      // rules have no source-rule equivalent and stay member-only.
-      for (const sourceId of group.sourceIds) {
-        if (!sourceRuleCandidates.has(sourceId)) sourceRuleCandidates.set(sourceId, null)
-      }
-      for (const rule of group.rules?.sourceRegions ?? []) {
-        const existing = sourceRuleCandidates.get(rule.sourceId)
-        if (existing === undefined) sourceRuleCandidates.set(rule.sourceId, [...rule.regions])
-        else if (existing !== null) {
-          sourceRuleCandidates.set(rule.sourceId, [...new Set([...existing, ...rule.regions])])
-        }
-      }
-    }
-    // Group-level exclusions become excluded members so auto-include rules
-    // converted below cannot resurrect nodes the group kept out.
-    const excludedIds = [...new Set((groupsByPlan.get(plan.id) ?? []).flatMap(groupId =>
-      effectiveCatalog.groups.find(candidate => candidate.id === groupId)?.excludedNodeIds ?? []))]
-      .filter(id => !seen.has(id))
-    const statements: D1PreparedStatement[] = [
-      ...excludedIds.map(nodeId => env.DB.prepare(`INSERT OR IGNORE INTO plan_node_members
-        (plan_id, node_id, relation, position, origin, created_at, updated_at)
-        VALUES (?, ?, 'excluded', 0, 'backfill', ?, ?)`)
-        .bind(plan.id, nodeId, now, now)),
-      ...legacyIds.map((nodeId, position) =>
-      env.DB.prepare(`INSERT OR IGNORE INTO plan_node_members
-        (plan_id, node_id, relation, position, origin, created_at, updated_at)
-        VALUES (?, ?, 'included', ?, 'backfill', ?, ?)`)
-        .bind(plan.id, nodeId, position, now, now)),
-    ]
-    let sourceRulesCreated = 0
-    for (const [sourceId, regions] of sourceRuleCandidates) {
-      statements.push(env.DB.prepare(`INSERT OR IGNORE INTO plan_source_rules
-        (plan_id, source_id, auto_include, regions, created_at, updated_at)
-        VALUES (?, ?, 1, ?, ?, ?)`)
-        .bind(plan.id, sourceId, regions ? JSON.stringify(regions) : null, now, now))
-    }
-    if (statements.length) {
-      const results = await env.DB.batch(statements)
-      sourceRulesCreated = results.slice(excludedIds.length + legacyIds.length)
-        .reduce((total, result) => total + (result.meta.changes ?? 0), 0)
-    }
-    const members = await readMembers(env.DB, plan.id)
-    const memberIds = new Set(members.filter(m => m.relation === 'included').map(m => m.node_id))
-    report.push({
-      planId: plan.id,
-      planName: plan.name,
-      legacyNodeCount: legacyIds.length,
-      memberNodeCount: memberIds.size,
-      missingNodeIds: legacyIds.filter(id => !memberIds.has(id)),
-      extraNodeIds: [...memberIds].filter(id => !seen.has(id)),
-      sourceRulesCreated,
-    })
-  }
-  return { plans: report, regionLabelsFilled }
-}

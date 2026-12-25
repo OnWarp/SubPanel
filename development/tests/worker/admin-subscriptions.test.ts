@@ -29,7 +29,7 @@ it('returns the requested slice, total, and pagination defaults and cap', async 
   ).bind(`sub_${index}`, `Subscription ${index}`, String(index).repeat(43), now, now, plan.id)))
   const init = withCookie(await login())
   const expected = {
-    id: 'sub_2', userId: null, name: 'Subscription 2', groupIds: [], tokenPrefix: 'tokpref1',
+    id: 'sub_2', userId: null, name: 'Subscription 2', nodeIds: [], tokenPrefix: 'tokpref1',
     enabled: true, defaultClient: 'mihomo', revision: 1, startsAt: null, expiresAt: null,
     createdAt: now, updatedAt: now, planId: plan.id, planName: plan.name, planState: 'active',
     trafficGb: 5, speedLimitMbps: 10, deviceLimit: 2, directNodeCount: 0,

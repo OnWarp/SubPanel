@@ -61,35 +61,23 @@ async function provisionUser(adminCookie: string, username: string, password: st
   return { id: user.id, cookie: await login(username, password) }
 }
 
-async function createGroup(adminCookie: string, name: string, nodeName: string, host: string): Promise<string> {
+async function createNodeId(adminCookie: string, name: string, nodeName: string, host: string): Promise<string> {
   const content = `ss://${btoa('aes-128-gcm:password')}@${host}:8388#${encodeURIComponent(nodeName)}`
   const source = await exports.default.fetch(
     `${TEST_ORIGIN}/api/admin/catalog/sources`,
     jsonRequest({ type: 'manual', name: `${name} source`, content }, withCookie(adminCookie)),
   )
   expect(source.status).toBe(201)
-  const sourceId = (await source.json() as { source: { id: string } }).source.id
   const catalog = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(adminCookie))).json() as {
     nodes: Array<{ id: string, displayName: string }>
   }
   const node = catalog.nodes.find((item) => item.displayName === nodeName)
   if (!node) throw new Error(`missing node ${nodeName}`)
-  const group = await exports.default.fetch(
-    `${TEST_ORIGIN}/api/admin/catalog/groups`,
-    jsonRequest({
-      name,
-      sourceIds: [sourceId],
-      includedNodeIds: [],
-      excludedNodeIds: [],
-      nodeOrder: [node.id],
-    }, withCookie(adminCookie)),
-  )
-  expect(group.status).toBe(201)
-  return (await group.json() as { group: { id: string } }).group.id
+  return node.id
 }
 
-async function createScope(userId: string, groupId: string, name: string, paused = false) {
-  const { id } = await bindFixtureTemplate(userId, { name, groupIds: [groupId], paused })
+async function createScope(userId: string, nodeId: string, name: string, paused = false) {
+  const { id } = await bindFixtureTemplate(userId, { name, nodeIds: [nodeId], paused })
   return { type: 'template', templateId: id }
 }
 
@@ -123,7 +111,7 @@ describe('Share backend', () => {
   ])('returns $status for share creation by $role with enabled=$enabled and createAllowed=$createAllowed', async ({ role, enabled, createAllowed = true, status }) => {
     const admin = await login()
     const owner = await provisionUser(admin, 'toggle-user', 'toggle user password')
-    const groupId = await createGroup(admin, 'Toggle group', 'Toggle node', 'toggle.example.com')
+    const groupId = await createNodeId(admin, 'Toggle group', 'Toggle node', 'toggle.example.com')
     const ownerId = role === 'admin' ? 'usr_1' : owner.id
     const scope = await createScope(ownerId, groupId, 'Toggle subscription')
     await putSettings(admin, { enabled, createAllowed })
@@ -163,7 +151,7 @@ describe('Share backend', () => {
     expect(await env.DATA.get('state:share-settings')).toBeNull()
 
     const owner = await provisionUser(admin, 'share-user', 'share user password')
-    const groupId = await createGroup(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
+    const groupId = await createNodeId(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
     const scope = await createScope(owner.id, groupId, 'Share sub')
     const disabledId = await createScope(owner.id, groupId, 'Disabled sub', true)
     await expectError(
@@ -270,7 +258,7 @@ describe('Share backend', () => {
   it('gates meta and export on password, login, and access count', async () => {
     const admin = await login()
     const owner = await provisionUser(admin, 'share-user', 'share user password')
-    const groupId = await createGroup(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
+    const groupId = await createNodeId(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
     const scope = await createScope(owner.id, groupId, 'Share sub')
     const created = await createShare(owner.cookie, {
       scope,
@@ -411,7 +399,7 @@ describe('Share backend', () => {
     const admin = await login()
     const owner = await provisionUser(admin, 'share-user', 'share user password')
     const peer = await provisionUser(admin, 'share-peer', 'share peer password')
-    const groupId = await createGroup(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
+    const groupId = await createNodeId(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
     const scope = await createScope(owner.id, groupId, 'Share sub')
     const created = await createShare(owner.cookie, { scope, allowOriginalLink: true })
 
@@ -521,7 +509,7 @@ describe('Share backend', () => {
   it('stops password guesses after 10 attempts in 10 minutes', async () => {
     const admin = await login()
     const owner = await provisionUser(admin, 'share-user', 'share user password')
-    const groupId = await createGroup(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
+    const groupId = await createNodeId(admin, 'Share group', 'Hong Kong 01', 'hk.example.com')
     const scope = await createScope(owner.id, groupId, 'Share sub')
     const created = await createShare(owner.cookie, { scope, password: 'share-secret', accessControl: 'password' })
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -555,7 +543,7 @@ describe('Share backend', () => {
 it('enforces share.create only for member creation and keeps issued and admin shares available', async () => {
   const admin = await login()
   const owner = await provisionUser(admin, 'permission-owner', 'owner password')
-  const groupId = await createGroup(admin, 'Permission group', 'Permission node', 'permission.example.com')
+  const groupId = await createNodeId(admin, 'Permission group', 'Permission node', 'permission.example.com')
   const scope = await createScope(owner.id, groupId, 'Member scope')
   const adminScope = await createScope('usr_1', groupId, 'Admin scope')
   const first = await createShare(owner.cookie, { scope })

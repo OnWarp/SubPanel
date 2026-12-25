@@ -98,7 +98,7 @@ it('keeps panel management after install, upgrade, service shutdown and connecti
 it('runs batch revoke preview, panel approval and execute through the MCP SDK', async () => {
   const cookie = await login()
   const userId = (await (await createFixtureAccount('sdk-revoke', password)).json<{ user: { id: string } }>()).user.id
-  const created = await adminApi(cookie, '/plan-definitions', { name: 'SDK 批量撤销', nodeGroupIds: [], durationSeconds: 86_400 })
+  const created = await adminApi(cookie, '/plan-definitions', { name: 'SDK 批量撤销', durationSeconds: 86_400 })
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
   const assigned = await adminApi(cookie, '/users/' + userId + '/plans', { planId: plan.id, durationMode: 'permanent' })
