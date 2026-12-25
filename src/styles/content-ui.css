@@ -84,24 +84,19 @@
 }
 
 .content-page .section-tabs[data-variant] {
-  flex-wrap: wrap;
-  gap: 4px 14px;
+  flex-wrap: nowrap;
+  gap: 2px;
   margin: 0;
-  overflow: visible;
-  border-color: var(--content-border);
+  overflow-x: auto;
 }
 
 .content-page .section-tabs[data-variant] a {
-  padding-block: 6px;
-  border-bottom: 2px solid transparent;
   color: var(--content-text-secondary);
   font-size: var(--font-tab);
-  font-weight: var(--weight-emphasis);
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .content-page .section-tabs[data-variant] a[aria-current] {
-  border-bottom-color: var(--content-primary);
   color: var(--content-text-primary);
 }
 
@@ -270,40 +265,10 @@
   text-align: end;
 }
 
+/* Settings sections (system, notifications, audit) switch with the same
+   top capsule row as every other page; there is no nested left sidebar. */
 .admin-layout .content-page > .section-tabs[data-variant='settings'] {
-  align-self: start;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  gap: var(--space-1);
-  padding: var(--space-1);
-}
-
-.admin-layout .content-page > .section-tabs[data-variant='settings'] a {
-  border: 0;
-  border-radius: var(--radius-md);
-  padding: 6px 10px;
-}
-
-.admin-layout .content-page > .section-tabs[data-variant='settings'] a[aria-current] {
-  background: var(--color-primary-soft);
-  color: var(--color-accent-text);
-}
-
-@media (width >= 1024px) {
-  .admin-layout .content-page:has(> .section-tabs[data-variant='settings']) {
-    grid-template-columns: minmax(150px, 180px) minmax(0, 1fr);
-  }
-
-  .admin-layout .content-page:has(> .section-tabs[data-variant='settings']) > .page-header {
-    grid-column: 1 / -1;
-  }
-
-  .admin-layout .content-page > .section-tabs[data-variant='settings'] {
-    display: grid;
-    position: sticky;
-    top: 0;
-  }
+  justify-self: start;
 }
 
 @media (width < 768px) {

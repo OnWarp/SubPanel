@@ -110,7 +110,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/status?keep=1')
   })
   it.each([
-    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/plans', '套餐管理'], ['/delivery/redemptions', '兑换码'], ['/delivery/shares', '分享管理'], ['/users/usr_2', '用户详情'],
+    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/plans', '套餐管理'], ['/delivery/redemptions', '兑换码'], ['/delivery/shares', '分享'], ['/users/usr_2', '用户详情'],
     ['/delivery/tickets', '工单'], ['/delivery/tickets/tkt_1', '工单'], ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'], ['/operations/notices', '公告'], ['/audit-logs', '审计日志'], ['/account', '账户安全'],
   ])('keeps administrator route %s reachable', (path, marker) => {
@@ -146,16 +146,17 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).toContain('content-skeleton')
   })
   it.each([
-    ['/plans', '套餐管理'],
+    ['/plans', '套餐'],
+    ['/delivery/shares', '分享'],
     ['/delivery/redemptions', '兑换码'],
     ['/delivery/tickets', '工单'],
     ['/operations/notices', '公告'],
-    ['/kb/manage', '知识库管理'],
+    ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'],
     ['/audit-logs', '审计日志'],
-    ['/users', '用户管理'],
-    ['/invites', '用户管理'],
-    ['/users/recycle-bin', '用户管理'],
+    ['/users', '用户'],
+    ['/invites', '邀请'],
+    ['/users/recycle-bin', '回收站'],
   ])('renders the page title once on %s', (path, title) => {
     const html = render(path)
     expect(html).toContain(`<h1>${title}</h1>`)

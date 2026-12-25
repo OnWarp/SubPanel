@@ -19,7 +19,6 @@ import {
   type UserSettingDefinition,
   type UserSettingFieldState,
   type UserSettingsDocument,
-  type UserSettingsSectionId,
 } from '../../../shared/user-settings-registry'
 import { HomeShortcutsEditor } from './HomeShortcutsSection'
 import { UserNavigationEditor } from './UserNavigationSection'
@@ -130,9 +129,6 @@ export function UserSettingsSection() {
   const [error, setError] = useState('')
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>()
   const location = useLocation()
-  // Legacy entries redirect here with a section hash.
-  const [sectionId, setSectionId] = useState<UserSettingsSectionId>(() =>
-    userSettingsSections.find(item => item.anchor === location.hash.slice(1))?.id ?? 'navigation')
 
   const loadSnapshots = useCallback(() => {
     void api<{ snapshots: SnapshotRow[] }>(`${path}/snapshots`).then(result => {
@@ -279,18 +275,6 @@ export function UserSettingsSection() {
     }
   }
 
-  function jump(id: string) {
-    const section = userSettingsSections.find(item => item.id === id)
-    if (!section) return
-    setSectionId(section.id)
-    const target = document.getElementById(section.anchor)
-    if (!target) return
-    // The section picker refocuses its trigger after onChange, which scrolls
-    // the workspace back to the top. Scroll again once that focus settles.
-    const reveal = () => target.scrollIntoView({ block: 'start' })
-    reveal()
-    requestAnimationFrame(reveal)
-  }
 
   if (!snapshot) {
     return <SettingsSection error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}>
@@ -318,9 +302,6 @@ export function UserSettingsSection() {
     <nav className="user-settings-anchors" aria-label="用户端设置分区">
       {userSettingsSections.map(section => <a key={section.id} href={`#${section.anchor}`}>{section.label}</a>)}
     </nav>
-    <div className="user-settings-picker">
-      <Select label="分区" value={sectionId} options={userSettingsSections.map(section => ({ value: section.id, label: section.label }))} onChange={jump} />
-    </div>
     {conflict ? <section className="user-settings-conflict" aria-label="版本冲突">
       <h2>版本冲突</h2>
       <p>其他人已保存版本 {conflict.revision}。刷新后可以重新应用你这次的修改</p>

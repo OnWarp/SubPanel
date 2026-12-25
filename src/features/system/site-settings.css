@@ -20,8 +20,9 @@
 }
 
 .site-settings-tab-row .section-tabs {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  margin-bottom: 0;
 }
 
 .site-settings-fields {

@@ -8,39 +8,6 @@
 
 
 
-.usr-tabs {
-  display: flex;
-  gap: 22px;
-  padding: 0 var(--space-5);
-  border-bottom: 1px solid var(--color-border);
-  scrollbar-width: none;
-}
-
-.usr-tabs::-webkit-scrollbar { display: none; }
-
-.usr-tab {
-  padding: 10px 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--font-tab);
-  font-weight: var(--weight-emphasis);
-  line-height: var(--leading-tight);
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .usr-tab:hover { color: var(--color-text); }
-}
-
-.usr-tab.active,
-.usr-tab[aria-current='page'] {
-  color: var(--color-text);
-  font-weight: var(--weight-heading);
-  border-bottom: 2px solid var(--color-accent);
-}
-
 .usr-filter {
   padding: var(--space-4) var(--space-5);
 }
@@ -144,7 +111,6 @@
 
 @media (width >= 768px) {
   .admin-layout .data-section:has(> .usr-directory) > .section-heading,
-  .admin-layout .usr-tabs,
   .admin-layout .usr-filter,
   .admin-layout .usr-batch,
   .admin-layout .usr-directory .section-footer {
@@ -165,11 +131,9 @@
   .usr-filter :is(.sp-search, .sp-select-trigger) { min-height: var(--size-touch-target); }
   .data-section:has(> .usr-directory) > .section-heading,
   .data-section:has(> .settings-fields) > .section-heading,
-  .usr-tabs,
   .usr-filter,
   .usr-batch,
   .usr-directory .section-footer { padding-right: 0; padding-left: 0; }
-  .usr-tabs { gap: var(--space-4); overflow-x: auto; }
   .section-footer { align-items: flex-start; flex-wrap: wrap; }
   .usr-select-all-narrow {
     display: flex;

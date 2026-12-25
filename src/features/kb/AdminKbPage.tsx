@@ -314,7 +314,7 @@ export function AdminKbPage() {
       : '暂无匹配文章'
 
   return (
-    <ListPage title="知识库管理" className="kb-admin-page"
+    <ListPage title="知识库" className="kb-admin-page"
       navigation={opsNav && <ModuleTabs {...opsNav} />}
       header={{
         placement: 'inline',
