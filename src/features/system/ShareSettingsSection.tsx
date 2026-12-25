@@ -5,6 +5,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
+import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
@@ -147,6 +148,9 @@ export function ShareSettingsSection() {
   }
 
   const ready = !loading && !loadError && form
+  // One three-state control over enabled + createAllowed:
+  // off = both off, existing = enabled only, open = both on.
+  const shareMode = !form?.enabled ? 'off' : form.createAllowed ? 'open' : 'existing'
 
   return (
     <form id="ops-share-settings" className="sys-share-settings" onSubmit={save} noValidate>
@@ -157,12 +161,20 @@ export function ShareSettingsSection() {
         {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
         {ready ? (
           <div className="sys-form">
-            <p className="sys-hint">分享功能开关控制普通用户的分享权限，管理员仍可分享。关闭期间所有分享链接暂停访问</p>
-            <div className="sys-toggles">
-              <FormField label="创建分享">
-                <Switch checked={form.createAllowed} disabled={saving} ariaLabel="允许创建分享" onChange={(createAllowed) => setForm({ ...form, createAllowed })} />
-              </FormField>
-            </div>
+            <p className="sys-hint">关闭时所有分享链接暂停访问；仅存量时已有链接可用，普通用户不能新建；开放创建时普通用户可新建分享。管理员始终可分享</p>
+            <FormField label="分享功能">
+              <SegmentedControl label="分享功能" value={shareMode} disabled={saving}
+                options={[
+                  { value: 'off', label: '关闭' },
+                  { value: 'existing', label: '仅存量' },
+                  { value: 'open', label: '开放创建' },
+                ]}
+                onChange={(mode) => setForm({
+                  ...form,
+                  enabled: mode !== 'off',
+                  createAllowed: mode === 'open',
+                })} />
+            </FormField>
           </div>
         ) : null}
       </Section>
@@ -203,12 +215,6 @@ export function ShareSettingsSection() {
               </FormField>
             </div>
           </Section>
-          <div className="content-danger-zone">
-            <FormField label="分享功能">
-              <Switch checked={form.enabled} disabled={saving} ariaLabel="分享功能" onChange={(enabled) => setForm({ ...form, enabled })} />
-            </FormField>
-            <p className="sys-hint">关闭后仅管理员可创建分享，所有分享链接暂停访问</p>
-          </div>
         </>
       ) : null}
     </form>

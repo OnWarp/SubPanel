@@ -39,7 +39,7 @@ describe('admin resource list cards', () => {
     const header = html.split('</header>')[0]
     const list = html.split('aria-label="分享列表">')[1].split('</section>')[0]
 
-    expect(header).toContain('<h1>分享管理</h1>')
+    expect(header).toContain('<h1>分享</h1>')
     expect(header).toContain('分享策略</a>')
     expect(list).toContain('aria-label="搜索分享"')
     expect(list).toContain('正在加载分享')

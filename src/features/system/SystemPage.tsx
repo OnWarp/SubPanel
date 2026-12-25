@@ -511,8 +511,9 @@ export function SystemPage() {
     return <Navigate replace to={(active.startsWith('/') ? active : `/system/${SECTIONS.includes(active) ? active : 'registration'}`) + search} />
   }
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
+  const title = settingsNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
   return (
-    <SettingsPage title="系统设置" width="list" className="system-settings-page">
+    <SettingsPage title={title} width="list" className="system-settings-page">
       {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}

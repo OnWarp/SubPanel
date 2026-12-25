@@ -264,8 +264,14 @@
 
 .upd-plan-filters {
   display: flex;
-  gap: var(--space-4);
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-sunken);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -274,23 +280,29 @@
 
 .upd-plan-filters button {
   flex: 0 0 auto;
-  min-height: var(--size-touch-target);
-  padding: 0 0 var(--space-2);
+  min-height: 32px;
+  padding: 6px 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--radius-menu);
   background: transparent;
   color: var(--color-text-muted);
   font: inherit;
-  font-size: var(--font-md);
+  font-size: var(--font-tab);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--duration-ui) var(--ease-out),
+    color var(--duration-ui) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .upd-plan-filters button:hover { color: var(--color-text); }
 }
 
 .upd-plan-filters button.active {
-  border-bottom-color: var(--color-text);
+  background: var(--color-surface-raised);
   color: var(--color-text);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-display);
 }
 
 .upd-plan-filters button:focus-visible {
@@ -577,7 +589,7 @@
   .upd-mine-overview-link { padding: var(--space-3) 16px; }
   .upd-plan-card { padding: 14px 16px; }
   .upd-plan-detail { padding: 16px; }
-  .upd-plan-filters { gap: var(--space-3); }
+  .upd-plan-filters button { min-height: var(--size-touch-target); }
 }
 
 @media (width < 400px) {

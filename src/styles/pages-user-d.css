@@ -341,33 +341,10 @@
   font-weight: var(--weight-regular);
 }
 
-/* Platform switch reads as text tabs, not a pill segment. */
+/* Platform switch uses the shared capsule segmented control. */
 .upd-subs .sp-segmented {
   display: flex;
-  width: 100%;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.upd-subs .sp-segmented button {
-  height: auto;
-  padding: 0 0 var(--space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-  font-weight: var(--weight-medium);
-}
-
-.upd-subs .sp-segmented button[aria-pressed='true'] {
-  background: transparent;
-  color: var(--color-text);
-  font-weight: var(--weight-semibold);
-  border-bottom-color: var(--color-text);
+  width: fit-content;
 }
 
 .upd-subs .ui3-platform-row {

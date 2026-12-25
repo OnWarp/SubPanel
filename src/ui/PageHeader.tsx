@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AdminWorkspaceTitle, PageHeaderSlots } from './page-header-slots'
+import { PageHeaderSlots } from './page-header-slots'
 
 type PageHeaderProps = {
   title: string
@@ -16,8 +16,7 @@ type PageHeaderProps = {
 
 export function PageHeader({ title, id, actions, leading, status, description, showDescription = false, placement = 'workspace', hideTitle = false }: PageHeaderProps) {
   const slots = useContext(PageHeaderSlots)
-  const workspaceTitle = useContext(AdminWorkspaceTitle)
-  const duplicateTitle = hideTitle || (workspaceTitle !== null && workspaceTitle === title)
+  const duplicateTitle = hideTitle
   const heading = duplicateTitle
     ? (status || (showDescription && description) ? <div className="topbar-page-title">{status}{showDescription && description ? <p>{description}</p> : null}</div> : null)
     : (

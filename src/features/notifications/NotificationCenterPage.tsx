@@ -651,8 +651,9 @@ export function NotificationCenterPage() {
   const { tab } = useParams()
   if (!tab || !tabs.includes(tab as Tab)) return <Navigate replace to="/notifications/policies" />
   const settingsNav = adminDomains.find(domain => domain.to === '/notifications/policies')?.section
+  const title = settingsNav?.tabs.find(item => item.to === `/notifications/${tab}`)?.label ?? '通知中心'
   return (
-    <SettingsPage title="通知中心" width="list" className="notification-center-page">
+    <SettingsPage title={title} width="list" className="notification-center-page">
       {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
       <div className="content-stack">
         {tab === 'policies' ? <PoliciesTab showTitle={false} /> : null}

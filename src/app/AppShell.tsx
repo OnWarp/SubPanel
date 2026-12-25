@@ -5,7 +5,6 @@ import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
-import { AdminWorkspaceTitle } from '../ui/page-header-slots'
 import { SectionTabs } from '../ui/SectionTabs'
 import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
@@ -263,13 +262,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
       )}
       <MobileBarContext value={mobileBar}>
-        <AdminWorkspaceTitle value={isAdmin && !isMobile ? adminDomain?.label ?? '账户' : null}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
           mainRef={isAdmin ? main : undefined}
-          inlineHeaders={isAdmin}
-          leadingTools={isAdmin && <Link className="admin-workspace-brand" to="/dashboard">
-            {isMobile && <SiteLogo />}<strong>{isMobile ? narrowBrand : adminDomain?.label ?? '账户'}</strong>
+          inlineHeaders
+          leadingTools={isAdmin && isMobile && <Link className="admin-workspace-brand" to="/dashboard">
+            <SiteLogo /><strong>{narrowBrand}</strong>
           </Link>}
           tools={!isAdmin && <>
             {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
@@ -285,7 +283,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
         </PageFrame>
-        </AdminWorkspaceTitle>
         {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminDrawer && (
           <>
