@@ -10,6 +10,8 @@ import { Input, FormSelect, Textarea } from '../../ui/Controls'
 import { LoadingState } from '../../ui/LoadingState'
 import { SettingsTabs } from '../../ui/SectionTabs'
 import { Section } from '../../ui/Section'
+import { HintTip } from '../../ui/HintTip'
+import { SecondaryPanels } from '../../ui/SecondaryPanels'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
@@ -139,8 +141,8 @@ function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
     }
   }
 
-  return <Section title={showTitle ? '通知策略矩阵' : undefined}>
-    <p className="sys-hint">必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务</p>
+  return <Section title={showTitle ? '通知策略矩阵' : undefined}
+    actions={<HintTip text="必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务" />}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
@@ -252,7 +254,7 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
   </>
 }
 
-function ChannelsTab({ showTitle = true }: { showTitle?: boolean }) {
+function ChannelsTab() {
   const { data, error, reload } = useApiData<{ channels: ChannelRow[] }>(`${root}/channels`)
   const [testTo, setTestTo] = useState<Record<string, string>>({})
   const [testing, setTesting] = useState('')
@@ -292,12 +294,13 @@ function ChannelsTab({ showTitle = true }: { showTitle?: boolean }) {
     }
   }
 
-  return <Section title={showTitle ? '通知渠道' : undefined}>
-    <p className="sys-hint">新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置</p>
+  return <>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
     {data?.channels.map(channel => (
-      <FormGroup key={channel.id} id={`channel-${channel.id}`} title={`${channel.title}（${channel.id}）`}>
+      <Section key={channel.id} title={`${channel.title}（${channel.id}）`}
+        actions={channel.id === data.channels[0]?.id
+          ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>
         <label className="sp-hint-row">
           <input type="checkbox" checked={channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled}
             onChange={e => { void update(channel.id, { enabled: e.currentTarget.checked }) }} />
@@ -319,9 +322,9 @@ function ChannelsTab({ showTitle = true }: { showTitle?: boolean }) {
             </Button>
           </div>
         ) : null}
-      </FormGroup>
+      </Section>
     ))}
-  </Section>
+  </>
 }
 
 function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
@@ -420,10 +423,10 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   }
 
   return <>
-    <Section title={showTitle ? '通知模板' : undefined} actions={
-      selected && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : undefined
-    }>
-      <p className="sys-hint">每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本</p>
+    <Section title={showTitle ? '通知模板' : undefined} actions={<>
+      <HintTip text="每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本" />
+      {selected && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : null}
+    </>}>
       {eventsError ? <ErrorState message={eventsError} onRetry={reloadEvents} /> : null}
       <FormGroup id="template-target" title="选择事件与版本槽">
         <FormField label="事件" htmlFor="template-event">
@@ -589,12 +592,12 @@ function AdvancedTab() {
     }
   }
 
-  return <>
-    <Section title="生产者切换与回滚">
-      <p className="sys-hint">
-        按事件 × 渠道切换投递链路：「影子对比」只记录新旧策略决策、不发送；确认无差异后切到「统一中心」。
-        切回「影子对比」或「旧链路」即为回滚；两条链路并存到 P4 清理，切换不产生重复投递。生产环境需要先补齐 cron trigger 才能调度兜底投递。
-      </p>
+  return <SecondaryPanels label="高级设置分区" storage={{ kind: 'query', param: 'advancedTab' }} panels={[
+    {
+      value: 'producer',
+      label: '生产者切换',
+      content: <Section title="生产者切换与回滚"
+        actions={<HintTip text="按事件 × 渠道切换投递链路：「影子对比」只记录新旧策略决策、不发送；确认无差异后切到「统一中心」。切回「影子对比」或「旧链路」即为回滚；两条链路并存到 P4 清理，切换不产生重复投递。生产环境需要先补齐 cron trigger 才能调度兜底投递" />}>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && !error ? <LoadingState label="正在加载切换状态" /> : null}
       {data ? (
@@ -639,9 +642,10 @@ function AdvancedTab() {
           <Button variant="secondary" onClick={reloadMismatches}>刷新分歧</Button>
         </FormGroup>
       ) : null}
-    </Section>
-    <NotificationSection />
-  </>
+      </Section>,
+    },
+    { value: 'legacy', label: '通知设置', content: <NotificationSection /> },
+  ]} />
 }
 
 const tabs = ['policies', 'channels', 'templates', 'deliveries', 'advanced'] as const
@@ -653,11 +657,11 @@ export function NotificationCenterPage() {
   const settingsNav = adminDomains.find(domain => domain.to === '/notifications/policies')?.section
   const title = settingsNav?.tabs.find(item => item.to === `/notifications/${tab}`)?.label ?? '通知中心'
   return (
-    <SettingsPage title={title} width="list" className="notification-center-page">
-      {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
+    <SettingsPage title={title} width="list" className="notification-center-page"
+      navigation={settingsNav ? <SettingsTabs {...settingsNav} /> : undefined}>
       <div className="content-stack">
         {tab === 'policies' ? <PoliciesTab showTitle={false} /> : null}
-        {tab === 'channels' ? <ChannelsTab showTitle={false} /> : null}
+        {tab === 'channels' ? <ChannelsTab /> : null}
         {tab === 'templates' ? <TemplatesTab showTitle={false} /> : null}
         {tab === 'deliveries' ? <DeliveriesTab showTitle={false} /> : null}
         {tab === 'advanced' ? <AdvancedTab /> : null}

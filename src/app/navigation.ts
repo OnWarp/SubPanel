@@ -65,20 +65,6 @@ export const adminDomains: AdminDomain[] = [
   },
 ]
 
-const contentModulePaths = new Set([
-  '/users', '/invites', '/users/recycle-bin',
-  '/catalog/nodes', '/catalog/sources', '/catalog/apps',
-  '/plans', '/delivery/shares', '/delivery/redemptions',
-  '/system/registration', '/system/mail', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs',
-  '/notifications/policies', '/notifications/channels', '/notifications/templates', '/notifications/deliveries', '/notifications/advanced',
-  '/delivery/tickets', '/operations/notices', '/kb/manage',
-])
-
-/** These list routes render ModuleTabs in the content page, so the shell must not repeat them. */
-export function contentOwnsModuleTabs(path: string) {
-  return contentModulePaths.has(path)
-}
-
 export function matchesSectionTab(tab: SectionTab, path: string) {
   if (tab.to === '/users' && path === '/users/recycle-bin') return false
   return Boolean(matchPath({ path: tab.to, end: !tab.includeChildren }, path))

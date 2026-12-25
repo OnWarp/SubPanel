@@ -72,10 +72,10 @@ function UserDetail({ id }: { id: string }) {
         <Link to={`/activity-events?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>
         <Button variant="primary" onClick={() => setAssigning(true)}>分配套餐</Button>
       </>}
-      status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>}>
+      status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>}
+      navigation={<DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />}>
     {error ? <ErrorState message="加载用户失败" onRetry={() => { setError(false); setRevision(value => value + 1) }} />
       : !user ? <LoadingState label="正在加载用户" /> : <>
-        <DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />
         {tab !== 'profile' && tab !== 'logs' ? <UserPlansPanel userId={user.id} assignRevision={plansRevision} />
           : tab === 'logs' ? <UserOperationLogs userId={user.id} />
             : <UserProfileSettings user={user} onSaved={setUser} />}

@@ -6,6 +6,8 @@ type PageHeaderProps = {
   title: string
   id?: string
   actions?: ReactNode
+  /** Capsule page switching, rendered on the title row (title left, tabs right). */
+  navigation?: ReactNode
   leading?: ReactNode
   status?: ReactNode
   description?: ReactNode
@@ -14,7 +16,7 @@ type PageHeaderProps = {
   hideTitle?: boolean
 }
 
-export function PageHeader({ title, id, actions, leading, status, description, showDescription = false, placement = 'workspace', hideTitle = false }: PageHeaderProps) {
+export function PageHeader({ title, id, actions, navigation, leading, status, description, showDescription = false, placement = 'workspace', hideTitle = false }: PageHeaderProps) {
   const slots = useContext(PageHeaderSlots)
   const duplicateTitle = hideTitle
   const heading = duplicateTitle
@@ -27,11 +29,12 @@ export function PageHeader({ title, id, actions, leading, status, description, s
       </div>
     )
   if (placement === 'inline' || !slots) {
-    if (!leading && !heading && !actions) return null
+    if (!leading && !heading && !navigation && !actions) return null
     return (
       <header className="page-header">
         {leading && <div className="page-header-leading">{leading}</div>}
         {heading}
+        {navigation && <div className="page-header-navigation">{navigation}</div>}
         {actions && <div className="page-header-actions">{actions}</div>}
       </header>
     )

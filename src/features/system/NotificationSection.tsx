@@ -8,6 +8,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { Section } from '../../ui/Section'
+import { SegmentedControl } from '../../ui/SegmentedControl'
 import { useToast } from '../../ui/Toast'
 import {
   isNotificationEvent, liveNotificationEvents, renderNotification, type NotificationEventKey,
@@ -187,11 +188,9 @@ export function NotificationSection() {
   }>
     <div className="sys-body content-stack notification-settings">
       {failure?.path === '/switch' && <StatusMessage tone="error">{failure.message}</StatusMessage>}
-      <div className="sys-test-row">
-        {[['targets', '接收目标'], ['connections', '渠道连接'], ['deliveries', '投递记录']].map(([key, title]) =>
-          <button key={key} type="button" className={view === key ? 'button primary' : 'button'}
-            aria-pressed={view === key} onClick={() => { setView(key); setTargetId(''); setFailure(undefined) }}>{title}</button>)}
-      </div>
+      <SegmentedControl label="通知设置分区" value={view}
+        options={[{ value: 'targets', label: '接收目标' }, { value: 'connections', label: '渠道连接' }, { value: 'deliveries', label: '投递记录' }]}
+        onChange={(key) => { setView(key); setTargetId(''); setFailure(undefined) }} />
       {view === 'targets' && !target && <>
         <DataTable rows={data.targets} rowKey={row => row.id} empty="暂无接收目标" flat columns={[
           { key: 'name', header: '名称', render: row => <button type="button" className="button secondary" onClick={() => setTargetId(row.id)}>{row.name}</button> },

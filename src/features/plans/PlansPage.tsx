@@ -257,10 +257,10 @@ function PlanDetail({ id }: { id: string }) {
         <Button variant="secondary" type="button" onClick={() => setEditing(true)}>编辑</Button>
         <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
       </> : undefined}
+      navigation={<DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />}
     >
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
         : !plan ? <p role="status">正在加载套餐</p> : <>
-          <DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />
           {tab === 'nodes' ? (
             <PlanNodesPanel planId={id} planName={plan.name} onChanged={() => setRevision((value) => value + 1)} />
           ) : tab === 'instances' ? (

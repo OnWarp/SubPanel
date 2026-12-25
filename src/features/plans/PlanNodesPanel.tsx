@@ -7,6 +7,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { Section } from '../../ui/Section'
+import { SecondaryPanels } from '../../ui/SecondaryPanels'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
@@ -192,7 +193,11 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
 
   return (
     <div className="form-stack plan-nodes-panel">
-      <Section
+      <SecondaryPanels label="套餐节点分区" storage={{ kind: 'query', param: 'nodesTab' }} panels={[
+        {
+          value: 'included',
+          label: `包含节点（${included.length}）`,
+          content: <Section
         title={`包含节点（${included.length}）`}
         actions={<Button variant="primary" type="button" onClick={() => setPicking(true)}>选节点</Button>}
       >
@@ -239,9 +244,12 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
             </ul>
           </div>
         ) : null}
-      </Section>
-
-      <Section title="来源自动纳入">
+      </Section>,
+        },
+        {
+          value: 'rules',
+          label: '来源自动纳入',
+          content: <Section title="来源自动纳入">
         <p className="dialog-note">开启后，该来源同步到的新节点会自动加入这个套餐，可再按地区限定；逐节点排除始终优先</p>
         <ul className="plan-source-rules">
           {(catalog?.sources ?? []).map((source) => {
@@ -291,9 +299,12 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
             <button className="button secondary" type="button" disabled={busy !== ''} onClick={() => setRulesDraft(null)}>撤销修改</button>
           ) : null}
         </div>
-      </Section>
-
-      <Section title="出站重命名">
+      </Section>,
+        },
+        {
+          value: 'rename',
+          label: '出站重命名',
+          content: <Section title="出站重命名">
         <p className="dialog-note">订阅生成时改名，不改节点库里的名称</p>
         <RenameRuleEditor
           label="出站重命名"
@@ -311,7 +322,9 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
             <button className="button secondary" type="button" disabled={busy !== ''} onClick={() => setRenameDraft(null)}>撤销修改</button>
           ) : null}
         </div>
-      </Section>
+      </Section>,
+        },
+      ]} />
 
       {picking ? (
         <NodePicker

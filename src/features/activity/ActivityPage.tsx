@@ -268,10 +268,10 @@ export function ActivityPage() {
     <EventDetails id={id} />
   </PageContainer>
 
-  return <ListPage title="操作记录" header={{ placement: 'inline', actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}>
-    <SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
+  return <ListPage title="操作记录" header={{ placement: 'inline', actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}
+    navigation={<SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,
-    }))} activeTo={`${pagePath}?${tabQuery(category)}`} />
+    }))} activeTo={`${pagePath}?${tabQuery(category)}`} />}>
     <ActivityFilters key={JSON.stringify([...params].filter(([key]) => key !== 'cursor'))}
       params={params} subscription={subscription} onApply={query => { setHistory([]); setParams(query) }} />
     {error ? <ErrorState message="加载操作记录失败，请检查筛选条件" onRetry={retry} /> :
