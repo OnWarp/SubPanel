@@ -266,6 +266,9 @@
     padding-inline: var(--space-4);
     position: relative;
     z-index: var(--z-topbar);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-shell);
+    background: var(--color-surface);
   }
 
   .admin-topbar-layout .admin-topbar-brand {
@@ -322,26 +325,29 @@
     background: var(--color-primary);
   }
 
-  .admin-topbar-layout .admin-desktop-topbar .admin-account {
-    grid-column: 3;
-    justify-self: end;
+  /* Topbar layout has no sidebar: the account row docks bottom-left,
+     menu opening upward, same as the sidebar-bottom placement. */
+  .admin-layout .admin-account-topbar {
+    position: fixed;
+    left: calc(var(--space-shell) + var(--space-2));
+    bottom: calc(var(--space-shell) + var(--space-2));
+    z-index: calc(var(--z-sidebar) + 1);
+    width: calc(var(--size-sidebar) - var(--space-6));
     margin: 0;
-    padding: 0;
-    border: 0;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-shell);
+    background: var(--color-surface-raised);
   }
 
-  .admin-topbar-layout .admin-desktop-topbar .admin-account-info,
-  .admin-topbar-layout .admin-desktop-topbar summary > svg:last-child {
-    display: none;
+  .admin-account-topbar nav[aria-label='管理员账号菜单'] {
+    left: 0;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
   }
 
-  .admin-topbar-layout .admin-desktop-topbar nav[aria-label='管理员账号菜单'] {
-    inset: calc(100% + var(--space-1)) 0 auto auto;
-    width: 220px;
-  }
-
-  .admin-topbar-layout[data-mobile-bar="inset"] > .workspace {
-    margin-top: var(--space-shell);
+  .admin-topbar-layout .workspace-content {
+    padding-bottom: calc(var(--space-7) + var(--space-6));
   }
 
   .admin-topbar-layout .admin-desktop-topbar:has(details[open]) {
@@ -373,10 +379,6 @@
   color: var(--color-text);
 }
 
-.admin-layout .workspace-topbar .admin-account summary {
-  color: var(--color-text);
-}
-
 .admin-workspace-brand {
   display: flex;
   align-items: center;
@@ -398,23 +400,10 @@
   margin-inline-start: auto;
 }
 
-.admin-layout .admin-toolbar-account .admin-account {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.admin-toolbar-account .admin-account nav[aria-label] {
-  inset: calc(100% + var(--space-1)) 0 auto auto;
-  width: min(240px, 85vw);
-}
-
 .admin-sidebar-nav .admin-directory-chevron { display: none; }
 
 @media (width < 768px) {
   .admin-layout .admin-workspace-brand .brand-mark { width: 30px; height: 30px; }
-  .admin-layout .admin-account-info, .admin-layout .admin-account summary > svg:last-child { display: none; }
-
   .admin-layout .workspace-content {
     padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
@@ -481,4 +470,87 @@
     margin-inline-start: auto;
     color: var(--color-text-muted);
   }
+
+  .admin-directory .admin-account-drawer {
+    margin-top: var(--space-3);
+    padding: var(--space-3) 0 0;
+  }
+
+  .admin-directory .admin-account-drawer summary {
+    min-height: var(--size-touch-target);
+  }
+
+  .admin-directory .admin-account-drawer nav[aria-label='管理员账号菜单'] {
+    left: 0;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
+  }
+}
+
+/* Account rows sit at the sidebar bottom on every page (admin and user):
+   full-width row, hover feedback, chevron flips while the menu is open. */
+.sidebar .user-center {
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--color-border);
+}
+
+.admin-layout .sidebar .admin-account {
+  padding-bottom: 2px;
+}
+
+.user-center summary {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-nav);
+  list-style: none;
+}
+
+.user-center summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (hover: hover) {
+  .user-center summary:hover {
+    background: var(--color-shell-sidebar-hover, var(--color-surface-subtle));
+  }
+
+  .admin-account-topbar summary:hover,
+  .admin-directory .admin-account summary:hover {
+    background: var(--color-surface-subtle);
+  }
+}
+
+.user-center .account-chevron {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-ui) var(--ease-out);
+}
+
+.user-center details[open] .account-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-center .account-chevron {
+    transition: none;
+  }
+}
+
+.sidebar .user-center nav {
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+}
+
+/* The appearance submenu anchors to its row inside the account menu,
+   opening upward beside it instead of at the old top-right corner. */
+.user-center .theme-control > button {
+  anchor-name: --account-theme;
+}
+
+.user-center .menu:popover-open {
+  inset: auto auto 180px 16px;
+  inset: auto auto anchor(top) anchor(left);
+  position-anchor: --account-theme;
+  width: min(220px, 85vw);
+  margin: 0 0 var(--space-1);
 }

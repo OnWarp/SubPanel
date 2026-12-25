@@ -26,6 +26,9 @@
 
   --color-shell-sidebar: #FFFFFF;
   --color-shell-sidebar-hover: #F4F4F4;
+  /* Edge-style inset shell: a deeper neutral backdrop the sidebar and
+     workspace panels float on, clearly darker than the white panels. */
+  --color-shell-canvas: #E8E8E6;
 
   --color-text: #111111;
   --color-text-muted: #5C5C5C;
@@ -111,7 +114,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* One 4px rhythm: 4 chip, 6 control, 8 card, 10 menu, 12 shell, 14 auth. */
+  /* One 4px rhythm: 4 chip, 6 control, 8 card, 10 menu, 12 overlay, 14 auth, 16 inset shell panel. */
   --radius-sm: 4px;
   --radius-nav: 6px;
   --radius-md: 8px;
@@ -119,6 +122,7 @@
   --radius-lg: 12px;
   --radius-overlay: 12px;
   --radius-xl: 14px;
+  --radius-shell: 16px;
   --radius-pill: 999px;
 
   --size-sidebar: 216px;
@@ -134,7 +138,7 @@
   --shadow-control: none;
   --color-table-head: color-mix(in srgb, var(--color-canvas) 60%, var(--color-surface));
   --space-shell: 12px;
-  --shadow-shell: none;
+  --shadow-shell: 0 1px 2px rgb(17 17 17 / 0.04), 0 4px 16px rgb(17 17 17 / 0.04);
 
   /* The shell paints a flat canvas. No grid lines, no gradient band. */
   --shell-atmosphere: none;
@@ -166,6 +170,7 @@
 
   --color-shell-sidebar: #191919;
   --color-shell-sidebar-hover: #242424;
+  --color-shell-canvas: #0C0C0C;
   --color-site-preview-dark: #1C1C1C;
 
   --color-text: #F0F0F0;
@@ -214,7 +219,7 @@
   --shadow-primary: none;
   --shadow-control: none;
   --color-table-head: color-mix(in srgb, var(--color-canvas) 60%, var(--color-surface));
-  --shadow-shell: none;
+  --shadow-shell: 0 1px 2px rgb(0 0 0 / 0.35);
   --shell-atmosphere: none;
 }
 
@@ -299,7 +304,6 @@
   .upd-mine-menu,
   .sp-table-wrap:not(.sp-table-flat),
   .catalog-data-section .sp-table-flat,
-  .sidebar,
   .auth-panel,
   .button.primary:not(:disabled),
   .button.secondary:not(:disabled)
@@ -327,4 +331,10 @@
   .sp-table-wrap:not(.sp-table-flat) .sp-table tbody tr:not(:has(.empty-row)) {
     box-shadow: none;
   }
+}
+
+/* Inset shell panels (sidebar, workspace, topbar-layout header) float on
+   the shell canvas with one soft shadow, Edge-style. */
+:is(.sidebar, .workspace, .admin-desktop-topbar) {
+  box-shadow: var(--shadow-shell);
 }

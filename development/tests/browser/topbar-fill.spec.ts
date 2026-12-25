@@ -87,7 +87,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
     await page.setViewportSize({ width: 1440, height: 900 })
   }
-  await topbar.locator('.admin-account summary').click()
+  await page.locator('.admin-account-topbar summary').click()
   await page.getByRole('button', { name: '侧边栏', exact: true }).click()
   await expect(topbar).toBeHidden()
 

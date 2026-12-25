@@ -80,7 +80,7 @@ function UserCenter({ signOut, showIdentity }: { signOut: () => Promise<void>; s
   const [error, setError] = useState('')
   return <div className="user-center"><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心">
     {showIdentity && profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
-    <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span><ChevronDown size={16} aria-hidden="true" />
+    <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span><ChevronDown className="account-chevron" size={16} aria-hidden="true" />
     </summary><nav aria-label="账号菜单">
       <Link to="/me"><span className="account-menu-icon" aria-hidden="true"><UserRound size={16} /></span>个人中心</Link>
       <Link to="/subscriptions"><span className="account-menu-icon" aria-hidden="true"><Rss size={16} /></span>我的订阅</Link>
@@ -94,7 +94,7 @@ function UserCenter({ signOut, showIdentity }: { signOut: () => Promise<void>; s
 function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   signOut: () => Promise<void>
   onError: (message: string) => void
-  placement: AdminLayout | 'mobile'
+  placement: 'sidebar' | 'topbar' | 'drawer'
   layout?: AdminLayout
   onLayoutChange?: (layout: AdminLayout) => void
 }) {
@@ -103,7 +103,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   const { pathname } = useLocation()
   const avatar = profile?.avatar.url
   return (
-    <div className="user-center admin-account">
+    <div className={`user-center admin-account admin-account-${placement}`}>
       <details key={pathname} onKeyDown={event => {
         if (event.key === 'Escape') {
           event.currentTarget.open = false
@@ -113,7 +113,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
         <summary title="管理员账号菜单" aria-label={`${user?.username ?? ''}，管理员账号菜单`}>
           {avatar ? <img src={avatar} alt="" width={32} height={32} /> : <UserRound className="admin-avatar" size={32} aria-hidden="true" />}
           <span className="admin-account-info"><strong>{user?.username}</strong></span>
-          <ChevronDown size={16} aria-hidden="true" />
+          <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
         </summary>
         <nav aria-label="管理员账号菜单">
           <Link to="/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>账户安全</Link>
@@ -134,7 +134,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
               </div>
             </div>
           )}
-          <ThemeMenu id={placement === 'sidebar' ? 'admin-theme-menu' : placement === 'mobile' ? 'admin-theme-menu-topbar' : 'admin-theme-menu-desktop'} label="外观" />
+          <ThemeMenu id={placement === 'sidebar' ? 'admin-theme-menu' : placement === 'drawer' ? 'admin-theme-menu-drawer' : 'admin-theme-menu-topbar'} label="外观" />
           <button type="button" onClick={() => { signOut().catch(() => onError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
         </nav>
       </details>
@@ -249,14 +249,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
         )}
-        {!isAdmin && <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
+        {isAdmin
+          ? <AdminAccount placement="sidebar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
+          : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
           <div className="admin-topbar-brand"><SiteLogo /><strong>{brand.siteName}</strong></div>
           <AdminNavigation activeDomain={adminDomain} layout="topbar" />
-          <AdminAccount placement="topbar" layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
+      )}
+      {hasAdminTopbar && (
+        <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
       )}
       <MobileBarContext value={mobileBar}>
         <AdminWorkspaceTitle value={isAdmin && !isMobile ? adminDomain?.label ?? '账户' : null}>
@@ -271,11 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
             <ThemeMenu />
           </>}
-          account={isAdmin && <div className="admin-toolbar-account">
-            {pageSearch}
-            {!hasAdminTopbar && <AdminAccount placement={isMobile ? 'mobile' : 'sidebar'}
-              layout={isMobile ? undefined : adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />}
-          </div>}
+          account={isAdmin && pageSearch ? <div className="admin-toolbar-account">{pageSearch}</div> : undefined}
           tabs={adminDomain?.section && !contentOwnsModuleTabs(location.pathname)
             && !matchPath('/users/:id', location.pathname)
             && !matchPath('/plans/:id', location.pathname)
@@ -302,6 +302,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
             <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="管理菜单" className="admin-drawer admin-directory" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
               <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped onSelect={selectDrawerDestination} />
+              <AdminAccount placement="drawer" signOut={signOut} onError={setSignOutError} />
             </Dialog>
           </>
         )}

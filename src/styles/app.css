@@ -95,14 +95,15 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 .phase-header { display: flex; align-items: center; gap: 14px; }
 .phase-header h1 { line-height: var(--leading-tight); margin: 0; font-size: var(--font-title); }
 
-/* Application shell.
-   Desktop sidebar is a white floating card (14px inset, 16px radius).
-   The workspace stays an inset frame; its fill is transparent so the
-   fixed canvas grid shows between the opaque cards.
-   Scrolling stays inside the panel; the sidebar nav scrolls on its own. */
+/* Application shell, Edge-style inset layout.
+   The sidebar and the workspace are both rounded panels floating on the
+   deeper shell canvas, inset on every side with a gap between them;
+   neither touches the window edge. The same inset shape applies on
+   mobile (workspace panel over the shell canvas, dock floating above).
+   Scrolling stays inside the panels; the sidebar nav scrolls on its own. */
 body:has(.app-layout) { height: 100svh; overflow: hidden; }
-.app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); background: transparent; }
-.sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 1px solid var(--color-border); border-radius: var(--radius-overlay); background-color: var(--color-shell-sidebar); background-image: none; color: var(--color-text); }
+.app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); row-gap: var(--space-shell); background: var(--color-shell-canvas); }
+.sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-shell-sidebar); background-image: none; color: var(--color-text); }
 .sidebar-brand { display: flex; padding: 4px 0 12px; align-items: center; gap: 10px; }
 .sidebar-brand > div { display: grid; min-width: 0; line-height: 1.25; }
 .sidebar-brand > div strong { font-size: 20px; font-weight: var(--weight-heading); letter-spacing: var(--tracking-title); }
@@ -125,17 +126,7 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 @media (hover: hover) {
   .sidebar-signout:hover { background: var(--color-surface-subtle); color: var(--color-text); }
 }
-.workspace { display: grid; min-width: 0; min-height: 0; height: calc(100svh - 2 * var(--space-shell)); margin: var(--space-shell) var(--space-shell) var(--space-shell) 0; align-self: start; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 0; border-radius: 0; background-color: transparent; background-image: none; }
-.app-layout[data-mobile-bar="floating"] > .workspace {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.app-layout[data-mobile-bar="floating"]:not(.admin-layout) > .workspace {
-  --workspace-bottom-gap: 0px;
-  height: 100svh;
-  margin: 0;
-}
+.workspace { display: grid; min-width: 0; min-height: 0; height: calc(100svh - 2 * var(--space-shell)); margin: var(--space-shell) var(--space-shell) var(--space-shell) 0; align-self: start; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-surface); background-image: none; }
 .workspace-topbar { display: flex; height: var(--size-topbar); padding: 0 clamp(24px,4vw,64px); position: relative; z-index: var(--z-topbar); align-items: center; gap: 8px; border-bottom: 1px solid var(--color-border); background: transparent; }
 .admin-layout .workspace-topbar { padding-inline: var(--space-page-inline); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -150,18 +141,18 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .topbar-page-actions .compact-field { min-width: 0; }
 .topbar-page-actions .compact-field select { width: min(200px,34vw); }
 .topbar-page-actions:empty { display: none; }
-/* Desktop shell: floating sidebar, translucent topbar. Mobile topbar stays as written below. */
+/* Desktop shell: inset sidebar and workspace panels, translucent panel topbar. */
 @media (width >= 768px) {
   .app-layout { padding: var(--space-shell); }
   .sidebar { height: auto; align-self: stretch; }
   .workspace { height: auto; margin: 0; align-self: stretch; }
-  .workspace-topbar { gap: 12px; background: color-mix(in srgb, var(--color-canvas) 80%, transparent); backdrop-filter: blur(10px); }
+  .workspace-topbar { gap: 12px; background: color-mix(in srgb, var(--color-surface) 85%, transparent); backdrop-filter: blur(10px); }
   .topbar-page-title { gap: 12px; }
   .topbar-page-title h1 { font-size: 17px; }
   .topbar-page-actions { margin-left: 12px; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .workspace-topbar { backdrop-filter: none; background: var(--color-canvas); }
+  .workspace-topbar { backdrop-filter: none; background: var(--color-surface); }
   .dock { backdrop-filter: none; background: var(--color-surface); }
   .sp-dialog::backdrop { backdrop-filter: none; }
 }
@@ -169,7 +160,6 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 
 /* User mobile dock. */
 .dock { display: none; }
-.topbar-account { display: none; }
 
 /* Page structure */
 .page-stack { display: grid; min-width: 0; gap: var(--space-3); }
@@ -393,11 +383,6 @@ tbody tr:last-child td { border-bottom: 0; }
   .workspace { height: calc(100svh - 2 * var(--space-2)); margin: var(--space-2); }
   .menu:popover-open { inset: calc(var(--space-2) + var(--size-topbar)) 16px auto auto; }
   .workspace-topbar { padding: 0 12px; }
-  .topbar-account { display: block; margin-left: auto; }
-  .topbar-account .user-center { margin-top: 0; padding: 0; }
-  .topbar-account .user-center summary { min-height: 40px; }
-  .topbar-account .admin-account-info, .topbar-account .user-center summary > svg:last-child { display: none; }
-  .topbar-account .user-center nav { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; width: 220px; }
   .topbar-page-title { gap: 6px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
@@ -419,11 +404,8 @@ tbody tr:last-child td { border-bottom: 0; }
   }
   .workspace-content { padding: var(--space-4); }
   .admin-layout > .workspace {
-    height: 100svh;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    height: calc(100svh - 2 * var(--space-2));
+    margin: var(--space-2);
   }
   .admin-layout .workspace-content {
     padding-inline: var(--space-page-inline);
@@ -569,9 +551,6 @@ tbody tr:last-child td { border-bottom: 0; }
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .app-layout[data-mobile-bar="inset"] :is(.sidebar, .admin-desktop-topbar) { display: none; }
-  .app-layout[data-mobile-bar="inset"] .workspace { border: 0; }
-  .app-layout[data-mobile-bar="inset"] .topbar-account { display: block; margin-left: auto; }
-  .app-layout[data-mobile-bar="inset"] .topbar-account nav { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; width: 220px; }
   .app-layout[data-mobile-bar="inset"] .mobile-bar-settings { display: grid; }
 }
 
