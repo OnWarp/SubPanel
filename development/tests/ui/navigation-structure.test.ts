@@ -207,9 +207,10 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).toContain('浅色')
     expect(html).toContain('深色')
   })
-  it('keeps a single account menu on mobile with account actions and appearance', () => {
+  it('keeps a single account menu in the mobile drawer with account actions and appearance', () => {
     const html = render('/users', 'admin', true)
-    expect(html).toContain('class="topbar-account"')
+    expect(html).toContain('admin-account-drawer')
+    expect(html).not.toContain('admin-toolbar-account')
     expect(html.match(/aria-label="管理员账号菜单"/g)).toHaveLength(1)
     const menu = nav(html, '管理员账号菜单')
     expect(links(menu)).toEqual(['/account'])
