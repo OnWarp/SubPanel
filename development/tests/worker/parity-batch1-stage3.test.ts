@@ -8,7 +8,7 @@ import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN
 import { activitySettingsUpdate } from '../../../worker/activity/admin-actions'
 import { remindersUpdate } from '../../../worker/admin/admin-actions'
 import {
-  createCatalogGroupAction, deleteCatalogGroupAction, updateCatalogGroupAction, updateCatalogSourceAction,
+  updateCatalogSourceAction,
 } from '../../../worker/catalog/admin-actions'
 
 const db = env.DB
@@ -69,7 +69,7 @@ beforeEach(async () => {
     db.prepare('DELETE FROM mcp_approvals WHERE grant_id=?').bind(grant),
     db.prepare('DELETE FROM mcp_tokens WHERE grant_id=?').bind(grant),
     db.prepare('DELETE FROM mcp_grants WHERE id=?').bind(grant),
-    db.prepare(`DELETE FROM audit_logs WHERE action IN ('activity_settings_update','system_reminders_update','catalog.group.create','catalog.group.update','catalog.group.delete','catalog.source.create','catalog.source.update')`),
+    db.prepare(`DELETE FROM audit_logs WHERE action IN ('activity_settings_update','system_reminders_update','catalog.source.create','catalog.source.update')`),
   ])
   const expiry = Date.now() + 300_000
   await db.prepare(`INSERT INTO mcp_grants (id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
@@ -79,7 +79,7 @@ beforeEach(async () => {
 })
 
 it('keeps batch1 write inputs strict', () => {
-  for (const action of [activitySettingsUpdate, remindersUpdate, createCatalogGroupAction, updateCatalogGroupAction, deleteCatalogGroupAction, updateCatalogSourceAction]) {
+  for (const action of [activitySettingsUpdate, remindersUpdate, updateCatalogSourceAction]) {
     expect(action.inputSchema.additionalProperties).toBe(false)
   }
 })
@@ -127,7 +127,7 @@ it.each([
       return response.json()
     }
     expect(await invoke()).toEqual({ job: {
-      id, platform: 'auto', action: 'assign', planId: null, groupId: null, status, total,
+      id, platform: 'auto', action: 'assign', planId: null, status, total,
       compiled, cacheHits: 0, skipped: 0, failures: 0, processed: compiled,
       lastFailureId: null, errorCode: null, createdAt: now, updatedAt: expect.any(String),
       durationMs: expect.any(Number), busy: 0,
@@ -148,35 +148,6 @@ it.each([
       FROM audit_logs WHERE target_id=?`).bind(id).all()
     expect(logs.results).toEqual([{ action, source }])
   }
-})
-
-it('preserves catalog group create, update and delete across web and MCP', async () => {
-  const cookie = await login()
-  const empty = { sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] }
-  const webCreated = await adminApi(cookie, '/catalog/groups', { name: 'Web 组', ...empty })
-  expect(webCreated.status).toBe(201)
-  const webGroup = (await webCreated.json<{ group: { id: string; name: string } }>()).group
-  expect(webGroup.name).toBe('Web 组')
-  expect(await auditSources('catalog.group.create', webGroup.id)).toEqual(['web'])
-  const mcpCreated = await tool('catalog_groups_create', { key: crypto.randomUUID(), name: 'MCP 组', ...empty })
-  const mcpGroup = mcpCreated.structuredContent?.group as { id: string; name: string }
-  expect(mcpGroup.name).toBe('MCP 组')
-  expect(await auditSources('catalog.group.create', mcpGroup.id)).toEqual(['mcp'])
-
-  const webUpdated = await adminApi(cookie, `/catalog/groups/${webGroup.id}`, { name: 'Web 组改名', ...empty }, 'PUT')
-  expect(webUpdated.status).toBe(200)
-  expect((await webUpdated.json<{ group: { name: string } }>()).group.name).toBe('Web 组改名')
-  expect(await auditSources('catalog.group.update', webGroup.id)).toEqual(['web'])
-  const mcpUpdated = await tool('catalog_groups_update', { groupId: mcpGroup.id, name: 'MCP 组改名', ...empty })
-  expect((mcpUpdated.structuredContent?.group as { name: string }).name).toBe('MCP 组改名')
-  expect(await auditSources('catalog.group.update', mcpGroup.id)).toEqual(['mcp'])
-
-  const webDeleted = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog/groups/' + webGroup.id, withCookie(cookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }))
-  expect(webDeleted.status).toBe(204)
-  expect(await auditSources('catalog.group.delete', webGroup.id)).toEqual(['web'])
-  const mcpDeleted = await tool('catalog_groups_delete', { groupId: mcpGroup.id })
-  expect(mcpDeleted.structuredContent).toMatchObject({ groupId: mcpGroup.id })
-  expect(await auditSources('catalog.group.delete', mcpGroup.id)).toEqual(['mcp'])
 })
 
 it('preserves catalog source rename across web and MCP with one audit per entry', async () => {

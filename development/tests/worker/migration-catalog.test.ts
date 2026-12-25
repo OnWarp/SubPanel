@@ -11,14 +11,13 @@ describe('catalog converter', () => {
     await applyMigrations(db)
   })
 
-  // Fixture: a valid catalog snapshot with sources, nodes, groups
+  // Fixture: a valid catalog snapshot with sources and nodes
   const validSnapshot = {
     schemaVersion: 2,
     revision: 1,
     updatedAt: '2024-01-15T10:00:00.000Z',
     nextSourceId: 4,
     nextNodeId: 3,
-    nextGroupId: 2,
     sources: [
       {
         id: 'src_1',
@@ -101,18 +100,6 @@ describe('catalog converter', () => {
         updatedAt: '2024-01-14T10:00:00.000Z',
       },
     ],
-    groups: [
-      {
-        id: 'grp_1',
-        name: 'Group A',
-        sourceIds: ['src_1', 'src_3'],
-        includedNodeIds: ['node_1'],
-        excludedNodeIds: ['node_2'],
-        nodeOrder: ['node_1', 'node_2'],
-        createdAt: '2024-01-15T10:00:00.000Z',
-        updatedAt: '2024-01-15T10:00:00.000Z',
-      },
-    ],
   }
 
   it('converts valid snapshot without anomalies', () => {
@@ -123,10 +110,6 @@ describe('catalog converter', () => {
     expect(result.rows.sources).toHaveLength(3)
     expect(result.rows.nodes).toHaveLength(2)
     expect(result.rows.node_raw_variants).toHaveLength(3)
-    expect(result.rows.groups).toHaveLength(1)
-    expect(result.rows.group_sources).toHaveLength(2)
-    expect(result.rows.group_nodes).toHaveLength(2)
-    expect(result.rows.group_node_order).toHaveLength(2)
 
     // Check source conversion
     const remoteSource = result.rows.sources.find(s => s.id === 'src_1')
@@ -156,27 +139,6 @@ describe('catalog converter', () => {
     expect(variants).toHaveLength(2)
     expect(variants.map(v => v.source_id).sort()).toEqual(['src_1', 'src_2'])
 
-    // Check group conversion
-    const group = result.rows.groups[0]
-    expect(group.id).toBe('grp_1')
-    expect(group.name).toBe('Group A')
-
-    const groupSources = result.rows.group_sources.filter(gs => gs.group_id === 'grp_1')
-    expect(groupSources).toHaveLength(2)
-    expect(groupSources.map(gs => gs.source_id).sort()).toEqual(['src_1', 'src_3'])
-    expect(groupSources.map(gs => gs.position)).toEqual([0, 1])
-
-    const groupNodes = result.rows.group_nodes.filter(gn => gn.group_id === 'grp_1')
-    expect(groupNodes).toHaveLength(2)
-    const included = groupNodes.find(gn => gn.relation === 'included')
-    const excluded = groupNodes.find(gn => gn.relation === 'excluded')
-    expect(included!.node_id).toBe('node_1')
-    expect(excluded!.node_id).toBe('node_2')
-
-    const groupOrder = result.rows.group_node_order.filter(go => go.group_id === 'grp_1')
-    expect(groupOrder).toHaveLength(2)
-    expect(groupOrder.map(go => go.node_id)).toEqual(['node_1', 'node_2'])
-    expect(groupOrder.map(go => go.position)).toEqual([0, 1])
   })
 
   it('reports anomalies for dangling source references in nodes', () => {
@@ -239,38 +201,6 @@ describe('catalog converter', () => {
     expect(result.report.anomalies).toContain('Node node_3 raw variant references unrelated source src_999')
   })
 
-  it('reports anomalies for dangling source references in groups', () => {
-    const snapshot = {
-      ...validSnapshot,
-      groups: [
-        {
-          ...validSnapshot.groups[0],
-          id: 'grp_2',
-          sourceIds: ['src_1', 'src_999'],
-        },
-      ],
-    }
-
-    const result = convertCatalog(snapshot)
-    expect(result.report.anomalies).toContain('Group grp_2 references missing source src_999')
-  })
-
-  it('reports anomalies for dangling node references in groups', () => {
-    const snapshot = {
-      ...validSnapshot,
-      groups: [
-        {
-          ...validSnapshot.groups[0],
-          id: 'grp_2',
-          includedNodeIds: ['node_1', 'node_999'],
-        },
-      ],
-    }
-
-    const result = convertCatalog(snapshot)
-    expect(result.report.anomalies).toContain('Group grp_2 references missing node node_999')
-  })
-
   it('property test: converted rows satisfy D1 constraints', async () => {
     const result = convertCatalog(validSnapshot)
 
@@ -314,34 +244,6 @@ describe('catalog converter', () => {
       `).bind(variant.node_id, variant.source_id, variant.format, variant.raw, variant.extensions).run()
     }
 
-    for (const group of result.rows.groups) {
-      await db.prepare(`
-        INSERT INTO groups (id, name, created_at, updated_at)
-        VALUES (?, ?, ?, ?)
-      `).bind(group.id, group.name, group.created_at, group.updated_at).run()
-    }
-
-    for (const gs of result.rows.group_sources) {
-      await db.prepare(`
-        INSERT INTO group_sources (group_id, source_id, position)
-        VALUES (?, ?, ?)
-      `).bind(gs.group_id, gs.source_id, gs.position).run()
-    }
-
-    for (const gn of result.rows.group_nodes) {
-      await db.prepare(`
-        INSERT INTO group_nodes (group_id, node_id, relation, position)
-        VALUES (?, ?, ?, ?)
-      `).bind(gn.group_id, gn.node_id, gn.relation, gn.position).run()
-    }
-
-    for (const go of result.rows.group_node_order) {
-      await db.prepare(`
-        INSERT INTO group_node_order (group_id, node_id, position)
-        VALUES (?, ?, ?)
-      `).bind(go.group_id, go.node_id, go.position).run()
-    }
-
     // Verify counts
     const sourceCount = await db.prepare('SELECT COUNT(*) as c FROM sources').first<{ c: number }>()
     expect(sourceCount!.c).toBe(3)
@@ -351,9 +253,6 @@ describe('catalog converter', () => {
 
     const variantCount = await db.prepare('SELECT COUNT(*) as c FROM node_raw_variants').first<{ c: number }>()
     expect(variantCount!.c).toBe(3)
-
-    const groupCount = await db.prepare('SELECT COUNT(*) as c FROM groups').first<{ c: number }>()
-    expect(groupCount!.c).toBe(1)
 
     // Verify FK constraints by checking referential integrity
     const fkCheck = await db.prepare(`

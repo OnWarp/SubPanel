@@ -1,6 +1,6 @@
 # 用户套餐 API（阶段 6）
 
-用户端「个人中心 / 我的套餐」使用的只读与兑换接口。与管理端接口同源：读取 `user_plans`、`plan_definitions`、`plan_node_groups`、`subscription_tokens`，兑换复用阶段 4 的 `redeemForUser`。调用方只需登录会话，用户身份永远取自会话，正文中的 `userId` 不参与。
+用户端「个人中心 / 我的套餐」使用的只读与兑换接口。与管理端接口同源：读取 `user_plans`、`plan_definitions`、`plan_node_members`、`subscription_tokens`，兑换复用阶段 4 的 `redeemForUser`。调用方只需登录会话，用户身份永远取自会话，正文中的 `userId` 不参与。
 
 所有响应带 `Cache-Control: private, no-store` 与 `Referrer-Policy: no-referrer`。响应不含兑换码明文、节点上游凭据、管理备注或其他用户信息。
 
@@ -66,7 +66,7 @@ revoked → plan_disabled → expired → paused → pending → active
     "instanceId": "…", "id": "…", "planId": "…", "name": "高级套餐",
     "status": "active", "bucket": "active",
     "startsAt": 1764000000000, "expiresAt": 1766001060000,
-    "createdAt": "2026-11-28T11:41:55.629Z", "nodeGroupCount": 2, "source": "redeem"
+    "createdAt": "2026-11-28T11:41:55.629Z", "nodeCount": 2, "source": "redeem"
   }],
   "nextCursor": "eyJvIjoyMCwibCI6MjAsInMiOiJhbGwifQ",
   "summary": { "total": 3, "active": 2, "expired": 1, "...": "同 overview.plans" },
@@ -88,8 +88,7 @@ revoked → plan_disabled → expired → paused → pending → active
     "status": "active", "bucket": "active",
     "startsAt": 1764000000000, "expiresAt": 1766001060000,
     "createdAt": "…", "updatedAt": "…", "remainingSeconds": 1296000,
-    "source": "admin", "nodeGroupCount": 2,
-    "nodeGroups": [{ "id": "grp_1", "name": "日本节点组", "enabled": true }]
+    "source": "admin", "nodeCount": 2
   }
 }
 ```
@@ -116,4 +115,4 @@ revoked → plan_disabled → expired → paused → pending → active
 
 ## 已应用的索引
 
-沿用 `0031_plan_schema.sql`：`user_plans(user_id,status,expires_at)`、`user_plans(plan_id)`、`plan_node_groups(group_id)`。列表与汇总按 `user_id` 过滤并使用现有索引，无需新增迁移。
+沿用 `0031_plan_schema.sql` 的 `user_plans(user_id,status,expires_at)`、`user_plans(plan_id)` 与 0077 的 `plan_node_members` 索引。列表与汇总按 `user_id` 过滤，节点数读 included 成员。

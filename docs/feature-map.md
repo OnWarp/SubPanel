@@ -9,15 +9,15 @@
 
 | 项目 | 数量 | 来源 |
 |---|---|---|
-| 前端 `<Route>` | 47（含 `/catalog/groups` 旧书签重定向到节点页） | `src/app/router.tsx` |
+| 前端 `<Route>` | 46 | `src/app/router.tsx` |
 | 页面组件（`*Page.tsx`） | 38 | `src/features/**` |
 | 管理员导航域 / 子页签 | 8 / 25 | `src/app/navigation.ts`（`adminDomains`） |
 | 系统设置分区 | 7 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
 | 用户端设置分区 | 5 | `userSettingsSections`，`shared/user-settings-registry.ts` |
-| Admin Action（= MCP Tool，1:1） | 229（read 89 / write 124 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
-| HTTP 路由（其中管理员） | 336（233） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
-| 迁移文件 | 76（0001–0077，缺 0013） | `migrations/*.sql` |
-| 迁移建表历史 / 本地重放后表数 | 168 / 153 | migrations/*.sql，跳过 0069 重放 |
+| Admin Action（= MCP Tool，1:1） | 221（read 85 / write 120 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
+| HTTP 路由（其中管理员） | 328（225） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
+| 迁移文件 | 77（0001–0078，缺 0013） | `migrations/*.sql` |
+| 本地重放后表数 | 147 | migrations/*.sql 顺序重放，跳过 0069（0078 删除 8 张分组表） |
 
 MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授权范围过滤后分页暴露，故下表「动作」列写 action id 即为 MCP 工具名。
 
@@ -28,7 +28,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 概览 | `/dashboard` | `dashboard/DashboardPage` | `GET /api/admin/overview`、`/api/admin/stats`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `catalog_refresh_jobs/items/attempts`、`cron_task_status`、`cron_runs` | `overview_list`、`stats_list`、`catalog_refresh_jobs_*` |
 | 节点管理 | `/catalog/nodes` | `catalog/NodesPage`（地区标注展示/筛选、详情内手动修正） | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output`、`PUT …/nodes/:id/region` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
 | 节点管理 | `/catalog/sources` | `catalog/SourcesPage`（编辑内入站筛选关键词/开关、入站重命名+预览、过滤计数与名称） | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress / inbound） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
-| 套餐管理 | `/plans`、`/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`plan_node_groups`（旧分组兼容一版）、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
+| 套餐管理 | `/plans`、`/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
 | 套餐管理 | `/delivery/shares` | `delivery/AdminSharesPage` | `/api/admin/shares*`，只读 `GET /api/admin/subscriptions` | `shares`、`system_settings` | `shares_*` |
 | 套餐管理 | `/delivery/redemptions` | `plans/RedeemCodesPage` | `/api/admin/redeem-codes*`、`/redeem-code-batches/:id/disable`、`/traffic-grants/:id/revoke` | `redeem_codes`、`p5_redeem_batches`、`p5_redemption_effects`、`p5_traffic_grants` | `redeem_codes_*`、`redeem_code_batches_disable`、`traffic_grants_revoke` |
 | 用户管理 | `/users`、`/users/:id` | `accounts/UserManagementPage`、`UserDetailPage` | `/api/admin/users*`、`/users/:id/permissions`、`…/plans`、`…/template-bindings*`、`…/subscription/*`、`/user-plans*` | `users`、`user_permission_overrides`、`user_plans`、`plan_definitions`、`subscription_tokens`、`audit_logs`、`username_history` | `user_search`、`user_detail`、`user_update*`、`users_permissions_*`、`user_plan_*`、`user_plans_*`、`plan_assignments_*`、`users_template_bindings_*`、`users_subscription_*` |
@@ -116,13 +116,13 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 ## 6. API 与动作索引
 
-`development/tests/fixtures/admin-action-mapping.json` 逐条记录 233 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 229 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
+`development/tests/fixtures/admin-action-mapping.json` 逐条记录 225 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 221 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
 
 | 能力 | 路由组 | 表或数据 |
 |---|---|---|
 | 公开状态、引导和品牌 | `/api/health`、`/api/readiness`、`/api/bootstrap`、`/api/system/instance`、`/api/public/site*`、`/robots.txt` | `system_settings`、`users`、`site_settings`、`site_assets` |
 | 注册、邀请、找回密码、账户资料/凭据 | `/api/setup`、`/api/login`、`/api/register*`、`/api/invites/:token`、`/api/password/*`、`/api/account*` | `users`、`invite_codes`、`allowed_email_domains`、`revoked_sessions`，部分验证码和旧数据由 KV 提供 |
-| 旧模板与绑定管理 | `/api/admin/plan-templates*`、`/api/admin/users/:id/template-bindings*`，无管理页面 | `plan_definitions`（`source_type=template`）、`plan_node_groups`、`user_plans`，具体读写见 `worker/delivery/entitlement-templates.ts` 和 `worker/plans/admin-remainder.ts` |
+| 旧模板与绑定管理 | `/api/admin/plan-templates*`、`/api/admin/users/:id/template-bindings*`，无管理页面 | `plan_definitions`（`source_type=template`）、`plan_node_members`、`user_plans`，具体读写见 `worker/delivery/entitlement-templates.ts` 和 `worker/plans/admin-remainder.ts` |
 | 用户套餐与兑换 | `/api/me/plans*`、`/api/me/shared-plans*`、`/api/me/redeem` | `user_plans`、`redeem_codes`、`p5_subscription_memberships`，旧兑换路径调用同一个 handler |
 | 用户分享与公开订阅 | `/api/shares*`、`/s/:token/:client?`、`/sub/:token/:client?` | `shares`、`user_subscription_shares`、`subscription_tokens`，前端公开页使用分享元数据接口 |
 | 任务、队列与内部运维 | `/api/admin/compile-jobs*`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `compile_jobs`、`catalog_refresh_jobs`、`cron_task_status`，队列入口 `worker/index.ts` |
@@ -132,9 +132,10 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 本轮收敛到 `/api/admin/plan-definitions*` 与 `/api/admin/invitations*`，移除孤儿模板管理界面。管理员用户操作日志继续读取用户订阅摘要中的 `logs`，发放页继续使用套餐实例接口。
 
-## 7. 节点模型重构阶段 A/B（套餐直含节点，旧分组兼容一版）
+## 7. 节点模型重构阶段 A/B/C（套餐直含节点，分组已删除）
 
 - 数据：`plan_node_members`（套餐—节点成员，included/excluded，逐节点排除阻止自动纳入）、`plan_source_rules`（按来源自动纳入，可限定地区标注）、`nodes.region_label/region_label_manual/original_name`、`sources.inbound_filter/inbound_rename/last_filtered_count/last_filtered_names`、`plan_definitions.outbound_rename`（迁移 0076/0077）
 - 管线：来源同步入站先过滤信息节点（默认关键词，计数与名称记录在来源上）再入站重命名（原始名保留）并填充地区标注；目录持久化同批物化来源自动纳入并清理孤儿成员
-- 订阅生成：套餐有成员/纳入规则时走成员路径并应用出站重命名（不改库名），无成员时回退旧 `plan_node_groups` 分组路径；`plan_nodes_backfill` 幂等回填旧分组可见集并逐套餐比对差异
-- 入口：`GET/PUT /api/admin/plan-definitions/:id/nodes`、`GET …/node-candidates`、`PUT …/source-rules`、`PUT …/outbound-rename`、`POST /api/admin/plan-nodes/backfill`、`PUT /api/admin/catalog/sources/:sourceId/inbound`、`PUT /api/admin/catalog/nodes/:nodeId/region`；旧分组页面/API/动作本阶段保留，阶段 B 做界面、阶段 C 删分组
+- 订阅生成：成员模式是唯一路径，权益只读 included 成员与快照/直选 `nodeIds`，并应用出站重命名（不改库名）；阶段 C 已删除分组页面、分组 API/动作、旧预览与回填动作，不再有分组回退
+- 入口：`GET/PUT /api/admin/plan-definitions/:id/nodes`、`GET …/node-candidates`、`GET …/preview`（已保存套餐节点预览）、`PUT …/source-rules`、`PUT …/outbound-rename`、`PUT /api/admin/catalog/sources/:sourceId/inbound`、`PUT /api/admin/catalog/nodes/:nodeId/region`
+- 迁移 0078：把 `delivery_group_order` 与快照配置 `groupIds` 的静态成员冻结为直选节点后，删除 `groups`、`group_sources`、`group_nodes`、`group_node_order`、`plan_node_groups`、`delivery_group_order` 及历史 `subscription_groups`、`plan_groups`，并删除 `compile_jobs.group_id` 与 `next_group_id` 设置

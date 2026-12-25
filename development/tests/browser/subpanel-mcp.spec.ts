@@ -109,11 +109,8 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect(result.ok(), await result.text()).toBe(true)
     return result.json()
   }
-  const { group } = await post('/api/admin/catalog/groups', {
-    name: username, sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
   const { plan } = await post('/api/admin/plan-definitions', {
-    name: username, nodeGroupIds: [group.id], durationSeconds: 60,
+    name: username, durationSeconds: 60,
   })
 
   await page.goto('/system/agent')
@@ -194,7 +191,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
       .map(tool => tool.id).sort()
     expect(listedTools.filter(name => notificationTools.includes(name)).sort()).toEqual(notificationTools)
     const secondPlan = await api('/api/admin/plan-definitions', 'POST', {
-      name: `${username}-p4`, nodeGroupIds: [], durationSeconds: 60,
+      name: `${username}-p4`, durationSeconds: 60,
     })
     expect(secondPlan.status()).toBe(201)
     // Switch the plan.created producer to unified through the web admin API
@@ -211,7 +208,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
       { eventKey: 'plan.created', channelId: 'telegram', mode: 'unified' })
     expect(switched.ok(), await switched.text()).toBe(true)
     const unifiedPlan = await api('/api/admin/plan-definitions', 'POST', {
-      name: `${username}-p4-unified`, nodeGroupIds: [], durationSeconds: 60,
+      name: `${username}-p4-unified`, durationSeconds: 60,
     })
     expect(unifiedPlan.status()).toBe(201)
     expect((await reconnected.callTool({ name: 'notification_center_events_list', arguments: {} })).structuredContent)
@@ -256,9 +253,10 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const { instance } = await webAssignment.json()
   expect(instance).toMatchObject({ user_id: user.id, plan_id: plan.id, status: 'active' })
   expect(instance.expires_at - instance.starts_at).toBe(expiresAt - startsAt)
-  const previewInput = { nodeGroupIds: [group.id] }
-  const planPreview = await post('/api/admin/plan-definitions/preview', previewInput)
-  expect((await client.callTool({ name: 'plan_definitions_preview', arguments: previewInput })).structuredContent)
+  const previewResponse = await page.request.get(`/api/admin/plan-definitions/${plan.id}/preview`)
+  expect(previewResponse.status()).toBe(200)
+  const planPreview = await previewResponse.json()
+  expect((await client.callTool({ name: 'plan_definitions_preview_saved', arguments: { planId: plan.id } })).structuredContent)
     .toEqual(planPreview)
   for (const prefix of ['plan-definitions', 'plans']) {
     const saved = await page.request.get(`/api/admin/${prefix}/${plan.id}/preview`)
@@ -301,7 +299,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   }
 
   const { plan: unusedPlan } = await post('/api/admin/plan-definitions', {
-    name: `${username}-unused`, nodeGroupIds: [], durationSeconds: 60,
+    name: `${username}-unused`, durationSeconds: 60,
   })
   expect((await approve('plan_definitions_delete_permanent', { planId: unusedPlan.id },
     '删除套餐审批', '确认删除套餐', 'delete-plan')).structuredContent)

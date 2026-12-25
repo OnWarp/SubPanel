@@ -3,7 +3,6 @@ import { beforeEach, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { readCatalog } from '../../../worker/catalog/repository'
 import { putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
 import { ACCOUNTS_D1_READY_KEY, CATALOG_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch'
@@ -14,7 +13,7 @@ import { assignPlan, changeToken, createDefinition } from '../../../worker/plans
 import { hashToken } from '../../../worker/platform/crypto'
 import { ApiError } from '../../../worker/platform/api-error'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
@@ -36,8 +35,6 @@ beforeEach(async () => {
   await setupContractedAdmin()
   await run(schema)
   await installP5Schema(db)
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   const stamp = '1970-01-01T00:00:00.000Z'
   await markModuleReady(db, ACCOUNTS_D1_READY_KEY, stamp)
   await markModuleReady(db, CATALOG_D1_READY_KEY, stamp)
@@ -54,15 +51,10 @@ beforeEach(async () => {
   expect(response.status).toBe(201)
   const catalog = await readCatalog(env)
   expect(catalog.nodes).toHaveLength(3)
-  const group = await admin('/catalog/groups', {
-    name: 'All', sourceIds: [(await response.json<{ source: { id: string } }>()).source.id],
-    includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  const groupId = (await group.json<{ group: { id: string } }>()).group.id
   const plan = await createDefinition(db, {
-    nodeGroupIds: [groupId], name: 'Latency plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
+    name: 'Latency plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
   }, actor)
+  await addPlanMembers(plan.id, catalog.nodes.map(node => node.id))
   const now = Date.now()
   await assignPlan(env, actor, plan.id, { durationMode: 'custom', startsAt: now - 1000, expiresAt: now + 30 * 86400_000 }, actor, now)
   token = (await changeToken(env, actor, null, actor, 'copy')).raw

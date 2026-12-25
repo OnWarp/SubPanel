@@ -17,19 +17,18 @@
 
 ## 套餐
 
-创建正文：`name`、`description`、`nodeGroupIds`、`durationSeconds`（`null` 为永久）、`enabled`、`remark`。`durationSeconds` 为正整数秒，或 `null`。
+创建正文：`name`、`description`、`durationSeconds`（`null` 为永久）、`enabled`、`remark`。`durationSeconds` 为正整数秒，或 `null`。套餐创建时不带节点，节点在套餐详情「节点」页通过成员接口维护（见下）。
 
 返回的套餐在原行之外包含：
 
 - `note`：备注文本
 - `status`：`archived` 优先于 `enabled` / `disabled`
-- `nodeGroupIds`、`nodeGroups`（`id`、`name`、`enabled`、`nodeCount`、`empty`）
-- `nodeCount`：所选节点组去重后的节点数。目录快照不可用时记 0
+- `nodeCount`：套餐 included 成员节点数
 - `userCount`：未撤销实例的去重用户数
 - `instanceCount`：未撤销实例数
 - `stats`：`total`、`users`、`active`、`paused`、`revoked`、`expired`、`pending`
 
-`POST /api/admin/plan-definitions/preview` 正文 `{ "nodeGroupIds": [] }`，返回 `{ nodeCount, nodeGroups, emptyGroupIds }`。未知节点组为 `400 GROUP_NOT_FOUND`。服务端仍允许空的节点组列表，管理界面要求至少选一个，并提示空节点组。
+`GET /api/admin/plan-definitions/:id/preview` 返回已保存套餐的 `{ nodeCount, nodeIds }`（included 且启用的成员节点）。
 
 `PATCH /api/admin/plan-definitions/:id` 带 `version`。版本不符为 `409 CONFLICT`。
 
@@ -72,15 +71,22 @@
 
 生成、停用和删除的规则见 `docs/plan-redeem-api.md`。数量仍为 1 到 100，同一管理员每小时最多 30 次生成。
 
-## 节点组
+## 套餐节点（成员模式唯一路径）
 
-`GET /api/admin/catalog/groups/:groupId/plans` 返回引用该节点组的套餐 `{ id, name, status }`。分组不存在为 `404 GROUP_NOT_FOUND`。
+节点组已在节点模型重构阶段 C 删除，套餐直接包含节点：
 
-`DELETE /api/admin/catalog/groups/:groupId` 在仍被套餐、订阅模板或启用的旧计划引用时返回 `409 GROUP_IN_USE`。`details.plans` 是套餐列表，文案带套餐名称。已归档或停用的套餐只要还引用该组，也会阻止删除。删除不会清空套餐的节点组。
+| 请求 | 行为 |
+|---|---|
+| `GET /api/admin/plan-definitions/:id/nodes` | 成员、来源自动纳入规则与出站重命名 |
+| `PUT /api/admin/plan-definitions/:id/nodes` | 正文 `{ includedNodeIds?, excludedNodeIds?, clearedNodeIds? }`，逐节点纳入、排除或清除关系 |
+| `GET /api/admin/plan-definitions/:id/node-candidates` | 候选节点，可按地区、来源、名称筛选 |
+| `PUT /api/admin/plan-definitions/:id/source-rules` | 来源自动纳入规则，可限定地区标注 |
+| `PUT /api/admin/plan-definitions/:id/outbound-rename` | 订阅生成时的出站重命名 |
+| `GET /api/admin/plan-definitions/:id/preview` | 已保存套餐的节点预览 `{ nodeCount, nodeIds }` |
 
 ## 已知限制
 
 - 列表接口没有总数，客户端用满页来判断是否还有下一页
 - 幂等分配只在请求前查询，不在同一批次里加锁。同一键的并发请求仍可能各插入一行
-- 节点数来自当前目录快照。快照读取失败时记 0，不把套餐判为失败
+- 节点数来自 included 成员；成员表不可用时记 0，不把套餐判为失败
 - 复制订阅链接会轮换 token。只展示掩码的列表不能再次取出上一次的明文

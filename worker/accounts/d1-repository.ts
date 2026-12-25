@@ -333,7 +333,7 @@ export interface AdminUserSubscription {
   revision: number
   startsAt: number | null
   expiresAt: number | null
-  groupIds: string[]
+  nodeIds?: string[]
   createdAt: string
   updatedAt: string
 }

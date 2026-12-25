@@ -19,11 +19,6 @@ export interface PlanDefinitionRow extends Identified {
   updated_at: string
 }
 
-export interface PlanNodeGroupRow {
-  plan_id: string
-  group_id: string
-}
-
 export interface UserPlanRow extends Identified {
   user_id: string
   plan_id: string

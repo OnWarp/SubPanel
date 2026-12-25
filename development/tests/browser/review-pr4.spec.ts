@@ -67,16 +67,15 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
     const { user } = await write<{ user: { id: string } }>(context.request, origin, '/api/register', {
       username, password, email: `${username}@example.test`, inviteCode: invite.code,
     })
-    const { source } = await write<{ source: { id: string } }>(admin.request, origin, '/api/admin/catalog/sources', {
+    await write(admin.request, origin, '/api/admin/catalog/sources', {
       type: 'manual', name: username, content: `ss://${btoa('aes-128-gcm:fixture')}@${tag}.example.test:8388#${username}`,
     })
-    const { group } = await write<{ group: { id: string } }>(admin.request, origin, '/api/admin/catalog/groups', {
-      name: username, sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-    })
+    const { nodes } = await write<{ nodes: Array<{ id: string }> }>(admin.request, origin, '/api/admin/catalog', undefined, 'GET')
     const planName = `${'长中文套餐名称'.repeat(5)}-${tag}`
     const { plan } = await write<{ plan: { id: string } }>(admin.request, origin, '/api/admin/plan-definitions', {
-      name: planName, durationSeconds: null, nodeGroupIds: [group.id],
+      name: planName, durationSeconds: null,
     })
+    await write(admin.request, origin, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodes[0].id] }, 'PUT')
     const usersPath = `/api/admin/users/${user.id}/plans`
     const { instance } = await write<{ instance: { id: string } }>(admin.request, origin, usersPath, {
       planId: plan.id, durationMode: 'permanent', startsAt: Date.now() - 60_000, idempotencyKey: randomUUID(),

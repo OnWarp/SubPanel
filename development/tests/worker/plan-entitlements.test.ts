@@ -3,7 +3,6 @@ import { beforeEach, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import backfill from '../../../migrations/0033_plan_backfill.sql?raw'
 import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { DomainService, putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
@@ -14,22 +13,25 @@ import { hashToken, randomToken } from '../../../worker/platform/crypto'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
 const other = 'usr_2'
 const now = Date.now() - 10_000
 let cookie: string
-let groupIds: string[]
 let nodeIds: string[]
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
 const call = (path: string, init?: RequestInit, origin = TEST_ORIGIN) => exports.default.fetch(new URL(path, origin), init)
 const admin = (path: string, body: unknown) => call(`/api/admin${path}`, withCookie(cookie, jsonRequest(body)))
-const def = (nodeGroupIds: string[]) => createDefinition(db, {
-  nodeGroupIds, name: 'Test plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
-}, actor)
+const def = async (memberNodeIds: string[]) => {
+  const plan = await createDefinition(db, {
+    name: 'Test plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
+  }, actor)
+  await addPlanMembers(plan.id, memberNodeIds)
+  return plan
+}
 const grant = (planId: string, user = actor, expiresAt = now + 120_000) =>
   assignPlan(env, user, planId, { durationMode: 'custom', startsAt: now - 1000, expiresAt }, actor, now)
 const publicLink = (token: string, format = 'clash') => call(`/s/${token}/${format}`)
@@ -53,8 +55,6 @@ beforeEach(async () => {
   await putDomainRestrictionEnabled(db, false)
   await db.prepare('DELETE FROM domain_bindings').run()
   await db.prepare('DELETE FROM domains').run()
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   await createFixtureAccount('member', 'a synthetic test password')
   cookie = await login()
   const credentials = btoa('aes-128-gcm:fixture')
@@ -65,21 +65,13 @@ beforeEach(async () => {
   expect(response.status).toBe(201)
   const catalog = await readCatalog(env)
   nodeIds = catalog.nodes.map(node => node.id)
-  groupIds = []
-  for (const nodeId of nodeIds) {
-    const res = await admin('/catalog/groups', {
-      name: nodeId, sourceIds: [], includedNodeIds: [nodeId], excludedNodeIds: [], nodeOrder: [],
-    })
-    expect(res.status).toBe(201)
-    groupIds.push((await res.json<{ group: { id: string } }>()).group.id)
-  }
   const refreshed = await readCatalog(env)
   await writeCatalog(env, { ...refreshed, nodes: refreshed.nodes.map((node, index) =>
     index === 1 ? { ...node, displayName: 'Same' } : node) })
 })
 
-it('deduplicates shared paths by ID, applies exact windows and observes live group and definition changes', async () => {
-  const [first, second] = await Promise.all([def(groupIds.slice(0, 2)), def(groupIds.slice(1))])
+it('deduplicates shared paths by ID, applies exact windows and observes live member and definition changes', async () => {
+  const [first, second] = await Promise.all([def(nodeIds.slice(0, 2)), def(nodeIds.slice(1))])
   const a = await grant(first.id, actor, now + 1)
   const b = await grant(second.id)
   expect(await resolve()).toEqual([...nodeIds].sort())
@@ -88,11 +80,11 @@ it('deduplicates shared paths by ID, applies exact windows and observes live gro
   expect(await resolve(actor, a.instance.id, now + 1)).toEqual([])
   const disabled = await updateDefinition(db, second.id, 1, { enabled: false }, actor)
   expect(await resolve(actor, null, now + 1)).toEqual([])
-  await expect(updateDefinition(db, second.id, 1, { nodeGroupIds: [] }, actor)).rejects.toMatchObject({ status: 409 })
+  await expect(updateDefinition(db, second.id, 1, { name: 'Stale edit' }, actor)).rejects.toMatchObject({ status: 409 })
   await updateDefinition(db, second.id, disabled.version, { enabled: true }, actor, true)
   expect(await resolve(actor, null, now + 1)).toEqual(nodeIds.slice(1).sort())
   await expect(grant(second.id)).rejects.toMatchObject({ code: 'PLAN_NOT_ASSIGNABLE' })
-  await db.prepare('UPDATE groups SET enabled=0 WHERE id=?').bind(groupIds[1]).run()
+  await db.prepare('UPDATE nodes SET enabled=0 WHERE id=?').bind(nodeIds[1]).run()
   expect(await resolve()).toEqual([nodeIds[0], nodeIds[2]].sort())
   await expect(resolve(other, b.instance.id)).rejects.toThrow()
   await db.prepare('UPDATE plan_definitions SET owner_user_id=? WHERE id=?').bind(other, second.id).run()
@@ -103,7 +95,7 @@ it('deduplicates shared paths by ID, applies exact windows and observes live gro
 })
 
 it('preserves lifecycle invariants and serializes versioned edits', async () => {
-  const plan = await def([groupIds[0]])
+  const plan = await def([nodeIds[0]])
   const { instance: row } = await grant(plan.id, actor, now + 1000)
   await expect(mutateInstance(db, row.id, { action: 'patch', expiresAt: row.starts_at }, actor))
     .rejects.toMatchObject({ code: 'INVALID_DURATION' })
@@ -126,8 +118,8 @@ it('preserves lifecycle invariants and serializes versioned edits', async () => 
 })
 
 it('isolates public scopes and resets, keeps aliases exact and returns parseable empty formats', async () => {
-  const one = await def(groupIds.slice(0, 1))
-  const two = await def(groupIds.slice(1))
+  const one = await def(nodeIds.slice(0, 1))
+  const two = await def(nodeIds.slice(1))
   const a = await grant(one.id)
   const b = await grant(two.id)
   await grant(one.id, other)
@@ -210,8 +202,8 @@ it('aligns the overview, list, nodes and delivery for two overlapping owned inst
   const get = (path: string, session = cookie) => call(path, withCookie(session))
   const copy = (instanceId: string | null, session = cookie) =>
     call('/api/me/subscriptions/copy', withCookie(session, jsonRequest({ instanceId })))
-  const a = await grant((await def(groupIds.slice(0, 2))).id)
-  const b = await grant((await def(groupIds.slice(1))).id)
+  const a = await grant((await def(nodeIds.slice(0, 2))).id)
+  const b = await grant((await def(nodeIds.slice(1))).id)
   const oldAlias = 'stage1LegacyAlis' // 16 chars: /sub/ only accepts 16-char alnum aliases (tokenPattern)
   const oldPath = `/sub/${oldAlias}/clash`
   await db.prepare("INSERT INTO legacy_subscription_routes VALUES (?,'package',?,NULL)")
@@ -278,7 +270,7 @@ it('preserves the original migrated aggregate URL and direct nodes without a gro
   const raw = randomToken()
   const { tokenHash, tokenPrefix, encryptedToken } = await createToken(env.DATA, raw)
   const config = {
-    groupIds: [], nodeIds: [nodeIds[2]], duration: { unit: 'day', value: 30 },
+    nodeIds: [nodeIds[2]], duration: { unit: 'day', value: 30 },
     quotaBytes: null, resetPolicy: 'none', limits: { speedLimitMbps: 0 },
   }
   // The contracted test schema already creates the historical source tables.
@@ -375,14 +367,15 @@ it('serves the new admin and user contracts with session-based permissions', asy
   expect((await call('/api/me/plans')).status).toBe(401)
   expect((await call('/api/admin/plan-definitions', withCookie(userCookie))).status).toBe(403)
   const created = await admin('/plan-definitions', {
-    name: 'Managed fixture', nodeGroupIds: [groupIds[0]], durationSeconds: 30 * 86400,
+    name: 'Managed fixture', durationSeconds: 30 * 86400,
   })
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
+  await addPlanMembers(plan.id, [nodeIds[0]])
   const path = `/plan-definitions/${plan.id}`
   const duplicate = await admin(`${path}/duplicate`, {})
   expect(duplicate.status).toBe(201)
-  expect(await duplicate.json()).toMatchObject({ plan: { nodeGroupIds: [groupIds[0]], version: 1 } })
+  expect(await duplicate.json()).toMatchObject({ plan: { nodeCount: 1, version: 1 } })
   const listed = await adminCall('/plan-definitions')
   expect(listed.status).toBe(200)
   expect(await listed.json()).toMatchObject({ plans: expect.arrayContaining([expect.objectContaining({ id: plan.id })]) })
@@ -410,20 +403,11 @@ it('serves the new admin and user contracts with session-based permissions', asy
   expect(JSON.stringify(audit.results)).not.toContain(token)
 })
 
-it('honors group source eligibility, dynamic rules, exclusions and node disablement in D1', async () => {
-  const catalog = await readCatalog(env)
-  const [source] = catalog.sources
-  const [group] = catalog.groups
-  const updatedGroup: typeof group = {
-    ...group, sourceIds: [source.id], includedNodeIds: [nodeIds[0]], excludedNodeIds: [nodeIds[1]],
-    rules: { namePattern: '^Third$', protocols: ['shadowsocks'], tags: ['test-match'], region: 'CN' },
-  }
-  await writeCatalog(env, {
-    ...catalog,
-    groups: catalog.groups.map(item => item.id === group.id ? updatedGroup : item),
-    nodes: catalog.nodes.map(node => node.id === nodeIds[2] ? { ...node, tags: ['test-match'], region: 'cn' } : node),
-  })
-  const plan = await def([group.id])
+it('honors member inclusion, exclusion and node disablement in D1', async () => {
+  const plan = await def([nodeIds[0], nodeIds[2]])
+  const nowIso = new Date().toISOString()
+  await db.prepare(`INSERT INTO plan_node_members (plan_id, node_id, relation, position, origin, created_at, updated_at)
+    VALUES (?, ?, 'excluded', 2, 'manual', ?, ?)`).bind(plan.id, nodeIds[1], nowIso, nowIso).run()
   await grant(plan.id)
   const expectOverviewCount = async (nodeCount: number) => {
     const response = await call('/api/me/overview', withCookie(cookie))
@@ -432,16 +416,12 @@ it('honors group source eligibility, dynamic rules, exclusions and node disablem
   }
   expect(await resolve()).toEqual([nodeIds[0], nodeIds[2]].sort())
   await expectOverviewCount(2)
-  const node = catalog.nodes.find(item => item.id === nodeIds[2])!
-  await db.prepare('UPDATE sources SET enabled=0 WHERE id=?').bind(source.id).run()
+  await db.prepare('UPDATE nodes SET enabled=0 WHERE id=?').bind(nodeIds[2]).run()
   expect(await resolve()).toEqual([nodeIds[0]])
   await expectOverviewCount(1)
-  await db.prepare('UPDATE nodes SET retained=1 WHERE id=?').bind(node.id).run()
+  await db.prepare('UPDATE nodes SET enabled=1 WHERE id=?').bind(nodeIds[2]).run()
   expect(await resolve()).toEqual([nodeIds[0], nodeIds[2]].sort())
   await expectOverviewCount(2)
-  await db.prepare('UPDATE nodes SET enabled=0 WHERE id=?').bind(node.id).run()
-  expect(await resolve()).toEqual([nodeIds[0]])
-  await expectOverviewCount(1)
 })
 
 it('filters protected nodes from package and aggregate pulls, aliases and conditional requests', async () => {
@@ -450,8 +430,8 @@ it('filters protected nodes from package and aggregate pulls, aliases and condit
   const { activateInstance } = await import('../../../worker/plans/activation')
   const bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
     REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
-  const ordinary = await def([groupIds[0]])
-  const protectedPlan = await def([groupIds[2]])
+  const ordinary = await def([nodeIds[0]])
+  const protectedPlan = await def([nodeIds[2]])
   await grant(ordinary.id)
   const { raw: aggregate } = await changeToken(env, actor, null, actor, 'copy')
   const { codes } = await generateRedeemCodes(bindings, actor,
@@ -493,7 +473,7 @@ it('shares gated plan nodes only after activation and while the instance remains
   await markModuleReady(db, SHARES_D1_READY_KEY)
   const bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
     REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
-  const plan = await def([groupIds[0]])
+  const plan = await def([nodeIds[0]])
   const { codes } = await generateRedeemCodes(bindings, actor,
     generateRedeemInput.parse({ planId: plan.id, activationWindowSeconds: 3600 }))
   const result = await redeemForUser(bindings, actor, codes[0].code, crypto.randomUUID(), undefined, 0)
@@ -516,7 +496,7 @@ it('shares gated plan nodes only after activation and while the instance remains
 })
 
 it('gates sharing on the snapshot and authorizes only the named member and the owner instance', async () => {
-  const plan = await def([groupIds[0]])
+  const plan = await def([nodeIds[0]])
   const { instance } = await grant(plan.id)
   const password = 'a synthetic test password'
   const memberCookie = await login('member', password)
@@ -532,7 +512,7 @@ it('gates sharing on the snapshot and authorizes only the named member and the o
   const snapshotId = crypto.randomUUID()
   await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at,sharing_allowed)
     VALUES (?,?,1,?,?,1)`).bind(snapshotId,plan.id,JSON.stringify({
-    name: 'Fixed sharing', groupIds: [groupIds[0]], nodeIds: [], duration: null, quotaKind: 'unknown', quotaBytes: null,
+    name: 'Fixed sharing', nodeIds: [nodeIds[0]], duration: null, quotaKind: 'unknown', quotaBytes: null,
     templateId: null, templateVersionId: null,
   }),Date.now()).run()
   await db.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(snapshotId,instance.id).run()
@@ -543,7 +523,7 @@ it('gates sharing on the snapshot and authorizes only the named member and the o
     db.prepare(`INSERT INTO domain_bindings(id,domain_id,purpose,enabled,is_primary,created_at,updated_at)
       VALUES ('member-origin','member-origin','subscription',1,1,?,?)`).bind(stamp,stamp),
   ])
-  await grant((await def([groupIds[1]])).id, other)
+  await grant((await def([nodeIds[1]])).id, other)
   const inviteKey = key()
   const invited = await send(other, inviteKey)
   expect(invited.status).toBe(201)
@@ -611,7 +591,7 @@ it('caps invitations at five and frees expired invitation slots', async () => {
   const snapshot = crypto.randomUUID()
   await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at,sharing_allowed)
     VALUES (?,?,1,?,?,1)`).bind(snapshot,plan.id,JSON.stringify({
-    name: 'Shared', groupIds: [], nodeIds: [], duration: null, quotaKind: 'unknown', quotaBytes: null,
+    name: 'Shared', nodeIds: [], duration: null, quotaKind: 'unknown', quotaBytes: null,
     templateId: null, templateVersionId: null,
   }),Date.now()).run()
   await db.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(snapshot,instance.id).run()
@@ -641,8 +621,8 @@ it('caps invitations at five and frees expired invitation slots', async () => {
 })
 
 it('projects owned packages without issuing credentials and copies the requested delivery scope', async () => {
-  const a = await grant((await def(groupIds.slice(0, 2))).id)
-  const b = await grant((await def(groupIds.slice(1))).id)
+  const a = await grant((await def(nodeIds.slice(0, 2))).id)
+  const b = await grant((await def(nodeIds.slice(1))).id)
   const stamp = new Date().toISOString()
   await db.batch([
     db.prepare(`INSERT INTO domains (id,hostname,verification_status,verified_at,created_at,updated_at)
@@ -697,8 +677,8 @@ it('browses deduplicated nodes and instance matches with stable, scoped cursors 
   expect(await browse()).toMatchObject({ hasActiveSubscription: false, total: 0, nodes: [] })
   const empty = await grant((await def([])).id)
   expect(await browse()).toMatchObject({ hasActiveSubscription: true, total: 0, nodes: [] })
-  const a = await grant((await def(groupIds.slice(0, 2))).id)
-  const b = await grant((await def(groupIds.slice(1))).id)
+  const a = await grant((await def(nodeIds.slice(0, 2))).id)
+  const b = await grant((await def(nodeIds.slice(1))).id)
   const all = await browse()
   expect(all.total).toBe(3)
   expect(all.nodes.map(node => node.id).sort()).toEqual([...nodeIds].sort())
@@ -725,7 +705,7 @@ it('browses deduplicated nodes and instance matches with stable, scoped cursors 
   const searchGroups = await browse({ view: 'subscriptions', q: 'Third' })
   expect(searchGroups.groups.find(group => group.id === a.instance.id)?.count).toBe(0)
   expect(searchGroups.groups.find(group => group.id === b.instance.id)?.count).toBe(1)
-  const foreign = await grant((await def([groupIds[0]])).id, other)
+  const foreign = await grant((await def([nodeIds[0]])).id, other)
   expect((await call(`${path}?view=subscriptions&instance=${foreign.instance.id}`, withCookie(cookie))).status).toBe(404)
   expect((await call(`${path}?cursor=invalid`, withCookie(cookie))).status).toBe(400)
 })

@@ -34,7 +34,6 @@ export async function listAdminSubscriptions(env: DataEnv, query: { page?: strin
       id: sub.id,
       userId: sub.userId,
       name: sub.name,
-      groupIds: sub.groupIds,
       tokenPrefix: redact ? '••••••••' : sub.tokenPrefix,
       enabled: sub.enabled,
       defaultClient: sub.defaultClient,

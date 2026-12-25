@@ -10,45 +10,20 @@ import {
 } from '../db/module-switch.js'
 import {
   convertCatalog,
-  type GroupNodeOrderRow,
-  type GroupNodeRow,
-  type GroupRow,
-  type GroupSourceRow,
   type NodeRawVariantRow,
   type NodeRow,
   type SourceRow,
 } from '../migration/catalog.js'
 import {
   emptyCatalogSnapshot,
-  storedGroupRulesSchema,
-  nodeSchema,
   upgradeCatalogSnapshot,
   type CatalogSnapshot,
 } from './schema.js'
-
-const groupCandidateSchema = nodeSchema.pick({
-  id: true, protocol: true, displayName: true, sourceIds: true, retained: true, tags: true, region: true,
-})
-
-type GroupCandidateSql = Pick<NodeSql, 'id' | 'protocol' | 'display_name' | 'source_ids' | 'retained'> & {
-  tags: string | null
-  region: string | null
-}
-
-type GroupMembershipSql = Pick<GroupSql, 'id' | 'match_rules'> & {
-  source_ids: string
-  included_ids: string
-  excluded_ids: string
-}
 
 export type CatalogCounts = {
   sources: number
   nodes: number
   nodeRawVariants: number
-  groups: number
-  groupSources: number
-  groupNodes: number
-  groupNodeOrder: number
 }
 
 type CatalogMeta = {
@@ -57,10 +32,8 @@ type CatalogMeta = {
   updatedAt: string
   nextSourceId: number
   nextNodeId: number
-  nextGroupId: number
   sourceOrder: string[]
   nodeOrder: string[]
-  groupOrder: string[]
 }
 
 type SourceSql = {
@@ -121,25 +94,12 @@ type VariantSql = {
   extensions: string
 }
 
-type GroupSql = {
-  match_rules: string | null
-  id: string
-  name: string
-  created_at: string
-  updated_at: string
-}
-
-type GroupSourceSql = { group_id: string, source_id: string, position: number }
-type GroupNodeSql = { group_id: string, node_id: string, relation: 'included' | 'excluded', position: number }
-type GroupOrderSql = { group_id: string, node_id: string, position: number }
-
 const CATALOG_META_KEYS = [
   CATALOG_SETTING_KEYS.schemaVersion,
   CATALOG_SETTING_KEYS.revision,
   CATALOG_SETTING_KEYS.updatedAt,
   CATALOG_SETTING_KEYS.nextSourceId,
   CATALOG_SETTING_KEYS.nextNodeId,
-  CATALOG_SETTING_KEYS.nextGroupId,
   CATALOG_SETTING_KEYS.entityOrder,
 ] as const
 
@@ -170,10 +130,6 @@ function orderExactly<T extends { id: string }>(rows: T[], order: string[]): T[]
   return order.map((id) => byId.get(id)!)
 }
 
-function idsByPosition(rows: { position: number, id: string }[]): string[] {
-  return [...rows].sort((left, right) => left.position - right.position).map((row) => row.id)
-}
-
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) corrupt()
   return value
@@ -186,25 +142,26 @@ function metaFromSnapshot(snapshot: CatalogSnapshot): CatalogMeta {
     updatedAt: snapshot.updatedAt,
     nextSourceId: snapshot.nextSourceId,
     nextNodeId: snapshot.nextNodeId,
-    nextGroupId: snapshot.nextGroupId,
     sourceOrder: snapshot.sources.map((source) => source.id),
     nodeOrder: snapshot.nodes.map((node) => node.id),
-    groupOrder: snapshot.groups.map((group) => group.id),
   }
 }
 
-function deleteMissing(db: AppDatabase, table: 'sources' | 'groups', ids: string[]): D1PreparedStatement {
+function deleteMissing(db: AppDatabase, table: 'sources', ids: string[]): D1PreparedStatement {
   return db.prepare(`DELETE FROM ${table} WHERE id NOT IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids))
 }
 
 export async function clearCatalogStorage(db: AppDatabase): Promise<void> {
+  const hasPlanNodeMembers = await db.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='plan_node_members'",
+  ).first()
   await batch(db, [
-    db.prepare('DELETE FROM group_node_order'),
-    db.prepare('DELETE FROM group_nodes'),
-    db.prepare('DELETE FROM group_sources'),
     db.prepare('DELETE FROM node_raw_variants'),
-    db.prepare('DELETE FROM groups'),
     db.prepare('DELETE FROM subscription_nodes'),
+    ...(hasPlanNodeMembers ? [
+      db.prepare('DELETE FROM plan_node_members'),
+      db.prepare('DELETE FROM plan_source_rules'),
+    ] : []),
     db.prepare('DELETE FROM nodes'),
     db.prepare('DELETE FROM sources'),
   ])
@@ -212,16 +169,12 @@ export async function clearCatalogStorage(db: AppDatabase): Promise<void> {
 }
 
 export async function catalogCounts(db: AppDatabase): Promise<CatalogCounts> {
-  const [sources, nodes, nodeRawVariants, groups, groupSources, groupNodes, groupNodeOrder] = await Promise.all([
+  const [sources, nodes, nodeRawVariants] = await Promise.all([
     countRows(db, 'sources'),
     countRows(db, 'nodes'),
     countRows(db, 'node_raw_variants'),
-    countRows(db, 'groups'),
-    countRows(db, 'group_sources'),
-    countRows(db, 'group_nodes'),
-    countRows(db, 'group_node_order'),
   ])
-  return { sources, nodes, nodeRawVariants, groups, groupSources, groupNodes, groupNodeOrder }
+  return { sources, nodes, nodeRawVariants }
 }
 
 const CATALOG_ENCRYPTION_KEY = 'catalog_encrypted_storage'
@@ -250,76 +203,38 @@ async function readVariantPayload(row: VariantSql, key: () => Promise<string>) {
   return { raw: row.raw, extensions: parseJson(row.extensions) }
 }
 
-export async function readGroupMembership(db: AppDatabase, groupIds: string[]) {
-  // Selection needs neither rendering data nor node order. Read the matching
-  // fields and relations together so they come from one catalog state.
-  const [nodes, sources, groups] = await db.batch([
-    db.prepare(`SELECT id, protocol, display_name, source_ids, retained,
-      source_metadata -> '$.tags' AS tags, source_metadata -> '$.region' AS region
-      FROM nodes WHERE enabled=1`),
-    db.prepare('SELECT id FROM sources WHERE enabled=1'),
-    db.prepare(`SELECT g.id, g.match_rules,
-      (SELECT json_group_array(source_id) FROM group_sources WHERE group_id=g.id) AS source_ids,
-      (SELECT json_group_array(node_id) FROM group_nodes WHERE group_id=g.id AND relation='included') AS included_ids,
-      (SELECT json_group_array(node_id) FROM group_nodes WHERE group_id=g.id AND relation='excluded') AS excluded_ids
-      FROM groups g WHERE g.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(groupIds)),
-  ])
-  return {
-    nodes: (nodes.results as GroupCandidateSql[]).map(row => groupCandidateSchema.parse({
-      id: row.id, protocol: row.protocol, displayName: row.display_name, sourceIds: parseJson(row.source_ids),
-      retained: row.retained === 1, tags: optionalJson(row.tags), region: optionalJson(row.region),
-    })),
-    sources: (sources.results as { id: string }[]).map(({ id }) => ({ id, enabled: true })),
-    groups: (groups.results as GroupMembershipSql[]).map(row => ({
-      id: row.id,
-      rules: row.match_rules === null ? undefined : storedGroupRulesSchema.parse(parseJson(row.match_rules)),
-      sourceIds: asStringArray(parseJson(row.source_ids)),
-      includedNodeIds: asStringArray(parseJson(row.included_ids)),
-      excludedNodeIds: asStringArray(parseJson(row.excluded_ids)),
-    })),
-  }
-}
-
 export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapshot> {
   try {
-    const [sources, nodes, variants, groups, groupSources, groupNodes, groupOrder, settings] = await Promise.all([
+    const [sources, nodes, variants, settings] = await Promise.all([
       db.prepare('SELECT * FROM sources').all<SourceSql>(),
       db.prepare('SELECT * FROM nodes').all<NodeSql>(),
       db.prepare('SELECT * FROM node_raw_variants ORDER BY id').all<VariantSql>(),
-      db.prepare('SELECT * FROM groups').all<GroupSql>(),
-      db.prepare('SELECT group_id, source_id, position FROM group_sources ORDER BY group_id, position').all<GroupSourceSql>(),
-      db.prepare('SELECT group_id, node_id, relation, position FROM group_nodes ORDER BY group_id, relation, position').all<GroupNodeSql>(),
-      db.prepare('SELECT group_id, node_id, position FROM group_node_order ORDER BY group_id, position').all<GroupOrderSql>(),
       readSettingMap(db, CATALOG_META_KEYS),
     ])
 
     const sourceRows = sources.results
     const nodeRows = nodes.results
-    const groupRows = groups.results
-    const hasRows = sourceRows.length + nodeRows.length + groupRows.length > 0
+    const hasRows = sourceRows.length + nodeRows.length > 0
     const revision = settings.get(CATALOG_SETTING_KEYS.revision)
     if (revision === undefined && !hasRows) return emptyCatalogSnapshot()
 
     const updatedAt = settings.get(CATALOG_SETTING_KEYS.updatedAt)
     const nextSourceId = settings.get(CATALOG_SETTING_KEYS.nextSourceId)
     const nextNodeId = settings.get(CATALOG_SETTING_KEYS.nextNodeId)
-    const nextGroupId = settings.get(CATALOG_SETTING_KEYS.nextGroupId)
     const storedOrder = settings.get(CATALOG_SETTING_KEYS.entityOrder)
     if (
       typeof revision !== 'number' ||
       typeof updatedAt !== 'string' ||
       typeof nextSourceId !== 'number' ||
       typeof nextNodeId !== 'number' ||
-      typeof nextGroupId !== 'number' ||
       storedOrder === null ||
       typeof storedOrder !== 'object' ||
       Array.isArray(storedOrder)
     ) corrupt()
 
-    const order = storedOrder as { sources?: unknown, nodes?: unknown, groups?: unknown }
+    const order = storedOrder as { sources?: unknown, nodes?: unknown }
     const orderedSources = orderExactly(sourceRows, asStringArray(order.sources))
     const orderedNodes = orderExactly(nodeRows, asStringArray(order.nodes))
-    const orderedGroups = orderExactly(groupRows, asStringArray(order.groups))
 
     const variantsByNode = new Map<string, VariantSql[]>()
     for (const variant of variants.results) {
@@ -336,7 +251,6 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
       updatedAt,
       nextSourceId,
       nextNodeId,
-      nextGroupId,
       sources: orderedSources.map((row) => {
         const source: Record<string, unknown> = {
           id: row.id,
@@ -395,17 +309,6 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
         assignOptional(node, 'transport', payload.transport)
         assignOptional(node, 'plugin', payload.plugin)
         return node
-      })),
-      groups: orderedGroups.map((row) => ({
-        id: row.id,
-        name: row.name,
-        rules: optionalJson(row.match_rules ?? null),
-        sourceIds: idsByPosition(groupSources.results.filter((item) => item.group_id === row.id).map((item) => ({ position: item.position, id: item.source_id }))),
-        includedNodeIds: idsByPosition(groupNodes.results.filter((item) => item.group_id === row.id && item.relation === 'included').map((item) => ({ position: item.position, id: item.node_id }))),
-        excludedNodeIds: idsByPosition(groupNodes.results.filter((item) => item.group_id === row.id && item.relation === 'excluded').map((item) => ({ position: item.position, id: item.node_id }))),
-        nodeOrder: idsByPosition(groupOrder.results.filter((item) => item.group_id === row.id).map((item) => ({ position: item.position, id: item.node_id }))),
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
       })),
     }
     return upgradeCatalogSnapshot(snapshot)
@@ -511,35 +414,6 @@ function variantInsert(db: AppDatabase, row: NodeRawVariantRow): D1PreparedState
   ).bind(row.node_id, row.source_id, row.format, row.raw, row.extensions)
 }
 
-function groupInsert(db: AppDatabase, row: GroupRow): D1PreparedStatement {
-  return db.prepare(
-    `INSERT INTO groups (id, name, created_at, updated_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       name = excluded.name,
-       created_at = excluded.created_at,
-       updated_at = excluded.updated_at`,
-  ).bind(row.id, row.name, row.created_at, row.updated_at)
-}
-
-function groupSourceInsert(db: AppDatabase, row: GroupSourceRow): D1PreparedStatement {
-  return db.prepare(
-    `INSERT INTO group_sources (group_id, source_id, position) VALUES (?, ?, ?)`,
-  ).bind(row.group_id, row.source_id, row.position)
-}
-
-function groupNodeInsert(db: AppDatabase, row: GroupNodeRow): D1PreparedStatement {
-  return db.prepare(
-    `INSERT INTO group_nodes (group_id, node_id, relation, position) VALUES (?, ?, ?, ?)`,
-  ).bind(row.group_id, row.node_id, row.relation, row.position)
-}
-
-function groupOrderInsert(db: AppDatabase, row: GroupNodeOrderRow): D1PreparedStatement {
-  return db.prepare(
-    `INSERT INTO group_node_order (group_id, node_id, position) VALUES (?, ?, ?)`,
-  ).bind(row.group_id, row.node_id, row.position)
-}
-
 export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogSnapshot, expectedRevision?: number, audit?: D1PreparedStatement): Promise<void> {
   const converted = convertCatalog(snapshot)
   const alreadyEncrypted = await readSettingMap(db, [CATALOG_ENCRYPTION_KEY])
@@ -588,9 +462,6 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
         SELECT 'catalog_write_conflict', NULL, ? WHERE EXISTS (SELECT 1 FROM system_settings WHERE key=? AND value='true')`)
         .bind(meta.updatedAt, CATALOG_ENCRYPTION_KEY),
     ]),
-    db.prepare('DELETE FROM group_node_order'),
-    db.prepare('DELETE FROM group_nodes'),
-    db.prepare('DELETE FROM group_sources'),
     db.prepare('DELETE FROM node_raw_variants'),
     db.prepare('DELETE FROM nodes'),
     deleteMissing(db, 'sources', converted.rows.sources.map((row) => row.id)),
@@ -614,7 +485,6 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
             WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(meta.updatedAt, meta.updatedAt),
     ] : []),
     ...variants.map((row) => variantInsert(db, row)),
-    ...converted.rows.groups.map((row) => groupInsert(db, row)),
     ...snapshot.sources.filter((row) => row.sync).map((row) =>
       db.prepare('UPDATE sources SET sync_metadata = ? WHERE id = ?').bind(JSON.stringify(row.sync), row.id)),
     ...snapshot.nodes.filter((row) => row.sourceFingerprint || row.displayNameOverride || row.tags || row.region || row.lastSeenAt || row.missingSince || row.originNodeId).map((row) => {
@@ -622,31 +492,14 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
       return db.prepare('UPDATE nodes SET source_metadata = ? WHERE id = ?').bind(
         JSON.stringify({ sourceFingerprint, originNodeId, displayNameOverride, tags, region, lastSeenAt, missingSince }), row.id)
     }),
-    ...snapshot.groups.filter((row) => row.rules).map((row) => db.prepare('UPDATE groups SET match_rules = ? WHERE id = ?')
-      .bind(row.rules ? JSON.stringify(row.rules) : null, row.id)),
-    // Guard group removal within the same transaction as the snapshot write.
-    ...(expectedRevision === undefined || !hasPlanDefinitions ? [] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
-      SELECT '', 'null', ?
-      WHERE EXISTS (
-        SELECT id FROM groups WHERE id NOT IN (SELECT value FROM json_each(?))
-        AND id IN (
-          SELECT group_id FROM plan_node_groups
-        )
-      )`).bind(meta.updatedAt, JSON.stringify(snapshot.groups.map(({ id }) => id)))]),
-    deleteMissing(db, 'groups', converted.rows.groups.map((row) => row.id)),
-    ...converted.rows.group_sources.map((row) => groupSourceInsert(db, row)),
-    ...converted.rows.group_nodes.map((row) => groupNodeInsert(db, row)),
-    ...converted.rows.group_node_order.map((row) => groupOrderInsert(db, row)),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.schemaVersion, meta.schemaVersion, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.revision, meta.revision, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.updatedAt, meta.updatedAt, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextSourceId, meta.nextSourceId, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextNodeId, meta.nextNodeId, meta.updatedAt),
-    upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextGroupId, meta.nextGroupId, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.entityOrder, {
       sources: meta.sourceOrder,
       nodes: meta.nodeOrder,
-      groups: meta.groupOrder,
     }, meta.updatedAt),
   ]
   await batch(db, statements)

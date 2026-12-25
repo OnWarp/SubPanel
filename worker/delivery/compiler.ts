@@ -11,19 +11,14 @@ import { readAliasTarget, readPlanToken } from '../plans/tokens.js'
 import { planDefinitions } from '../plans/repository.js'
 import { readCatalog } from '../catalog/repository.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { resolveGroupNodes } from '../catalog/groups.js'
 import { hashToken } from '../platform/crypto.js'
 import type { compileSingBoxConfig } from '../renderers/singbox.js'
 import { RENDERER_VERSION } from '../renderers/model.js'
 import { prepareClientRender, type RenderClient } from '../renderers/index.js'
 import { compiledArtifactSchema, type Subscription } from './schema.js'
 
-export function selectedNodes(catalog: Awaited<ReturnType<typeof readCatalog>>, subscription: { groupIds: readonly string[]; nodeIds?: readonly string[] }) {
+export function selectedNodes(catalog: Awaited<ReturnType<typeof readCatalog>>, subscription: { nodeIds?: readonly string[] }) {
   const byId = new Map<string, (typeof catalog.nodes)[number]>()
-  for (const groupId of subscription.groupIds) {
-    if (!catalog.groups.some((group) => group.id === groupId)) continue
-    for (const node of resolveGroupNodes(catalog, groupId)) if (!byId.has(node.id)) byId.set(node.id, node)
-  }
   if (subscription.nodeIds?.length) {
     const enabled = new Map(catalog.nodes.filter((node) => node.enabled).map((node) => [node.id, node]))
     for (const id of subscription.nodeIds) {
@@ -69,7 +64,7 @@ async function nodesForClient(client: RenderClient, nodes: ReturnType<typeof sel
 }
 
 export { RENDERER_VERSION } from '../renderers/model.js'
-export type ZeroNodeReason = 'disabled' | 'unassigned' | 'pending' | 'expired' | 'noPlan' | 'noGroupIntersection' | 'noEnabledNodes' | 'incompatible' | 'ownerUnavailable'
+export type ZeroNodeReason = 'disabled' | 'unassigned' | 'pending' | 'expired' | 'noPlan' | 'noEnabledNodes' | 'incompatible' | 'ownerUnavailable'
 
 export async function renderResolvedSubscription(
   env: DataEnv,
@@ -129,7 +124,7 @@ function blockedAccess(
   catalog: Awaited<ReturnType<typeof readCatalog>>,
   zeroNodeReason: ZeroNodeReason,
 ) {
-  return { catalog, nodes: [] as CatalogNode[], speed: 0, zeroNodeReason, authorizedGroupIds: [] as string[] }
+  return { catalog, nodes: [] as CatalogNode[], speed: 0, zeroNodeReason }
 }
 
 export async function resolveEntitlement(env: DataEnv, subscription: Subscription, now: string, snapshot?: Partial<AccessSnapshot>) {
@@ -145,8 +140,6 @@ export async function resolveEntitlement(env: DataEnv, subscription: Subscriptio
     ? token.revoked_at === null ? { userId: token.user_id, instanceId: token.user_plan_id } : null
     : await readAliasTarget(db, subscription.tokenHash)
   if (!target || target.userId !== user.id) return blockedAccess(catalog, 'noPlan')
-
-  let authorizedGroupIds: string[]
   if (target.instanceId !== null) {
     const instance = await readOwnedInstance(db, target.instanceId, user.id)
     if (!instance) return blockedAccess(catalog, 'noPlan')
@@ -154,20 +147,10 @@ export async function resolveEntitlement(env: DataEnv, subscription: Subscriptio
     if (!definition || definition.archived_at !== null) return blockedAccess(catalog, 'disabled')
     const state = instanceDisplayStatus({ ...instance, name: definition.name, plan_enabled: definition.enabled }, Date.parse(now))
     if (state !== 'active') return blockedAccess(catalog, state === 'expired' || state === 'pending' ? state : 'disabled')
-    const groups = await db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
-      .bind(instance.plan_id).all<{ group_id: string }>()
-    authorizedGroupIds = groups.results.map(group => group.group_id)
-  } else {
-    const groups = await db.prepare(`SELECT DISTINCT pg.group_id
-      FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id JOIN plan_node_groups pg ON pg.plan_id=p.id
-      WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
-        AND p.enabled=1 AND p.archived_at IS NULL AND i.status='active'
-        AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?) ORDER BY pg.group_id`)
-      .bind(user.id, Date.parse(now), Date.parse(now)).all<{ group_id: string }>()
-    authorizedGroupIds = groups.results.map(group => group.group_id)
   }
+
   const { nodes } = await new EntitlementResolver(db).resolve(user, target.instanceId, Date.parse(now))
-  return { catalog, nodes, speed: 0, zeroNodeReason: nodes.length ? null : 'noEnabledNodes' as const, authorizedGroupIds }
+  return { catalog, nodes, speed: 0, zeroNodeReason: nodes.length ? null : 'noEnabledNodes' as const }
 }
 
 function speedLimitedNodes(nodes: ReturnType<typeof selectedNodes>, client: RenderClient, speed: number) {

@@ -34,7 +34,7 @@ const waitTask = async (taskId: string) => {
 }
 
 async function createDefinition(name: string) {
-  const response = await admin('/plan-definitions', { name, description: '', nodeGroupIds: [], durationSeconds: 3600, enabled: true }, 'POST')
+  const response = await admin('/plan-definitions', { name, description: '', durationSeconds: 3600, enabled: true }, 'POST')
   expect(response.status).toBe(201)
   return (await response.json<{ plan: { id: string } }>()).plan
 }

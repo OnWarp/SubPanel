@@ -7,8 +7,8 @@ import { listDefinitionUsers } from './definition-users.js'
 import { assignmentPreview, listAssignmentVersions, previewAssignment } from './assignments.js'
 import { assignmentInput } from './assignment-input.js'
 import type { UserPlanRow } from './repository.js'
-import { previewInput, previewResult, previewSavedDefinition } from './definition-preview.js'
-import { assignPlan, countDefinitions, definitionDetail, listDefinitions, mutateInstance, previewDefinitionGroups, requireInBatch, updateDefinition } from './service.js'
+import { previewResult, previewSavedDefinition } from './definition-preview.js'
+import { assignPlan, countDefinitions, definitionDetail, listDefinitions, mutateInstance, requireInBatch, updateDefinition } from './service.js'
 import { pageMeta } from '../../shared/pagination.js'
 
 const assignmentResult = z.strictObject({
@@ -106,25 +106,10 @@ export const assignUserPlan = defineAdminAction({
   },
 })
 
-export const previewPlanDefinitionGroups = defineAdminAction({
-  id: 'plan_definitions_preview',
-  title: '预览套餐节点组',
-  description: '根据节点组 ID 计算节点数量和空组，无配置变更',
-  permission: 'plan_definitions.read',
-  risk: 'read',
-  retry: 'safe',
-  input: previewInput,
-  output: previewResult,
-  async handler({ env, userScope }, { nodeGroupIds }) {
-    if (userScope !== 'all') throw apiError(403, 'FORBIDDEN', '操作未获授权')
-    return previewDefinitionGroups(env.DB, nodeGroupIds)
-  },
-})
-
 export const previewPlanDefinition = defineAdminAction({
   id: 'plan_definitions_preview_saved',
-  title: '预览已有套餐的节点组',
-  description: '读取套餐关联的节点组、节点数量和空组，无配置变更',
+  title: '预览已有套餐的节点',
+  description: '读取套餐直含的启用节点数量与节点 ID，无配置变更',
   permission: 'plan_definitions.read',
   risk: 'read',
   retry: 'safe',
@@ -150,7 +135,7 @@ function requireGlobalScope(userScope: 'all' | readonly string[]) {
 export const listPlanDefinitions = defineAdminAction({
   id: 'plan_definitions_list',
   title: '列出套餐定义',
-  description: '按状态、搜索词及分页参数读取套餐定义，包含节点组、使用统计及总数',
+  description: '按状态、搜索词及分页参数读取套餐定义，包含节点数量、使用统计及总数',
   permission: 'plan_definitions.list',
   risk: 'read',
   retry: 'safe',
@@ -166,7 +151,7 @@ export const listPlanDefinitions = defineAdminAction({
 export const readPlanDefinition = defineAdminAction({
   id: 'plan_definitions_detail',
   title: '读取套餐定义',
-  description: '按套餐 ID 读取定义、节点组和使用统计',
+  description: '按套餐 ID 读取定义、节点数量和使用统计',
   permission: 'plan_definitions.detail',
   risk: 'read',
   retry: 'safe',

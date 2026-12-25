@@ -3,14 +3,13 @@ import { defineAdminAction, type ActionContext } from '../admin/actions/registry
 import { inboundFilterSchema, regionLabelSchema, renameRuleSchema } from '../catalog/node-rules.js'
 import { apiError } from '../platform/api-error.js'
 import {
-  backfillPlanNodes, listPlanNodeCandidates, listPlanNodes, nodeRegionResultSchema,
-  planNodeCandidatesResultSchema, planNodesBackfillResultSchema, planNodesResultSchema,
+  listPlanNodeCandidates, listPlanNodes, nodeRegionResultSchema,
+  planNodeCandidatesResultSchema, planNodesResultSchema,
   planSourceRuleInputSchema, sourceInboundResultSchema, updateNodeRegion, updatePlanNodes,
   updatePlanOutboundRename, updatePlanSourceRules, updateSourceInbound,
 } from './plan-nodes.js'
 
-// Stage A plan-node actions. Legacy group actions stay registered for one
-// compatibility release; these are the direct plan<->node surface.
+// Direct plan<->node actions: members, source auto-include rules, rename.
 
 function requireScope(context: ActionContext) {
   if (context.userScope !== 'all') throw apiError(403, 'FORBIDDEN', '操作未获授权')
@@ -22,7 +21,7 @@ const nodeIds = z.array(z.string().regex(/^node_[1-9]\d*$/)).max(200)
 export const listPlanNodesAction = defineAdminAction({
   id: 'plan_nodes_list',
   title: '读取套餐节点成员',
-  description: '读取套餐直含节点成员、来源纳入规则、出站重命名与模式。mode 为 legacy-groups 表示尚未回填、仍走旧分组路径',
+  description: '读取套餐直含节点成员、来源纳入规则与出站重命名',
   permission: 'plan_definitions.nodes.list',
   risk: 'read',
   retry: 'safe',
@@ -144,17 +143,3 @@ export const updateNodeRegionAction = defineAdminAction({
   },
 })
 
-export const backfillPlanNodesAction = defineAdminAction({
-  id: 'plan_nodes_backfill',
-  title: '回填套餐节点成员',
-  description: '幂等回填：把每个套餐经旧分组可见的节点集固化为直含成员、来源绑定转为纳入规则、补齐地区标注，并逐套餐报告新旧节点集差异。已有成员与排除关系不覆盖，可重复执行',
-  permission: 'plan_definitions.nodes.backfill',
-  risk: 'write',
-  retry: 'safe',
-  input: z.strictObject({}),
-  output: planNodesBackfillResultSchema,
-  async handler(context) {
-    requireScope(context)
-    return backfillPlanNodes(context.env)
-  },
-})

@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 beforeEach(setupContractedPlansAdmin)
 
@@ -11,16 +11,13 @@ it('keeps authorization windows consistent across the user summary and public do
   const source = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog/sources',
     jsonRequest({ type: 'manual', name: 'Lifecycle', content: `ss://${btoa('aes-128-gcm:fixture')}@lifecycle.example:8388#Lifecycle` }, auth))
   expect(source.status).toBe(201)
-  const { source: { id: sourceId } } = await source.json<{ source: { id: string } }>()
-  const group = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog/groups',
-    jsonRequest({ name: 'Lifecycle', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] }, auth))
-  expect(group.status).toBe(201)
-  const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
+  const { nodes } = await (await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog', auth)).json<{ nodes: Array<{ id: string }> }>()
   expect(await (await summary()).json()).toMatchObject({ status: 'none', subscriptionUrl: null })
   const now = Date.now()
   const plan = await createDefinition(env.DB, {
-    name: 'Lifecycle authorization', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+    name: 'Lifecycle authorization', description: '', enabled: true, remark: null, durationSeconds: null,
   }, 'usr_1')
+  await addPlanMembers(plan.id, [nodes[0].id])
   const { instance } = await assignPlan(env, 'usr_1', plan.id, {
     durationMode: 'custom', startsAt: now + 60_000, expiresAt: now + 120_000,
   }, 'usr_1')

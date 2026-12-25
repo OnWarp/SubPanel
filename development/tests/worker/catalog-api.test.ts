@@ -45,11 +45,7 @@ describe('administrator Catalog APIs', () => {
       ['POST', '/api/admin/catalog/nodes'],
       ['POST', '/api/admin/catalog/nodes/node_1/details'],
       ['POST', '/api/admin/catalog/nodes/node_1/test-output'],
-      ['POST', '/api/admin/catalog/groups/preview'],
       ['PATCH', '/api/admin/catalog/nodes/node_1'],
-      ['POST', '/api/admin/catalog/groups'],
-      ['PUT', '/api/admin/catalog/groups/grp_1'],
-      ['DELETE', '/api/admin/catalog/groups/grp_1'],
     ] as const
     for (const [method, path] of cases) {
       const init = method === 'GET' ? { method } : jsonRequest({}, { method })
@@ -280,69 +276,7 @@ describe('administrator Catalog APIs', () => {
     expect((await refreshed.json() as { warning?: string }).warning).toBeUndefined()
   })
 
-  it('creates, updates, and deletes groups with reference validation', async () => {
-    const cookie = await login()
-    const createdSource = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/sources`,
-      jsonRequest({ type: 'manual', name: 'Groups', content: ssLine('Group node') }, withCookie(cookie)),
-    )
-    const sourceId = (await createdSource.json() as { source: { id: string } }).source.id
-    const catalog = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(cookie))).json() as { nodes: Array<{ id: string }> }
-    const nodeId = catalog.nodes[0].id
 
-    const created = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups`,
-      jsonRequest({ name: 'Group', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [nodeId] }, withCookie(cookie)),
-    )
-    expect(created.status).toBe(201)
-    const groupId = (await created.json() as { group: { id: string } }).group.id
-
-    const updated = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups/${groupId}`,
-      jsonRequest({ name: 'Updated', sourceIds: [sourceId], includedNodeIds: [nodeId], excludedNodeIds: [], nodeOrder: [nodeId] }, { ...withCookie(cookie), method: 'PUT' }),
-    )
-    expect(updated.status).toBe(200)
-    expect(await updated.json()).toMatchObject({ group: { id: groupId, name: 'Updated' } })
-
-    const invalid = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups`,
-      jsonRequest({ name: 'Invalid', sourceIds: ['src_999'], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] }, withCookie(cookie)),
-    )
-    expect(invalid.status).toBe(422)
-    expect(await invalid.json()).toMatchObject({ error: { code: 'CATALOG_REFERENCE_INVALID' } })
-
-    expect((await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups/${groupId}`,
-      jsonRequest({}, { ...withCookie(cookie), method: 'DELETE' }),
-    )).status).toBe(204)
-  })
-
-  it('deletes an unreferenced group independently of the retired delivery revision', async () => {
-    const cookie = await login()
-    const createdSource = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/sources`,
-      jsonRequest({ type: 'manual', name: 'Protected group', content: ssLine('Protected node') }, withCookie(cookie)),
-    )
-    const sourceId = (await createdSource.json() as { source: { id: string } }).source.id
-    const catalog = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(cookie))).json() as { nodes: Array<{ id: string }> }
-    const createdGroup = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups`,
-      jsonRequest({ name: 'Protected', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [catalog.nodes[0].id] }, withCookie(cookie)),
-    )
-    const groupId = (await createdGroup.json() as { group: { id: string } }).group.id
-
-    await env.DB.prepare(
-      `INSERT INTO system_settings (key, value, updated_at) VALUES ('delivery_revision', '"bad"', '2020-01-01T00:00:00.000Z')
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    ).run()
-    const response = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/groups/${groupId}`,
-      jsonRequest({}, { ...withCookie(cookie), method: 'DELETE' }),
-    )
-    expect(response.status).toBe(204)
-    const latest = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(cookie))).json() as { groups: Array<{ id: string }> }
-    expect(latest.groups.map(({ id }) => id)).not.toContain(groupId)
-  })
 
   it('previews without applying, confirms the captured response once, and rejects stale previews', async () => {
     const cookie = await login()
@@ -372,22 +306,6 @@ describe('administrator Catalog APIs', () => {
     expect(await runs.json()).toMatchObject({ runs: [{ status: 'success', details: { added: 1, duplicates: 1 } }] })
   })
 
-  it('previews dynamic membership, disabled nodes and client compatibility', async () => {
-    const cookie = await login()
-    const request = (path: string, body: object, method = 'POST') =>
-      exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog${path}`, jsonRequest(body, { ...withCookie(cookie), method }))
-    await request('/sources', { type: 'manual', name: 'Source', content: `${ssLine('One')}\n${ssLine('Two', 'two')}\n${ssLine('Exclude', 'exclude')}` })
-    for (const id of ['node_1', 'node_2', 'node_3']) {
-      expect((await request(`/nodes/${id}`, { tags: ['edge'], region: 'JP', enabled: id !== 'node_2' }, 'PATCH')).status).toBe(200)
-    }
-    const input = { name: 'Dynamic', sourceIds: [], includedNodeIds: [], excludedNodeIds: ['node_3'], nodeOrder: [],
-      rules: { region: 'jp', tags: ['edge'], protocols: ['shadowsocks'] } }
-    const response = await request('/groups/preview', { input, client: 'mihomo' })
-    expect(await response.json()).toMatchObject({ matched: 2, disabled: 1, incompatible: 0, outputNodes: 1,
-      nodes: [{ id: 'node_1', displayName: 'One' }], affectedSubscriptions: 0 })
-    expect((await request('/groups', input)).status).toBe(201)
-    expect((await readCatalog(env)).groups[0].rules).toEqual(input.rules)
-  })
 
   it('returns stable validation and remote error envelopes', async () => {
     const cookie = await login()

@@ -29,16 +29,16 @@ async function ensureAdmin(page: Page, baseURL: string) {
   }
 }
 
-async function post(page: Page, path: string, data: Record<string, unknown>) {
-  const response = await page.evaluate(async ({ path, data }) => {
+async function post(page: Page, path: string, data: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST') {
+  const response = await page.evaluate(async ({ method, path, data }) => {
     const res = await fetch(path, {
-      method: 'POST',
+      method,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
     return { status: res.status, body: await res.text() }
-  }, { path, data })
+  }, { method, path, data })
   expect(response.status, `${path} ${response.body}`).toBeLessThan(300)
   return JSON.parse(response.body)
 }
@@ -60,13 +60,13 @@ async function registerPlanUser(page: Page, browser: import('@playwright/test').
   } finally {
     await regPage.close()
   }
-  const source = await post(page, '/api/admin/catalog/sources', { type: 'manual', name: 'Shots source', content: nodeLine })
-  const group = await post(page, '/api/admin/catalog/groups', {
-    name: 'Shots group', sourceIds: [source.source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
+  await post(page, '/api/admin/catalog/sources', { type: 'manual', name: 'Shots source', content: nodeLine })
+  const catalog = await page.evaluate(async () => (await fetch('/api/admin/catalog', { credentials: 'same-origin' })).json())
+  const nodeId = catalog.nodes[0].id as string
   const { plan } = await post(page, '/api/admin/plan-definitions', {
-    name: 'Shots plan', durationSeconds: null, nodeGroupIds: [group.group.id],
+    name: 'Shots plan', durationSeconds: null,
   })
+  await post(page, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodeId] }, 'PUT')
   await post(page, `/api/admin/users/${user.id}/plans`, { planId: plan.id, durationMode: 'permanent' })
   return username
 }

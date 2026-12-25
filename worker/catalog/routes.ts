@@ -4,15 +4,15 @@ import type { AppEnv } from '../app-env.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { readJson } from '../platform/http.js'
 import {
-  cancelCatalogSyncAction, confirmCatalogSyncAction, createCatalogGroupAction, createCatalogNodeAction,
-  createCatalogSourceAction, deleteCatalogGroupAction, deleteCatalogSourceAction, listCatalogAction,
-  listGroupPlansAction, listSourceSyncRunsAction, previewCatalogAction, previewCatalogGroupAction,
-  previewSourceDiffAction, readCatalogGroupAction, readNodeDetailsAction, refreshCatalogSourceAction,
-  renderNodeTestAction, updateCatalogGroupAction, updateCatalogNodeAction, updateCatalogSourceAction,
+  cancelCatalogSyncAction, confirmCatalogSyncAction, createCatalogNodeAction,
+  createCatalogSourceAction, deleteCatalogSourceAction, listCatalogAction,
+  listSourceSyncRunsAction, previewCatalogAction,
+  previewSourceDiffAction, readNodeDetailsAction, refreshCatalogSourceAction,
+  renderNodeTestAction, updateCatalogNodeAction, updateCatalogSourceAction,
   updateCatalogSourceEgressAction,
 } from './admin-actions.js'
 import {
-  createSourceSchema, groupInputSchema, groupPreviewSchema, nodeCreateSchema, nodePatchSchema, previewSchema,
+  createSourceSchema, nodeCreateSchema, nodePatchSchema, previewSchema,
   stageCatalogPreview, stageNodeCreate, stageNodeUpdate, stageSourceCreate, stageSourceUpdate, updateSourceSchema,
 } from './admin-service.js'
 import { sourceEgressSchema } from './schema.js'
@@ -127,28 +127,3 @@ catalogRoutes.patch('/nodes/:nodeId', async (c) => {
   }))
 })
 
-catalogRoutes.post('/groups/preview', async (c) => c.json(await executeWebAction(
-  c, previewCatalogGroupAction, await readJson(c, groupPreviewSchema),
-)))
-
-catalogRoutes.post('/groups', async (c) => {
-  const input = await readJson(c, groupInputSchema)
-  return c.json(await executeWebAction(c, createCatalogGroupAction, { ...input, key: crypto.randomUUID() }), 201)
-})
-
-catalogRoutes.put('/groups/:groupId', async (c) => c.json(await executeWebAction(
-  c, updateCatalogGroupAction, { groupId: c.req.param('groupId'), ...await readJson(c, groupInputSchema) },
-)))
-
-catalogRoutes.get('/groups/:groupId', async (c) => c.json(await executeWebAction(
-  c, readCatalogGroupAction, { groupId: c.req.param('groupId') },
-)))
-
-catalogRoutes.get('/groups/:groupId/plans', async (c) => c.json(await executeWebAction(
-  c, listGroupPlansAction, { groupId: c.req.param('groupId') },
-)))
-
-catalogRoutes.delete('/groups/:groupId', async (c) => {
-  await executeWebAction(c, deleteCatalogGroupAction, { groupId: c.req.param('groupId') })
-  return c.body(null, 204)
-})

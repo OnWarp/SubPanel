@@ -7,7 +7,7 @@ import { putDomainRestrictionEnabled } from '../../../worker/domains/domain-serv
 import { hashToken, randomToken } from '../../../worker/platform/crypto'
 import { changeToken } from '../../../worker/plans/service'
 import { installActivitySchema } from './d1'
-import { ADMIN_PASSWORD, ADMIN_USERNAME, createFixtureAccount, installCodeCapture, jsonRequest, registerWithEmailCode, setupContractedPlansAdmin, TEST_ORIGIN, uninstallCodeCapture, withCookie } from './helpers'
+import {addPlanMembers,  ADMIN_PASSWORD, ADMIN_USERNAME, createFixtureAccount, installCodeCapture, jsonRequest, registerWithEmailCode, setupContractedPlansAdmin, TEST_ORIGIN, uninstallCodeCapture, withCookie } from './helpers'
 
 const db = env.DB
 const bindings = {
@@ -65,10 +65,12 @@ async function fetchEvents() {
   return results.map(({ details_json, ...row }) => ({ ...row, details: JSON.parse(details_json) }))
 }
 
-async function createPlan(name: string, nodeGroupIds: string[] = []) {
-  const response = await post('/api/admin/plan-definitions', { name, nodeGroupIds, durationSeconds: 3600 })
+async function createPlan(name: string, memberNodeIds: string[] = []) {
+  const response = await post('/api/admin/plan-definitions', { name, durationSeconds: 3600 })
   expect(response.status).toBe(201)
-  return (await response.json<{ plan: { id: string; version: number } }>()).plan
+  const plan = (await response.json<{ plan: { id: string; version: number } }>()).plan
+  await addPlanMembers(plan.id, memberNodeIds)
+  return plan
 }
 
 async function assign(planId: string, duration: { durationMode: 'inherit' } | { durationMode: 'custom'; startsAt: number; expiresAt: number }) {
@@ -199,12 +201,12 @@ describe('activity event storage', () => {
 })
 
 it('records plan snapshots only after commit and retains the original name on rename', async () => {
-  const rejected = await post('/api/admin/plan-definitions', { name: 'Rejected', nodeGroupIds: ['absent'], durationSeconds: 3600 })
-  expect(rejected.status).toBe(400)
+  const rejected = await post('/api/admin/plan-definitions', { name: 'Rejected', durationSeconds: -1 })
+  expect(rejected.status).toBe(422)
   // Fail the transaction after service validation so a pre-commit emission would be visible.
   await db.prepare(`CREATE TRIGGER fixture_reject_plan BEFORE INSERT ON plan_definitions
     WHEN NEW.name='Rollback' BEGIN SELECT RAISE(ABORT, 'fixture abort'); END`).run()
-  expect((await post('/api/admin/plan-definitions', { name: 'Rollback', nodeGroupIds: [], durationSeconds: 3600 })).status).toBeGreaterThanOrEqual(400)
+  expect((await post('/api/admin/plan-definitions', { name: 'Rollback', durationSeconds: 3600 })).status).toBeGreaterThanOrEqual(400)
   const plan = await createPlan('Original')
   const renamed = await call(`/api/admin/plan-definitions/${plan.id}`,
     jsonRequest({ name: 'Renamed', version: plan.version }, withCookie(admin, { method: 'PATCH' })))
@@ -222,12 +224,7 @@ it('records one event per attributed download, including legacy, member, 304, em
   })
   expect(source.status).toBe(201)
   const nodeId = await db.prepare('SELECT id FROM nodes LIMIT 1').first<string>('id')
-  const group = await post('/api/admin/catalog/groups', {
-    name: 'Activity group', sourceIds: [], includedNodeIds: [nodeId], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
-  const plan = await createPlan('One node', [groupId])
+  const plan = await createPlan('One node', [nodeId])
   const active = await assign(plan.id, { durationMode: 'inherit' })
   const empty = await assign((await createPlan('Empty')).id, { durationMode: 'inherit' })
   const now = Date.now()
@@ -240,7 +237,7 @@ it('records one event per attributed download, including legacy, member, 304, em
   await db.batch([
     db.prepare("INSERT INTO legacy_subscription_routes VALUES (?,'package',?,NULL)").bind(await hashToken(legacy), active.instance.id),
     db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at,sharing_allowed)
-      VALUES (?,?,1,?,?,1)`).bind(snapshot, plan.id, JSON.stringify({ groupIds: [groupId] }), now),
+      VALUES (?,?,1,?,?,1)`).bind(snapshot, plan.id, JSON.stringify({ nodeIds: [nodeId] }), now),
     db.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(snapshot, active.instance.id),
     db.prepare(`INSERT INTO p5_subscription_memberships VALUES (?,?,?,?,'active',?,?,?,NULL,1)`)
       .bind(membership, active.instance.id, member.id, actorId, now - 1, now + activityDay, now),

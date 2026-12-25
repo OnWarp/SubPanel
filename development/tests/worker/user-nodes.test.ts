@@ -56,17 +56,8 @@ async function importSource(adminCookie: string, name: string, lines: string[]):
   return { sourceId, nodes: catalog.nodes.filter((node) => node.sourceIds.includes(sourceId)) }
 }
 
-async function createGroup(adminCookie: string, name: string, sourceIds: string[], includedNodeIds: string[], nodeOrder: string[]): Promise<string> {
-  const created = await exports.default.fetch(
-    `${TEST_ORIGIN}/api/admin/catalog/groups`,
-    jsonRequest({ name, sourceIds, includedNodeIds, excludedNodeIds: [], nodeOrder }, withCookie(adminCookie)),
-  )
-  expect(created.status).toBe(201)
-  return (await created.json() as { group: { id: string } }).group.id
-}
-
-async function bindTemplate(userId: string, name: string, groupIds: string[], extra: { paused?: boolean; expiresAt?: number; startsAt?: number } = {}): Promise<string> {
-  const template = await bindFixtureTemplate(userId, { name, groupIds, ...extra })
+async function bindTemplate(userId: string, name: string, nodeIds: string[], extra: { paused?: boolean; expiresAt?: number; startsAt?: number } = {}): Promise<string> {
+  const template = await bindFixtureTemplate(userId, { name, nodeIds, ...extra })
   const instance = await env.DB.prepare('SELECT id FROM user_plans WHERE user_id=? AND plan_id=?')
     .bind(userId, template.id).first<string>('id')
   if (!instance) throw new Error(`missing plan instance for ${template.id}`)
@@ -99,10 +90,8 @@ describe('GET /api/user/nodes', () => {
     const bob = await provisionUser('bob', 'bob user password')
     const shared = await importSource(admin, 'Shared source', [ssLine('共用节点', 'shared.example')])
     const privateSource = await importSource(admin, 'Bob source', [ssLine('鲍勃专属', 'bob.example')])
-    const sharedGroup = await createGroup(admin, '共用分组', [shared.sourceId], [], shared.nodes.map((node) => node.id))
-    const privateGroup = await createGroup(admin, '鲍勃分组', [privateSource.sourceId], [], privateSource.nodes.map((node) => node.id))
-    await bindTemplate(alice.id, '爱丽丝订阅', [sharedGroup])
-    await bindTemplate(bob.id, '鲍勃订阅', [sharedGroup, privateGroup])
+    await bindTemplate(alice.id, '爱丽丝订阅', shared.nodes.map((node) => node.id))
+    await bindTemplate(bob.id, '鲍勃订阅', [...shared.nodes, ...privateSource.nodes].map((node) => node.id))
 
     const aliceNodes = await listNodes(alice.cookie)
     const bobNodes = await listNodes(bob.cookie)
@@ -120,18 +109,13 @@ describe('GET /api/user/nodes', () => {
     expect(adminNodes).toEqual([])
   })
 
-  it('excludes disabled subscriptions, disabled nodes, and a group whose source is disabled', async () => {
+  it('excludes disabled subscriptions and disabled nodes', async () => {
     const admin = await login()
     const user = await provisionUser('node-user', 'node user password')
     const live = await importSource(admin, 'Live source', [ssLine('保留节点', 'keep.example'), ssLine('停用节点', 'hide.example')])
     const off = await importSource(admin, 'Off source', [ssLine('停用订阅节点', 'off.example')])
-    const quiet = await importSource(admin, 'Quiet source', [ssLine('停用来源节点', 'quiet.example')])
-    const liveGroup = await createGroup(admin, '启用分组', [live.sourceId], [], live.nodes.map((node) => node.id))
-    const offGroup = await createGroup(admin, '停用订阅分组', [off.sourceId], [], off.nodes.map((node) => node.id))
-    const quietGroup = await createGroup(admin, '停用来源分组', [quiet.sourceId], [], quiet.nodes.map((node) => node.id))
-    await bindTemplate(user.id, '有效订阅', [liveGroup])
-    await bindTemplate(user.id, '停用订阅', [offGroup], { paused: true })
-    await bindTemplate(user.id, '来源停用订阅', [quietGroup])
+    await bindTemplate(user.id, '有效订阅', live.nodes.map((node) => node.id))
+    await bindTemplate(user.id, '停用订阅', off.nodes.map((node) => node.id), { paused: true })
     const hidden = live.nodes.find((node) => node.displayName === '停用节点')
     expect(hidden).toBeTruthy()
     const disabledNode = await exports.default.fetch(
@@ -139,19 +123,11 @@ describe('GET /api/user/nodes', () => {
       jsonRequest({ enabled: false }, withCookie(admin, { method: 'PATCH' })),
     )
     expect(disabledNode.status).toBe(200)
-    const disabledSource = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/sources/${quiet.sourceId}`,
-      jsonRequest({ enabled: false }, withCookie(admin, { method: 'PUT' })),
-    )
-    expect(disabledSource.status).toBe(200)
-
     const nodes = await listNodes(user.cookie)
     expect(names(nodes)).toEqual(['保留节点'])
     expect(JSON.stringify(nodes)).not.toContain('停用节点')
     expect(JSON.stringify(nodes)).not.toContain('停用订阅节点')
-    expect(JSON.stringify(nodes)).not.toContain('停用来源节点')
     expect(JSON.stringify(nodes)).not.toContain('hide.example')
-    expect(JSON.stringify(nodes)).not.toContain('quiet.example')
   })
 
   it('excludes expired and not-yet-started subscriptions', async () => {
@@ -160,12 +136,9 @@ describe('GET /api/user/nodes', () => {
     const live = await importSource(admin, 'Live source', [ssLine('留存节点', 'stay.example')])
     const expired = await importSource(admin, 'Expired source', [ssLine('过期节点', 'expired.example')])
     const pending = await importSource(admin, 'Pending source', [ssLine('未生效节点', 'pending.example')])
-    const liveGroup = await createGroup(admin, '有效分组', [live.sourceId], [], live.nodes.map((node) => node.id))
-    const expiredGroup = await createGroup(admin, '过期分组', [expired.sourceId], [], expired.nodes.map((node) => node.id))
-    const pendingGroup = await createGroup(admin, '未生效分组', [pending.sourceId], [], pending.nodes.map((node) => node.id))
-    await bindTemplate(user.id, '有效订阅', [liveGroup])
-    await bindTemplate(user.id, '过期订阅', [expiredGroup, liveGroup], { startsAt: Date.now() - 240_000, expiresAt: Date.now() - 120_000 })
-    await bindTemplate(user.id, '未生效订阅', [pendingGroup], { startsAt: Date.now() + 3_600_000 })
+    await bindTemplate(user.id, '有效订阅', live.nodes.map((node) => node.id))
+    await bindTemplate(user.id, '过期订阅', [...expired.nodes, ...live.nodes].map((node) => node.id), { startsAt: Date.now() - 240_000, expiresAt: Date.now() - 120_000 })
+    await bindTemplate(user.id, '未生效订阅', pending.nodes.map((node) => node.id), { startsAt: Date.now() + 3_600_000 })
 
     const nodes = await listNodes(user.cookie)
     expect(names(nodes)).toEqual(['留存节点'])
@@ -183,10 +156,8 @@ describe('GET /api/user/nodes', () => {
     const shared = east.nodes.find((node) => node.displayName === '共用节点')
     const eastOnly = east.nodes.find((node) => node.displayName === '东部节点')
     expect(shared && eastOnly).toBeTruthy()
-    const eastGroup = await createGroup(admin, '东部分组', [east.sourceId], [], [eastOnly!.id, shared!.id])
-    const bothGroup = await createGroup(admin, '汇合分组', [], [shared!.id], [shared!.id])
-    await bindTemplate(user.id, '东线订阅', [eastGroup, bothGroup])
-    await bindTemplate(user.id, '汇合订阅', [bothGroup])
+    await bindTemplate(user.id, '东线订阅', [eastOnly!.id, shared!.id])
+    await bindTemplate(user.id, '汇合订阅', [shared!.id])
 
     const nodes = await listNodes(user.cookie)
     expect(names(nodes)).toEqual(['东部节点', '共用节点'])
@@ -251,11 +222,9 @@ describe('GET /api/user/nodes pagination', () => {
       ssLine('节点戊', 'e.example'),
     ])
     const extra = await importSource(adminCookie, 'Extra source', [ssLine('节点己', 'f.example')])
-    const mainGroup = await createGroup(adminCookie, '主分组', [main.sourceId], [], main.nodes.map((node) => node.id))
-    const extraGroup = await createGroup(adminCookie, '副分组', [extra.sourceId], [], extra.nodes.map((node) => node.id))
-    const mainSubscription = await bindTemplate(user.id, '主订阅', [mainGroup])
-    const extraSubscription = await bindTemplate(user.id, '副订阅', [extraGroup])
-    return { user, mainGroup, extraGroup, mainSubscription, extraSubscription }
+    const mainSubscription = await bindTemplate(user.id, '主订阅', main.nodes.map((node) => node.id))
+    const extraSubscription = await bindTemplate(user.id, '副订阅', extra.nodes.map((node) => node.id))
+    return { user, mainSubscription, extraSubscription }
   }
 
   it('pages through the full set with total and filter options', async () => {

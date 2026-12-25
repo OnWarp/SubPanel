@@ -47,9 +47,9 @@ test('real local API covers authorization, redemption, delivery and shell checks
     redemptionCode: string
     userId: string
     planId: string
-    alphaGroupId: string
-    betaGroupId: string
-  } = { memberCode: '', recycleCode: '', link: '', rotated: '', redemptionCode: '', userId: '', planId: '', alphaGroupId: '', betaGroupId: '' }
+    alphaNodeId: string
+    betaNodeId: string
+  } = { memberCode: '', recycleCode: '', link: '', rotated: '', redemptionCode: '', userId: '', planId: '', alphaNodeId: '', betaNodeId: '' }
 
   async function step(id: string, name: string, deps: string[], run: () => Promise<string | void>) {
     if (deps.some((dep) => results.find((item) => item.id === dep)?.status !== 'pass')) {
@@ -145,23 +145,19 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.getByRole('row', { name: /Beta/ })).toBeVisible()
     })
 
-    await step('plan-create', '创建包含 Alpha 节点组的套餐', ['import'], async () => {
+    await step('plan-create', '创建包含 Alpha 节点的套餐', ['import'], async () => {
       const { nodes } = await readJson(page, '/api/admin/catalog') as { nodes: { id: string; displayName: string }[] }
-      const groupFor = async (name: string) => {
+      const nodeFor = (name: string) => {
         const node = nodes.find((item) => item.displayName === name)
         if (!node) throw new Error(`节点 ${name} 未导入`)
-        const { group } = await writeJson(page, '/api/admin/catalog/groups', {
-          name: `Phase4 ${name}`, sourceIds: [], includedNodeIds: [node.id], excludedNodeIds: [], nodeOrder: [],
-        })
-        return String(group.id)
+        return String(node.id)
       }
-      state.alphaGroupId = await groupFor('Alpha')
-      state.betaGroupId = await groupFor('Beta')
+      state.alphaNodeId = nodeFor('Alpha')
+      state.betaNodeId = nodeFor('Beta')
       await page.goto('/plans')
       await page.getByRole('button', { name: '新建套餐' }).click()
       const dialog = page.getByRole('dialog', { name: '新建套餐' })
       await dialog.getByLabel('套餐名称').fill(planName)
-      await dialog.getByRole('checkbox', { name: '节点组 Phase4 Alpha' }).check()
       await dialog.getByLabel('默认时长').click()
       await dialog.getByRole('option', { name: '7 天', exact: true }).click()
       await dialog.getByRole('button', { name: '保存套餐' }).click()
@@ -171,6 +167,13 @@ test('real local API covers authorization, redemption, delivery and shell checks
       const { plans } = await readJson(page, '/api/admin/plan-definitions?limit=50')
       state.planId = String(plans.find((plan: { name: string }) => plan.name === planName)?.id ?? '')
       expect(state.planId).not.toBe('')
+      await page.goto(`/plans/${state.planId}?tab=nodes`)
+      await page.getByRole('button', { name: '选节点', exact: true }).click()
+      const picker = page.getByRole('dialog', { name: '选节点' })
+      await picker.getByRole('checkbox', { name: '包含节点 Alpha' }).check()
+      await picker.getByRole('button', { name: '保存节点', exact: true }).click()
+      await expect(picker).toBeHidden()
+      await expect(page.getByText('包含节点（1）')).toBeVisible()
     })
 
     await step('invite', '生成邀请码并注册用户', ['permissions-admin'], async () => {
@@ -259,15 +262,17 @@ test('real local API covers authorization, redemption, delivery and shell checks
       if (resumed.effectiveBindingCount !== 1) throw new Error('恢复后有效授权数不是 1')
     })
 
-    await step('plan-update', '套餐定义的节点组更新作用于已有实例', ['pause-resume'], async () => {
-      await page.goto('/plans')
-      await runRowAction(page, planName, '编辑')
-      const dialog = page.getByRole('dialog', { name: '编辑套餐' })
-      await expect(dialog.getByRole('checkbox', { name: '节点组 Phase4 Alpha' })).toBeChecked()
-      await dialog.getByRole('checkbox', { name: '节点组 Phase4 Beta' }).check()
-      await expect(dialog.getByRole('status')).toContainText('去重后 2 个节点')
-      await dialog.getByRole('button', { name: '保存套餐' }).click()
-      await expect(dialog).toBeHidden()
+    await step('plan-update', '套餐定义的节点更新作用于已有实例', ['pause-resume'], async () => {
+      await page.goto(`/plans/${state.planId}?tab=nodes`)
+      await expect(page.getByText('包含节点（1）')).toBeVisible()
+      await page.getByRole('button', { name: '选节点', exact: true }).click()
+      const picker = page.getByRole('dialog', { name: '选节点' })
+      await expect(picker.getByRole('checkbox', { name: '包含节点 Alpha' })).toBeChecked()
+      await picker.getByRole('checkbox', { name: '包含节点 Beta' }).check()
+      await expect(picker.getByRole('status').filter({ hasText: '已包含 2 个' })).toBeVisible()
+      await picker.getByRole('button', { name: '保存节点', exact: true }).click()
+      await expect(picker).toBeHidden()
+      await expect(page.getByText('包含节点（2）')).toBeVisible()
       await openSubscription(page, memberName)
       const summary = await readJson(page, `/api/admin/users/${state.userId}/subscription/summary`)
       expect(summary.nodes.map((node: { name: string }) => node.name).sort()).toEqual(['Alpha', 'Beta'])
@@ -275,9 +280,10 @@ test('real local API covers authorization, redemption, delivery and shell checks
     })
 
     await step('exclusive', '创建定义后须单独分配才生成第二个实例', ['plan-update'], async () => {
-      await writeJson(page, '/api/admin/plan-definitions', {
-        name: secondPlanName, durationSeconds: null, nodeGroupIds: [state.alphaGroupId],
+      const { plan: secondPlan } = await writeJson(page, '/api/admin/plan-definitions', {
+        name: secondPlanName, durationSeconds: null,
       })
+      await putJson(page, `/api/admin/plan-definitions/${secondPlan.id}/nodes`, { includedNodeIds: [state.alphaNodeId] })
       await expect(page.getByRole('row').filter({ hasText: secondPlanName })).toHaveCount(0)
       expect(await subscriptionSummary(page, state.userId)).toMatchObject({ effectiveBindingCount: 1 })
       await assignPlan(page, secondPlanName)
@@ -287,9 +293,10 @@ test('real local API covers authorization, redemption, delivery and shell checks
     })
 
     await step('batch-auth', '向选中的两个用户批量分配套餐', ['exclusive'], async () => {
-      await writeJson(page, '/api/admin/plan-definitions', {
-        name: batchPlanName, durationSeconds: null, nodeGroupIds: [state.alphaGroupId],
+      const { plan: batchPlan } = await writeJson(page, '/api/admin/plan-definitions', {
+        name: batchPlanName, durationSeconds: null,
       })
+      await putJson(page, `/api/admin/plan-definitions/${batchPlan.id}/nodes`, { includedNodeIds: [state.alphaNodeId] })
       await page.goto('/users')
       for (const name of [memberName, recycleName]) {
         await page.getByRole('checkbox', { name: `选择用户 ${name}` }).check()
@@ -603,6 +610,15 @@ async function writeJson(page: Page, path: string, data: unknown) {
     data,
   })
   expect(response.ok(), `POST ${path} -> ${response.status()}`).toBe(true)
+  return response.json()
+}
+
+async function putJson(page: Page, path: string, data: unknown) {
+  const response = await page.request.put(path, {
+    headers: { origin: new URL(page.url()).origin },
+    data,
+  })
+  expect(response.ok(), `PUT ${path} -> ${response.status()}`).toBe(true)
   return response.json()
 }
 

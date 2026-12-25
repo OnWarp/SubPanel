@@ -27,16 +27,15 @@ test('confirms maintenance, revalidates public config and preserves subscription
     return response.json()
   }
 
-  const { source } = await create('/api/admin/catalog/sources', {
+  await create('/api/admin/catalog/sources', {
     type: 'manual', name: 'P3 maintenance fixture',
     content: `ss://${btoa('aes-128-gcm:fixture')}@p3.example.test:8388#P3`,
   })
-  const { group } = await create('/api/admin/catalog/groups', {
-    name: 'P3 maintenance fixture', sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
+  const { nodes } = await (await page.request.get('/api/admin/catalog')).json()
   const { plan } = await create('/api/admin/plan-definitions', {
-    name: 'P3 maintenance fixture', durationSeconds: null, nodeGroupIds: [group.id],
+    name: 'P3 maintenance fixture', durationSeconds: null,
   })
+  expect((await page.request.put(`/api/admin/plan-definitions/${plan.id}/nodes`, { headers, data: { includedNodeIds: [nodes[0].id] } })).status()).toBe(200)
   await create(`/api/admin/users/${user.id}/plans`, {
     planId: plan.id, durationMode: 'permanent', startsAt: Date.now() - 60_000, idempotencyKey: crypto.randomUUID(),
   })

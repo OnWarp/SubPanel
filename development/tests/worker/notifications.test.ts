@@ -89,7 +89,7 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
     enabled: boolean; events: typeof notificationEvents; targets: Array<{ enabled: number }>; rules: unknown[]
   }>()
   const createPlan = async () => {
-    const response = await call('/api/admin/plan-definitions', { name: 'Fixture plan', nodeGroupIds: [], durationSeconds: 3600 }, 'POST', admin)
+    const response = await call('/api/admin/plan-definitions', { name: 'Fixture plan', durationSeconds: 3600 }, 'POST', admin)
     expect(response.status).toBe(201)
   }
   const initial = await state()

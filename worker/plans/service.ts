@@ -3,8 +3,6 @@ import type { ActivityRecorder } from '../activity/events.js'
 import { revokeMemberStatements } from './memberships.js'
 import { activationAllowed, hasOnlyActivationGatedPlans } from './activation-state.js'
 import { auditStatement, logAudit } from '../admin/audit.js'
-import { readCatalogFromD1 } from '../catalog/d1-repository.js'
-import { resolveGroupNodes } from '../catalog/groups.js'
 import type { DataEnv } from '../db/module-switch.js'
 import { subscriptionNotFound } from '../delivery/user-access.js'
 import { apiError } from '../platform/api-error.js'
@@ -92,7 +90,6 @@ type DefinitionInput = {
   durationSeconds: number | null
   enabled: boolean
   remark: string | null
-  nodeGroupIds: string[]
 }
 
 function encodeRemark(input: string | null, previous?: string | null) {
@@ -122,39 +119,7 @@ export function definitionStatus(row: { enabled: number; archived_at: string | n
   return row.enabled ? 'enabled' as const : 'disabled' as const
 }
 
-export type PlanGroupView = { id: string; name: string; enabled: boolean; nodeCount: number; empty: boolean }
-export type PlanUsage = { userCount: number; instanceCount: number }
-export type PlanStats = PlanUsage & { total: number; active: number; paused: number; revoked: number; expired: number; pending: number }
-
-type GroupLink = { plan_id: string; group_id: string; name: string | null; enabled: number | null }
-
-async function readGroupLinks(db: D1Database, planIds: string[]) {
-  if (!planIds.length) return [] as GroupLink[]
-  const rows = await db.prepare(`SELECT g.plan_id, g.group_id, groups.name, groups.enabled
-    FROM plan_node_groups g LEFT JOIN groups ON groups.id=g.group_id
-    WHERE g.plan_id IN (SELECT value FROM json_each(?))
-    ORDER BY g.plan_id, g.group_id`).bind(JSON.stringify(planIds)).all<GroupLink>()
-  return rows.results
-}
-
-function nodesForGroups(snapshot: Awaited<ReturnType<typeof readCatalogFromD1>> | null, groupIds: string[]) {
-  const counts = new Map<string, number>()
-  const union = new Set<string>()
-  if (!snapshot) {
-    for (const id of groupIds) counts.set(id, 0)
-    return { counts, nodeCount: 0 }
-  }
-  for (const id of groupIds) {
-    if (counts.has(id) || !snapshot.groups.some(group => group.id === id)) {
-      if (!counts.has(id)) counts.set(id, 0)
-      continue
-    }
-    const nodes = resolveGroupNodes(snapshot, id)
-    counts.set(id, nodes.length)
-    for (const node of nodes) union.add(node.id)
-  }
-  return { counts, nodeCount: union.size }
-}
+export type PlanStats = { userCount: number; instanceCount: number; total: number; active: number; paused: number; revoked: number; expired: number; pending: number }
 
 async function usageByPlan(db: D1Database, planIds: string[], now = Date.now()) {
   const usage = new Map<string, PlanStats>()
@@ -197,50 +162,26 @@ async function usageByPlan(db: D1Database, planIds: string[], now = Date.now()) 
 const emptyStats = (): PlanStats => ({ userCount: 0, instanceCount: 0, total: 0, active: 0, paused: 0, revoked: 0, expired: 0, pending: 0 })
 
 export async function describeDefinitions(db: D1Database, rows: PlanDefinitionRow[], now = Date.now()) {
-  const links = await readGroupLinks(db, rows.map(row => row.id))
-  // Member mode (stage A) wins over legacy group links for node counts, the
-  // same switch subscription generation makes.
   const memberCounts = new Map<string, number>()
-  const memberMode = new Set<string>()
   if (rows.length) {
     try {
-      const { results } = await db.prepare(`SELECT p.id,
-          EXISTS (SELECT 1 FROM plan_node_members m WHERE m.plan_id=p.id) AS has_members,
-          EXISTS (SELECT 1 FROM plan_source_rules r WHERE r.plan_id=p.id) AS has_rules,
-          (SELECT count(*) FROM plan_node_members m JOIN nodes n ON n.id=m.node_id AND n.enabled=1
-            WHERE m.plan_id=p.id AND m.relation='included') AS included
-        FROM plan_definitions p WHERE p.id IN (SELECT value FROM json_each(?))`)
-        .bind(JSON.stringify(rows.map(row => row.id)))
-        .all<{ id: string; has_members: number; has_rules: number; included: number }>()
-      for (const row of results) {
-        if (row.has_members || row.has_rules) memberMode.add(row.id)
-        memberCounts.set(row.id, Number(row.included))
-      }
-    } catch { /* Pre-stage-A schemas in fixtures have no member tables. */ }
-  }
-  let snapshot: Awaited<ReturnType<typeof readCatalogFromD1>> | null = null
-  if (links.length) {
-    try { snapshot = await readCatalogFromD1(db) } catch { snapshot = null }
+    const { results } = await db.prepare(`SELECT p.id,
+        (SELECT count(*) FROM plan_node_members m JOIN nodes n ON n.id=m.node_id AND n.enabled=1
+          WHERE m.plan_id=p.id AND m.relation='included') AS included
+      FROM plan_definitions p WHERE p.id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(rows.map(row => row.id)))
+      .all<{ id: string; included: number }>()
+    for (const row of results) memberCounts.set(row.id, Number(row.included))
+    } catch { /* Fixture schemas without the member tables report zero. */ }
   }
   const usage = await usageByPlan(db, rows.map(row => row.id), now)
   return rows.map(row => {
-    const groups = links.filter(link => link.plan_id === row.id)
-    const resolved = nodesForGroups(snapshot, groups.map(group => group.group_id))
-    const nodeGroups: PlanGroupView[] = groups.map(group => ({
-      id: group.group_id,
-      name: group.name ?? group.group_id,
-      enabled: group.enabled === null ? false : group.enabled === 1,
-      nodeCount: resolved.counts.get(group.group_id) ?? 0,
-      empty: (resolved.counts.get(group.group_id) ?? 0) === 0,
-    }))
     const stats = usage.get(row.id) ?? emptyStats()
     return {
       ...row,
       note: planNote(row.remark),
       status: definitionStatus(row),
-      nodeGroupIds: nodeGroups.map(group => group.id),
-      nodeGroups,
-      nodeCount: memberMode.has(row.id) ? memberCounts.get(row.id) ?? 0 : resolved.nodeCount,
+      nodeCount: memberCounts.get(row.id) ?? 0,
       userCount: stats.userCount,
       instanceCount: stats.instanceCount,
       stats,
@@ -255,25 +196,6 @@ export async function definitionDetail(db: D1Database, id: string) {
   return plan
 }
 
-export async function previewDefinitionGroups(db: D1Database, nodeGroupIds: string[]) {
-  await validateGroups(db, nodeGroupIds)
-  const ids = [...new Set(nodeGroupIds)]
-  let snapshot: Awaited<ReturnType<typeof readCatalogFromD1>> | null = null
-  try { snapshot = await readCatalogFromD1(db) } catch { snapshot = null }
-  const names = ids.length
-    ? await db.prepare(`SELECT id, name, enabled FROM groups WHERE id IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify(ids)).all<{ id: string; name: string; enabled: number }>()
-    : { results: [] as { id: string; name: string; enabled: number }[] }
-  const named = new Map(names.results.map(group => [group.id, group]))
-  const resolved = nodesForGroups(snapshot, ids)
-  const nodeGroups = ids.map(id => {
-    const group = named.get(id)
-    const nodeCount = resolved.counts.get(id) ?? 0
-    return { id, name: group?.name ?? id, enabled: group ? group.enabled === 1 : false, nodeCount, empty: nodeCount === 0 }
-  })
-  return { nodeCount: resolved.nodeCount, nodeGroups, emptyGroupIds: nodeGroups.filter(group => group.empty).map(group => group.id) }
-}
-
 export async function nodeCountsForPlans(db: D1Database, planIds: string[]) {
   const distinct = [...new Set(planIds)]
   if (!distinct.length) return new Map<string, number>()
@@ -281,31 +203,6 @@ export async function nodeCountsForPlans(db: D1Database, planIds: string[]) {
     .bind(JSON.stringify(distinct)).all<PlanDefinitionRow>()
   const described = await describeDefinitions(db, rows.results)
   return new Map(described.map(plan => [plan.id, plan.nodeCount]))
-}
-
-export async function groupPlanReferences(db: D1Database, groupId: string) {
-  try {
-    const rows = await db.prepare(`SELECT p.id, p.name, p.enabled, p.archived_at, p.source_type
-      FROM plan_definitions p JOIN plan_node_groups g ON g.plan_id=p.id
-      WHERE g.group_id=? ORDER BY p.name, p.id`).bind(groupId)
-      .all<Pick<PlanDefinitionRow, 'id' | 'name' | 'enabled' | 'archived_at' | 'source_type'>>()
-    return rows.results.map(row => ({
-      plan: { id: row.id, name: row.name, status: definitionStatus(row) },
-      source: row.source_type,
-    }))
-  } catch (error) {
-    if (error instanceof Error && /no such table/i.test(error.message)) return []
-    throw error
-  }
-}
-
-export async function plansUsingGroup(db: D1Database, groupId: string) {
-  return (await groupPlanReferences(db, groupId)).map(({ plan }) => plan)
-}
-
-function insertGroups(db: D1Database, id: string, groupIds: string[]) {
-  return db.prepare('INSERT INTO plan_node_groups(plan_id, group_id) SELECT ?, value FROM json_each(?)')
-    .bind(id, JSON.stringify([...new Set(groupIds)]))
 }
 
 // Definition search/status predicate shared by the list and count queries.
@@ -333,23 +230,15 @@ export async function countDefinitions(db: D1Database, page: { search?: string;
   return row ?? 0
 }
 
-async function validateGroups(db: D1Database, ids: string[]) {
-  const distinct = [...new Set(ids)]
-  const count = await db.prepare('SELECT count(*) AS count FROM groups WHERE id IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(distinct)).first<number>('count')
-  if (count !== distinct.length) throw apiError(400, 'GROUP_NOT_FOUND', '节点组不存在')
-}
-
 export async function createDefinition(db: D1Database, input: DefinitionInput, actor: string, record?: ActivityRecorder,
   transaction?: { auditDetail?: Record<string, unknown>; statements?: (planId: string) => D1PreparedStatement[] }) {
-  await validateGroups(db, input.nodeGroupIds)
   const now = new Date().toISOString()
   const row: PlanDefinitionRow = {
     id: crypto.randomUUID(), name: input.name, description: input.description, remark: encodeRemark(input.remark),
     duration_seconds: input.durationSeconds, enabled: input.enabled ? 1 : 0, archived_at: null,
     owner_user_id: null, source_type: null, source_id: null, version: 1, outbound_rename: null, created_at: now, updated_at: now,
   }
-  await commit(db, [planDefinitions.prepareCreate(db, row), insertGroups(db, row.id, input.nodeGroupIds),
+  await commit(db, [planDefinitions.prepareCreate(db, row),
     ...(transaction?.statements?.(row.id) ?? []),
     auditStatement(db, actor, 'plan.definition.create', 'plan_definition', row.id, transaction?.auditDetail ?? {})])
   record?.({ type: 'plan.created', actorId: actor, actorType: 'admin', resourceType: 'plan',
@@ -362,8 +251,6 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
   const row = await planDefinitions.get(db, id)
   if (!row) throw subscriptionNotFound()
   if (row.version !== version) throw conflict()
-  const groups = input.nodeGroupIds
-  if (groups) await validateGroups(db, groups)
   const now = new Date().toISOString()
   await commit(db, [
     requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', id, version),
@@ -375,7 +262,6 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
       input.durationSeconds === undefined ? row.duration_seconds : input.durationSeconds,
       input.enabled === undefined ? row.enabled : Number(input.enabled), row.archived_at ?? (archive ? now : null), now, id,
     ),
-    ...(groups ? [db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(id), insertGroups(db, id, groups)] : []),
     auditStatement(db, actor, archive ? 'plan.definition.archive' : 'plan.definition.update', 'plan_definition', id, transaction?.auditDetail ?? { source: 'web' }),
   ])
   return definitionDetail(db, id)
@@ -416,7 +302,6 @@ export async function duplicateDefinition(db: D1Database, id: string, actor: str
   await commit(db, [
     requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', id, source.version),
     planDefinitions.prepareCreate(db, row),
-    db.prepare('INSERT INTO plan_node_groups SELECT ?, group_id FROM plan_node_groups WHERE plan_id=?').bind(row.id, id),
     db.prepare(`INSERT INTO plan_node_members (plan_id, node_id, relation, position, origin, created_at, updated_at)
       SELECT ?, node_id, relation, position, origin, created_at, updated_at FROM plan_node_members WHERE plan_id=?`).bind(row.id, id),
     db.prepare(`INSERT INTO plan_source_rules (plan_id, source_id, auto_include, regions, created_at, updated_at)

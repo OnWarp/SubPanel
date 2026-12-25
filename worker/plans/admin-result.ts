@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { previewResult } from './definition-preview.js'
 
 const nullableText = z.string().nullable()
 const nullableNumber = z.number().nullable()
@@ -18,8 +17,7 @@ export const planDefinitionResult = planSummary.extend({
   archived_at: nullableText, owner_user_id: nullableText, source_type: nullableText, source_id: nullableText,
   version: z.number(), created_at: z.string(), updated_at: z.string(), note: nullableText,
   outbound_rename: nullableText.optional(),
-  status: z.enum(['enabled', 'disabled', 'archived']), nodeGroupIds: z.array(z.string()),
-  nodeGroups: previewResult.shape.nodeGroups,
+  status: z.enum(['enabled', 'disabled', 'archived']),
 })
 
 export const planInstanceResult = z.strictObject({

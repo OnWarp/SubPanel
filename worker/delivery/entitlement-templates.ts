@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { groupIdSchema, nodeIdSchema } from '../catalog/schema.js'
+import { nodeIdSchema } from '../catalog/schema.js'
 import { auditStatement } from '../admin/audit.js'
 import { planDefinitions, type PlanDefinitionRow } from '../plans/repository.js'
 import { commit, definitionStatus, requireInBatch } from '../plans/service.js'
@@ -16,19 +16,25 @@ function uniqueIds(schema: typeof nodeIdSchema) {
 }
 
 export const directNodeIdsSchema = uniqueIds(nodeIdSchema)
+// Binding configs carry the plan's full member set, which the node picker
+// can grow past the direct-selection input cap; the aggregate output limit
+// is enforced when subscriptions are compiled.
 export const bindingConfigSchema = z.object({
   duration: durationSchema,
   quotaBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable(),
   resetPolicy: z.literal('none'),
-  groupIds: uniqueIds(groupIdSchema),
-  nodeIds: directNodeIdsSchema,
+  nodeIds: z.array(nodeIdSchema).max(10_000)
+    .refine((ids) => new Set(ids).size === ids.length, '重复选择'),
   limits: z.object({
     speedLimitMbps: z.number().int().nonnegative().max(1_000_000),
   }).strict(),
 }).strict()
 
-export const entitlementConfigSchema = bindingConfigSchema.refine(
-  (config) => config.groupIds.length + config.nodeIds.length > 0, '请选择节点或动态分组',
+export const entitlementConfigSchema = z.object({
+  ...bindingConfigSchema.shape,
+  nodeIds: directNodeIdsSchema,
+}).strict().refine(
+  (config) => config.nodeIds.length > 0, '请选择节点',
 )
 
 export const templateStatusSchema = z.enum(['enabled', 'disabled', 'archived'])
@@ -57,9 +63,9 @@ const conflict = () => apiError(409, 'ENTITLEMENT_TEMPLATE_CONFLICT', '模板已
 
 async function templateDto(db: D1Database, row: PlanDefinitionRow) {
   const metadata = planMetadata(row.remark)
-  const [groups, counts] = await Promise.all([
-    db.prepare('SELECT group_id FROM plan_node_groups WHERE plan_id=? ORDER BY group_id')
-      .bind(row.id).all<{ group_id: string }>(),
+  const [members, counts] = await Promise.all([
+    db.prepare(`SELECT node_id FROM plan_node_members WHERE plan_id=? AND relation='included'
+      ORDER BY position, node_id`).bind(row.id).all<{ node_id: string }>(),
     db.prepare(`SELECT count(*) AS instances,
       count(DISTINCT CASE WHEN status<>'revoked' THEN user_id END) AS users
       FROM user_plans WHERE plan_id=?`).bind(row.id).first<{ instances: number; users: number }>(),
@@ -67,8 +73,10 @@ async function templateDto(db: D1Database, row: PlanDefinitionRow) {
   const config = {
     duration: durationSchema.parse(metadata.template_duration ??
       { unit: 'day', value: Math.min(36500, Math.max(1, Math.ceil((row.duration_seconds ?? 0) / 86400))) }),
-    groupIds: groups.results.map(group => group.group_id),
-    nodeIds: directNodeIdsSchema.parse(metadata.direct_node_ids ?? []),
+    nodeIds: [...new Set([
+      ...members.results.map(member => member.node_id),
+      ...directNodeIdsSchema.parse(metadata.direct_node_ids ?? []),
+    ])],
     quotaBytes: Number(metadata.old_quota_bytes) || null,
     resetPolicy: 'none' as const,
     limits: { speedLimitMbps: Number(metadata.old_speed_limit_mbps ?? 0) },
@@ -126,19 +134,21 @@ export async function getRedemptionVersion(db: D1Database, id: string, name: str
 }
 
 function selectionGuards(db: D1Database, config: TemplateInput['config']) {
-  const groups = JSON.stringify(config.groupIds)
   const nodes = JSON.stringify(config.nodeIds)
   return [
-    requireInBatch(db, '(SELECT count(*) FROM groups WHERE id IN (SELECT value FROM json_each(?)))=?',
-      groups, config.groupIds.length),
     requireInBatch(db, '(SELECT count(*) FROM nodes WHERE enabled=1 AND id IN (SELECT value FROM json_each(?)))=?',
       nodes, config.nodeIds.length),
   ]
 }
 
-function writeGroups(db: D1Database, id: string, groupIds: string[]) {
-  return db.prepare('INSERT INTO plan_node_groups(plan_id,group_id) SELECT ?,value FROM json_each(?)')
-    .bind(id, JSON.stringify(groupIds))
+function writeMembers(db: D1Database, id: string, nodeIds: string[], now: string) {
+  return db.prepare(`INSERT INTO plan_node_members
+    (plan_id, node_id, relation, position, origin, created_at, updated_at)
+    SELECT ?, selected.value, 'included', selected.key, 'manual', ?, ?
+    FROM json_each(?) AS selected WHERE 1
+    ON CONFLICT(plan_id, node_id) DO UPDATE SET relation='included', origin='manual',
+      position=excluded.position, updated_at=excluded.updated_at`)
+    .bind(id, now, now, JSON.stringify(nodeIds))
 }
 
 function templateMetadata(input: TemplateInput, actor: string, previous?: PlanDefinitionRow) {
@@ -171,7 +181,7 @@ export async function createEntitlementTemplate(db: D1Database, input: TemplateI
       enabled: status === 'enabled' ? 1 : 0, owner_user_id: ownerUserId ?? null, archived_at: null,
       source_type: 'template', source_id: id, version: 1, outbound_rename: null, created_at: now, updated_at: now,
     }),
-    writeGroups(db, id, input.config.groupIds),
+    writeMembers(db, id, input.config.nodeIds, now),
     ...(transaction?.statements?.(id) ?? []),
     auditStatement(db, actor, 'plan.definition.create', 'plan_definition', id, transaction?.auditDetail ?? {}),
   ])
@@ -204,8 +214,9 @@ export async function updateEntitlementTemplate(db: D1Database, id: string, inpu
       input.config ? config.duration.value * durationSeconds[config.duration.unit] : row.duration_seconds,
       Number(status === 'enabled'), status === 'archived' ? now : null, now, row.id),
     ...(input.config ? [
-      db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(row.id),
-      writeGroups(db, row.id, config.groupIds),
+      db.prepare(`DELETE FROM plan_node_members WHERE plan_id=? AND relation='included'
+        AND node_id NOT IN (SELECT value FROM json_each(?))`).bind(row.id, JSON.stringify(config.nodeIds)),
+      writeMembers(db, row.id, config.nodeIds, now),
     ] : []),
     auditStatement(db, actor, 'plan.definition.update', 'plan_definition', row.id, auditDetail ?? {}),
   ], conflict)

@@ -13,7 +13,6 @@ export const CATALOG_SETTING_KEYS = {
   updatedAt: 'catalog_updated_at',
   nextSourceId: 'next_source_id',
   nextNodeId: 'next_node_id',
-  nextGroupId: 'next_group_id',
   entityOrder: 'catalog_entity_order',
 } as const
 

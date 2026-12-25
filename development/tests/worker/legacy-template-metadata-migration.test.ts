@@ -92,11 +92,17 @@ it('replays 0043 and preserves Delivery ordering, issue-time provenance and P5 c
 
   const [delivery, versions, batches, , snapshots] = first
   expect(snapshots).toMatchObject([{ id: 'snap', template_version_id: firstVersion }])
+  // Stage C removed groupIds from the Delivery snapshot; the historical
+  // group order now lives only in delivery_group_order until 0078 drops it.
   expect(delivery.subscriptions.map(subscription => ({
     id: subscription.id, sourceType: subscription.sourceType, templateVersionId: subscription.templateVersionId,
     entitlementVersionNumber: subscription.entitlementVersionNumber,
-    entitlementTemplateName: subscription.entitlementTemplateName, groups: JSON.stringify(subscription.groupIds),
-  }))).toEqual(originalDelivery)
+    entitlementTemplateName: subscription.entitlementTemplateName,
+  }))).toEqual(originalDelivery.map(({ groups: _groups, ...rest }) => rest))
+  expect(await rows(`SELECT subscription_id, json_group_array(group_id) AS groups FROM (
+      SELECT subscription_id, group_id FROM delivery_group_order ORDER BY subscription_id, position)
+    GROUP BY subscription_id ORDER BY subscription_id`))
+    .toEqual(originalDelivery.map(({ id, groups }) => ({ subscription_id: id, groups })))
   expect(versions).toMatchObject([
     { id: firstVersion, template_id: 'template_1', version_no: 1 },
     { id: latestVersion, template_id: 'template_1', version_no: 2 },
@@ -123,12 +129,16 @@ it('replays 0043 and preserves Delivery ordering, issue-time provenance and P5 c
   await persistDeliverySnapshot(db, {
     ...delivery,
     revision: delivery.revision + 1,
-    subscriptions: delivery.subscriptions.map(subscription => subscription.id === 'sub_1'
-      ? { ...subscription, groupIds: ['grp_1'] } : subscription),
   }, [], delivery.revision)
   await replayTemplateMetadataMigration()
-  expect((await readDeliveryFromD1(db)).subscriptions.map(({ groupIds }) => groupIds))
-    .toEqual([['grp_1'], ['grp_1', 'grp_2'], ['grp_2']])
+  expect((await readDeliveryFromD1(db)).subscriptions.map(({ id }) => id))
+    .toEqual(['sub_1', 'sub_2', 'sub_3'])
+  expect(await rows('SELECT subscription_id, group_id FROM delivery_group_order ORDER BY subscription_id, position'))
+    .toEqual([
+      { subscription_id: 'sub_1', group_id: 'grp_2' }, { subscription_id: 'sub_1', group_id: 'grp_1' },
+      { subscription_id: 'sub_2', group_id: 'grp_1' }, { subscription_id: 'sub_2', group_id: 'grp_2' },
+      { subscription_id: 'sub_3', group_id: 'grp_2' },
+    ])
   expect(await rows('PRAGMA foreign_key_check')).toEqual([])
 })
 

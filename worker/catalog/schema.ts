@@ -22,7 +22,6 @@ export type { EncryptedValue }
 
 export const sourceIdSchema = z.string().regex(/^src_[1-9]\d*$/)
 export const nodeIdSchema = z.string().regex(/^node_[1-9]\d*$/)
-export const groupIdSchema = z.string().regex(/^grp_[1-9]\d*$/)
 
 export const sourceTypeSchema = z.enum(['manual', 'file', 'remote'])
 export const importFormatSchema = z.enum([
@@ -99,22 +98,6 @@ export const sourceEgressSchema = z.object({
 })
 
 export const tagsSchema = z.array(z.string().trim().min(1).max(64)).max(32)
-export const groupRulesSchema = z.object({
-  tags: tagsSchema.optional(),
-  protocols: z.array(protocolSchema).max(protocolSchema.options.length).optional(),
-  region: z.string().trim().max(64).optional(),
-  namePattern: z.string().max(128).refine((pattern) => {
-    // Allow anchors, character classes and top-level alternation with no backtracking groups.
-    if (/[*+?{}()\\]/u.test(pattern)) return false
-    try { new RegExp(pattern, 'iu'); return true } catch { return false }
-  }).optional(),
-})
-export const storedGroupRulesSchema = groupRulesSchema.extend({
-  sourceRegions: z.array(z.object({
-    sourceId: sourceIdSchema,
-    regions: z.array(z.enum(catalogRegions)).min(1).max(catalogRegions.length),
-  })).optional(),
-})
 const sourceBaseSchema = z.object({
   id: sourceIdSchema,
   name: z.string().trim().min(1).max(128),
@@ -196,30 +179,11 @@ export const nodeSchema = z.object({
   updatedAt: z.iso.datetime(),
 })
 
-export const groupSchema = z.object({
-  id: groupIdSchema,
-  name: z.string().trim().min(1).max(128),
-  sourceIds: uniqueStringArray(sourceIdSchema),
-  includedNodeIds: uniqueStringArray(nodeIdSchema),
-  excludedNodeIds: uniqueStringArray(nodeIdSchema),
-  nodeOrder: uniqueStringArray(nodeIdSchema),
-  rules: storedGroupRulesSchema.optional(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-}).superRefine((group, ctx) => {
-  const included = new Set(group.includedNodeIds)
-  for (const [index, nodeId] of group.excludedNodeIds.entries()) {
-    if (included.has(nodeId)) ctx.addIssue({ code: 'custom', path: ['excludedNodeIds', index], message: 'A node cannot be both included and excluded' })
-  }
-})
-
 type SnapshotCollections = {
   nextSourceId: number
   nextNodeId: number
-  nextGroupId: number
   sources: Source[]
   nodes: Node[]
-  groups: Group[]
 }
 
 function maxIdentifierNumber(ids: string[], prefix: string): number {
@@ -229,10 +193,8 @@ function maxIdentifierNumber(ids: string[], prefix: string): number {
 function validateSnapshot(snapshot: SnapshotCollections, ctx: z.RefinementCtx): void {
   const sourceIds = new Set<string>()
   const nodeIds = new Set<string>()
-  const groupIds = new Set<string>()
   const fingerprints = new Set<string>()
   const sourceIdSet = new Set(snapshot.sources.map((source) => source.id))
-  const nodeIdSet = new Set(snapshot.nodes.map((node) => node.id))
 
   if (snapshot.nodes.length > MAX_NODES) {
     ctx.addIssue({ code: 'custom', path: ['nodes'], message: `Catalog cannot contain more than ${MAX_NODES} nodes` })
@@ -243,9 +205,6 @@ function validateSnapshot(snapshot: SnapshotCollections, ctx: z.RefinementCtx): 
   }
   if (snapshot.nextNodeId <= maxIdentifierNumber(snapshot.nodes.map(({ id }) => id), 'node_')) {
     ctx.addIssue({ code: 'custom', path: ['nextNodeId'], message: 'nextNodeId must be greater than all existing node IDs' })
-  }
-  if (snapshot.nextGroupId <= maxIdentifierNumber(snapshot.groups.map(({ id }) => id), 'grp_')) {
-    ctx.addIssue({ code: 'custom', path: ['nextGroupId'], message: 'nextGroupId must be greater than all existing group IDs' })
   }
 
   for (const [index, source] of snapshot.sources.entries()) {
@@ -276,19 +235,6 @@ function validateSnapshot(snapshot: SnapshotCollections, ctx: z.RefinementCtx): 
     }
   }
 
-  for (const [index, group] of snapshot.groups.entries()) {
-    if (groupIds.has(group.id)) ctx.addIssue({ code: 'custom', path: ['groups', index, 'id'], message: 'Duplicate group id' })
-    groupIds.add(group.id)
-    for (const sourceId of group.sourceIds) {
-      if (!sourceIdSet.has(sourceId)) ctx.addIssue({ code: 'custom', path: ['groups', index, 'sourceIds'], message: 'Group references a missing source' })
-    }
-    for (const nodeId of [...group.includedNodeIds, ...group.excludedNodeIds, ...group.nodeOrder]) {
-      if (!nodeIdSet.has(nodeId)) ctx.addIssue({ code: 'custom', path: ['groups', index], message: 'Group references a missing node' })
-    }
-    if (new Set(group.nodeOrder).size !== group.nodeOrder.length) {
-      ctx.addIssue({ code: 'custom', path: ['groups', index, 'nodeOrder'], message: 'Group node order contains duplicates' })
-    }
-  }
 }
 
 const snapshotFields = {
@@ -296,10 +242,8 @@ const snapshotFields = {
     updatedAt: z.iso.datetime(),
     nextSourceId: z.number().int().positive(),
     nextNodeId: z.number().int().positive(),
-    nextGroupId: z.number().int().positive(),
     sources: z.array(sourceSchema),
     nodes: z.array(nodeSchema),
-    groups: z.array(groupSchema),
   } as const
 
 const currentCatalogSnapshotSchema = z
@@ -316,7 +260,6 @@ export const catalogSnapshotSchema = z
 
 export type SourceId = z.infer<typeof sourceIdSchema>
 export type NodeId = z.infer<typeof nodeIdSchema>
-export type GroupId = z.infer<typeof groupIdSchema>
 export type SourceType = z.infer<typeof sourceTypeSchema>
 export type ImportFormat = z.infer<typeof importFormatSchema>
 export type Protocol = z.infer<typeof protocolSchema>
@@ -325,7 +268,6 @@ export type SourceEgress = z.infer<typeof sourceEgressSchema>
 export type RawVariant = z.infer<typeof rawVariantSchema>
 export type Source = z.infer<typeof sourceSchema>
 export type Node = z.infer<typeof nodeSchema>
-export type Group = z.infer<typeof groupSchema>
 export type CatalogSnapshot = z.output<typeof catalogSnapshotSchema>
 export type LegacyCatalogSnapshot = z.infer<typeof legacyCatalogSnapshotSchema>
 export type CatalogSnapshotInput = CatalogSnapshot | LegacyCatalogSnapshot
@@ -340,8 +282,6 @@ export const emptyCatalogSnapshot = (now = '1970-01-01T00:00:00.000Z'): CatalogS
   updatedAt: now,
   nextSourceId: 1,
   nextNodeId: 1,
-  nextGroupId: 1,
   sources: [],
   nodes: [],
-  groups: [],
 })

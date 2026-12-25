@@ -61,20 +61,21 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     }>(client, '/api/user/subscription')
     const oldBefore = await summary(old)
     const names = ['Only-A', 'Shared', 'Only-B'].map(name => `${name}-${tag}`)
-    const groupIds: string[] = []
+    const nodeIds: string[] = []
     for (const [index, name] of names.entries()) {
-      const { source } = await call<{ source: { id: string } }>(admin, '/api/admin/catalog/sources', 'POST', {
+      await call(admin, '/api/admin/catalog/sources', 'POST', {
         type: 'manual', name, content: `ss://${Buffer.from('aes-128-gcm:fixture').toString('base64')}@${tag}-${index}.example.com:8388#${name}`,
       })
-      const { group } = await call<{ group: { id: string } }>(admin, '/api/admin/catalog/groups', 'POST', {
-        name, sourceIds: [source.id], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-      })
-      groupIds.push(group.id)
+      const { nodes } = await call<{ nodes: Array<{ id: string; displayName: string }> }>(admin, '/api/admin/catalog')
+      nodeIds.push(nodes.find(node => node.displayName === name)!.id)
     }
-    const makePlan = (name: string, nodeGroupIds: string[], durationSeconds: number | null) =>
-      call<{ plan: { id: string } }>(admin, '/api/admin/plan-definitions', 'POST', { name, nodeGroupIds, durationSeconds })
-    const a = await makePlan(`A-${tag}`, groupIds.slice(0, 2), 86400)
-    const b = await makePlan(`B-${tag}`, groupIds.slice(1), null)
+    const makePlan = async (name: string, memberNodeIds: string[], durationSeconds: number | null) => {
+      const created = await call<{ plan: { id: string } }>(admin, '/api/admin/plan-definitions', 'POST', { name, durationSeconds })
+      await call(admin, `/api/admin/plan-definitions/${created.plan.id}/nodes`, 'PUT', { includedNodeIds: memberNodeIds })
+      return created
+    }
+    const a = await makePlan(`A-${tag}`, nodeIds.slice(0, 2), 86400)
+    const b = await makePlan(`B-${tag}`, nodeIds.slice(1), null)
     const editorPage = await page.context().browser()!.newPage()
     try {
       await call(editorPage.request, '/api/login', 'POST', { username: 'admin', password: adminPassword })

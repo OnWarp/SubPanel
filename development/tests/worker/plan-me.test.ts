@@ -6,11 +6,10 @@ import { generateRedeemCodes, generateRedeemInput } from '../../../worker/plans/
 import { readPlanSummary, decodeCursor, encodeCursor, planName } from '../../../worker/plans/me'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
@@ -20,7 +19,6 @@ let bindings: Env
 let adminCookie: string
 let member: { id: string; cookie: string }
 let other: { id: string; cookie: string }
-let groupIds: string[]
 let nodeIds: string[]
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
@@ -32,8 +30,10 @@ const call = (path: string, cookie: string, body?: object, method = 'POST') => {
 }
 const me = (path: string, cookie: string) => call(`/api/me${path}`, cookie, undefined, 'GET')
 
-async function definition(name: string, durationSeconds: number | null = 30 * 86400, nodeGroupIds = [groupIds[0]]) {
-  return createDefinition(db, { nodeGroupIds, name, description: '', enabled: true, remark: null, durationSeconds }, actor)
+async function definition(name: string, durationSeconds: number | null = 30 * 86400, memberNodeIds = [nodeIds[0]]) {
+  const plan = await createDefinition(db, { name, description: '', enabled: true, remark: null, durationSeconds }, actor)
+  await addPlanMembers(plan.id, memberNodeIds)
+  return plan
 }
 
 async function grant(userId: string, planId: string, expiresAt: number | null) {
@@ -47,8 +47,6 @@ beforeEach(async () => {
   await setupContractedAdmin()
   await run(schema)
   await installP5Schema(db)
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
     REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()
@@ -65,14 +63,6 @@ beforeEach(async () => {
   expect(source.status).toBe(201)
   const catalog = await readCatalog(env)
   nodeIds = catalog.nodes.map(node => node.id)
-  groupIds = []
-  for (const nodeId of nodeIds) {
-    const response = await admin('/catalog/groups', {
-      name: nodeId, sourceIds: [], includedNodeIds: [nodeId], excludedNodeIds: [], nodeOrder: [],
-    })
-    expect(response.status).toBe(201)
-    groupIds.push((await response.json<{ group: { id: string } }>()).group.id)
-  }
 })
 
 it('reports an empty overview as "none" and never as an error', async () => {

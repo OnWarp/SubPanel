@@ -25,7 +25,6 @@ import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
 import { applyContraction, applyDeliveryMetadataFixture, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
 import planSchema from '../../../migrations/0031_plan_schema.sql?raw'
 import planSchemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groupMetadata from '../../../migrations/0032_group_metadata.sql?raw'
 import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
 
 export const TEST_ORIGIN = 'https://subpanel.test'
@@ -124,17 +123,13 @@ export async function registerWithEmailCode(body: Record<string, unknown>): Prom
 }
 
 // Delivery fixtures attach a plan to each subscription that can serve nodes.
-export async function createDeliveryFixturePlan(groupIds: string[]) {
+export async function createDeliveryFixturePlan(nodeIds: string[]) {
   await env.DB.batch(splitSqlStatements(planSchema).map(statement => env.DB.prepare(statement)))
   const planColumns = await env.DB.prepare('PRAGMA table_info(plan_definitions)').all<{ name: string }>()
   if (!planColumns.results.some(column => column.name === 'outbound_rename')) {
     await env.DB.batch(splitSqlStatements(planNodesSql).map(statement => env.DB.prepare(statement)))
   }
-  const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) {
-    await env.DB.batch(splitSqlStatements(groupMetadata).map(statement => env.DB.prepare(statement)))
-  }
-  return savePlan(env.DB, { name: 'Delivery fixture', groupIds, durationDays: 3650 })
+  return savePlan(env.DB, { name: 'Delivery fixture', nodeIds, durationDays: 3650 })
 }
 
 // Non-registration suites need an account fixture in either KV or D1 mode.
@@ -164,18 +159,16 @@ export async function setupContractedPlansAdmin() {
   await run(planSchema)
   await run(planNodesSql)
   await installP5Schema(env.DB)
-  const columns = await env.DB.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groupMetadata)
 }
 
 export async function bindFixtureTemplate(
   userId: string,
-  options: { name: string; groupIds?: string[]; nodeIds?: string[]; startsAt?: number; expiresAt?: number; paused?: boolean },
+  options: { name: string; nodeIds?: string[]; startsAt?: number; expiresAt?: number; paused?: boolean },
 ) {
   const template = await createEntitlementTemplate(env.DB, {
     name: options.name, description: '', allowRedemption: false,
     config: {
-      groupIds: options.groupIds ?? [], nodeIds: options.nodeIds ?? [],
+      nodeIds: options.nodeIds ?? [],
       duration: { unit: 'day', value: 30 }, quotaBytes: null,
       resetPolicy: 'none', limits: { speedLimitMbps: 0 },
     },
@@ -208,4 +201,16 @@ export async function readFixturePermissionDenials(userId: string) {
   const rows = await env.DB.prepare(`SELECT detail FROM audit_logs
     WHERE actor_user_id=? AND action='permission.denied' ORDER BY rowid`).bind(userId).all<{ detail: string }>()
   return rows.results.map(({ detail }) => JSON.parse(detail))
+}
+
+// Stage C: plans contain nodes directly. Fixtures add included members
+// straight to plan_node_members instead of going through a group.
+export async function addPlanMembers(planId: string, nodeIds: string[]): Promise<void> {
+  if (!nodeIds.length) return
+  const now = new Date().toISOString()
+  await env.DB.batch(nodeIds.map((nodeId, position) => env.DB.prepare(
+    `INSERT INTO plan_node_members (plan_id, node_id, relation, position, origin, created_at, updated_at)
+     VALUES (?, ?, 'included', ?, 'manual', ?, ?)
+     ON CONFLICT(plan_id, node_id) DO UPDATE SET relation = 'included', position = excluded.position`,
+  ).bind(planId, nodeId, position, now, now)))
 }

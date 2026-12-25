@@ -3,7 +3,7 @@ import { getSetting, decodeSettingJson } from '../db/settings-repository.js'
 import { DELIVERY_SETTING_KEYS, type DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 import { getAdminSubscriptionPlanSummary } from '../plans/admin-summary.js'
-import { planDefinitions, type PlanDefinitionRow, type PlanNodeGroupRow } from '../plans/repository.js'
+import { planDefinitions, type PlanDefinitionRow } from '../plans/repository.js'
 import { commit, durationEnd, prepareInstanceGrant, requireInBatch } from '../plans/service.js'
 import { mutatePlanBinding } from './bindings.js'
 import { subscriptionWindowStatus } from './expiry.js'
@@ -12,7 +12,7 @@ import type { Subscription } from './schema.js'
 export const planSchema = z.object({
   name: z.string().trim().min(1).max(128),
   description: z.string().trim().max(2000).default(''),
-  groupIds: z.array(z.string().regex(/^grp_[1-9]\d*$/)).max(500).transform((ids) => [...new Set(ids)]),
+  nodeIds: z.array(z.string().regex(/^node_[1-9]\d*$/)).max(500).transform((ids) => [...new Set(ids)]),
   durationDays: z.number().int().min(1).max(36500),
   trafficGb: z.number().finite().min(0).max(1e9).default(0),
   speedLimitMbps: z.number().int().min(0).max(1000000).default(0),
@@ -47,22 +47,18 @@ export async function listPlans(db: D1Database, id?: string): Promise<Plan[]> {
       WHERE source_type='legacy_plan' AND owner_user_id IS NULL AND archived_at IS NULL`).all<PlanDefinitionRow>()).results
     : row && row.archived_at === null ? [row] : []
   if (!rows.length) return []
-  const groups = (await db.prepare(`SELECT plan_id,group_id FROM plan_node_groups
-    WHERE (? IS NULL OR plan_id=?) ORDER BY group_id`).bind(row?.id ?? null, row?.id ?? null).all<PlanNodeGroupRow>()).results
+  const members = (await db.prepare(`SELECT plan_id,node_id FROM plan_node_members
+    WHERE relation='included' AND (? IS NULL OR plan_id=?) ORDER BY position, node_id`)
+    .bind(row?.id ?? null, row?.id ?? null).all<{ plan_id: string; node_id: string }>()).results
   const byPlan = new Map<string, string[]>()
-  for (const group of groups) {
-    const ids = byPlan.get(group.plan_id) ?? []
-    ids.push(group.group_id)
-    byPlan.set(group.plan_id, ids)
+  for (const member of members) {
+    const ids = byPlan.get(member.plan_id) ?? []
+    ids.push(member.node_id)
+    byPlan.set(member.plan_id, ids)
   }
   return rows.map(definition => {
     const metadata = planMetadata(definition.remark)
-    const groupIds = byPlan.get(definition.id) ?? []
-    const order = Array.isArray(metadata.legacy_group_order) ? metadata.legacy_group_order : []
-    groupIds.sort((a, b) => {
-      const position = (group: string) => order.includes(group) ? order.indexOf(group) : order.length
-      return position(a) - position(b) || a.localeCompare(b)
-    })
+    const nodeIds = byPlan.get(definition.id) ?? []
     return {
       id: definition.source_type === 'legacy_plan' ? definition.source_id! : definition.id,
       name: definition.name, description: definition.description,
@@ -70,7 +66,7 @@ export async function listPlans(db: D1Database, id?: string): Promise<Plan[]> {
       trafficGb: Number(metadata.old_traffic_gb ?? Number(metadata.old_quota_bytes ?? 0) / 1024 ** 3),
       speedLimitMbps: Number(metadata.old_speed_limit_mbps ?? 0),
       deviceLimit: Number(metadata.old_device_limit ?? 0), sortOrder: Number(metadata.old_sort_order ?? 0),
-      enabled: definition.enabled === 1, createdAt: definition.created_at, updatedAt: definition.updated_at, groupIds,
+      enabled: definition.enabled === 1, createdAt: definition.created_at, updatedAt: definition.updated_at, nodeIds,
     }
   }).sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
@@ -85,29 +81,35 @@ export async function savePlan(db: D1Database, input: PlanInput, id?: string): P
   const plan = planSchema.parse(input)
   const previous = id ? await findDefinition(db, id) : null
   if (id && (!previous || previous.archived_at)) throw apiError(404, 'PLAN_NOT_FOUND', '计划不存在')
-  const groups = JSON.stringify(plan.groupIds)
+  const nodes = JSON.stringify(plan.nodeIds)
   const now = new Date().toISOString()
   const planId = previous?.id ?? `plan_${crypto.randomUUID()}`
   const remark = JSON.stringify({
     ...planMetadata(previous?.remark ?? null), old_traffic_gb: plan.trafficGb,
     old_speed_limit_mbps: plan.speedLimitMbps, old_device_limit: plan.deviceLimit,
-    old_sort_order: plan.sortOrder, legacy_group_order: plan.groupIds,
+    old_sort_order: plan.sortOrder,
   })
   const fields = [plan.name, plan.description, remark, plan.durationDays * 86400, Number(plan.enabled), now] as const
-  const groupCount = await db.prepare('SELECT count(*) AS total FROM groups WHERE id IN (SELECT value FROM json_each(?))')
-    .bind(groups).first<number>('total')
-  if (groupCount !== plan.groupIds.length) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
+  const nodeCount = await db.prepare('SELECT count(*) AS total FROM nodes WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(nodes).first<number>('total')
+  if (nodeCount !== plan.nodeIds.length) throw apiError(404, 'NODE_NOT_FOUND', '节点不存在')
   await commit(db, [
-    requireInBatch(db, '(SELECT count(*) FROM groups WHERE id IN (SELECT value FROM json_each(?)))=?',
-      groups, plan.groupIds.length),
+    requireInBatch(db, '(SELECT count(*) FROM nodes WHERE id IN (SELECT value FROM json_each(?)))=?',
+      nodes, plan.nodeIds.length),
     previous ? requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', planId, previous.version)
       : planDefinitions.prepareCreate(db, { id: planId, name: plan.name, description: plan.description, remark,
         duration_seconds: fields[3], enabled: plan.enabled ? 1 : 0, owner_user_id: null, archived_at: null,
         source_type: 'legacy_plan', source_id: planId, version: 1, outbound_rename: null, created_at: now, updated_at: now }),
     ...(previous ? [db.prepare(`UPDATE plan_definitions SET name=?,description=?,remark=?,duration_seconds=?,
       enabled=?,updated_at=?,version=version+1 WHERE id=?`).bind(...fields, planId),
-    db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(planId)] : []),
-    db.prepare('INSERT INTO plan_node_groups(plan_id,group_id) SELECT ?,value FROM json_each(?)').bind(planId, groups),
+    db.prepare(`DELETE FROM plan_node_members WHERE plan_id=? AND relation='included'
+      AND node_id NOT IN (SELECT value FROM json_each(?))`).bind(planId, nodes)] : []),
+    db.prepare(`INSERT INTO plan_node_members
+      (plan_id, node_id, relation, position, origin, created_at, updated_at)
+      SELECT ?, selected.value, 'included', selected.key, 'manual', ?, ?
+      FROM json_each(?) AS selected WHERE 1
+      ON CONFLICT(plan_id, node_id) DO UPDATE SET relation='included', origin='manual',
+        position=excluded.position, updated_at=excluded.updated_at`).bind(planId, now, now, nodes),
     bumpDeliveryRevision(db, now),
   ])
   return getPlan(db, planId)

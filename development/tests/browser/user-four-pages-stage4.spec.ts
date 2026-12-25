@@ -8,7 +8,7 @@ const names = [
 const packages = names.map((name, index) => ({
   instanceId: `instance-${index}`, planId: `plan-${index}`, name, status: 'active', bucket: 'active',
   startsAt: Date.UTC(2026, 0, 1), expiresAt: null, permanent: true, nodeCount: 2,
-  nodeGroupCount: 1, copyable: true, issued: false, subscriptionUrl: null,
+  nodeCount: 1, copyable: true, issued: false, subscriptionUrl: null,
 }))
 const subscriptions = packages.map(item => ({ id: item.instanceId, name: item.name }))
 const nodes = ['东京', '新加坡', '法兰克福'].map((name, index) => ({

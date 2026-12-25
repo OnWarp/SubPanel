@@ -4,7 +4,6 @@ import type { ActionContext } from '../admin/actions/registry.js'
 import { logAudit } from '../admin/audit.js'
 import { batchInput, reviewBatch } from '../delivery/subscription-batch.js'
 import { activeGrant, approvalAddress, requestDigest } from '../plans/admin-runtime.js'
-import { groupPlanReferences, plansUsingGroup } from '../plans/service.js'
 import { apiError } from '../platform/api-error.js'
 import { CLIENT_IDS, prepareClientRender, renderClient } from '../renderers/index.js'
 import { detectImport } from '../import/detect.js'
@@ -13,12 +12,11 @@ import {
   refreshSource, setSourceEgress, summarizeSources, syncPreviewIdentity, updateSource,
 } from './import-service.js'
 import { isProxyEgressNode } from './proxy-egress.js'
-import { resolveGroupCandidates, resolveGroupNodes } from './groups.js'
 import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
 import { RemoteFetchError } from './remote.js'
 import {
-  catalogSnapshotSchema, groupIdSchema, groupRulesSchema, formatOverrideSchema, nodeIdSchema, nodeSchema,
-  sourceIdSchema, tagsSchema, type Group, type Node, type SourceEgress,
+  formatOverrideSchema, nodeIdSchema, nodeSchema,
+  sourceIdSchema, tagsSchema, type Node, type SourceEgress,
 } from './schema.js'
 
 const sourceName = z.string().trim().min(1).max(128)
@@ -59,18 +57,6 @@ export const nodeCreateSchema = nodeConnectionSchema.partial().extend({
   tags: tagsSchema.optional(),
   region: z.string().trim().max(64).optional(),
   displayName: nodeName,
-})
-export const groupInputSchema = z.object({
-  name: sourceName,
-  sourceIds: z.array(sourceIdSchema),
-  includedNodeIds: z.array(nodeIdSchema),
-  excludedNodeIds: z.array(nodeIdSchema),
-  nodeOrder: z.array(nodeIdSchema),
-  rules: groupRulesSchema.optional(),
-})
-export const groupPreviewSchema = z.object({
-  input: groupInputSchema, groupId: groupIdSchema.optional(),
-  subscriptionId: z.string().max(128).optional(), client: z.enum(CLIENT_IDS),
 })
 const clientSchema = z.enum(CLIENT_IDS)
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024
@@ -197,7 +183,6 @@ function mapCatalogError(error: unknown): never {
       : '目录操作未完成，请检查来源和输入后重试'
     throw apiError(status, error.code, message, error.warnings)
   }
-  if (error instanceof Error && error.message === 'GROUP_NOT_FOUND') throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
   throw error
 }
 
@@ -246,19 +231,6 @@ function safePreviewNode(node: { protocol: string; displayName: string; server: 
   }
 }
 
-function validateReferences(snapshot: Awaited<ReturnType<typeof readCatalog>>, input: z.infer<typeof groupInputSchema>): void {
-  const sources = new Set(snapshot.sources.map(({ id }) => id))
-  const nodes = new Set(snapshot.nodes.map(({ id }) => id))
-  if (
-    input.sourceIds.some((id) => !sources.has(id)) ||
-    input.includedNodeIds.some((id) => !nodes.has(id)) ||
-    input.excludedNodeIds.some((id) => !nodes.has(id)) ||
-    input.nodeOrder.some((id) => !nodes.has(id))
-  ) {
-    throw apiError(422, 'CATALOG_REFERENCE_INVALID', 'Catalog 引用无效')
-  }
-}
-
 function requireRenderable(node: Node) {
   if (!CLIENT_IDS.some((client) => prepareClientRender(client, [{ ...node, enabled: true }]).outputNodes > 0)) {
     throw apiError(422, 'NODE_CONNECTION_INVALID', '请检查协议所需的连接参数')
@@ -279,7 +251,6 @@ export async function listCatalog(env: Env) {
         (other.sourceFingerprint ?? other.fingerprint) === (node.sourceFingerprint ?? node.fingerprint)
         && other.sourceIds.some((id) => !node.sourceIds.includes(id))),
     })),
-    groups: snapshot.groups.map((group) => ({ ...group, resolvedNodeIds: resolveGroupNodes(snapshot, group.id).map(({ id }) => id) })),
   }
 }
 
@@ -446,95 +417,6 @@ export async function updateCatalogNode(env: Env, nodeId: string, input: z.infer
   if (Object.keys(nodeConnectionSchema.shape).some((key) => key in input)) requireRenderable(updated)
   const saved = await writeCatalog(env, { ...snapshot, nodes: snapshot.nodes.map((current) => current.id === id.data ? updated : current) }, updated.updatedAt)
   return { node: safeNode(saved.nodes.find(({ id: currentId }) => currentId === id.data)!) }
-}
-
-export async function previewCatalogGroup(env: Env, body: z.infer<typeof groupPreviewSchema>) {
-  const { input, groupId, subscriptionId, client } = body
-  const snapshot = await readCatalog(env)
-  validateReferences(snapshot, input)
-  if (groupId && !snapshot.groups.some((group) => group.id === groupId)) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const id = groupId ?? `grp_${snapshot.nextGroupId}`
-  const now = new Date().toISOString()
-  const current = snapshot.groups.find(item => item.id === groupId)
-  const group = { id, createdAt: now, updatedAt: now, ...input,
-    rules: { ...input.rules, sourceRegions: current?.rules?.sourceRegions } } satisfies Group
-  const candidate = { ...snapshot, groups: [...snapshot.groups.filter((item) => item.id !== id), group],
-    nextGroupId: groupId ? snapshot.nextGroupId : snapshot.nextGroupId + 1 }
-  if (!catalogSnapshotSchema.safeParse(candidate).success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败')
-  const matching = resolveGroupCandidates(candidate, group)
-  const nodes = resolveGroupNodes(candidate, group.id)
-  const prepared = prepareClientRender(client, nodes).render()
-  const skipped = new Set(prepared.diagnostics.filter((item) => item.outcome === 'skipped').map((item) => item.nodeId))
-  if (subscriptionId) throw apiError(404, 'SUBSCRIPTION_NOT_FOUND', '旧订阅已停用')
-  return {
-    matched: matching.length, disabled: matching.length - nodes.length,
-    incompatible: nodes.length - prepared.outputNodes, outputNodes: prepared.outputNodes,
-    nodes: nodes.filter((node) => !skipped.has(node.id)).map(({ id: nodeId, displayName }) => ({ id: nodeId, displayName })),
-    affectedSubscriptions: groupId ? (await plansUsingGroup(env.DB, groupId)).filter(plan => plan.status !== 'archived').length : 0,
-  }
-}
-
-export async function createCatalogGroup(env: Env, input: z.infer<typeof groupInputSchema>) {
-  const snapshot = await readCatalog(env)
-  validateReferences(snapshot, input)
-  const now = new Date().toISOString()
-  const group: Group = { id: `grp_${snapshot.nextGroupId}`, ...input, createdAt: now, updatedAt: now }
-  const candidate = { ...snapshot, nextGroupId: snapshot.nextGroupId + 1, groups: [...snapshot.groups, group] }
-  if (!catalogSnapshotSchema.safeParse(candidate).success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败')
-  const saved = await writeCatalog(env, candidate, now)
-  return { group: saved.groups.find(({ id }) => id === group.id) }
-}
-
-export async function updateCatalogGroup(env: Env, groupId: string, input: z.infer<typeof groupInputSchema>) {
-  const id = groupIdSchema.safeParse(groupId)
-  if (!id.success) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const snapshot = await readCatalog(env)
-  const current = snapshot.groups.find(({ id: currentId }) => currentId === id.data)
-  if (!current) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  validateReferences(snapshot, input)
-  const updated: Group = { ...current, ...input, rules: { ...input.rules, sourceRegions: current.rules?.sourceRegions }, updatedAt: new Date().toISOString() }
-  const candidate = { ...snapshot, groups: snapshot.groups.map((group) => group.id === id.data ? updated : group) }
-  if (!catalogSnapshotSchema.safeParse(candidate).success) throw apiError(422, 'VALIDATION_FAILED', '输入校验失败')
-  const saved = await writeCatalog(env, candidate, updated.updatedAt)
-  return { group: saved.groups.find(({ id: currentId }) => currentId === id.data) }
-}
-
-export async function readCatalogGroup(env: Env, groupId: string) {
-  const id = groupIdSchema.safeParse(groupId)
-  if (!id.success) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const snapshot = await readCatalog(env)
-  const group = snapshot.groups.find(({ id: currentId }) => currentId === id.data)
-  if (!group) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  return { group: { ...group, resolvedNodeIds: resolveGroupNodes(snapshot, group.id).map(({ id: nodeId }) => nodeId) } }
-}
-
-export async function listGroupPlans(env: Env, groupId: string) {
-  const id = groupIdSchema.safeParse(groupId)
-  if (!id.success) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const snapshot = await readCatalog(env)
-  if (!snapshot.groups.some(({ id: currentId }) => currentId === id.data)) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  return { plans: await plansUsingGroup(env.DB, id.data) }
-}
-
-export async function deleteCatalogGroup(env: Env, groupId: string) {
-  const id = groupIdSchema.safeParse(groupId)
-  if (!id.success) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const snapshot = await readCatalog(env)
-  if (!snapshot.groups.some(({ id: currentId }) => currentId === id.data)) throw apiError(404, 'GROUP_NOT_FOUND', '分组不存在')
-  const references = await groupPlanReferences(env.DB, id.data)
-  if (references.length) {
-    const plans = references.map(({ plan }) => plan)
-    const templates = references.filter(({ source, plan }) => source === 'template' && plan.status !== 'archived').length
-    const activePlans = references.filter(({ source, plan }) => source === 'legacy_plan' && plan.status === 'enabled').length
-    const parts = [`套餐 ${plans.map((plan) => plan.name).join('、')}`]
-    if (templates) parts.push(`${templates} 个订阅模板`)
-    if (activePlans) parts.push(`${activePlans} 个启用的旧计划`)
-    throw apiError(409, 'GROUP_IN_USE', `请先解除引用：${parts.join('，')}`, {
-      subscriptions: 0, templates, activePlans, plans,
-    })
-  }
-  await writeCatalog(env, { ...snapshot, groups: snapshot.groups.filter(({ id: currentId }) => currentId !== id.data) })
-  return { state: 'deleted' as const, groupId: id.data }
 }
 
 export { submitRefreshJob }

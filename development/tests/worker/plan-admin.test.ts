@@ -2,17 +2,16 @@ import { readCatalog } from '../../../worker/catalog/repository'
 import { app } from '../../../worker/app'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const password = 'a synthetic test password'
 let adminCookie: string
 let member: { id: string; cookie: string }
-let groupId: string
+let nodeId: string
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map((statement) => db.prepare(statement)))
 const call = (path: string, cookie?: string, body?: unknown, method = 'POST') => {
@@ -31,8 +30,6 @@ beforeEach(async () => {
   await setupContractedAdmin()
   await run(schema)
   await installP5Schema(db)
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some((column) => column.name === 'enabled')) await run(groups)
   const created = await (await createFixtureAccount('member', password)).json<{ user: { id: string } }>()
   adminCookie = await login()
   member = { id: created.user.id, cookie: await login('member', password) }
@@ -42,46 +39,37 @@ beforeEach(async () => {
   })
   expect(source.status).toBe(201)
   const catalog = await readCatalog(env)
-  const nodeId = catalog.nodes[0]?.id
-  const group = await call('/api/admin/catalog/groups', adminCookie, {
-    name: '管理员节点组', sourceIds: [], includedNodeIds: nodeId ? [nodeId] : [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  groupId = (await group.json<{ group: { id: string } }>()).group.id
+  nodeId = catalog.nodes[0].id
 })
 
 it('rejects non-admins and uses the plan definition collection', async () => {
   expect((await errorOf(await call('/api/admin/plan-definitions?limit=1', member.cookie, undefined, 'GET'))).code).toBe('ADMIN_REQUIRED')
   expect((await errorOf(await call('/api/admin/plan-definitions', member.cookie, {
-    name: '拒绝', nodeGroupIds: [groupId], durationSeconds: 86400,
+    name: '拒绝', durationSeconds: 86400,
   }))).code).toBe('ADMIN_REQUIRED')
   expect((await errorOf(await call('/api/admin/redeem-codes', member.cookie, undefined, 'GET'))).code).toBe('ADMIN_REQUIRED')
 
   const created = await call('/api/admin/plan-definitions', adminCookie, {
-    name: '标准套餐', description: '说明', remark: '内部备注', nodeGroupIds: [groupId], durationSeconds: 7 * 86400, enabled: true,
+    name: '标准套餐', description: '说明', remark: '内部备注', durationSeconds: 7 * 86400, enabled: true,
   })
   expect(created.status).toBe(201)
   const plan = (await created.json<{ plan: { id: string; nodeCount: number; status: string; note: string; userCount: number; version: number } }>()).plan
+  await addPlanMembers(plan.id, [nodeId])
   expect(plan).toMatchObject({ status: 'enabled', note: '内部备注', userCount: 0, version: 1 })
-  expect(plan.nodeCount).toBeGreaterThanOrEqual(1)
 
   const unfiltered = await call('/api/admin/plan-definitions', adminCookie, undefined, 'GET')
   expect(unfiltered.status).toBe(200)
-  expect(await unfiltered.json()).toMatchObject({ plans: [{ id: plan.id, nodeGroupIds: [groupId] }] })
+  expect(await unfiltered.json()).toMatchObject({ plans: [{ id: plan.id, nodeCount: 1 }] })
 
   const listed = await call('/api/admin/plan-definitions?limit=20&search=内部备注', adminCookie, undefined, 'GET')
   expect(await listed.json()).toMatchObject({ plans: [{ id: plan.id, status: 'enabled', userCount: 0 }] })
   const hidden = await call('/api/admin/plan-definitions?limit=20&status=disabled', adminCookie, undefined, 'GET')
   expect((await hidden.json<{ plans: Array<{ id: string }> }>()).plans.map((item) => item.id)).not.toContain(plan.id)
 
-  const preview = await call('/api/admin/plan-definitions/preview', adminCookie, { nodeGroupIds: [groupId] })
+  const preview = await call(`/api/admin/plan-definitions/${plan.id}/preview`, adminCookie, undefined, 'GET')
   expect(preview.status).toBe(200)
-  expect(await preview.json()).toMatchObject({ nodeGroups: [{ id: groupId }], emptyGroupIds: [] })
+  expect(await preview.json()).toMatchObject({ nodeCount: 1, nodeIds: [nodeId] })
 
-  const missingGroup = await errorOf(await call('/api/admin/plan-definitions', adminCookie, {
-    name: '缺组', nodeGroupIds: ['missing-group'], durationSeconds: 86400,
-  }))
-  expect(missingGroup).toMatchObject({ status: 400, code: 'GROUP_NOT_FOUND' })
 
   const untouched = await call(`/api/admin/plan-definitions/${plan.id}`, adminCookie, {}, 'DELETE')
   expect(untouched.status).toBe(422)
@@ -101,40 +89,21 @@ it('rejects non-admins and uses the plan definition collection', async () => {
 
   const detail = await call(`/api/admin/plan-definitions/${plan.id}`, adminCookie, undefined, 'GET')
   expect(await detail.json()).toMatchObject({ plan: { userCount: 1, instanceCount: 1 } })
-  const references = await call(`/api/admin/catalog/groups/${groupId}/plans`, adminCookie, undefined, 'GET')
-  expect(await references.json()).toEqual({ plans: [{ id: plan.id, name: '标准套餐', status: 'enabled' }] })
-  const blocked = await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE'))
-  expect(blocked.status).toBe(409)
-  expect(blocked.code).toBe('GROUP_IN_USE')
-  expect(blocked.message).toBe('请先解除引用：套餐 标准套餐')
-  expect(blocked.details).toEqual({
-    subscriptions: 0, templates: 0, activePlans: 0, plans: [{ id: plan.id, name: '标准套餐', status: 'enabled' }],
-  })
-  const previewGroup = () => call('/api/admin/catalog/groups/preview', adminCookie, {
-    groupId, client: 'mihomo',
-    input: { name: '预览', sourceIds: [], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [] },
-  })
-  expect(await (await previewGroup()).json()).toMatchObject({ affectedSubscriptions: 1 })
-  expect((await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'GET')).status).not.toBe(404)
-
   const archived = await call(`/api/admin/plan-definitions/${plan.id}`, adminCookie, { version: plan.version }, 'DELETE')
   expect(archived.status).toBe(204)
   const after = await call(`/api/admin/plan-definitions/${plan.id}`, adminCookie, undefined, 'GET')
   expect(await after.json()).toMatchObject({ plan: { status: 'archived' } })
-  expect(await (await previewGroup()).json()).toMatchObject({ affectedSubscriptions: 0 })
-  expect(await errorOf(await call(`/api/admin/catalog/groups/${groupId}`, adminCookie, undefined, 'DELETE')))
-    .toMatchObject({ status: 409, details: { plans: [{ id: plan.id, status: 'archived' }] } })
 })
 
 it('lists, creates and archives plan definitions', async () => {
   const definitions = '/api/admin/plan-definitions'
-  const body = { name: '兼容套餐', nodeGroupIds: [groupId], durationSeconds: 86400 }
+  const body = { name: '兼容套餐', durationSeconds: 86400 }
   expect((await call(definitions, adminCookie, { name: '旧计划', durationDays: 30, groupIds: [] })).status).toBe(422)
 
   const created = await call(definitions, adminCookie, body)
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string; version: number } }>()
-  expect(plan).toMatchObject({ name: '兼容套餐', nodeGroupIds: [groupId], status: 'enabled', version: 1 })
+  expect(plan).toMatchObject({ name: '兼容套餐', nodeCount: 0, status: 'enabled', version: 1 })
 
   for (const query of ['', '?limit=1&status=enabled']) {
     const listed = await call(definitions + query, adminCookie, undefined, 'GET')
@@ -154,13 +123,15 @@ it('lists, creates and archives plan definitions', async () => {
 
 async function deletionFixture() {
   const response = await call('/api/admin/plan-definitions', adminCookie, {
-    name: '待删除套餐', nodeGroupIds: [groupId], durationSeconds: null,
+    name: '待删除套餐', durationSeconds: null,
   })
   expect(response.status).toBe(201)
-  return (await response.json<{ plan: { id: string; version: number } }>()).plan
+  const plan = (await response.json<{ plan: { id: string; version: number } }>()).plan
+  await addPlanMembers(plan.id, [nodeId])
+  return plan
 }
 
-it('permanently deletes an unused definition and its group links, with an audit record', async () => {
+it('permanently deletes an unused definition and its members, with an audit record', async () => {
   const { id, version } = await deletionFixture()
   const path = `/api/admin/plan-definitions/${id}`
   expect(await errorOf(await call(`${path}/permanent`, member.cookie, { version }, 'DELETE')))
@@ -169,8 +140,7 @@ it('permanently deletes an unused definition and its group links, with an audit 
     .toMatchObject({ status: 409, code: 'CONFLICT' })
   expect((await call(`${path}/permanent`, adminCookie, { version }, 'DELETE')).status).toBe(204)
   expect((await call(path, adminCookie, undefined, 'GET')).status).toBe(404)
-  expect(await db.prepare('SELECT 1 FROM plan_node_groups WHERE plan_id=?').bind(id).first()).toBeNull()
-  expect(await db.prepare('SELECT 1 FROM groups WHERE id=?').bind(groupId).first()).not.toBeNull()
+  expect(await db.prepare('SELECT 1 FROM plan_node_members WHERE plan_id=?').bind(id).first()).toBeNull()
   expect(await db.prepare("SELECT 1 FROM audit_logs WHERE target_id=? AND action='plan.definition.delete'").bind(id).first()).not.toBeNull()
 })
 
@@ -218,7 +188,7 @@ it('blocks permanent deletion while an unused redeem code references the definit
     VALUES ('fixture-code', 'fixture-digest', 'fixture-key', '1234', ?, 'permanent', 1)`).bind(id).run()
   expect(await errorOf(await call(path, adminCookie, { version }, 'DELETE')))
     .toMatchObject({ status: 409, code: 'PLAN_HAS_REDEEM_CODES', message: '套餐仍有关联兑换码，无法删除' })
-  expect(await db.prepare('SELECT 1 FROM plan_node_groups WHERE plan_id=?').bind(id).first()).not.toBeNull()
+  expect(await db.prepare('SELECT 1 FROM plan_node_members WHERE plan_id=?').bind(id).first()).not.toBeNull()
   expect((await call('/api/admin/redeem-codes/fixture-code', adminCookie, undefined, 'DELETE')).status).toBe(204)
   expect((await call(path, adminCookie, { version }, 'DELETE')).status).toBe(204)
 })
@@ -226,12 +196,12 @@ it('blocks permanent deletion while an unused redeem code references the definit
 it('validates batch input, resumes queued items and gives each item at most one instance', async () => {
   const { previewAssignment, submitAssignment, runAssignments, readAssignment, cancelAssignment } =
     await import('../../../worker/plans/assignments')
-  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量', nodeGroupIds: [groupId], durationSeconds: 60 })
+  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量', durationSeconds: 60 })
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
   const snapshotId = crypto.randomUUID()
   await db.prepare('INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,template_version_id,config_json,created_at) VALUES (?,?,1,NULL,?,?)')
-    .bind(snapshotId, plan.id, JSON.stringify({ name: '批量', groupIds: [groupId], nodeIds: [],
+    .bind(snapshotId, plan.id, JSON.stringify({ name: '批量', nodeIds: [nodeId],
       duration: { unit: 'second', value: 60 }, quotaKind: 'unknown', quotaBytes: null,
       templateId: null, templateVersionId: null }), Date.now()).run()
   const { user: other } = await (await createFixtureAccount('batch-disabled', password)).json<{ user: { id: string } }>()
@@ -257,12 +227,12 @@ it('validates batch input, resumes queued items and gives each item at most one 
 
 it('returns batch HTTP status codes for first submission, replay and changed input', async () => {
   const { exports } = await import('cloudflare:workers')
-  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量 API', nodeGroupIds: [], durationSeconds: 60 })
+  const created = await call('/api/admin/plan-definitions', adminCookie, { name: '批量 API', durationSeconds: 60 })
   expect(created.status).toBe(201)
   const { plan } = await created.json<{ plan: { id: string } }>()
   const snapshotId = crypto.randomUUID()
   await db.prepare(`INSERT INTO p5_plan_snapshots(id,plan_id,definition_version,config_json,created_at)
-    VALUES (?,?,1,?,?)`).bind(snapshotId,plan.id,JSON.stringify({ name: '批量 API', groupIds: [], nodeIds: [],
+    VALUES (?,?,1,?,?)`).bind(snapshotId,plan.id,JSON.stringify({ name: '批量 API', nodeIds: [],
     duration: { unit: 'second', value: 60 }, quotaKind: 'unknown', quotaBytes: null,
     templateId: null, templateVersionId: null }),Date.now()).run()
   const path = '/api/admin/plan-assignments'
@@ -337,7 +307,7 @@ it('preserves the batch assignment preview envelope and missing-user details', a
   const duration = { value: 30, unit: 'day' }
   await db.prepare(`INSERT INTO p5_plan_snapshots (id, plan_id, definition_version, config_json, created_at)
     VALUES (?, ?, ?, ?, ?)`).bind(snapshotId, id, version, JSON.stringify({
-    name: 'Snapshot fixture', groupIds: [], nodeIds: [], duration,
+    name: 'Snapshot fixture', nodeIds: [], duration,
     quotaKind: 'unknown', quotaBytes: null, templateId: null, templateVersionId: null,
   }), Date.now()).run()
   const versions = await call(`/api/admin/plan-definitions/${id}/assignment-versions`, adminCookie, undefined, 'GET')

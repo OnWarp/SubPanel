@@ -12,7 +12,7 @@ test.setTimeout(75_000)
 
 const routes = {
   user: ['/home', '/subscriptions', '/nodes', '/me', '/me/plans', '/me/security', '/notices', '/kb', '/kb/1', '/tickets', '/tickets/1', '/apps'],
-  admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/plans', '/delivery/shares',
+  admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/plans', '/delivery/shares',
     '/delivery/redemptions', '/users', '/users/recycle-bin', '/invites', '/delivery/tickets', '/delivery/tickets/1', '/operations/notices',
     '/kb/manage', '/catalog/apps', '/system/registration', '/system/mail', '/notifications/policies',
     '/system/distribution', '/system/user-settings', '/system/status', '/activity-events', '/audit-logs', '/account'],
@@ -33,7 +33,7 @@ const article = { id: 1, categoryId: 1, categoryName: '使用指南', title: '�
   createdAt: stamp, updatedAt: stamp, content: '选择对应平台后导入订阅。\n\n```text\nprofile: example\n```' }
 const packageLink = { subscriptionUrl: 'https://subscription.example/s/••••••••', issued: true, copyable: true, nodeCount: 3 }
 const activePackage = { ...packageLink, instanceId: 'instance-a', planId: 'plan-a', name: '标准套餐',
-  status: 'active', activationStatus: 'activated', startsAt: Date.parse(stamp), expiresAt: null, nodeGroupCount: 1 }
+  status: 'active', activationStatus: 'activated', startsAt: Date.parse(stamp), expiresAt: null, nodeCount: 1 }
 const member = { id: 'skin-user', username: 'user', role: 'user', enabled: true, email: null, avatarUrl: null }
 const plans = { total: 2, active: 1, expired: 0, pending: 1, disabled: 0, accessStatus: 'active',
   validUntil: null, hasPermanentActivePlan: true }

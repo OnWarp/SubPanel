@@ -13,8 +13,8 @@
 | `state:accounts` | `writeAccounts` | `readAccounts` | `accountsSnapshotSchema` | `users`；快照元数据进 `system_settings` |
 | `invite:{tokenHash}` | 管理端创建邀请 | 管理端列表、公开邀请查询和兑换 | `inviteRecordSchema`，键本身是令牌哈希 | `invitations`；兑换记录进 `invitation_redemptions` |
 | `system:crypto` | `getOrCreateCryptoMaterial` | `readCryptoMaterial`、`getOrCreateCryptoMaterial` | `cryptoMaterialSchema` | 不进 D1。优先 `DATA_ENCRYPTION_KEY` / `SESSION_KEY`，否则仍读此键 |
-| `state:catalog` | `writeCatalog` | `readCatalog` | `catalogSnapshotSchema`（写入前升到 schemaVersion 2） | `sources`、`nodes`、`node_raw_variants`、`groups`、`group_sources`、`group_nodes`、`group_node_order`；计数器进 `system_settings` |
-| `state:delivery` | `writeDelivery` | `readDelivery` | `deliverySnapshotSchema` | `subscriptions`、`subscription_groups`；计数器进 `system_settings` |
+| `state:catalog` | `writeCatalog` | `readCatalog` | `catalogSnapshotSchema`（写入前升到 schemaVersion 2） | `sources`、`nodes`、`node_raw_variants`；计数器进 `system_settings`（分组表已由迁移 0078 删除） |
+| `state:delivery` | `writeDelivery` | `readDelivery` | `deliverySnapshotSchema` | `subscriptions`、`subscription_nodes`；计数器进 `system_settings` |
 | `compiled:{tokenHash}:{client}` | `compileSubscription` | 公开订阅、管理端订阅视图、分享导出 | `compiledArtifactSchema` | 不进 D1。可再生成的缓存 |
 | `state:apps` | `writeApps` | `readApps` | `appsSnapshotSchema` | `apps`、`app_platforms`；计数器进 `system_settings` |
 | `state:share-settings` | `writeShareSettings` | `readShareSettings` | `shareSettingsSchema` | `system_settings` 键 `share_settings` |
@@ -72,16 +72,15 @@
 ### `state:catalog`
 
 - 常量：`CATALOG_KEY`。大小上限 `MAX_CATALOG_BYTES`。
-- 直接读写只在 `worker/catalog/repository.ts`。调用方包括目录路由、导入服务、分组解析、订阅编译、定时刷新、公开订阅和用户节点。
-- 快照字段：`schemaVersion`、`revision`、`updatedAt`、`nextSourceId`、`nextNodeId`、`nextGroupId`、`sources[]`、`nodes[]`、`groups[]`。
-- `sourceSchema`、`nodeSchema`、`groupSchema`、`rawVariantSchema` 的字段拆到对应表。`nodes.sourceIds` 仍是有序 JSON，因为表名单里没有 `node_sources`，而顺序决定分组里的来源优先级。
-- `groups.sourceIds`、`includedNodeIds`、`excludedNodeIds`、`nodeOrder` 拆进关联表，并保留 `position`。
+- 直接读写只在 `worker/catalog/repository.ts`。调用方包括目录路由、导入服务、订阅编译、定时刷新、公开订阅和用户节点。
+- 快照字段：`schemaVersion`、`revision`、`updatedAt`、`nextSourceId`、`nextNodeId`、`sources[]`、`nodes[]`。旧快照中的 `groups` / `nextGroupId` 读取时被剥离。
+- `sourceSchema`、`nodeSchema`、`rawVariantSchema` 的字段拆到对应表。`nodes.sourceIds` 仍是有序 JSON，因为表名单里没有 `node_sources`。套餐成员在 `plan_node_members`，不进目录快照。
 
 ### `state:delivery`
 
 - 常量：`DELIVERY_KEY`。大小上限 `MAX_DELIVERY_BYTES`。
-- 读写在 `worker/delivery/repository.ts`。调用方包括订阅服务、编译、公开订阅、目录删除分组后的 `removeGroupReference`、分享服务。
-- 订阅字段见 `subscriptionSchema`。`groupIds` 的数组顺序写入 `subscription_groups.position`。
+- 读写在 `worker/delivery/repository.ts`。调用方包括订阅服务、编译、公开订阅、分享服务。
+- 订阅字段见 `subscriptionSchema`。直选 `nodeIds` 的数组顺序写入 `subscription_nodes.position`；旧 `groupIds` 已删除。
 - `startsAt` / `expiresAt` 是毫秒时间戳或 `null`，与目录、分享里的 ISO 时间不是同一种表示。
 
 ### `compiled:{tokenHash}:{client}`

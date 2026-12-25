@@ -151,7 +151,7 @@ test.describe('Administrator mobile navigation', () => {
         plan: {
           id: 'plan_fixture', name: '移动导航套餐', description: '', remark: null, note: '',
           duration_seconds: 86400, enabled: 1, archived_at: null, version: 1, status: 'enabled',
-          nodeGroupIds: [], nodeGroups: [], nodeCount: 0, userCount: 0, instanceCount: 0,
+          nodeCount: 0, userCount: 0, instanceCount: 0,
           stats: { userCount: 0, instanceCount: 0, total: 0, active: 0, paused: 0, revoked: 0, expired: 0, pending: 0 },
           created_at: now, updated_at: now,
         },

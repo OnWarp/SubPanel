@@ -28,7 +28,6 @@ function validSnapshot(): CatalogSnapshot {
     updatedAt: NOW,
     nextSourceId: 2,
     nextNodeId: 2,
-    nextGroupId: 2,
     sources: [
       {
         id: 'src_1',
@@ -56,18 +55,6 @@ function validSnapshot(): CatalogSnapshot {
         enabled: true,
         retained: false,
         order: 1,
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    ],
-    groups: [
-      {
-        id: 'grp_1',
-        name: 'All fixtures',
-        sourceIds: ['src_1'],
-        includedNodeIds: ['node_1'],
-        excludedNodeIds: [],
-        nodeOrder: ['node_1'],
         createdAt: NOW,
         updatedAt: NOW,
       },

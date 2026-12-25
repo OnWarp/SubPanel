@@ -159,13 +159,8 @@ it('preserves administrator share writes and records only one mutation audit per
     name: '分享测试来源', type: 'manual', content: `ss://${btoa('aes-128-gcm:fixture')}@share.example.test:8388#fixture`,
   })
   expect(source.status).toBe(201)
-  const { source: { id: sourceId } } = await source.json<{ source: { id: string } }>()
-  const group = await webWrite(admin, '/api/admin/catalog/groups', {
-    name: '分享测试组', sourceIds: [sourceId], includedNodeIds: [], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
-  const { id: templateId } = await bindFixtureTemplate(userId, { name: '分享测试模板', groupIds: [groupId] })
+  const catalog = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(admin))).json<{ nodes: Array<{ id: string }> }>()
+  const { id: templateId } = await bindFixtureTemplate(userId, { name: '分享测试模板', nodeIds: [catalog.nodes[0].id] })
   const input = { userId, scope: { type: 'template', templateId } }
   const created = await webWrite(admin, '/api/admin/shares', input)
   expect(created.status).toBe(201)

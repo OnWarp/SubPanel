@@ -22,7 +22,6 @@ function template(id: string, name: string, ownerUserId: string | null = null): 
         duration: { value: 7, unit: 'day' },
         quotaBytes: null,
         resetPolicy: 'none',
-        groupIds: [],
         nodeIds: [],
         limits: { speedLimitMbps: 0 },
       },

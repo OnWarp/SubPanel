@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { bindFixtureTemplate, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, bindFixtureTemplate, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 import { installDeliverySchema } from './d1'
 
 beforeEach(async () => {
@@ -18,13 +18,10 @@ async function fixture(content = `ss://${btoa('aes-128-gcm:fixture')}@delivery.e
   const catalog = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog', auth)
   const { nodes } = await catalog.json<{ nodes: { id: string }[] }>()
   await bindFixtureTemplate('usr_1', { name: 'Delivery authorization', nodeIds: nodes.map(node => node.id) })
-  const group = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog/groups',
-    jsonRequest({ name: 'Delivery plan group', sourceIds: [], includedNodeIds: nodes.map(node => node.id), excludedNodeIds: [], nodeOrder: [] }, auth))
-  expect(group.status).toBe(201)
-  const { group: { id: groupId } } = await group.json<{ group: { id: string } }>()
   const plan = await createDefinition(env.DB, {
-    name: 'Delivery plan', description: '', enabled: true, remark: null, durationSeconds: null, nodeGroupIds: [groupId],
+    name: 'Delivery plan', description: '', enabled: true, remark: null, durationSeconds: null,
   }, 'usr_1')
+  await addPlanMembers(plan.id, nodes.map(node => node.id))
   await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
   const summary = await exports.default.fetch(TEST_ORIGIN + '/api/user/subscription', auth)
   expect(summary.status).toBe(200)

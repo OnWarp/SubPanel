@@ -3,13 +3,12 @@ import { beforeEach, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import schema from '../../../migrations/0031_plan_schema.sql?raw'
 import schemaDown from '../../../migrations/down/0031_plan_schema.down.sql?raw'
-import groups from '../../../migrations/0032_group_metadata.sql?raw'
 import { readCatalog } from '../../../worker/catalog/repository'
 import { parseShareUri } from '../../../worker/import/uri'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
 import { assignPlan, changeToken, createDefinition, mutateInstance, updateDefinition } from '../../../worker/plans/service'
 import { installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
-import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const actor = 'usr_1'
@@ -17,7 +16,7 @@ const now = Date.now() - 10_000
 const clients = ['mihomo', 'clash', 'singbox', 'sing-box', 'surge', 'loon',
   'quantumultx', 'v2rayn', 'nekobox', 'shadowrocket', 'generic'] as const
 let cookie: string
-let groupId: string
+let nodeId: string
 
 const run = (sql: string) => db.batch(splitSqlStatements(sql).map(statement => db.prepare(statement)))
 const call = (path: string, init?: RequestInit) => exports.default.fetch(new URL(path, TEST_ORIGIN), init)
@@ -29,8 +28,6 @@ beforeEach(async () => {
   await setupContractedAdmin()
   await run(schema)
   await installP5Schema(db)
-  const columns = await db.prepare('PRAGMA table_info(groups)').all<{ name: string }>()
-  if (!columns.results.some(column => column.name === 'enabled')) await run(groups)
   await createFixtureAccount('member', 'a synthetic test password')
   cookie = await login()
   const credentials = btoa('aes-128-gcm:fixture')
@@ -39,16 +36,16 @@ beforeEach(async () => {
   })
   expect(source.status).toBe(201)
   const catalog = await readCatalog(env)
-  const group = await admin('/catalog/groups', {
-    name: 'Regression group', sourceIds: [], includedNodeIds: [catalog.nodes[0].id], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  groupId = (await group.json<{ group: { id: string } }>()).group.id
+  nodeId = catalog.nodes[0].id
 })
 
-const definition = () => createDefinition(db, {
-  nodeGroupIds: [groupId], name: 'Regression plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
-}, actor)
+const definition = async () => {
+  const plan = await createDefinition(db, {
+    name: 'Regression plan', description: '', enabled: true, remark: null, durationSeconds: 30 * 86400,
+  }, actor)
+  await addPlanMembers(plan.id, [nodeId])
+  return plan
+}
 const grant = (planId: string, expiresAt: number) =>
   assignPlan(env, actor, planId, { durationMode: 'custom', startsAt: now - 1000, expiresAt }, actor, now)
 
@@ -149,15 +146,10 @@ it('deduplicates shared node IDs and preserves the aggregate token across instan
   const catalog = await readCatalog(env)
   const exclusive = catalog.nodes.find(node => node.displayName === 'Exclusive')!
   const shared = catalog.nodes.find(node => node.displayName === 'Same')!
-  const group = await admin('/catalog/groups', {
-    name: 'Exclusive group', sourceIds: [], includedNodeIds: [exclusive.id], excludedNodeIds: [], nodeOrder: [],
-  })
-  expect(group.status).toBe(201)
-  const { group: { id: exclusiveGroup } } = await group.json<{ group: { id: string } }>()
 
   const plan = await definition()
   const other = await definition()
-  await updateDefinition(db, other.id, other.version, { nodeGroupIds: [groupId, exclusiveGroup] }, actor)
+  await addPlanMembers(other.id, [nodeId, exclusive.id])
   // Starts 1s before the granted instance so the instant before the grant starts is observable.
   await assignPlan(env, actor, plan.id, { durationMode: 'permanent', startsAt: now - 2000 }, actor, now)
   const end = Date.now() + 120_000

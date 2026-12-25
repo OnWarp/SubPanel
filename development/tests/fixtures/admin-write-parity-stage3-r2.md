@@ -1,6 +1,6 @@
 # 管理员写操作对照
 
-共 117 项非只读操作。网页入口来自映射 fixture。每一行须覆盖双入口、网页原契约及单条来源审计。
+共 113 项非只读操作。网页入口来自映射 fixture。每一行须覆盖双入口、网页原契约及单条来源审计。
 
 | 写操作 | 网页入口 | MCP 工具 | 对照测试 | 结果 |
 | --- | --- | --- | --- | --- |
@@ -12,9 +12,6 @@
 | 删除应用草稿 | `DELETE /api/admin/apps/:id` | `apps_delete` | [tickets-notices.test.ts](../worker/tickets-notices.test.ts) | 通过。网页 204 或 200、MCP 结果和每入口一条变更审计 |
 | 发布或撤回应用 | `POST /api/admin/apps/:id/enabled` | `apps_enabled` | [tickets-notices.test.ts](../worker/tickets-notices.test.ts) | 通过。tickets-notices：网页 200 `{app:{enabled:true}}` 与 MCP 同结果，`apps_enabled` 按 target_id 各一条来源审计（web/mcp）。 |
 | 更新应用草稿 | `PUT /api/admin/apps/:id` | `apps_update` | [tickets-notices.test.ts](../worker/tickets-notices.test.ts) | 通过。tickets-notices 草稿批次：网页 PUT 200 与 MCP 同字段，`apps_update` 来源审计 web/mcp 各一条。 |
-| 新建节点组 | `POST /api/admin/catalog/groups` | `catalog_groups_create` | [parity-batch1-stage3.test.ts](../worker/parity-batch1-stage3.test.ts) | 通过。网页 201、MCP 结果及两入口各一条审计 |
-| 删除节点组 | `DELETE /api/admin/catalog/groups/:groupId` | `catalog_groups_delete` | [parity-batch1-stage3.test.ts](../worker/parity-batch1-stage3.test.ts) | 通过。网页 204、MCP 结果及两入口各一条审计 |
-| 更新节点组 | `PUT /api/admin/catalog/groups/:groupId` | `catalog_groups_update` | [parity-batch1-stage3.test.ts](../worker/parity-batch1-stage3.test.ts) | 通过。网页 200、MCP 结果及两入口各一条审计 |
 | 新建节点 | `POST /api/admin/catalog/nodes` | `catalog_nodes_create` | 通过 | 通过。parity-batch2：网页 201、MCP 同结果、审计各 1 条（web/mcp）；凭证经 stageMaterial 暂存。 |
 | 更新节点 | `PATCH /api/admin/catalog/nodes/:nodeId` | `catalog_nodes_update` | 通过 | 通过。parity-batch2：网页 200 重命名、MCP 同结果、审计各 1 条（web/mcp）。 |
 | 创建目录拉取任务 | `POST /api/admin/catalog/refresh-jobs` | `catalog_refresh_jobs_create` | [parity-batch2-stage3.test.ts](../worker/parity-batch2-stage3.test.ts) | 通过。parity-batch2 模拟队列：无队列时网页 503 与 MCP 同 `REFRESH_QUEUE_UNAVAILABLE` 且无审计；有队列时网页 202 一条 web 审计，MCP `catalog_refresh_jobs_create` 创建同结构任务、重放同结果、来源 mcp，`catalog.refresh_job.create` 审计 web/mcp 各一条。 |
