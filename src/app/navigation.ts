@@ -12,7 +12,6 @@ export const adminDomains: AdminDomain[] = [
     section: { label: '节点管理导航', tabs: [
       { to: '/catalog/nodes', label: '节点' },
       { to: '/catalog/sources', label: '来源' },
-      { to: '/catalog/groups', label: '节点组' },
     ] },
   },
   {
@@ -68,7 +67,7 @@ export const adminDomains: AdminDomain[] = [
 
 const contentModulePaths = new Set([
   '/users', '/invites', '/users/recycle-bin',
-  '/catalog/nodes', '/catalog/sources', '/catalog/groups', '/catalog/apps',
+  '/catalog/nodes', '/catalog/sources', '/catalog/apps',
   '/plans', '/delivery/shares', '/delivery/redemptions',
   '/system/registration', '/system/mail', '/system/distribution', '/system/site', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs',
   '/notifications/policies', '/notifications/channels', '/notifications/templates', '/notifications/deliveries', '/notifications/advanced',

@@ -24,21 +24,21 @@ type HomeDashboardProps = {
   subscriptionLabel: string
   subscriptionTone: 'success' | 'danger' | 'neutral'
   subscriptionSub: string
-  groupLabel?: string
-  groupValue: string
-  groupSub: string
+  nodeLabel?: string
+  nodeValue: string
+  nodeSub: string
   validity?: string | null
   trafficLine?: string | null
   onOpenNodes: () => void
 }
 
-export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, subscriptionSub, groupLabel = '分组 / 节点', groupValue, groupSub, validity, trafficLine, onOpenNodes }: HomeDashboardProps) {
+export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, subscriptionSub, nodeLabel = '节点', nodeValue, nodeSub, validity, trafficLine, onOpenNodes }: HomeDashboardProps) {
   const statusLine = [validity, trafficLine].filter((part): part is string => Boolean(part)).join(' · ')
   return <>
     {reminder ? <p role="status">{reminder}</p> : null}
     <div className="user-stat-grid upd-stat-grid">
       <StatCard label="订阅" value={<StatusPill tone={subscriptionTone}>{subscriptionLabel}</StatusPill>} sub={subscriptionSub} />
-      <StatCard label={groupLabel} value={groupValue} sub={groupSub} onClick={onOpenNodes} />
+      <StatCard label={nodeLabel} value={nodeValue} sub={nodeSub} onClick={onOpenNodes} />
     </div>
     {statusLine ? <p className="upd-home-validity">{statusLine}</p> : null}
   </>

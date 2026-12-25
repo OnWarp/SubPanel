@@ -1,15 +1,10 @@
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
-import { resolveGroupNodes } from '../catalog/groups.js'
-import type { CatalogSnapshot, Group, Node } from '../catalog/schema.js'
-import { subscriptionRowStatus } from './expiry.js'
-import { readArtifactCatalog } from './artifacts.js'
-import { planUserEnabled, readPlanUser } from '../plans/entitlements.js'
-import { requireUnifiedSubscription } from './user-access.js'
+import type { RegionLabel } from '../catalog/node-rules.js'
+import { EntitlementResolver, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
+import { requireUnifiedSubscription, subscriptionNotFound } from './user-access.js'
 import { requireUserPageEnabled } from '../system/user-settings.js'
-import { selectedNodes } from './compiler.js'
 import { subscriptionDisplayName } from './subscription-naming.js'
-import { planMetadata } from './plans.js'
 
 export type UserNodeRef = {
   id: string
@@ -20,75 +15,35 @@ export type UserNodeDto = {
   id: string
   name: string
   protocol: string | null
-  groups: UserNodeRef[]
+  regionLabel: RegionLabel | null
   subscriptions: UserNodeRef[]
 }
 
-export type UserNodeSubscription = {
-  id: string
-  userId: string | null
-  name: string
-  groupIds: readonly string[]
-  nodeIds?: readonly string[]
-  enabled: boolean
-  startsAt: number | null
-  expiresAt: number | null
-  createdAt: string
-}
+type Entitlement = Pick<
+  Awaited<ReturnType<EntitlementResolver['resolve']>>,
+  'effectivePlans' | 'nodes' | 'nodeIdsByInstance'
+>
 
-// Groups have no enabled field in the catalog schema. A missing group is
-// skipped. enabled === false is honored only if a payload carries it.
-// Membership matches subscription compilation via resolveGroupNodes.
-function groupIsActive(group: Group): boolean {
-  const enabled = (group as { enabled?: unknown }).enabled
-  return enabled !== false
-}
-
-function protocolOf(node: Node): string | null {
-  return node.protocol ? node.protocol : null
-}
-
-function pushRef(list: UserNodeRef[], ref: UserNodeRef): void {
-  if (!list.some((item) => item.id === ref.id)) list.push(ref)
-}
-
-export function collectUserNodes(
-  subscriptions: readonly UserNodeSubscription[],
-  catalog: CatalogSnapshot,
-  userId: string,
-  now = Date.now(),
+// The node list is exactly what subscription generation would deliver:
+// member-mode plans, legacy group plans, snapshots and direct nodes all
+// resolve through EntitlementResolver, including outbound rename.
+export function projectUserNodes(
+  { effectivePlans, nodes, nodeIdsByInstance }: Entitlement,
+  username = '',
 ): UserNodeDto[] {
-  const groupsById = new Map(catalog.groups.map((group) => [group.id, group]))
-  const merged = new Map<string, UserNodeDto>()
-
-  const enabledNodes = new Map(catalog.nodes.filter((node) => node.enabled).map((node) => [node.id, node]))
-  function addNode(node: Node, subscription: UserNodeSubscription, group?: Group) {
-    const current = merged.get(node.id) ?? {
+  const plans = effectivePlans.map(plan => ({
+    id: plan.instance_id,
+    name: subscriptionDisplayName(plan.id, username),
+  }))
+  return nodes
+    .map(node => ({
       id: node.id,
       name: node.displayName,
-      protocol: protocolOf(node),
-      groups: [],
-      subscriptions: [],
-    }
-    if (group) pushRef(current.groups, { id: group.id, name: group.name })
-    pushRef(current.subscriptions, { id: subscription.id, name: subscription.name })
-    merged.set(node.id, current)
-  }
-
-  for (const subscription of subscriptions) {
-    if (subscription.userId !== userId || subscriptionRowStatus(subscription, now)) continue
-    for (const groupId of subscription.groupIds) {
-      const group = groupsById.get(groupId)
-      if (!group || !groupIsActive(group)) continue
-      for (const node of resolveGroupNodes(catalog, group.id)) addNode(node, subscription, group)
-    }
-    for (const id of subscription.nodeIds ?? []) {
-      const node = enabledNodes.get(id)
-      if (node) addNode(node, subscription)
-    }
-  }
-
-  return [...merged.values()].sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans') || left.id.localeCompare(right.id))
+      protocol: node.protocol ? node.protocol : null,
+      regionLabel: node.regionLabel ?? null,
+      subscriptions: plans.filter(plan => nodeIdsByInstance.get(plan.id)?.has(node.id)),
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans') || left.id.localeCompare(right.id))
 }
 
 // Copied from the admin users list (worker/accounts/admin-routes.ts) so every
@@ -106,7 +61,7 @@ const parsePagination = (query: Record<string, string | undefined>): { page: num
 export type UserNodeFilters = {
   query: string | null
   subscriptionId: string | null
-  groupId: string | null
+  region: string | null
 }
 
 const parseUserNodeFilters = (query: Record<string, string | undefined>): UserNodeFilters => {
@@ -114,25 +69,37 @@ const parseUserNodeFilters = (query: Record<string, string | undefined>): UserNo
   return {
     query: needle ? needle : null,
     subscriptionId: query.subscriptionId && query.subscriptionId !== 'all' ? query.subscriptionId : null,
-    groupId: query.groupId && query.groupId !== 'all' ? query.groupId : null,
+    region: query.region && query.region !== 'all' ? query.region : null,
   }
 }
 
-// Same matching the "我的节点" page applied client-side before pagination:
-// a case-insensitive name substring plus exact subscription/group membership.
 export function filterUserNodes(nodes: readonly UserNodeDto[], filters: UserNodeFilters): UserNodeDto[] {
   return nodes.filter((node) => {
     if (filters.query !== null && !node.name.toLowerCase().includes(filters.query)) return false
     if (filters.subscriptionId !== null && !node.subscriptions.some((item) => item.id === filters.subscriptionId)) return false
-    if (filters.groupId !== null && !node.groups.some((item) => item.id === filters.groupId)) return false
+    if (filters.region !== null && node.regionLabel !== filters.region) return false
     return true
   })
 }
 
-function uniqueNodeRefs(nodes: readonly UserNodeDto[], key: 'groups' | 'subscriptions'): UserNodeRef[] {
+const regionNames: Record<string, string> = {
+  jp: '日本', sg: '新加坡', us: '美国', tw: '台湾', hk: '香港', eu: '欧洲', apac: '亚太', other: '其他',
+}
+
+function regionOptions(nodes: readonly UserNodeDto[]): UserNodeRef[] {
+  const seen = new Map<string, string>()
+  for (const node of nodes) {
+    if (node.regionLabel && !seen.has(node.regionLabel)) {
+      seen.set(node.regionLabel, regionNames[node.regionLabel] ?? node.regionLabel)
+    }
+  }
+  return [...seen].map(([id, name]) => ({ id, name }))
+}
+
+function subscriptionOptions(nodes: readonly UserNodeDto[]): UserNodeRef[] {
   const refs = new Map<string, string>()
   for (const node of nodes) {
-    for (const item of node[key]) {
+    for (const item of node.subscriptions) {
       if (!refs.has(item.id)) refs.set(item.id, item.name)
     }
   }
@@ -140,59 +107,17 @@ function uniqueNodeRefs(nodes: readonly UserNodeDto[], key: 'groups' | 'subscrip
 }
 
 const hasUserNodeParams = (query: Record<string, string | undefined>): boolean =>
-  ['page', 'pageSize', 'q', 'subscriptionId', 'groupId'].some((key) => query[key] !== undefined)
+  ['page', 'pageSize', 'q', 'subscriptionId', 'region'].some((key) => query[key] !== undefined)
 
 export const userNodeRoutes = new Hono<AppEnv>()
 
 userNodeRoutes.get('/', async (c) => {
   await requireUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled')
   await requireUnifiedSubscription(c.env.DB, true)
-  const userId = c.get('principal').id
-  const now = Date.now()
-  const db = c.env.DB
-  const [catalog, user] = await Promise.all([readArtifactCatalog(c.env), readPlanUser(db, userId)])
-  // paths 仅在用户可用时非空，username 为空时订阅名退回套餐名称。
-  const username = user?.username ?? ''
-  const paths = planUserEnabled(user) ? (await db.prepare(`SELECT i.id, p.name, p.remark, g.id AS group_id
-    FROM user_plans i JOIN plan_definitions p ON p.id=i.plan_id
-    LEFT JOIN plan_node_groups pg ON pg.plan_id=p.id
-    LEFT JOIN groups g ON g.id=pg.group_id AND g.enabled=1
-    WHERE i.user_id=? AND (p.owner_user_id IS NULL OR p.owner_user_id=i.user_id)
-      AND p.enabled=1 AND p.archived_at IS NULL AND i.status='active'
-      AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
-    ORDER BY i.id, pg.group_id`).bind(userId, now, now)
-    .all<{ id: string; name: string; remark: string | null; group_id: string | null }>()).results : []
-  const nodes: UserNodeDto[] = []
-  const byId = new Map<string, UserNodeDto>()
-  const groups = new Map(catalog.groups.map(group => [group.id, group]))
-  const addNode = (node: Node, subscription: UserNodeRef, group?: Group) => {
-    let item = byId.get(node.id)
-    if (!item) {
-      item = { id: node.id, name: node.displayName, protocol: protocolOf(node), groups: [], subscriptions: [] }
-      byId.set(node.id, item)
-      nodes.push(item)
-    }
-    pushRef(item.subscriptions, subscription)
-    if (group) pushRef(item.groups, { id: group.id, name: group.name })
-  }
-  const seen = new Set<string>()
-  for (const path of paths) {
-    // 节点页的订阅引用按 套餐名称.用户名 规则显示。
-    const subscription = { id: path.id, name: subscriptionDisplayName(path.name, username) }
-    const group = path.group_id ? groups.get(path.group_id) : undefined
-    if (group) {
-      for (const node of resolveGroupNodes(catalog, group.id)) {
-        if (node.enabled) addNode(node, subscription, group)
-      }
-    }
-    if (seen.has(path.id)) continue
-    seen.add(path.id)
-    const nodeIds = planMetadata(path.remark).direct_node_ids
-    if (Array.isArray(nodeIds)) {
-      for (const node of selectedNodes(catalog, { groupIds: [], nodeIds })) addNode(node, subscription)
-    }
-  }
-  nodes.sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans') || left.id.localeCompare(right.id))
+  const user = await readPlanUser(c.env.DB, c.get('principal').id)
+  if (!planUserEnabled(user)) throw subscriptionNotFound()
+  const entitlement = await new EntitlementResolver(c.env.DB).resolve(user, null, Date.now(), undefined, true)
+  const nodes = projectUserNodes(entitlement, user.username)
   const query = c.req.query()
   if (!hasUserNodeParams(query)) return c.json({ nodes })
   const { page, pageSize } = parsePagination(query)
@@ -202,8 +127,8 @@ userNodeRoutes.get('/', async (c) => {
     total: filtered.length,
     page,
     pageSize,
-    subscriptionOptions: uniqueNodeRefs(nodes, 'subscriptions'),
-    groupOptions: uniqueNodeRefs(nodes, 'groups'),
-    hasActiveSubscription: paths.length > 0,
+    subscriptionOptions: subscriptionOptions(nodes),
+    regionOptions: regionOptions(nodes),
+    hasActiveSubscription: entitlement.effectivePlans.length > 0,
   })
 })

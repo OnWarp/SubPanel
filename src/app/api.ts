@@ -84,6 +84,19 @@ export type AdminUserDetail = {
   }>
 }
 
+export type RegionLabel = 'jp' | 'sg' | 'us' | 'tw' | 'hk' | 'eu' | 'apac' | 'other'
+
+export type RenameRule = {
+  replacements: Array<{ from: string; to: string }>
+  prefix?: string
+  stripPrefix?: string
+}
+
+export type InboundFilter = {
+  enabled: boolean
+  keywords: string[]
+}
+
 export type CatalogSource = {
   id: string
   name: string
@@ -99,6 +112,10 @@ export type CatalogSource = {
   lastErrorCode?: string
   remoteHost?: string
   egress?: { mode: 'direct' | 'node' | 'user'; nodeId?: string } | null
+  inboundFilter?: InboundFilter
+  inboundRename?: RenameRule
+  lastFilteredCount?: number
+  lastFilteredNames?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -119,6 +136,9 @@ export type CatalogNode = {
   duplicateAcrossSources?: boolean
   tags?: string[]
   region?: string
+  originalName?: string
+  regionLabel?: RegionLabel
+  regionLabelManual?: boolean
   order: number
   createdAt: string
   updatedAt: string

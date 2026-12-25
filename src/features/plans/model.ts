@@ -210,13 +210,6 @@ export function redeemDuration(code: Pick<RedeemCode, 'durationMode' | 'duration
   return formatDuration(code.durationSeconds)
 }
 
-export function groupSummary(plan: Pick<PlanDefinition, 'nodeGroups'>) {
-  const names = plan.nodeGroups.map((group) => group.name)
-  if (!names.length) return '—'
-  if (names.length <= 2) return names.join('、')
-  return `${names.slice(0, 2).join('、')} 等 ${names.length} 个`
-}
-
 export function pageCountFor(page: number, rows: number, limit: number) {
   return rows === limit ? page + 1 : page
 }

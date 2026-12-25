@@ -228,6 +228,28 @@ describe('plan node membership', () => {
     expect((await downloadNames()).sort()).toEqual(['新加坡 01', '日本东京 01'])
   })
 
+  it('member mode drives plan counts and the user node list', async () => {
+    const { byName, plan } = await fixture()
+    await admin('/api/admin/plan-nodes/backfill', {})
+    await admin(`/api/admin/plan-definitions/${plan.id}/nodes`, {
+      excludedNodeIds: [byName['新加坡 01']],
+    }, 'PUT')
+    const detail = await adminGet(`/api/admin/plan-definitions/${plan.id}`)
+    expect(detail.plan.nodeCount).toBe(1)
+    const mine = await fetchApi('/api/me/plans', withCookie(cookie))
+    expect(mine.status).toBe(200)
+    const mineBody = await mine.json() as any
+    expect(mineBody.items[0]).toMatchObject({ name: 'AI订阅', nodeCount: 1 })
+    expect(mineBody.items[0]).not.toHaveProperty('nodeGroupCount')
+    const userNodes = await fetchApi('/api/user/nodes?page=1&pageSize=20', withCookie(cookie))
+    expect(userNodes.status).toBe(200)
+    const userBody = await userNodes.json() as any
+    expect(userBody.nodes.map((node: any) => node.name)).toEqual(['日本东京 01'])
+    expect(userBody.nodes[0].regionLabel).toBe('jp')
+    expect(userBody.regionOptions).toEqual([{ id: 'jp', name: '日本' }])
+    expect(userBody).not.toHaveProperty('groupOptions')
+  })
+
   it('candidates filter by region and source with current relation', async () => {
     const { source, plan } = await fixture()
     await admin('/api/admin/plan-nodes/backfill', {})

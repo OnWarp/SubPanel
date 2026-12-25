@@ -88,12 +88,9 @@ export function MyPlanDetailPage() {
         <PlanMembers key={`members:${plan.instanceId}`} instanceId={plan.instanceId} />
         <PlanActivation key={`activation:${plan.instanceId}`} instanceId={plan.instanceId} activation={plan} onActivated={() => setRevision(value => value + 1)} />
         <TrafficLedger {...plan} />
-        {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-groups-title">
-          <h2 id="plan-groups-title">包含节点组 ({plan.nodeGroupCount})</h2>
-          {plan.nodeGroups.length === 0 ? <p className="upd-plan-empty">这个套餐没有关联节点组</p>
-            : <ul className="upd-plan-group-list">
-              {plan.nodeGroups.map(group => <li key={group.id}><span>{group.name}</span>{group.enabled ? null : <span className="upd-plan-group-off">已停用</span>}</li>)}
-            </ul>}
+        {plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <section className="upd-plan-groups" aria-labelledby="plan-nodes-title">
+          <h2 id="plan-nodes-title">包含节点 ({plan.nodeCount})</h2>
+          {plan.nodeCount === 0 ? <p className="upd-plan-empty">这个套餐暂无可用节点</p> : null}
         </section>}
         <div className="upd-plan-actions">
           {plan.status === 'active' && <Link className="button secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Link>}

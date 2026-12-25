@@ -24,6 +24,8 @@ import { Dialog } from '../../ui/Dialog'
 import { HintTip } from '../../ui/HintTip'
 import { useToast } from '../../ui/Toast'
 import { formatDate, formatLabel, matchesText, sourceStatus, sourceTypeLabel } from './catalog-utils'
+import { FilterSwitch, KeywordEditor, RenameRuleEditor, cleanRenameRule, emptyRenameRule } from './node-rules'
+import type { InboundFilter, RenameRule } from '../../app/api'
 
 type PreviewWarning = { code: string; message: string; line?: number }
 
@@ -62,6 +64,15 @@ const EGRESS_MODES: Array<{ value: SourceEgress['mode']; label: string }> = [
   { value: 'user', label: '用户访问节点' },
 ]
 const EGRESS_NODE_PROTOCOLS = ['http', 'https', 'socks5']
+
+const DEFAULT_FILTER_KEYWORDS = ['官网', '官方网站', '订阅', '有效期', '到期', '剩余流量', '流量', '套餐', '公告', '客服', '群组', '余额', '重置', '通知', '提示']
+
+type InboundDraft = { filter: InboundFilter; rename: RenameRule }
+
+const inboundDraftOf = (source: CatalogSource): InboundDraft => ({
+  filter: source.inboundFilter ?? { enabled: true, keywords: [...DEFAULT_FILTER_KEYWORDS] },
+  rename: source.inboundRename ?? emptyRenameRule(),
+})
 
 type SourceForm = {
   formatOverride: string
@@ -166,6 +177,7 @@ export function SourcesPage() {
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
   const [form, setForm] = useState<SourceForm>(emptyForm)
   const [egress, setEgress] = useState<SourceEgress | null>(null)
+  const [inbound, setInbound] = useState<InboundDraft | null>(null)
   const [previewWarnings, setPreviewWarnings] = useState<PreviewWarning[]>([])
   const [previewContent, setPreviewContent] = useState('')
   const [preview, setPreview] = useState<PreviewResult | null>(null)
@@ -240,6 +252,7 @@ export function SourcesPage() {
     editorTrigger.current = event.currentTarget
     setForm(emptyForm())
     setEgress(null)
+    setInbound(null)
     setPreview(null)
     setPreviewWarnings([])
     setPreviewContent('')
@@ -251,6 +264,7 @@ export function SourcesPage() {
     editorTrigger.current = trigger ?? createButton.current
     setForm(sourceForm(source))
     setEgress(source.egress ?? null)
+    setInbound(inboundDraftOf(source))
     setPreview(null)
     setPreviewWarnings([])
     setPreviewContent('')
@@ -376,6 +390,12 @@ export function SourcesPage() {
         if (JSON.stringify(currentEgress ?? null) !== JSON.stringify(desiredEgress)) {
           await api(`/api/admin/catalog/sources/${sourceId}/egress`, { method: 'POST', body: jsonBody({ egress: desiredEgress }) })
         }
+        if (inbound && JSON.stringify(inbound) !== JSON.stringify(inboundDraftOf(editor))) {
+          await api(`/api/admin/catalog/sources/${sourceId}/inbound`, {
+            method: 'PUT',
+            body: jsonBody({ filter: inbound.filter, rename: cleanRenameRule(inbound.rename) }),
+          })
+        }
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
@@ -466,7 +486,7 @@ export function SourcesPage() {
     },
     { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
-    { key: 'nodes', width: '12%', header: '节点', render: (source) => sourceNodeCounts.get(source.id) ?? 0 },
+    { key: 'nodes', width: '12%', header: '节点', render: (source) => <span>{sourceNodeCounts.get(source.id) ?? 0}{source.lastFilteredCount ? <span className="cell-note">已过滤 {source.lastFilteredCount}</span> : null}</span> },
     { key: 'status', width: '19%', header: '状态', render: (source) => <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge> },
     { key: 'lastSync', hideBelow: 'desktop', header: '最近同步', render: (source) => <RelativeTime value={source.lastSuccessAt} /> },
     {
@@ -509,7 +529,8 @@ export function SourcesPage() {
       </section>
 
       <Dialog appearance="content" open={editor !== null} title={editor === 'create' ? '添加来源' : '编辑来源'} size="l" busy={busy || previewBusy} onClose={closeEditor} returnFocusRef={editorTrigger}
-        dirty={editor !== null && JSON.stringify(form) !== JSON.stringify(editor === 'create' ? emptyForm() : sourceForm(editor))}
+        dirty={editor !== null && (JSON.stringify(form) !== JSON.stringify(editor === 'create' ? emptyForm() : sourceForm(editor))
+          || (editor !== 'create' && inbound !== null && JSON.stringify(inbound) !== JSON.stringify(inboundDraftOf(editor))))}
         footer={(requestClose) => <>
           <button className="button secondary" type="button" onClick={requestClose} disabled={busy || previewBusy}>取消</button>
           <button className="button primary" type="submit" form="source-editor-form" disabled={busy || previewBusy}>{busy ? '保存中' : editor === 'create' ? '保存来源' : '保存修改'}</button>
@@ -557,6 +578,35 @@ export function SourcesPage() {
               {run.details.errorCode && ` · ${run.details.errorCode}`}
               {run.details.added !== undefined && ` · 新增 ${run.details.added} / 更新 ${run.details.updated} / 失效 ${run.details.missing}`}
             </li>)}</ul>
+          </details>}
+          {editor !== 'create' && inbound && <details className="sources-advanced" open>
+            <summary>入站筛选与重命名</summary>
+            <div className="form-stack">
+              <p className="dialog-note">同步时只保留纯节点，官网、订阅、有效期等信息节点会被过滤；修改在下次同步生效</p>
+              <FilterSwitch checked={inbound.filter.enabled}
+                onChange={(enabled) => setInbound({ ...inbound, filter: { ...inbound.filter, enabled } })} />
+              {inbound.filter.enabled && <>
+                <div className="field"><span>过滤关键词</span>
+                  <KeywordEditor label="过滤关键词" keywords={inbound.filter.keywords}
+                    onChange={(keywords) => setInbound({ ...inbound, filter: { ...inbound.filter, keywords } })} />
+                </div>
+                <button className="button secondary" type="button"
+                  onClick={() => setInbound({ ...inbound, filter: { enabled: true, keywords: [...DEFAULT_FILTER_KEYWORDS] } })}>
+                  恢复默认关键词
+                </button>
+              </>}
+              {editor.lastFilteredCount !== undefined && <p className="dialog-note" role="status">
+                上次同步过滤 {editor.lastFilteredCount} 个{editor.lastFilteredNames?.length ? `：${editor.lastFilteredNames.join('、')}` : ''}
+              </p>}
+              <div className="field"><span>入站重命名</span>
+                <RenameRuleEditor label="入站重命名" rule={inbound.rename}
+                  onChange={(rename) => setInbound({ ...inbound, rename })}
+                  previewNames={nodes.filter((node) => node.sourceIds.includes(editor.id))
+                    .map((node) => node.originalName ?? node.displayName)}
+                  context={{ source: form.name || editor.name }}
+                  prefixHint="可用 {source} 代表来源名，如 {source} · " />
+              </div>
+            </div>
           </details>}
           <Switch label="启用来源" checked={form.enabled} onChange={(checked) => updateForm('enabled', checked)} />
           {preview && <section className="form-stack" aria-label="来源预览">

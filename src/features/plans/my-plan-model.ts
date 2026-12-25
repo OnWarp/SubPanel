@@ -75,7 +75,7 @@ export type PlanListItem = ActivationState & {
   startsAt: number
   expiresAt: number | null
   createdAt: string
-  nodeGroupCount: number
+  nodeCount: number
 }
 
 export type PlanListResponse = {
@@ -84,8 +84,6 @@ export type PlanListResponse = {
   summary: PlanSummary
   serverTime: string
 }
-
-export type PlanGroupRef = { id: string; name: string; enabled: boolean }
 
 export type PlanDetail = ActivationState & TrafficLedgerData & {
   instanceId: string
@@ -100,8 +98,7 @@ export type PlanDetail = ActivationState & TrafficLedgerData & {
   updatedAt: string
   remainingSeconds: number | null
   source: string
-  nodeGroupCount: number
-  nodeGroups: PlanGroupRef[]
+  nodeCount: number
 }
 
 export type PlanSubscriptionPackage = {
@@ -113,7 +110,6 @@ export type PlanSubscriptionPackage = {
   startsAt: number
   expiresAt: number | null
   permanent: boolean
-  nodeGroupCount: number
   nodeCount: number
   copyable: boolean
 }

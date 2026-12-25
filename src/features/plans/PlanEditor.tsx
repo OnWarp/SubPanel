@@ -1,34 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, jsonBody, type CatalogGroup, type CatalogResponse } from '../../app/api'
-import { Checkbox, FormSelect, Input, Textarea } from '../../ui/Controls'
+import { useState } from 'react'
+import { api, jsonBody } from '../../app/api'
+import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
-import { SearchInput } from '../../ui/SearchInput'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { DAY_SECONDS, DURATION_PRESETS, errorText, planDisplayNote, type PlanDefinition, type PlanGroup } from './model'
+import { DAY_SECONDS, DURATION_PRESETS, errorText, planDisplayNote, type PlanDefinition } from './model'
 
 type DurationMode = '7' | '30' | '90' | '365' | 'custom' | 'permanent'
-type Preview = { nodeCount: number; nodeGroups: PlanGroup[]; emptyGroupIds: string[] }
-
-export function PlanGroupChangePreview({ previousGroupIds, groupIds, groupNames }: {
-  previousGroupIds: string[]
-  groupIds: string[]
-  groupNames: Map<string, string>
-}) {
-  const added = groupIds.filter(id => !previousGroupIds.includes(id))
-  const removed = previousGroupIds.filter(id => !groupIds.includes(id))
-  if (added.length === 0 && removed.length === 0) return null
-  const rows = [
-    { label: '新增节点组', ids: added },
-    { label: '保留节点组', ids: groupIds.filter(id => previousGroupIds.includes(id)) },
-    { label: '移除节点组', ids: removed },
-  ].filter(({ ids }) => ids.length > 0)
-  return <dl aria-label="节点组变更预览">
-    {rows.map(({ label, ids }) => <div key={label}>
-      <dt>{label}</dt><dd>{ids.map(id => groupNames.get(id) ?? id).join('、')}</dd>
-    </div>)}
-  </dl>
-}
 
 function durationState(seconds: number | null): { mode: DurationMode; customDays: string } {
   if (seconds === null) return { mode: 'permanent', customDays: '30' }
@@ -60,67 +38,18 @@ export function PlanEditor({
   const [note, setNote] = useState(initialNote)
   const [mode, setMode] = useState<DurationMode>(plan ? initialDuration.mode : '30')
   const [customDays, setCustomDays] = useState(initialDuration.customDays)
-  const [groupIds, setGroupIds] = useState<string[]>(plan?.nodeGroupIds ?? [])
-  const [groupQuery, setGroupQuery] = useState('')
-  const [groups, setGroups] = useState<CatalogGroup[]>([])
-  const [preview, setPreview] = useState<Preview | null>(null)
-  const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const baseline = JSON.stringify({
     name: plan?.name ?? '', description: plan?.description ?? '', note: initialNote,
-    mode: plan ? initialDuration.mode : '30',
-    customDays: initialDuration.customDays, groupIds: plan?.nodeGroupIds ?? [],
+    mode: plan ? initialDuration.mode : '30', customDays: initialDuration.customDays,
   })
-  const dirty = baseline !== JSON.stringify({ name, description, note, mode, customDays, groupIds })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void api<CatalogResponse>('/api/admin/catalog', { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setGroups(result.groups) })
-      .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载节点组失败')) })
-    return () => controller.abort()
-  }, [])
-
-  useEffect(() => {
-    if (!groupIds.length) {
-      setPreview(null)
-      setPreviewError('')
-      return
-    }
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      void api<Preview>('/api/admin/plan-definitions/preview', {
-        method: 'POST', body: jsonBody({ nodeGroupIds: groupIds }), signal: controller.signal,
-      }).then((result) => {
-        if (controller.signal.aborted) return
-        setPreview(result)
-        setPreviewError('')
-      }).catch((cause) => {
-        if (!controller.signal.aborted) setPreviewError(errorText(cause, '无法计算节点数'))
-      })
-    }, 300)
-    return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [groupIds])
-
-  const visibleGroups = useMemo(() => {
-    const needle = groupQuery.trim().toLowerCase()
-    if (!needle) return groups
-    return groups.filter((group) => group.name.toLowerCase().includes(needle) || group.id.toLowerCase().includes(needle))
-  }, [groupQuery, groups])
-
-  const toggleGroup = (id: string) => {
-    setGroupIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
-  }
+  const dirty = baseline !== JSON.stringify({ name, description, note, mode, customDays })
 
   const save = async () => {
     const seconds = durationSeconds(mode, customDays)
     if (!name.trim()) {
       setError('请填写套餐名称')
-      return
-    }
-    if (!groupIds.length) {
-      setError('请至少选择一个节点组')
       return
     }
     if (seconds === undefined) {
@@ -129,8 +58,11 @@ export function PlanEditor({
     }
     setBusy(true)
     setError('')
+    // Nodes are managed on the plan detail page. Editing keeps any legacy
+    // bindings untouched; a new plan starts empty and gains nodes there.
     const body = {
-      name: name.trim(), description, nodeGroupIds: groupIds, durationSeconds: seconds, remark: note.trim() || null,
+      name: name.trim(), description, nodeGroupIds: plan?.nodeGroupIds ?? [],
+      durationSeconds: seconds, remark: note.trim() || null,
     }
     try {
       if (plan) {
@@ -145,12 +77,6 @@ export function PlanEditor({
       setBusy(false)
     }
   }
-
-  const previousGroupIds = plan?.nodeGroupIds ?? []
-  const groupNames = new Map((plan?.nodeGroups ?? []).map(group => [group.id, group.name]))
-  for (const group of groups) groupNames.set(group.id, group.name)
-
-  const emptyNames = preview?.nodeGroups.filter((group) => group.empty).map((group) => group.name) ?? []
 
   return (
     <Dialog
@@ -173,21 +99,9 @@ export function PlanEditor({
         <FormField label="说明" htmlFor="plan-description">
           <Textarea id="plan-description" aria-label="套餐说明" value={description} maxLength={2000} rows={3} onChange={(event) => setDescription(event.currentTarget.value)} />
         </FormField>
-        <FormField label="节点组" hintTip="同一节点出现在多个节点组时只计一次。空节点组仍可保存，分配后不会带出节点">
-          <SearchInput label="搜索节点组" placeholder="搜索节点组" value={groupQuery} onChange={setGroupQuery} />
-          <div className="choice-list" aria-label="节点组">
-            {visibleGroups.length ? visibleGroups.map((group) => (
-              <label key={group.id} className="choice-row">
-                <Checkbox type="checkbox" aria-label={`节点组 ${group.name}`} checked={groupIds.includes(group.id)} onChange={() => toggleGroup(group.id)} />
-                <span>{group.name}</span>
-              </label>
-            )) : <p className="dialog-note">暂无匹配节点组</p>}
-          </div>
-          <p role="status">已选 {groupIds.length} 个节点组{preview ? ` · 去重后 ${preview.nodeCount} 个节点` : ''}</p>
-          <PlanGroupChangePreview previousGroupIds={previousGroupIds} groupIds={groupIds} groupNames={groupNames} />
-          {emptyNames.length > 0 ? <StatusMessage tone="warning">{`空节点组：${emptyNames.join('、')}`}</StatusMessage> : null}
-          {previewError ? <StatusMessage tone="error">{previewError}</StatusMessage> : null}
-        </FormField>
+        {plan
+          ? <p className="dialog-note">包含 {plan.nodeCount} 个节点，在套餐详情的「节点」页管理</p>
+          : <p className="dialog-note">创建后在套餐详情的「节点」页选节点</p>}
         <FormField label="默认时长" hintTip="分配和生成兑换码时可沿用这里的时长，也可以单独指定">
           <FormSelect aria-label="默认时长" value={mode} onChange={(event) => setMode(event.currentTarget.value as DurationMode)}>
             <option value="7">7 天</option>
