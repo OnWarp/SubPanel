@@ -13,6 +13,7 @@ import { Button } from '../../ui/Button'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
 import { Section } from '../../ui/Section'
+import { SecondaryPanels } from '../../ui/SecondaryPanels'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -320,7 +321,11 @@ export function AdminKbPage() {
         placement: 'inline',
         actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建文章</Button>,
       }}>
-      <section className="content-section" aria-label="文章">
+      <SecondaryPanels label="知识库分区" storage={{ kind: 'query', param: 'kbTab' }} panels={[
+        {
+          value: 'articles',
+          label: '文章',
+          content: <section className="content-section" aria-label="文章">
         <FilterBar>
           <label className="filter-field">
             <span>分类</span>
@@ -355,9 +360,12 @@ export function AdminKbPage() {
             )}
           />
         ) : null}
-      </section>
-
-      <Section
+      </section>,
+        },
+        {
+          value: 'categories',
+          label: '分类',
+          content: <Section
         title="分类"
         actions={(
           <button className="button secondary" type="button" disabled={categoriesLoading} onClick={() => { loadCategories().catch(() => undefined) }}>
@@ -427,7 +435,9 @@ export function AdminKbPage() {
             </form>
           </div>
         ) : null}
-      </Section>
+      </Section>,
+        },
+      ]} />
 
       <Dialog
         open={editorOpen}

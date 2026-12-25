@@ -5,6 +5,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
+import { HintTip } from '../../ui/HintTip'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
@@ -154,14 +155,14 @@ export function ShareSettingsSection() {
 
   return (
     <form id="ops-share-settings" className="sys-share-settings" onSubmit={save} noValidate>
-      <Section title="分享开关" actions={
-        ready ? <button className="button primary" type="submit" disabled={saving}>{saving ? '保存中' : '保存设置'}</button> : undefined
-      }>
+      <Section title="分享开关" actions={<>
+        <HintTip text="关闭时所有分享链接暂停访问；仅存量时已有链接可用，普通用户不能新建；开放创建时普通用户可新建分享。管理员始终可分享" />
+        {ready ? <button className="button primary" type="submit" disabled={saving}>{saving ? '保存中' : '保存设置'}</button> : null}
+      </>}>
         {loading ? <LoadingState label="正在加载分享设置" /> : null}
         {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
         {ready ? (
           <div className="sys-form">
-            <p className="sys-hint">关闭时所有分享链接暂停访问；仅存量时已有链接可用，普通用户不能新建；开放创建时普通用户可新建分享。管理员始终可分享</p>
             <FormField label="分享功能">
               <SegmentedControl label="分享功能" value={shareMode} disabled={saving}
                 options={[
@@ -196,10 +197,9 @@ export function ShareSettingsSection() {
                   <option value="password">访问密码</option>
                 </FormSelect>
               </FormField>
-              <FormField label="公网基址" htmlFor="sys-share-public-base" error={errors.publicBaseUrl}>
+              <FormField label="公网基址" htmlFor="sys-share-public-base" error={errors.publicBaseUrl} hintTip="留空时使用当前访问地址">
                 <Input id="sys-share-public-base" type="url" placeholder="https://share.example.com" value={form.publicBaseUrl} disabled={saving} onChange={(event) => setForm({ ...form, publicBaseUrl: event.currentTarget.value })} />
               </FormField>
-              <p className="sys-hint">公网基址留空时使用当前访问地址</p>
             </div>
           </Section>
           <Section title="分享限额">

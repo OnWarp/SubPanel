@@ -5,13 +5,12 @@ import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
-import { SectionTabs } from '../ui/SectionTabs'
 import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { MobileBarContext, useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
 import { Dialog } from '../ui/Dialog'
-import { adminDomainForPath, adminDomains, contentOwnsModuleTabs, userSidebar, navigationActive } from './navigation'
+import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { useUserEffectiveSettings, userPageEnabled } from './user-effective-settings'
@@ -274,11 +273,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ThemeMenu />
           </>}
           account={isAdmin && pageSearch ? <div className="admin-toolbar-account">{pageSearch}</div> : undefined}
-          tabs={adminDomain?.section && !contentOwnsModuleTabs(location.pathname)
-            && !matchPath('/users/:id', location.pathname)
-            && !matchPath('/plans/:id', location.pathname)
-            && !matchPath('/delivery/tickets/:id', location.pathname)
-            ? <SectionTabs {...adminDomain.section} /> : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>

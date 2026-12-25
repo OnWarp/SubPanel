@@ -1,12 +1,11 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, inlineHeaders, children }: {
+export function PageFrame({ path, leadingTools, tools, account, mainRef, inlineHeaders, children }: {
   path: string
   leadingTools?: ReactNode
   tools?: ReactNode
   account?: ReactNode
-  tabs?: ReactNode
   inlineHeaders?: boolean
   mainRef?: Ref<HTMLElement>
   children: ReactNode
@@ -26,7 +25,6 @@ export function PageFrame({ path, leadingTools, tools, account, tabs, mainRef, i
           {account}
         </header>
         <main key={path} ref={mainRef} tabIndex={mainRef ? -1 : undefined} className="workspace-content content-scope">
-          {tabs}
           {children}
         </main>
       </div>

@@ -9,6 +9,7 @@ import { SearchInput } from '../../../ui/SearchInput'
 import { EmptyState } from '../../../ui/EmptyState'
 import { ErrorState } from '../../../ui/ErrorState'
 import { FormField, FormGroup } from '../../../ui/FormField'
+import { HintTip } from '../../../ui/HintTip'
 import { InlineMessage } from '../../../ui/InlineMessage'
 import { Skeleton } from '../../../ui/LoadingState'
 import { RowActions } from '../../../ui/RowActions'
@@ -48,7 +49,9 @@ import {
   withKind,
 } from './utils'
 
-export function DomainSettingsSection({ showPlatforms = true, hideTitle = false }: { showPlatforms?: boolean; hideTitle?: boolean }) {
+/** `part` selects which independent card renders: site links (domains)
+ * and subscription platform display are separate cards, never mixed. */
+export function DomainSettingsSection({ showPlatforms = true, hideTitle = false, part = 'all' }: { showPlatforms?: boolean; hideTitle?: boolean; part?: 'domains' | 'platforms' | 'all' }) {
   const { search, pathname } = useLocation()
   const kind: DomainKind = new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel'
   const [domainQuery, setDomainQuery] = useState('')
@@ -335,8 +338,14 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
     }
   }
 
-  return (
-    <Section title={hideTitle ? undefined : '域名管理'}>
+  return (<>
+    {part !== 'platforms' ? (
+    <Section title={hideTitle ? undefined : '域名管理'} actions={
+      <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
+        { to: domainTabTo('panel', search, pathname), label: '面板域名' },
+        { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
+      ]} />
+    }>
       {feedback ? <InlineMessage tone={feedback.tone}>{feedback.text}</InlineMessage> : null}
       {domains ? (
         <FormGroup id="sys-domain-restriction-title" title="访问限制">
@@ -349,46 +358,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
           {restrictionFeedback && <InlineMessage tone={restrictionFeedback.tone}>{restrictionFeedback.text}</InlineMessage>}
         </FormGroup>
       ) : null}
-      {showPlatforms && domains ? (
-        <FormGroup id="sys-platform-title" title="订阅平台展示" hintTip="关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式">
-          {platforms ? (
-            <>
-              <ul className="dom-platform-list">
-                {platforms.map((entry, index) => (
-                  <li className="dom-platform-row" key={entry.platform}>
-                    <span className="dom-platform-name">
-                      <strong>{entry.displayName}</strong>
-                      <span>{entry.platform}</span>
-                      <span className="dom-platform-renderer">{rendererLabel(entry.renderer)}</span>
-                    </span>
-                    <span className="dom-platform-actions">
-                      <button className="icon-button" type="button" aria-label={`上移 ${entry.displayName}`} disabled={platformSaving || index === 0} onClick={() => movePlatformRow(index, -1)}><ArrowUp aria-hidden="true" size={16} /></button>
-                      <button className="icon-button" type="button" aria-label={`下移 ${entry.displayName}`} disabled={platformSaving || index === platforms.length - 1} onClick={() => movePlatformRow(index, 1)}><ArrowDown aria-hidden="true" size={16} /></button>
-                      <Switch checked={entry.enabled} disabled={platformSaving} ariaLabel={`${entry.displayName} 展示`} onChange={(enabled) => togglePlatform(entry.platform, enabled)} />
-                      <RowActions label={`${entry.displayName} 更多操作`} actions={[
-                        { label: '编辑', disabled: platformSaving, onClick: () => setPlatformEditor({ mode: 'edit', platform: entry.platform }) },
-                        { label: '删除', danger: true, disabled: platformSaving, onClick: () => { setPlatformDeleteError(''); setPendingPlatformDelete(entry) } },
-                      ]} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <div className="dom-platform-add">
-                <button className="button secondary" type="button" disabled={platformSaving} onClick={() => setPlatformEditor({ mode: 'add' })}>
-                  <Plus aria-hidden="true" size={16} />添加平台
-                </button>
-              </div>
-            </>
-          ) : loadError ? (
-            <StatusMessage tone="error">{loadError}</StatusMessage>
-          ) : null}
-        </FormGroup>
-      ) : null}
 
-      <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
-        { to: domainTabTo('panel', search, pathname), label: '面板域名' },
-        { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
-      ]} />
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
         <FilterBar actions={<Button variant="primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</Button>}>
           <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
@@ -463,6 +433,43 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
         ) : null}
         {domains ? <OperationsFooter total={rows.length} unit="个域名" /> : null}
       </section>
+    </Section>
+    ) : null}
+      {part !== 'domains' && showPlatforms ? (
+        <Section title={hideTitle ? undefined : '订阅平台展示'} actions={<HintTip text="关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式" />}>
+          {platforms ? (
+            <>
+              <ul className="dom-platform-list">
+                {platforms.map((entry, index) => (
+                  <li className="dom-platform-row" key={entry.platform}>
+                    <span className="dom-platform-name">
+                      <strong>{entry.displayName}</strong>
+                      <span>{entry.platform}</span>
+                      <span className="dom-platform-renderer">{rendererLabel(entry.renderer)}</span>
+                    </span>
+                    <span className="dom-platform-actions">
+                      <button className="icon-button" type="button" aria-label={`上移 ${entry.displayName}`} disabled={platformSaving || index === 0} onClick={() => movePlatformRow(index, -1)}><ArrowUp aria-hidden="true" size={16} /></button>
+                      <button className="icon-button" type="button" aria-label={`下移 ${entry.displayName}`} disabled={platformSaving || index === platforms.length - 1} onClick={() => movePlatformRow(index, 1)}><ArrowDown aria-hidden="true" size={16} /></button>
+                      <Switch checked={entry.enabled} disabled={platformSaving} ariaLabel={`${entry.displayName} 展示`} onChange={(enabled) => togglePlatform(entry.platform, enabled)} />
+                      <RowActions label={`${entry.displayName} 更多操作`} actions={[
+                        { label: '编辑', disabled: platformSaving, onClick: () => setPlatformEditor({ mode: 'edit', platform: entry.platform }) },
+                        { label: '删除', danger: true, disabled: platformSaving, onClick: () => { setPlatformDeleteError(''); setPendingPlatformDelete(entry) } },
+                      ]} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="dom-platform-add">
+                <button className="button secondary" type="button" disabled={platformSaving} onClick={() => setPlatformEditor({ mode: 'add' })}>
+                  <Plus aria-hidden="true" size={16} />添加平台
+                </button>
+              </div>
+            </>
+          ) : loadError ? (
+            <StatusMessage tone="error">{loadError}</StatusMessage>
+          ) : <Skeleton />}
+        </Section>
+      ) : null}
 
       <AddDomainDialog open={addOpen} kind={kind} onClose={() => setAddOpen(false)} onAdd={addDomain} />
       <PlatformDialog
@@ -522,6 +529,5 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
       >
         {deleteError ? <StatusMessage tone="error">{deleteError}</StatusMessage> : null}
       </ConfirmDialog>
-    </Section>
-  )
+  </>)
 }

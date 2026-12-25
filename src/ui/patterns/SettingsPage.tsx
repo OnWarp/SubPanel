@@ -7,9 +7,9 @@ import { SettingsSection as BaseSettingsSection } from '../SettingsActionBar'
 // PageHeader, mirroring how DetailPage passes `back`. Pages that had a
 // hand-built PageHeader with a leading slot keep it when they adopt this
 // template — the first such page is /me/:section.
-export function SettingsPage({ title, leading, children, width = 'form', className }: { title: string; leading?: ReactNode; children: ReactNode; width?: 'form' | 'list'; className?: string }) {
+export function SettingsPage({ title, leading, navigation, children, width = 'form', className }: { title: string; leading?: ReactNode; navigation?: ReactNode; children: ReactNode; width?: 'form' | 'list'; className?: string }) {
   return <PageContainer width={width} className={className}>
-    <PageHeader title={title} leading={leading} />
+    <PageHeader title={title} leading={leading} navigation={navigation} />
     {children}
   </PageContainer>
 }

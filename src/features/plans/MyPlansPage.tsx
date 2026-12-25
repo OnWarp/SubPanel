@@ -63,8 +63,8 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
   </Link>
 }
 
-function PlansFrame({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return <ListPage title="我的套餐"
+function PlansFrame({ children, actions, navigation }: { children: ReactNode; actions?: ReactNode; navigation?: ReactNode }) {
+  return <ListPage title="我的套餐" navigation={navigation}
     header={{
       placement: 'inline',
       leading: <Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>,
@@ -121,13 +121,13 @@ export function MyPlansPage() {
     ? <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
     : null
 
-  return <PlansFrame actions={redeemAction}>
-    <div ref={listRef} />
-    {stats ? <PlanStatsRow summary={stats} /> : null}
+  return <PlansFrame actions={redeemAction} navigation={
     <nav className="upd-plan-filters" aria-label="套餐筛选">
       {tabs.map(item => <button key={item.value} type="button" aria-pressed={status === item.value}
         className={status === item.value ? 'active' : undefined} onClick={() => changeStatus(item.value)}>{item.label}</button>)}
-    </nav>
+    </nav>}>
+    <div ref={listRef} />
+    {stats ? <PlanStatsRow summary={stats} /> : null}
     {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
       : state.kind === 'loading' ? <PlansSkeleton />
         : items.length === 0 ? (status !== 'all'

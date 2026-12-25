@@ -14,8 +14,7 @@ export function ListPage({ title, navigation, actions, header, className, childr
   children: ReactNode
 }) {
   return <PageContainer width="list" className={className}>
-    <PageHeader title={title} {...header} />
-    {navigation}
+    <PageHeader title={title} navigation={navigation} {...header} />
     <section className="content-stack" aria-label={title}>
       {actions && <div className="content-page-actions">{actions}</div>}
       {children}

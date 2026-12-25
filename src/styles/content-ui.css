@@ -53,6 +53,35 @@
 .content-page .page-header-leading { flex-basis: 100%; }
 .content-page .topbar-page-title { flex-wrap: wrap; }
 
+/* Title and capsule page switching share the top row: title left,
+   segmented tabs right. The tab track scrolls inside its slot instead
+   of squeezing the title; on narrow screens it drops below the title
+   at full width and keeps scrolling horizontally. */
+.content-page .page-header > .topbar-page-title { flex: 0 1 auto; min-width: 0; }
+.content-page .page-header-navigation {
+  display: flex;
+  flex: 1 1 320px;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.content-page .page-header-navigation > * { min-width: 0; max-width: 100%; }
+.content-page .page-header-navigation .section-tabs { margin-bottom: 0; }
+.content-page .page-header > .page-header-actions { flex: none; }
+@media (width < 768px) {
+  .content-page .page-header-navigation {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* Secondary panels inside a page (distribution / mail / agent /
+   user-settings / notification-advanced): one panel visible at a
+   time, the rest stay mounted so drafts survive tab switches. */
+.content-page .secondary-panel[hidden] { display: none; }
+.page-secondary-tabs { display: flex; align-items: center; gap: var(--space-2); }
+.page-secondary-tabs .section-tabs { margin-bottom: 0; }
+
 .content-page .page-header h1 {
   color: var(--content-text-primary);
   font-size: var(--font-page-title);
@@ -197,7 +226,7 @@
 
 @container (width < 640px) {
   .content-page .page-header-actions { flex-basis: 100%; }
-  .admin-layout .content-page[data-width='list'] .page-header:has(> .page-header-actions) {
+  .admin-layout .content-page[data-width='list'] .page-header:has(> .page-header-actions):not(:has(> .page-header-navigation)) {
     flex-wrap: nowrap;
     align-items: center;
   }

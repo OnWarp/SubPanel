@@ -3,17 +3,18 @@ import { DetailList } from '../DetailList'
 import { PageContainer } from '../PageContainer'
 import { PageHeader } from '../PageHeader'
 
-export function DetailPage({ title, back, status, actions, children, className }: {
+export function DetailPage({ title, back, status, actions, navigation, children, className }: {
   title: string
   back: ReactNode
   status?: ReactNode
   actions?: ReactNode
+  navigation?: ReactNode
   children: ReactNode
   className?: string
 }) {
   return <PageContainer width="detail">
     <div className={['page-stack', 'detail-page', className].filter(Boolean).join(' ')}>
-      <PageHeader title={title} leading={back} status={status} actions={actions} placement="inline" />
+      <PageHeader title={title} leading={back} status={status} actions={actions} navigation={navigation} placement="inline" />
       {children}
     </div>
   </PageContainer>

@@ -7,6 +7,7 @@ import { FormField } from '../../ui/FormField'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { Select } from '../../ui/Select'
 import { SettingsActionBar, SettingsConfirmation, SettingsSection } from '../../ui/SettingsActionBar'
+import { SecondaryPanels } from '../../ui/SecondaryPanels'
 import { Switch } from '../../ui/Switch'
 import {
   dependencyBlock,
@@ -277,9 +278,7 @@ export function UserSettingsSection() {
 
 
   if (!snapshot) {
-    return <SettingsSection error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}>
-      <p className="user-settings-meta">五分区设置从统一读层加载</p>
-    </SettingsSection>
+    return <SettingsSection error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}><></></SettingsSection>
   }
 
   const conflictItems: ConflictItem[] = conflict ? userSettingDefinitions.flatMap(definition => {
@@ -299,9 +298,6 @@ export function UserSettingsSection() {
     <p className="user-settings-meta">当前版本 {snapshot.revision}</p>
     {status ? <p role="status">{pending ? '正在保存用户端设置' : status}</p> : null}
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-    <nav className="user-settings-anchors" aria-label="用户端设置分区">
-      {userSettingsSections.map(section => <a key={section.id} href={`#${section.anchor}`}>{section.label}</a>)}
-    </nav>
     {conflict ? <section className="user-settings-conflict" aria-label="版本冲突">
       <h2>版本冲突</h2>
       <p>其他人已保存版本 {conflict.revision}。刷新后可以重新应用你这次的修改</p>
@@ -316,7 +312,11 @@ export function UserSettingsSection() {
         <Button type="button" onClick={() => adopt(conflict, '已载入最新版本')}>载入最新</Button>
       </SettingsActionBar>
     </section> : null}
-    {userSettingsSections.map(section => <div key={section.id} id={section.anchor} className="user-settings-partition">
+    <SecondaryPanels label="用户端设置分区" storage={{ kind: 'hash' }} panels={[
+      ...userSettingsSections.map(section => ({
+        value: section.anchor,
+        label: section.label,
+        content: <div id={section.anchor} className="user-settings-partition">
       <SettingsSection>
         {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
         {groups.map(group => {
@@ -335,10 +335,14 @@ export function UserSettingsSection() {
         })}
         {section.id === 'home' ? <HomeShortcutsEditor onGuardChange={homeGuard} /> : null}
       </SettingsSection>
-    </div>)}
-    <section className="user-settings-snapshots" aria-label="版本快照">
+    </div>,
+      })),
+      {
+        value: 'user-settings-snapshots',
+        label: '版本快照',
+        content: <section className="user-settings-snapshots" aria-label="版本快照">
       <h2>版本快照</h2>
-      <p className="user-settings-meta">验证期内每次保存都会保留配置快照。回滚按版本恢复为一个新版本，不会覆盖上线后的管理员修改</p>
+      <p className="user-settings-meta">每次保存保留快照，回滚恢复为一个新版本</p>
       {snapshots === undefined ? <p className="user-settings-meta">正在加载快照…</p> : null}
       {snapshots && snapshots.length === 0 ? <p className="user-settings-meta">暂无快照</p> : null}
       {snapshots && snapshots.length > 0 ? <ul className="user-settings-snapshot-list">
@@ -349,7 +353,9 @@ export function UserSettingsSection() {
           </li>
         ))}
       </ul> : null}
-    </section>
+    </section>,
+      },
+    ]} />
     {dirty.length > 0 ? <SettingsActionBar sticky>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>

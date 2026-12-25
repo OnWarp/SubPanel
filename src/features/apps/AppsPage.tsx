@@ -84,7 +84,8 @@ export function AppsPage() {
 
   return (
     <div className="page-stack appu-page">
-      <PageHero title="客户端下载" />
+      <PageHero title="客户端下载" actions={platform && response?.downloadsEnabled
+        ? <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} /> : undefined} />
       {loading ? <LoadingState label="正在加载 APP" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !error && response && !response.downloadsEnabled ? (
@@ -92,9 +93,6 @@ export function AppsPage() {
       ) : null}
       {!loading && !error && response?.downloadsEnabled ? (
         <>
-          {platform && <div className="appu-filters">
-            <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} />
-          </div>}
           {entries.length ? (
             <div className="appu-grid">
               {entries.map(({ app, entry }) => (

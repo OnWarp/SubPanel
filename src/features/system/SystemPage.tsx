@@ -18,6 +18,7 @@ import { LoadingState } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { Section } from '../../ui/Section'
+import { SecondaryPanels } from '../../ui/SecondaryPanels'
 import { SettingsTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -87,7 +88,7 @@ function RegistrationSection() {
     }
   }
 
-  return (
+  return (<>
     <Section title="账户与注册">
       {loading ? <LoadingState label="正在加载注册设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
@@ -99,11 +100,13 @@ function RegistrationSection() {
               {REGISTRATION_MODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </FormSelect>
           </FormField>
-          <EmailDomains />
         </div>
       ) : null}
     </Section>
-  )
+    <Section title="邮箱域名白名单" actions={<HintTip text="名单内的邮箱域名才可以注册与绑定，白名单为空时不限制域名" />}>
+      <EmailDomains />
+    </Section>
+  </>)
 }
 
 function EmailDomains() {
@@ -172,7 +175,7 @@ function EmailDomains() {
   }
 
   return (
-    <FormGroup id="sys-email-domains-title" title="邮箱域名白名单" hintTip="名单内的邮箱域名才可以注册与绑定，白名单为空时不限制域名">
+    <div className="sys-body">
       {loading ? <LoadingState label="正在加载白名单" /> : null}
       {!loading && notReady ? (
         <div className="sys-not-ready">
@@ -217,11 +220,11 @@ function EmailDomains() {
           ) : null}
         </>
       ) : null}
-    </FormGroup>
+    </div>
   )
 }
 
-function MailSection() {
+function MailSection({ hideTitle = false }: { hideTitle?: boolean }) {
   const [settings, setSettings] = useState(() => peekApi<{ settings: SystemMailSettings }>('/api/admin/system/mail')?.settings ?? null)
   const [form, setForm] = useState<MailSettingsForm | null>(() => {
     const initial = peekApi<{ settings: SystemMailSettings }>('/api/admin/system/mail')
@@ -310,7 +313,7 @@ function MailSection() {
   }
 
   return (
-    <Section title="邮件">
+    <Section title={hideTitle ? undefined : '邮件服务'}>
       {loading ? <LoadingState label="正在加载邮件设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && form && settings ? (
@@ -513,15 +516,32 @@ export function SystemPage() {
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   const title = settingsNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
   return (
-    <SettingsPage title={title} width="list" className="system-settings-page">
-      {settingsNav ? <SettingsTabs {...settingsNav} /> : null}
+    <SettingsPage title={title} width="list" className="system-settings-page"
+      navigation={settingsNav ? <SettingsTabs {...settingsNav} /> : undefined}>
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
         {active === 'site' ? <SiteSettingsSection /> : null}
-        {active === 'mail' ? <><MailSection /><AdminMailSection /></> : null}
-        {active === 'distribution' ? <><DomainSettingsSection /><ShareSettingsSection /></> : null}
+        {active === 'mail' ? (
+          <SecondaryPanels label="邮件设置分区" storage={{ kind: 'query', param: 'mailTab' }} panels={[
+            { value: 'service', label: '邮件服务', content: <MailSection hideTitle /> },
+            { value: 'templates', label: '模板与群发', content: <AdminMailSection part="main" /> },
+            { value: 'reminder', label: '到期提醒', content: <AdminMailSection part="reminder" /> },
+          ]} />
+        ) : null}
+        {active === 'distribution' ? (
+          <SecondaryPanels label="订阅分发分区" storage={{ kind: 'query', param: 'distributionTab' }} panels={[
+            { value: 'domains', label: '域名管理', content: <DomainSettingsSection part="domains" hideTitle /> },
+            { value: 'platforms', label: '订阅平台展示', content: <DomainSettingsSection part="platforms" hideTitle /> },
+            { value: 'share', label: '分享设置', content: <ShareSettingsSection /> },
+          ]} />
+        ) : null}
         {active === 'user-settings' ? <UserSettingsSection /> : null}
-        {active === 'agent' ? <><AgentAccessSection /><PasswordEntrySection /></> : null}
+        {active === 'agent' ? (
+          <SecondaryPanels label="MCP 分区" storage={{ kind: 'query', param: 'agentTab' }} panels={[
+            { value: 'connections', label: '连接与授权', content: <AgentAccessSection /> },
+            { value: 'password', label: '一次性密码', content: <PasswordEntrySection /> },
+          ]} />
+        ) : null}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </SettingsPage>
