@@ -1,3 +1,6 @@
+import {
+  authorizePlanNodesBackfill, PLAN_NODES_BACKFILL_OPS_PATH, planNodesBackfillOps,
+} from './operations/plan-nodes-backfill-ops.js'
 import { createMcpRoutes, mcpManagementRoutes } from './mcp/routes.js'
 import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
@@ -48,7 +51,8 @@ app.use('/api/*', (c, next) => {
   }
   return noStore(c, next)
 })
-app.use('/api/*', originGuard)
+app.use('/api/*', (c, next) => c.req.path === PLAN_NODES_BACKFILL_OPS_PATH && c.req.method === 'POST'
+  ? authorizePlanNodesBackfill(c, next) : originGuard(c, next))
 app.use('/s/*', subscriptionPrivacy)
 app.use('/sub/*', subscriptionPrivacy)
 
@@ -66,6 +70,7 @@ app.get('/api/readiness', async c => {
 app.use('*', hostGate)
 app.route('/', createMcpRoutes())
 app.use('*', maintenanceGate)
+app.post(PLAN_NODES_BACKFILL_OPS_PATH, planNodesBackfillOps)
 
 // Telegram binding webhook (P3). Public and exempt from the Origin guard
 // (Telegram sends no Origin header); it authenticates via the secret token
