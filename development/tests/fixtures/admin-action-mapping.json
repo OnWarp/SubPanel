@@ -1132,6 +1132,46 @@
       "endpoint": "POST /api/admin/catalog/sources/:sourceId/egress",
       "module": "节点与节点组",
       "action": "catalog_sources_egress_update"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id/nodes",
+      "module": "套餐与订阅",
+      "action": "plan_nodes_list"
+    },
+    {
+      "endpoint": "PUT /api/admin/plan-definitions/:id/nodes",
+      "module": "套餐与订阅",
+      "action": "plan_nodes_update"
+    },
+    {
+      "endpoint": "GET /api/admin/plan-definitions/:id/node-candidates",
+      "module": "套餐与订阅",
+      "action": "plan_nodes_candidates"
+    },
+    {
+      "endpoint": "PUT /api/admin/plan-definitions/:id/source-rules",
+      "module": "套餐与订阅",
+      "action": "plan_source_rules_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/plan-definitions/:id/outbound-rename",
+      "module": "套餐与订阅",
+      "action": "plan_outbound_rename_update"
+    },
+    {
+      "endpoint": "POST /api/admin/plan-nodes/backfill",
+      "module": "套餐与订阅",
+      "action": "plan_nodes_backfill"
+    },
+    {
+      "endpoint": "PUT /api/admin/catalog/sources/:sourceId/inbound",
+      "module": "节点与节点组",
+      "action": "catalog_sources_inbound_update"
+    },
+    {
+      "endpoint": "PUT /api/admin/catalog/nodes/:nodeId/region",
+      "module": "节点与节点组",
+      "action": "catalog_nodes_region_update"
     }
   ],
   "otherAdminEndpoints": [],

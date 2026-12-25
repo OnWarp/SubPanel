@@ -13,9 +13,14 @@ const regions: [CatalogRegion, RegExp][] = [
   ['apac', /🇰🇷|🇦🇺|🇳🇿|🇮🇳|🇮🇩|🇲🇾|🇹🇭|🇻🇳|🇵🇭|🇲🇴|🇵🇰|🇰🇭|🇧🇩|🇱🇰|🇲🇲|🇳🇵|🇱🇦|🇧🇳|🇲🇳|🇧🇹|🇲🇻|韩国|韓國|首尔|首爾|澳洲|澳大利亚|澳大利亞|悉尼|新西兰|紐西蘭|印度|印尼|印度尼西亚|马来西亚|馬來西亞|泰国|泰國|越南|菲律宾|菲律賓|澳门|澳門|巴基斯坦|柬埔寨|孟加拉|斯里兰卡|斯里蘭卡|缅甸|緬甸|尼泊尔|尼泊爾|老挝|老撾|文莱|文萊|蒙古|不丹|马尔代夫|馬爾代夫|\b(?:APAC|KR|AU|NZ|IN|ID|MY|TH|VN|PH|MO|PK|KH|BD|LK|MM|NP|LA|BN|MN|BT|MV|Korea|Seoul|Australia|Sydney|New Zealand|India|Indonesia|Malaysia|Thailand|Vietnam|Philippines|Macau|Pakistan|Cambodia|Bangladesh|Sri Lanka|Myanmar|Burma|Nepal|Laos|Brunei|Mongolia|Bhutan|Maldives)\b/iu],
 ]
 
+export function isInformationName(name: string): boolean {
+  const text = name.normalize('NFKC').replaceAll('_', ' ').trim()
+  return informationName.test(text) || /^(?:官网|流量|到期|套餐|订阅|有效期|余额|重置)$/u.test(text)
+}
+
 export function classifyCatalogName(name: string): CatalogRegion | undefined {
   // Treat underscores as separators, and ignore embedded country-code substrings.
   const text = name.normalize('NFKC').replaceAll('_', ' ').trim()
-  if (informationName.test(text) || /^(?:官网|流量|到期|套餐|订阅|有效期|余额|重置)$/u.test(text)) return undefined
+  if (isInformationName(text)) return undefined
   return regions.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other'
 }

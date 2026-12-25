@@ -327,7 +327,7 @@ export async function createDefinition(db: D1Database, input: DefinitionInput, a
   const row: PlanDefinitionRow = {
     id: crypto.randomUUID(), name: input.name, description: input.description, remark: encodeRemark(input.remark),
     duration_seconds: input.durationSeconds, enabled: input.enabled ? 1 : 0, archived_at: null,
-    owner_user_id: null, source_type: null, source_id: null, version: 1, created_at: now, updated_at: now,
+    owner_user_id: null, source_type: null, source_id: null, version: 1, outbound_rename: null, created_at: now, updated_at: now,
   }
   await commit(db, [planDefinitions.prepareCreate(db, row), insertGroups(db, row.id, input.nodeGroupIds),
     ...(transaction?.statements?.(row.id) ?? []),

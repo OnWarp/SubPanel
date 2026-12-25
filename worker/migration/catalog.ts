@@ -43,6 +43,10 @@ export interface SourceRow {
   last_success_at: string | null
   last_error_code: string | null
   egress: string | null
+  inbound_filter: string | null
+  inbound_rename: string | null
+  last_filtered_count: number | null
+  last_filtered_names: string | null
   created_at: string
   updated_at: string
 }
@@ -63,6 +67,9 @@ export interface NodeRow {
   enabled: 0 | 1
   retained: 0 | 1
   sort_order: number
+  region_label: string | null
+  region_label_manual: 0 | 1
+  original_name: string | null
   created_at: string
   updated_at: string
 }
@@ -129,6 +136,10 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
     last_success_at: source.lastSuccessAt ?? null,
     last_error_code: source.lastErrorCode ?? null,
     egress: source.egress ? JSON.stringify(source.egress) : null,
+    inbound_filter: source.inboundFilter ? JSON.stringify(source.inboundFilter) : null,
+    inbound_rename: source.inboundRename ? JSON.stringify(source.inboundRename) : null,
+    last_filtered_count: source.lastFilteredCount ?? null,
+    last_filtered_names: source.lastFilteredNames ? JSON.stringify(source.lastFilteredNames) : null,
     created_at: source.createdAt,
     updated_at: source.updatedAt,
   }))
@@ -179,6 +190,9 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
       enabled: node.enabled ? 1 : 0,
       retained: node.retained ? 1 : 0,
       sort_order: node.order,
+      region_label: node.regionLabel ?? null,
+      region_label_manual: node.regionLabelManual ? 1 : 0,
+      original_name: node.originalName ?? null,
       created_at: node.createdAt,
       updated_at: node.updatedAt,
     })

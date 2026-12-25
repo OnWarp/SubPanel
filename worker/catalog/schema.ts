@@ -1,4 +1,5 @@
 import { catalogRegions } from './regions.js'
+import { inboundFilterSchema, renameRuleSchema } from './node-rules.js'
 import { z } from 'zod'
 import { encryptedValueSchema, type EncryptedValue } from '../platform/crypto.js'
 
@@ -125,6 +126,10 @@ const sourceBaseSchema = z.object({
   keepOnFailure: z.boolean().default(true),
   refreshIntervalMinutes: z.number().int().positive().optional(),
   egress: sourceEgressSchema.optional(),
+  inboundFilter: inboundFilterSchema.optional(),
+  inboundRename: renameRuleSchema.optional(),
+  lastFilteredCount: z.number().int().nonnegative().optional(),
+  lastFilteredNames: z.array(z.string().max(256)).max(64).optional(),
   detectedFormat: importFormatSchema.optional(),
   sync: syncMetadataSchema.optional(),
   warnings: z.array(sourceWarningSchema),
@@ -177,6 +182,9 @@ export const nodeSchema = z.object({
   displayNameOverride: z.string().optional(),
   tags: tagsSchema.optional(),
   region: z.string().max(64).optional(),
+  originalName: z.string().max(256).optional(),
+  regionLabel: z.enum(catalogRegions).optional(),
+  regionLabelManual: z.boolean().optional(),
   lastSeenAt: z.iso.datetime().optional(),
   missingSince: z.iso.datetime().optional(),
   sourceIds: uniqueStringArray(sourceIdSchema),

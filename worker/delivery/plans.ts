@@ -103,7 +103,7 @@ export async function savePlan(db: D1Database, input: PlanInput, id?: string): P
     previous ? requireInBatch(db, 'EXISTS (SELECT 1 FROM plan_definitions WHERE id=? AND version=?)', planId, previous.version)
       : planDefinitions.prepareCreate(db, { id: planId, name: plan.name, description: plan.description, remark,
         duration_seconds: fields[3], enabled: plan.enabled ? 1 : 0, owner_user_id: null, archived_at: null,
-        source_type: 'legacy_plan', source_id: planId, version: 1, created_at: now, updated_at: now }),
+        source_type: 'legacy_plan', source_id: planId, version: 1, outbound_rename: null, created_at: now, updated_at: now }),
     ...(previous ? [db.prepare(`UPDATE plan_definitions SET name=?,description=?,remark=?,duration_seconds=?,
       enabled=?,updated_at=?,version=version+1 WHERE id=?`).bind(...fields, planId),
     db.prepare('DELETE FROM plan_node_groups WHERE plan_id=?').bind(planId)] : []),

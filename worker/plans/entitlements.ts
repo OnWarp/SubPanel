@@ -2,6 +2,7 @@ import { activationAllowed, activationView, type ActivationFields } from './acti
 import { emptyCatalogSnapshot } from '../catalog/schema.js'
 import { readCatalogFromD1, readGroupMembership } from '../catalog/d1-repository.js'
 import { resolveGroupCandidates } from '../catalog/groups.js'
+import { applyRenameRule, parseRenameRule } from '../catalog/node-rules.js'
 import { selectedNodes } from '../delivery/compiler.js'
 import { subscriptionWindowStatus } from '../delivery/expiry.js'
 import type { UserPlanRow } from './repository.js'
@@ -72,8 +73,8 @@ export async function countInstances(db: D1Database, by: { userId: string } | { 
   return row ?? 0
 }
 
-type EffectivePlan = { instance_id: string; kind: 'plan'; id: string; expires_at: number | null }
-type Path = { instance_id: string; kind: 'group' | 'node'; id: string } | EffectivePlan
+type EffectivePlan = { instance_id: string; kind: 'plan'; id: string; expires_at: number | null; plan_id: string }
+type Path = { instance_id: string; kind: 'group' | 'node' | 'member'; id: string; plan_id: string | null } | EffectivePlan
 const effectivePaths = `
   WITH effective AS (
     SELECT i.id, i.plan_id, p.remark, i.p5_snapshot_id, s.config_json, i.expires_at, p.name
@@ -87,19 +88,25 @@ const effectivePaths = `
     AND (?=0 OR EXISTS (SELECT 1 FROM p5_instance_activations a WHERE a.instance_id=i.id AND a.activated_at IS NOT NULL))
     AND (? IS NULL OR i.plan_id=? OR json_extract(s.config_json,'$.templateId')=?)
   )
-  SELECT e.id AS instance_id, 'group' AS kind, g.id, NULL AS expires_at
+  SELECT e.id AS instance_id, 'group' AS kind, g.id, NULL AS expires_at, e.plan_id
   FROM effective e JOIN plan_node_groups pg ON pg.plan_id=e.plan_id
   JOIN groups g ON g.id=pg.group_id AND g.enabled=1 WHERE e.p5_snapshot_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM plan_node_members m WHERE m.plan_id=e.plan_id)
+    AND NOT EXISTS (SELECT 1 FROM plan_source_rules r WHERE r.plan_id=e.plan_id)
   UNION
-  SELECT e.id, 'group', g.id, NULL FROM effective e JOIN json_each(e.config_json, '$.groupIds') j
+  SELECT e.id, 'member', m.node_id, NULL, e.plan_id
+  FROM effective e JOIN plan_node_members m ON m.plan_id=e.plan_id AND m.relation='included'
+  JOIN nodes n ON n.id=m.node_id AND n.enabled=1 WHERE e.p5_snapshot_id IS NULL
+  UNION
+  SELECT e.id, 'group', g.id, NULL, NULL FROM effective e JOIN json_each(e.config_json, '$.groupIds') j
   JOIN groups g ON g.id=j.value AND g.enabled=1 WHERE j.type='text'
   UNION
-  SELECT e.id, 'node', n.id, NULL FROM effective e
+  SELECT e.id, 'node', n.id, NULL, NULL FROM effective e
   JOIN json_each(CASE WHEN e.p5_snapshot_id IS NOT NULL THEN json_extract(e.config_json, '$.nodeIds')
     WHEN json_valid(e.remark) THEN json_extract(e.remark, '$.direct_node_ids') END) j
   JOIN nodes n ON n.id=j.value AND n.enabled=1 WHERE j.type='text'
   UNION ALL
-  SELECT id, 'plan', name, expires_at FROM effective WHERE ?=1
+  SELECT id, 'plan', name, expires_at, plan_id FROM effective WHERE ?=1
 `
 
 export class EntitlementNotFound extends Error {}
@@ -126,7 +133,7 @@ export class EntitlementResolver {
     const nodeIds = new Set<string>()
     for (const path of paths) {
       if (path.kind === 'group') groupIds.add(path.id)
-      if (path.kind === 'node') nodeIds.add(path.id)
+      if (path.kind === 'node' || path.kind === 'member') nodeIds.add(path.id)
     }
     if (groupIds.size > 0) {
       const membership = await readGroupMembership(this.db, [...groupIds])
@@ -153,6 +160,7 @@ export class EntitlementResolver {
     const groupIds = new Map<string, string[]>()
     const byInstance = new Map<string, Set<string>>()
     const ids = new Set<string>()
+    const planByNode = new Map<string, string>()
     const effectivePlans: EffectivePlan[] = []
     for (const path of paths) {
       if (path.kind === 'plan') {
@@ -160,7 +168,7 @@ export class EntitlementResolver {
         continue
       }
       let pathIds = groupIds.get(path.id)
-      if (path.kind === 'node') pathIds = enabled.has(path.id) ? [path.id] : []
+      if (path.kind === 'node' || path.kind === 'member') pathIds = enabled.has(path.id) ? [path.id] : []
       else if (!pathIds) {
         pathIds = selectedNodes(catalog, { groupIds: [path.id] }).map(node => node.id)
         groupIds.set(path.id, pathIds)
@@ -170,10 +178,29 @@ export class EntitlementResolver {
       for (const id of pathIds) {
         instanceIds.add(id)
         ids.add(id)
+        if (path.plan_id && !planByNode.has(id)) planByNode.set(id, path.plan_id)
       }
     }
+    // Outbound rename is render-time only: stored node names never change.
+    const renameByPlan = new Map<string, { name: string; rule: ReturnType<typeof parseRenameRule> }>()
+    const planIds = [...new Set(planByNode.values())]
+    if (planIds.length) {
+      const { results } = await this.db.prepare(
+        `SELECT id, name, outbound_rename FROM plan_definitions
+         WHERE id IN (SELECT value FROM json_each(?)) AND outbound_rename IS NOT NULL`,
+      ).bind(JSON.stringify(planIds)).all<{ id: string; name: string; outbound_rename: string }>()
+      for (const row of results) {
+        renameByPlan.set(row.id, { name: row.name, rule: parseRenameRule(row.outbound_rename) })
+      }
+    }
+    const nodes = [...ids].sort().map(id => {
+      const node = enabled.get(id)!
+      const rename = renameByPlan.get(planByNode.get(id) ?? '')
+      if (!rename?.rule) return node
+      return { ...node, displayName: applyRenameRule(node.displayName, rename.rule, { plan: rename.name }) }
+    })
     return {
-      catalog, effectivePlans, nodeIdsByInstance: byInstance, nodes: [...ids].sort().map(id => enabled.get(id)!),
+      catalog, effectivePlans, nodeIdsByInstance: byInstance, nodes,
       nodeCounts: new Map([...byInstance].map(([id, nodes]) => [id, nodes.size])),
     }
   }

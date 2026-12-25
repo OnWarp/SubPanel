@@ -53,7 +53,7 @@ describe('user traffic fields stay absent without a meter', () => {
     const auth = withCookie(await login())
     const source = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog/sources', jsonRequest({
       type: 'manual', name: 'Traffic fixture',
-      content: `ss://${btoa('aes-128-gcm:fixture')}@traffic.example:8388#Traffic`,
+      content: `ss://${btoa('aes-128-gcm:fixture')}@traffic.example:8388#Metered`,
     }, auth))
     expect(source.status).toBe(201)
     const catalog = await exports.default.fetch(TEST_ORIGIN + '/api/admin/catalog', auth)

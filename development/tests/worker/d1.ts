@@ -10,6 +10,8 @@ import adminEventsRequiredSql from '../../../migrations/0066_notification_policy
 import sourceEgressSql from '../../../migrations/0067_catalog_source_egress.sql?raw'
 import sessionRevocationsSql from '../../../migrations/0068_session_revocations.sql?raw'
 import consolidateDownloadsSql from '../../../migrations/0075_consolidate_downloads.sql?raw'
+import catalogNodeLabelsSql from '../../../migrations/0076_catalog_node_labels.sql?raw'
+import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
 import readinessAlertStateSql from '../../../migrations/0073_readiness_alert_state.sql?raw'
 import cronTaskStatusSql from '../../../migrations/0072_cron_task_status.sql?raw'
 import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
@@ -322,6 +324,11 @@ export const templateEnhancementsMigration = {
 
 const triggerPattern = /CREATE TRIGGER [\s\S]*?\nEND;/gu
 export async function installP5Schema(db: D1Database, { historical = false } = {}) {
+  // Stage A plan-node tables ride along with the plan schema fixtures.
+  const planColumns = await db.prepare('PRAGMA table_info(plan_definitions)').all<{ name: string }>()
+  if (planColumns.results.length && !planColumns.results.some(column => column.name === 'outbound_rename')) {
+    await db.batch(splitSqlStatements(planNodesSql).map(statement => db.prepare(statement)))
+  }
   for (const sql of [p5Sql, trafficSql, activationSql, assignmentSql, membershipSql]) {
     const triggers = sql.match(triggerPattern) ?? []
     const statements = splitSqlStatements(sql.replace(triggerPattern, ''))
@@ -386,6 +393,8 @@ DROP TABLE IF EXISTS p5_assignment_jobs;
 DROP TABLE IF EXISTS p5_instance_activations;
 DROP TABLE IF EXISTS p5_traffic_revocations;
 DROP TABLE IF EXISTS p5_traffic_grants;
+DROP TABLE IF EXISTS plan_node_members;
+DROP TABLE IF EXISTS plan_source_rules;
 DROP TABLE IF EXISTS p5_redemption_effects;
 ${schemaDown.replace('DROP TABLE IF EXISTS plan_definitions;', `DROP TABLE IF EXISTS p5_redeem_batches;
 DROP TABLE IF EXISTS p5_plan_snapshots;
@@ -468,6 +477,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0072_cron_task_status.sql', queries: splitSqlStatements(cronTaskStatusSql) },
     { name: '0073_readiness_alert_state.sql', queries: splitSqlStatements(readinessAlertStateSql) },
     { name: '0075_consolidate_downloads.sql', queries: splitSqlStatements(consolidateDownloadsSql) },
+    { name: '0076_catalog_node_labels.sql', queries: splitSqlStatements(catalogNodeLabelsSql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.

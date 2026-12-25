@@ -80,6 +80,10 @@ type SourceSql = {
   last_success_at: string | null
   last_error_code: string | null
   egress: string | null
+  inbound_filter?: string | null
+  inbound_rename?: string | null
+  last_filtered_count?: number | null
+  last_filtered_names?: string | null
   created_at: string
   updated_at: string
 }
@@ -101,6 +105,9 @@ type NodeSql = {
   enabled: number
   retained: number
   sort_order: number
+  region_label?: string | null
+  region_label_manual?: number | null
+  original_name?: string | null
   created_at: string
   updated_at: string
 }
@@ -351,6 +358,10 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
         assignOptional(source, 'lastSuccessAt', row.last_success_at)
         assignOptional(source, 'lastErrorCode', row.last_error_code)
         assignOptional(source, 'egress', optionalJson(row.egress ?? null))
+        assignOptional(source, 'inboundFilter', optionalJson(row.inbound_filter ?? null))
+        assignOptional(source, 'inboundRename', optionalJson(row.inbound_rename ?? null))
+        assignOptional(source, 'lastFilteredCount', row.last_filtered_count ?? null)
+        assignOptional(source, 'lastFilteredNames', optionalJson(row.last_filtered_names ?? null))
         return source
       }),
       nodes: await Promise.all(orderedNodes.map(async (row) => {
@@ -377,6 +388,9 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         }
+        assignOptional(node, 'originalName', row.original_name ?? null)
+        assignOptional(node, 'regionLabel', row.region_label ?? null)
+        if (row.region_label_manual === 1) node.regionLabelManual = true
         assignOptional(node, 'tls', payload.tls)
         assignOptional(node, 'transport', payload.transport)
         assignOptional(node, 'plugin', payload.plugin)
@@ -408,8 +422,9 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       encrypted_content, encrypted_url, encrypted_headers,
       refresh_interval_minutes, detected_format, warnings,
       last_attempt_at, last_success_at, last_error_code, egress,
+      inbound_filter, inbound_rename, last_filtered_count, last_filtered_names,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       type = excluded.type,
@@ -425,6 +440,10 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       last_success_at = excluded.last_success_at,
       last_error_code = excluded.last_error_code,
       egress = excluded.egress,
+      inbound_filter = excluded.inbound_filter,
+      inbound_rename = excluded.inbound_rename,
+      last_filtered_count = excluded.last_filtered_count,
+      last_filtered_names = excluded.last_filtered_names,
       created_at = excluded.created_at,
       updated_at = excluded.updated_at`,
   ).bind(
@@ -443,6 +462,10 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
     row.last_success_at,
     row.last_error_code,
     row.egress,
+    row.inbound_filter,
+    row.inbound_rename,
+    row.last_filtered_count,
+    row.last_filtered_names,
     row.created_at,
     row.updated_at,
   )
@@ -454,8 +477,9 @@ function nodeInsert(db: AppDatabase, row: NodeRow): D1PreparedStatement {
       id, protocol, display_name, server, port,
       credentials, tls, transport, plugin, extensions,
       fingerprint, source_ids, enabled, retained, sort_order,
+      region_label, region_label_manual, original_name,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     row.id,
     row.protocol,
@@ -472,6 +496,9 @@ function nodeInsert(db: AppDatabase, row: NodeRow): D1PreparedStatement {
     row.enabled,
     row.retained,
     row.sort_order,
+    row.region_label,
+    row.region_label_manual,
+    row.original_name,
     row.created_at,
     row.updated_at,
   )
@@ -541,6 +568,9 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
   const hasPlanDefinitions = await db.prepare(
     "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='plan_definitions'",
   ).first()
+  const hasPlanNodeMembers = await db.prepare(
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='plan_node_members'",
+  ).first()
   const planImportGuard = hasPlanDefinitions
     ? "OR EXISTS (SELECT 1 FROM plan_definitions WHERE archived_at IS NULL)"
     : ''
@@ -567,6 +597,22 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
     ...converted.rows.sources.map((row) => sourceInsert(db, row)),
     ...nodes.map((row) => nodeInsert(db, row)),
     db.prepare('DELETE FROM subscription_nodes WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE id = subscription_nodes.node_id)'),
+    // Plan membership follows node identity: drop members whose node left
+    // the catalog, then materialize source auto-include rules for the new
+    // catalog state. Excluded members are never resurrected by auto-include.
+    ...(hasPlanNodeMembers ? [
+      db.prepare('DELETE FROM plan_node_members WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE id = plan_node_members.node_id)'),
+      db.prepare(`INSERT OR IGNORE INTO plan_node_members
+        (plan_id, node_id, relation, position, origin, created_at, updated_at)
+        SELECT r.plan_id, n.id, 'included', 0, 'auto', ?, ?
+        FROM plan_source_rules r
+        JOIN nodes n ON n.enabled = 1
+          AND EXISTS (SELECT 1 FROM json_each(n.source_ids) WHERE value = r.source_id)
+        WHERE r.auto_include = 1
+          AND (r.regions IS NULL OR n.region_label IN (SELECT value FROM json_each(r.regions)))
+          AND NOT EXISTS (SELECT 1 FROM plan_node_members m
+            WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(meta.updatedAt, meta.updatedAt),
+    ] : []),
     ...variants.map((row) => variantInsert(db, row)),
     ...converted.rows.groups.map((row) => groupInsert(db, row)),
     ...snapshot.sources.filter((row) => row.sync).map((row) =>

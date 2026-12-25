@@ -150,6 +150,7 @@ describe('D1 migrations', () => {
       '0072_cron_task_status.sql',
       '0073_readiness_alert_state.sql',
       '0075_consolidate_downloads.sql',
+      '0076_catalog_node_labels.sql',
     ])
 
     await applyMigrations(env.DB)
