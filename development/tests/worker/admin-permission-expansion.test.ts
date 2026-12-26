@@ -122,11 +122,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-<<<<<<< HEAD
-    expect(expanded).toHaveLength(118)
-=======
-    expect(expanded).toHaveLength(119)
->>>>>>> bd51475 (Rebase fixes: always-on settings cache shape and test expectations)
+    expect(expanded).toHaveLength(116)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

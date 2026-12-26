@@ -287,7 +287,7 @@ export function UserSettingsSection() {
           const links = definitions.filter(definition => definition.linkPlacement === 'group' && definition.manageHref && definition.manageLabel)
             .filter((definition, index, list) => list.findIndex(item => item.manageHref === definition.manageHref && item.manageLabel === definition.manageLabel) === index)
           return <div key={group}>
-            {definitions.map(definition => <SettingRow key={definition.key} definition={definition} field={baseline.fields[definition.key]} draft={draft} disabled={pending} errorText={fieldErrorText(definition.key, fieldErrors, draft)} onChange={edit} />)}
+            {definitions.map(definition => <SettingRow key={definition.key} definition={definition} field={baseline.fields[definition.key]} draft={draft} disabled={pending} errorText={fieldErrorText(definition.key, fieldErrors)} onChange={edit} />)}
             {links.length > 0 ? <SettingsActionBar>
               {links.map(definition => <Button key={definition.manageHref} as="link" to={definition.manageHref!}>{definition.manageLabel}</Button>)}
             </SettingsActionBar> : null}
