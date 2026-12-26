@@ -18,15 +18,12 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 
 // Unified notification center admin surface (P2, plan §3): one navigation
-// entry with five tabs — policies, channels, templates, delivery records and
-// advanced settings (producer switch and shadow comparison).
+// entry with four tabs — policies, channels, templates and delivery records.
+// Producer-mode switching stays in Admin/MCP actions, not the panel.
 
 const root = '/api/admin/notifications'
 const policyPriorityLabels: Record<string, string> = {
   required: '必达', optional: '普通', disabled: '停用',
-}
-const producerModeLabels: Record<string, string> = {
-  legacy: '旧链路', shadow: '影子对比', unified: '统一中心',
 }
 const deliveryStatusLabels: Record<string, string> = {
   queued: '排队中', processing: '投递中', sent: '已送达', retry_wait: '等待重试',
@@ -72,27 +69,6 @@ type DeliveryRow = {
   created_at: number
   recipient_id: string
   event_key: string
-}
-type ProducerModeRow = {
-  eventKey: string
-  channelId: string
-  mode: string
-  updatedAt: string
-  shadowTotal: number
-  shadowMatched: number
-  shadowMismatches: number
-  lastDecisionAt: number | null
-}
-type ShadowMismatchRow = {
-  occurrenceKey: string
-  eventKey: string
-  recipientId: string
-  channelId: string
-  legacyDecision: string
-  legacyReason: string | null
-  unifiedDecision: string
-  unifiedReason: string | null
-  createdAt: number
 }
 
 
@@ -561,79 +537,7 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   </Section>
 }
 
-function AdvancedTab() {
-  const { data, error, reload } = useApiData<{ modes: ProducerModeRow[] }>(`${root}/producer-modes`)
-  const { data: mismatches, reload: reloadMismatches } = useApiData<{ mismatches: ShadowMismatchRow[] }>(`${root}/shadow/mismatches`)
-  const [saving, setSaving] = useState('')
-  const toast = useToast()
-
-  const setMode = async (eventKey: string, channelId: string, mode: string) => {
-    setSaving(`${eventKey}:${channelId}`)
-    try {
-      await api(`${root}/producer-modes`, { method: 'PATCH', body: jsonBody({ eventKey, channelId, mode }) })
-      toast.notify(mode === 'unified' ? '已切换到统一中心投递' : '已切换生产者模式')
-      reload()
-    } catch (cause) {
-      toast.notifyError(failure(cause, '切换生产者模式失败'))
-    } finally {
-      setSaving('')
-    }
-  }
-
-  return <>
-      <SectionAnchor query="advancedTab=producer">
-        <Section title="生产者切换与回滚"
-        actions={<HintTip text="按事件 × 渠道切换投递链路：「影子对比」只记录新旧策略决策、不发送；确认无差异后切到「统一中心」。切回「影子对比」或「旧链路」即为回滚；两条链路并存到 P4 清理，切换不产生重复投递。生产环境需要先补齐 cron trigger 才能调度兜底投递" />}>
-      {error ? <ErrorState message={error} onRetry={reload} /> : null}
-      {!data && !error ? <LoadingState label="正在加载切换状态" /> : null}
-      {data ? (
-        <DataTable
-          rows={data.modes}
-          rowKey={row => `${row.eventKey}:${row.channelId}`}
-          empty="暂无已接入的生产者"
-          flat
-          columns={[
-            { key: 'event', header: '事件', render: row => row.eventKey },
-            { key: 'channel', header: '渠道', render: row => channelLabel(row.channelId) },
-            {
-              key: 'mode', header: '模式',
-              render: row => <FormSelect aria-label={`${row.eventKey} 模式`} value={row.mode}
-                disabled={saving === `${row.eventKey}:${row.channelId}`}
-                onChange={e => { void setMode(row.eventKey, row.channelId, e.currentTarget.value) }}>
-                {Object.entries(producerModeLabels).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
-              </FormSelect>,
-            },
-            {
-              key: 'shadow', header: '影子对比',
-              render: row => row.shadowTotal === 0 ? '暂无样本'
-                : `${row.shadowMatched}/${row.shadowTotal} 一致，${row.shadowMismatches} 分歧`,
-            },
-          ]}
-        />
-      ) : null}
-      {mismatches && mismatches.mismatches.length > 0 ? (
-        <FormGroup id="shadow-mismatches" title="最近分歧（需人工复核）">
-          <DataTable
-            rows={mismatches.mismatches}
-            rowKey={row => row.occurrenceKey}
-            empty="无分歧记录"
-            flat
-            columns={[
-              { key: 'event', header: '事件', render: row => row.eventKey },
-              { key: 'legacy', header: '旧决策', render: row => `${row.legacyDecision}（${row.legacyReason ?? ''}）` },
-              { key: 'unified', header: '新决策', render: row => `${row.unifiedDecision}（${row.unifiedReason ?? ''}）` },
-              { key: 'recipient', header: '接收人', render: row => row.recipientId },
-            ]}
-          />
-          <Button variant="secondary" onClick={reloadMismatches}>刷新分歧</Button>
-        </FormGroup>
-      ) : null}
-      </Section>
-      </SectionAnchor>
-    </>
-}
-
-const tabs = ['policies', 'channels', 'templates', 'deliveries', 'advanced'] as const
+const tabs = ['policies', 'channels', 'templates', 'deliveries'] as const
 type Tab = (typeof tabs)[number]
 
 export function NotificationCenterPage() {
@@ -649,7 +553,6 @@ export function NotificationCenterPage() {
         {tab === 'channels' ? <ChannelsTab /> : null}
         {tab === 'templates' ? <TemplatesTab showTitle={false} /> : null}
         {tab === 'deliveries' ? <DeliveriesTab showTitle={false} /> : null}
-        {tab === 'advanced' ? <AdvancedTab /> : null}
       </div>
     </SettingsPage>
   )

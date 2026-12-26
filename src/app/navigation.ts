@@ -38,7 +38,6 @@ export const adminDomains: AdminDomain[] = [
       { to: '/notifications/channels', label: '通知渠道' },
       { to: '/notifications/templates', label: '通知模板' },
       { to: '/notifications/deliveries', label: '投递记录' },
-      { to: '/notifications/advanced', label: '高级设置' },
     ] },
   },
   {
