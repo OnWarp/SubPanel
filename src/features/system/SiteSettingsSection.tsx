@@ -50,13 +50,14 @@ function SitePreview({ draft, files }: { draft: Settings; files: DraftFiles }) {
   const logo = files.logoAssetId?.url ?? assetUrl(draft.logoAssetId)
   const name = draft.siteName.trim() || 'SubPanel'
   return <aside className="site-settings-preview" aria-label="草稿预览">
-    <h3>登录页预览</h3>
-    <div className="site-preview-card site-preview-login">
-      <div className="brand"><img className="brand-mark" src={logo} alt="" /><strong>{name}</strong></div>
-      {draft.siteDescription && <p>{draft.siteDescription}</p>}
-      <Button variant="primary" tabIndex={-1} aria-disabled="true" style={/^#[0-9a-f]{6}$/iu.test(draft.accentColor) ? { backgroundColor: draft.accentColor } : undefined}>登录</Button>
-      {draft.footerText && <p>{draft.footerText}</p>}
-    </div>
+    <Section title="登录页预览">
+      <div className="site-preview-login">
+        <div className="brand"><img className="brand-mark" src={logo} alt="" /><strong>{name}</strong></div>
+        {draft.siteDescription && <p>{draft.siteDescription}</p>}
+        <Button variant="primary" tabIndex={-1} aria-disabled="true" style={/^#[0-9a-f]{6}$/iu.test(draft.accentColor) ? { backgroundColor: draft.accentColor } : undefined}>登录</Button>
+        {draft.footerText && <p>{draft.footerText}</p>}
+      </div>
+    </Section>
   </aside>
 }
 

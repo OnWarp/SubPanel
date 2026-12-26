@@ -363,7 +363,7 @@ export function AppsPage() {
           <Button as="link" variant="secondary" to="/apps">查看用户端</Button>
           <Button ref={createButton} variant="primary" type="button" onClick={openCreate}>添加客户端</Button>
         </>}>
-          <SearchInput className="app-search" label="搜索客户端" placeholder="搜索名称或简介" value={query} onChange={setQuery} />
+          <SearchInput className="app-search" label="搜索客户端" placeholder="搜索客户端" value={query} onChange={setQuery} />
           <label className="filter-field">
             <span>状态</span>
             <FormSelect aria-label="按启用筛选" value={enabledFilter} onChange={(event) => setEnabledFilter(event.currentTarget.value as EnabledFilter)}>

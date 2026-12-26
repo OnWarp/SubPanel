@@ -441,7 +441,7 @@ function NodePicker({ planId, sources, sourceNames, onClose, onSaved }: {
           onReset={query || region !== 'all' || sourceId !== 'all'
             ? () => { setQuery(''); setRegion('all'); setSourceId('all') } : undefined}
         >
-          <SearchInput label="搜索节点" placeholder="搜索名称" value={query} onChange={setQuery} />
+          <SearchInput placement="inline" label="搜索节点" placeholder="搜索节点" value={query} onChange={setQuery} />
           <label className="filter-field">
             <span>地区</span>
             <FormSelect aria-label="按地区筛选" value={region}

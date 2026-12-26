@@ -228,7 +228,7 @@ export function InviteCodesSection() {
           setExpiresAt('')
           setOpen(true)
         }}>创建邀请码</Button>}>
-        <SearchInput label="搜索邀请码" placeholder="搜索邀请码前缀" value={query} onChange={value => {
+        <SearchInput label="搜索邀请码" placeholder="搜索邀请码" value={query} onChange={value => {
           setQuery(value)
           setSelected(new Set())
         }} />

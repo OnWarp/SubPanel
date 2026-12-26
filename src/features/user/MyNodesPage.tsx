@@ -69,7 +69,7 @@ export function UserNodesFilters({ query, subscriptionId, region, subscriptionOp
 }) {
   return (
     <div className="node-toolbar upd-filters">
-      <SearchInput className="node-search" label="搜索节点名称" placeholder="搜索节点名称" value={query} onChange={onQuery} />
+      <SearchInput className="node-search" label="搜索节点" placeholder="搜索节点" value={query} onChange={onQuery} />
       <FormSelect aria-label="按订阅筛选" value={subscriptionId} onChange={(event) => onSubscription(event.target.value)}>
         <option value="all">全部</option>
         {subscriptionOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -338,7 +338,7 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onCh
         <option value="all">全部节点</option>
         <option value="subscriptions">按订阅</option>
       </FormSelect>}
-      <SearchInput label="搜索节点名称" placeholder="搜索节点名称" value={query}
+      <SearchInput label="搜索节点" placeholder="搜索节点" value={query}
         onChange={value => onChange({ q: value || null }, true)} />
       <details className="upd-more-filters" open={protocol ? true : undefined}>
         <summary>更多筛选</summary>

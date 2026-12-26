@@ -421,7 +421,7 @@ export function ShareDialog({ subscription, onClose, returnFocusRef }: {
             {!loading && !loadError && shares.length > 0 ? (
               <div className="sh-list">
                                 <FilterBar className="sh-filters">
-                  <SearchInput label="搜索备注" placeholder="搜索备注" value={query} onChange={setQuery} />
+                  <SearchInput placement="inline" label="搜索备注" placeholder="搜索备注" value={query} onChange={setQuery} />
                   <div className="sh-chips" role="group" aria-label="分享状态">
                     {STATUS_FILTERS.map((item) => (
                       <FilterChip key={item.value} active={status === item.value} onClick={() => setStatus(item.value)}>{item.label}</FilterChip>

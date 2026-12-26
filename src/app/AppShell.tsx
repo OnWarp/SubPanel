@@ -1,9 +1,8 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
-import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, Rss, Search, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, Rss, ShieldCheck, UserRound } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
-import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
 import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
@@ -15,8 +14,6 @@ import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { useUserEffectiveSettings, userPageEnabled } from './user-effective-settings'
 import { UserMobileDock } from './UserMobileDock'
-
-const pageSearchSelector = 'input[type="search"]:enabled:not(dialog input)'
 
 const adminLayoutOptions = [
   { value: 'sidebar', label: '侧边栏' },
@@ -205,21 +202,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  const [pageSearchAvailable, setPageSearchAvailable] = useState(false)
-  useLayoutEffect(() => {
-    const content = main.current
-    if (!isAdmin || !content) return
-    const update = () => setPageSearchAvailable(Boolean(content.querySelector(pageSearchSelector)))
-    update()
-    const observer = new MutationObserver(update)
-    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'type'] })
-    return () => observer.disconnect()
-  }, [isAdmin, location.pathname])
-
-  const pageSearch = pageSearchAvailable && <Button variant="secondary" type="button" className="page-search-button" aria-label="搜索本页" onClick={() => {
-    main.current?.querySelector<HTMLInputElement>(pageSearchSelector)?.focus()
-  }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></Button>
-
   const signOut = async () => {
     await logout()
     navigate('/login', { replace: true })
@@ -263,7 +245,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             : <Link className="brand site-mobile-brand" to="/home" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></Link>)}
           tools={<ThemeMenu />}
-          titleSearch={isAdmin && pageSearch ? pageSearch : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>

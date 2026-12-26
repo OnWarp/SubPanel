@@ -4,15 +4,15 @@
   width: 100%;
   min-width: 0;
   min-height: var(--size-input);
-  padding: 0 12px;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
   color: var(--color-text);
   font-size: var(--font-body);
   font-weight: var(--weight-regular);
 }
-.sp-textarea { min-height: 120px; padding: 8px 12px; resize: vertical; }
+.sp-textarea { min-height: 120px; padding: 10px 14px; border-radius: var(--radius-lg); resize: vertical; }
 .sp-input:focus, .sp-textarea:focus, .sp-select-trigger:focus-visible {
   border-color: var(--color-focus);
   outline: 3px solid var(--focus-ring);
@@ -121,10 +121,10 @@ select:not([multiple]):not([size]) {
   .sh-manual input
 ) {
   min-height: var(--size-input);
-  padding: 0 12px;
-  border-color: var(--color-border-control);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
+  padding: 0 14px;
+  border-color: var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-sunken);
 }
 
 :is(.sys-form select, .ashr-settings-form select, .ashr-filter-field select, .app-form select, .appu-field select) {
@@ -169,17 +169,17 @@ select:not([multiple]):not([size]) {
 :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='submit'], [type='button'], [type='reset'], [type='image'], .sp-select-validation), select, textarea) {
   box-sizing: border-box;
   min-height: var(--size-input);
-  padding: 0 12px;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-sunken);
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-body);
   font-weight: var(--weight-regular);
   line-height: var(--leading-body);
 }
-:where(textarea) { min-height: 96px; padding: 8px 12px; resize: vertical; }
+:where(textarea) { min-height: 96px; padding: 10px 14px; border-radius: var(--radius-lg); resize: vertical; }
 :where(select:not([multiple]):not([size])) { padding-right: 32px; cursor: pointer; }
 :where(input, select, textarea)::placeholder { color: var(--color-text-faint); opacity: 1; }
 :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], .sp-select-validation), select, textarea):focus {

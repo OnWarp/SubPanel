@@ -243,7 +243,7 @@ export function UsersDirectory({
 
   return <ListResults className="usr-directory"
     filters={<FilterBar className="usr-filter" actions={toolbarActions}>
-      <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={onQuery} />
+      <SearchInput label="搜索用户" placeholder="搜索用户" value={query} onChange={onQuery} />
       <label className="filter-field">
         <span>状态</span>
         <FormSelect aria-label="用户状态" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}>

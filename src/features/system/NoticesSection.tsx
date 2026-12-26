@@ -175,7 +175,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
   const content = (
     <div className="content-stack">
       <FilterBar actions={actions}>
-        <SearchInput label="搜索公告" placeholder="搜索标题" value={query} onChange={setQuery} />
+        <SearchInput label="搜索公告" placeholder="搜索公告" value={query} onChange={setQuery} />
       </FilterBar>
       {loading ? <LoadingState label="正在加载公告" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}

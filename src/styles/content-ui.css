@@ -288,7 +288,7 @@
 
 @media (width < 768px) {
   .admin-layout .workspace-content {
-    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
   .content-page .section-tabs[data-variant] {
@@ -312,34 +312,35 @@
   padding-top: var(--space-3);
 }
 
-/* One shared topbar geometry on every page: brand (mobile), title,
-   search beside the title, capsule navigation, page actions, and the
-   theme toggle fixed at the right end. Row one never wraps or shifts;
-   on mobile the capsule track drops to its own second row while the
-   title and theme toggle keep their coordinates. */
+/* Title, search and page actions sit left on the workspace divider; the
+   capsule page selector is pinned to the top-right corner, rightmost on
+   every page. Only the capsule track scrolls when destinations overflow. */
 .workspace .workspace-topbar {
   height: auto;
-  min-height: 60px;
+  min-height: var(--size-topbar);
   padding-block: var(--space-2);
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+}
+.workspace-topbar .topbar-context {
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  flex: 1 1 240px;
+  min-width: 0;
 }
-.topbar-title-slot { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; }
-.topbar-title-slot .topbar-page-title { flex: 0 1 auto; min-width: 0; }
-.workspace-topbar h1 { font-size: 26px; font-weight: var(--weight-display); line-height: 1.2; }
-/* Search sits beside the title, same height and pill shape as the capsule track. */
-.page-search-button {
-  flex: none;
-  height: 34px;
-  min-height: 34px;
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-pill);
-  gap: 6px;
-}
+.topbar-title-slot { display: flex; align-items: center; min-width: 0; }
+.topbar-context .topbar-page-title { flex: 0 1 auto; min-width: 0; }
+.topbar-context h1 { font-size: 26px; font-weight: var(--weight-display); line-height: 1.2; }
+/* The one page search box sits beside the title in the topbar, same
+   height and pill shape as every other control. */
+.topbar-search-slot { display: flex; flex: 0 1 300px; min-width: 0; }
+.topbar-search-slot:empty { display: none; }
+.topbar-search-slot .sp-search { width: 100%; }
 .topbar-navigation-slot {
   display: flex;
   justify-content: flex-end;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
   margin-left: auto;
 }
@@ -351,32 +352,20 @@
   max-width: 100%;
 }
 .topbar-navigation-slot .page-header-navigation > * { min-width: 0; max-width: 100%; margin: 0; }
-.workspace-topbar .topbar-page-actions { flex: none; flex-wrap: nowrap; max-width: 100%; }
+.page-header > .page-header-navigation { margin-left: auto; }
+.workspace-topbar .topbar-page-actions { flex-wrap: wrap; max-width: 100%; }
 @media (width < 768px) {
-  .workspace .workspace-topbar {
-    min-height: calc(52px + env(safe-area-inset-top, 0px));
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: 0;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    row-gap: 0;
-  }
-  .workspace-topbar > :not(.topbar-navigation-slot) { height: 52px; align-items: center; }
-  .workspace-topbar .site-mobile-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
-  .workspace-topbar .site-mobile-brand .brand-mark { width: 26px; height: 26px; }
-  .workspace-topbar .admin-workspace-brand { display: inline-flex; align-items: center; gap: 6px; flex: none; min-width: 0; max-width: 34vw; }
-  .workspace-topbar .topbar-page-actions .button { padding-inline: 8px; font-size: 12px; }
-  .workspace-topbar > .theme-control { display: flex; align-items: center; }
   .workspace-topbar .admin-workspace-brand strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .workspace-topbar h1 { font-size: 21px; }
-  .topbar-title-slot { flex: 1 1 0; }
-  /* Narrow: search collapses to an icon beside the title, capsules drop
-     to their own row and keep scrolling horizontally. */
-  .page-search-button { width: 40px; height: 40px; min-height: 40px; padding-inline: 0; justify-content: center; }
-  .page-search-button > span { display: none; }
-  .topbar-navigation-slot { order: 3; flex-basis: 100%; height: auto; justify-content: flex-start; margin-left: 0; padding-bottom: var(--space-2); }
-  .topbar-navigation-slot .page-header-navigation { justify-content: flex-start; }
-  .workspace-topbar .topbar-page-actions { margin-left: auto; }
+  .workspace-topbar .topbar-context { flex-basis: 180px; gap: var(--space-2); }
+  .topbar-context h1 { font-size: 21px; }
+  .topbar-context .topbar-page-title { max-width: 58vw; }
+  /* Narrow: search shrinks beside the title, capsules drop to their own
+     row pinned right and keep scrolling horizontally. */
+  .topbar-search-slot { flex: 1 1 140px; }
+  .topbar-navigation-slot { order: 3; flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
+  .workspace-topbar { align-items: flex-start; }
+  .workspace-topbar .admin-workspace-brand { margin-top: 6px; }
+  .workspace-topbar .topbar-page-actions { margin-left: 0; }
 }
 
 .mail-layout, .mail-tools {

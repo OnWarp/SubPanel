@@ -6,7 +6,8 @@ type PageHeaderProps = {
   title: string
   id?: string
   actions?: ReactNode
-  /** Capsule page switching, rendered on the title row (title left, tabs right). */
+  /** Capsule page selector, pinned top-right rightmost by PageFrame;
+   * actions render beside the title on the left. */
   navigation?: ReactNode
   leading?: ReactNode
   status?: ReactNode
@@ -28,8 +29,8 @@ export function PageHeader({ title, id, actions, navigation, leading, status, de
       <header className="page-header">
         {leading && <div className="page-header-leading">{leading}</div>}
         {heading}
-        {navigation && <div className="page-header-navigation">{navigation}</div>}
         {actions && <div className="page-header-actions">{actions}</div>}
+        {navigation && <div className="page-header-navigation">{navigation}</div>}
       </header>
     )
   }

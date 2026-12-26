@@ -240,7 +240,7 @@ export function AdminSharesPage() {
       <div className="page-stack">
       <section className="page-stack" aria-label="分享列表">
         <FilterBar className="resource-card-filters">
-          <SearchInput label="搜索分享" placeholder="搜索备注、前缀或用户" value={query} onChange={setQuery} />
+          <SearchInput label="搜索分享" placeholder="搜索分享" value={query} onChange={setQuery} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="分享状态" value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value as StatusFilter)}>{STATUS_FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{filter.label}</option>)}</FormSelect></label>
           <label className="filter-field">
             <span>用户</span>

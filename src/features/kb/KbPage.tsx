@@ -76,14 +76,12 @@ export function KbPage({ categories }: { categories: UserKbCategory[] }) {
     <PageContainer width="list">
       <PageHeader title="知识库" />
 
-      <div className="kb-search">
-        <SearchInput
-          value={query}
-          onChange={setQuery}
-          label="搜索知识库"
-          placeholder="搜索标题或正文"
-        />
-      </div>
+      <SearchInput
+        value={query}
+        onChange={setQuery}
+        label="搜索知识库"
+        placeholder="搜索知识库"
+      />
 
       {searchingActive ? (
         <section className="data-section kb-search-results" aria-label="搜索结果">

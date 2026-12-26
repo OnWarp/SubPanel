@@ -73,7 +73,7 @@ export function NoticesPage() {
 
   return (
     <ListPage title="公告">
-      <SearchInput className="ntc-search" label="搜索公告" placeholder="搜索公告标题或内容" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+      <SearchInput className="ntc-search" label="搜索公告" placeholder="搜索公告" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
       {loading ? <LoadingState label="正在加载公告" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !error && notices.length === 0 ? (

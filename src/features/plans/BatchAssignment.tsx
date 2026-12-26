@@ -80,7 +80,7 @@ export function BatchAssignment({ planId, onAssigned }: { planId: string; onAssi
         {!versions.length && <option value="">暂无固定快照</option>}
         {versions.map(item => <option key={item.id} value={item.id}>版本 {item.definition_version}{item.created_at == null ? '' : ` · ${formatInstant(item.created_at)}`}</option>)}
       </FormSelect></FormField>
-      <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={setQuery} />
+      <SearchInput placement="inline" label="搜索用户" placeholder="搜索用户" value={query} onChange={setQuery} />
       <div className="choice-list" aria-label="搜索结果">
       {users.map(user => <button className="button secondary" type="button" key={user.id}
         disabled={picked.length >= 100 || picked.some(item => item.id === user.id)}

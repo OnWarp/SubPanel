@@ -409,7 +409,7 @@ export function NodesPage() {
               {[20, 50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
             </FormSelect></label>
           </>}>
-          <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索名称、服务器或协议" value={query} onChange={q => updateFilters({ q })} />
+          <SearchInput inputRef={searchRef} label="搜索节点" placeholder="搜索节点" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="节点状态" value={status} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{NODE_STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
           <NameOrder value={order} onChange={value => { setOrder(value); setPage(1) }} />
         </FilterBar>

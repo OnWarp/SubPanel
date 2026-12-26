@@ -133,12 +133,12 @@
   display: flex;
   width: 100%;
   height: var(--size-input);
-  padding: 0 var(--space-3);
+  padding: 0 14px;
   align-items: center;
-  gap: var(--space-3);
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  gap: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
   color: var(--color-text-muted);
   transition: border-color var(--duration-ui) ease;
 }
@@ -173,13 +173,13 @@
 }
 .sp-chip {
   display: inline-flex;
-  height: 32px;
-  padding: 0 var(--space-4);
+  height: var(--size-control);
+  padding: 0 14px;
   align-items: center;
   gap: var(--space-2);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
   color: var(--color-text-muted);
   cursor: pointer;
   font-size: var(--font-sm);
@@ -649,10 +649,10 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-select { position: relative; }
 .sp-select-trigger {
   display: inline-flex; align-items: center; gap: var(--space-2);
-  width: min(200px, 34vw); min-height: var(--size-input); padding: 0 12px;
-  border: 1px solid var(--color-border-control); border-radius: var(--radius-md);
-  background: var(--color-surface); color: var(--color-text);
-  font-size: var(--font-body); font-weight: var(--weight-regular); cursor: pointer; text-align: left;
+  width: min(200px, 34vw); min-height: var(--size-input); padding: 0 14px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken); color: var(--color-text);
+  font-size: var(--font-body); font-weight: var(--weight-medium); cursor: pointer; text-align: left;
 }
 .sp-select-trigger:disabled { opacity: 0.55; cursor: default; }
 .sp-select-trigger > svg { flex: 0 0 auto; margin-left: auto; }
@@ -672,7 +672,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 }
 .sp-select-option {
   display: flex; align-items: center; gap: var(--space-2);
-  min-height: var(--size-menu-item); padding: 6px 10px; border-radius: var(--radius-md);
+  min-height: var(--size-menu-item); padding: 6px 12px; border-radius: var(--radius-pill);
   font-size: var(--font-sm); font-weight: var(--weight-medium); color: var(--color-text);
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -734,9 +734,9 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  min-height: 28px;
-  padding: 0 12px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 13px;
   border-radius: var(--radius-pill);
   font-size: var(--font-tab);
 }
@@ -752,8 +752,8 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     .account-menu-choices button,
     .upd-plan-filters button
   ) {
-    height: 34px;
-    min-height: 34px;
+    height: 38px;
+    min-height: 38px;
   }
 }
 

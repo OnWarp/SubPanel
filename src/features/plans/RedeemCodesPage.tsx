@@ -242,7 +242,7 @@ export function RedeemCodesPage() {
   return (
     <ListPage title="兑换码" navigation={<AdminModuleTabs />}>
       <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
-        <SearchInput label="搜索兑换码" placeholder="搜索套餐、末四位或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+        <SearchInput label="搜索兑换码" placeholder="搜索兑换码" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>用途</span>
           <FormSelect aria-label="兑换码用途" value={purposeFilter} onChange={(event) => { setPurposeFilter(event.currentTarget.value as typeof purposeFilter); setPage(1) }}>

@@ -2,6 +2,7 @@ import { createContext } from 'react'
 
 export const PageHeaderSlots = createContext<{
   title: HTMLElement | null
+  search: HTMLElement | null
   navigation: HTMLElement | null
   actions: HTMLElement | null
 } | null>(null)

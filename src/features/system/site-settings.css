@@ -31,17 +31,6 @@
   overflow-wrap: anywhere;
 }
 
-.site-settings-preview h3 {
-  margin: 0;
-  font-size: var(--font-sm);
-}
-
-.site-preview-card {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
 /* User navigation is the light inset sidebar; preview it in system style,
    not as a near-black bar. */
 .site-preview-nav {

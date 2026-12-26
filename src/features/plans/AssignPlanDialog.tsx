@@ -127,7 +127,7 @@ export function AssignPlanDialog({
         </FormField>
         {targets.length ? <p>将分配给 {targets.map((target) => target.label).join('、')}</p> : (
           <FormField label="用户">
-            <SearchInput label="搜索用户" placeholder="搜索用户名或邮箱" value={query} onChange={setQuery} />
+            <SearchInput placement="inline" label="搜索用户" placeholder="搜索用户" value={query} onChange={setQuery} />
             <div className="choice-list" aria-label="搜索结果">
               {found.map((user) => (
                 <button key={user.id} className="button secondary" type="button" onClick={() => addUser(user)}>{user.username}</button>

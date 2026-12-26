@@ -279,17 +279,19 @@
 .kb-form textarea {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
-  padding: 7px 10px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  min-height: var(--size-input);
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
   color: var(--color-text);
   font: inherit;
 }
 
 .kb-form textarea {
   min-height: 220px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
   resize: vertical;
   line-height: var(--leading-body);
 }

@@ -155,7 +155,7 @@
 .ops-page .ops-filters .sp-select-trigger {
   width: auto;
   min-width: 8rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   border-color: var(--color-border);
 }
 

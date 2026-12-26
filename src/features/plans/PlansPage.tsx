@@ -121,7 +121,7 @@ export function PlansPage() {
   return (
     <ListPage title="套餐" header={{ id: 'plans-title' }} navigation={<AdminModuleTabs />}>
       <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
-        <SearchInput label="搜索套餐" placeholder="搜索名称、说明或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+        <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>状态</span>
           <FormSelect aria-label="套餐状态" value={status} onChange={(event) => { setStatus(event.currentTarget.value as typeof status); setPage(1) }}>
@@ -267,7 +267,7 @@ function PlanDetail({ id }: { id: string }) {
             <>
               <BatchAssignment planId={id} onAssigned={refreshAssignments} />
               <FilterBar onReset={instanceQuery || instanceStatusFilter !== 'all' ? () => { setInstanceQuery(''); setInstanceStatusFilter('all'); setInstancePage(1) } : undefined}>
-                <SearchInput label="搜索用户" placeholder="搜索用户 ID 或备注" value={instanceQuery} onChange={(value) => { setInstanceQuery(value); setInstancePage(1) }} />
+                <SearchInput label="搜索用户" placeholder="搜索用户" value={instanceQuery} onChange={(value) => { setInstanceQuery(value); setInstancePage(1) }} />
                 <label className="filter-field">
                   <span>状态</span>
                   <FormSelect aria-label="实例状态" value={instanceStatusFilter} onChange={(event) => { setInstanceStatusFilter(event.currentTarget.value as typeof instanceStatusFilter); setInstancePage(1) }}>

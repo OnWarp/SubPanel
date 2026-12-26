@@ -240,7 +240,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           <button className="button secondary" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
         </div>
         <FilterBar className="user-plans-filter" onReset={query || statusFilter !== 'all' ? () => { setQuery(''); setStatusFilter('all'); setPage(1) } : undefined}>
-          <SearchInput label="搜索套餐" placeholder="搜索套餐或备注" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+          <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
           <label className="filter-field">
             <span>状态</span>
             <FormSelect aria-label="实例状态" value={statusFilter} onChange={(event) => { setStatusFilter(event.currentTarget.value as typeof statusFilter); setPage(1) }}>

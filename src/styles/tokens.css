@@ -233,8 +233,10 @@
   --font-page-meta: var(--font-sm);
   --space-page-inline: clamp(var(--space-4), 2.5vw, var(--space-5));
   --space-page-module: var(--space-4);
-  --size-control: 34px;
-  --size-input: 38px;
+  /* One control height everywhere: button, input, search, select and the
+     capsule selector track (30px item + 3px track padding) all sit at 36. */
+  --size-control: 36px;
+  --size-input: var(--size-control);
   --size-table-head: 40px;
   --size-table-row: 52px;
   --size-menu-item: 36px;
