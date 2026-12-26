@@ -1,4 +1,5 @@
-.site-settings-grid,
+.site-settings-form,
+.site-settings-sections,
 .site-settings-fields,
 .site-settings-preview {
   display: grid;
@@ -7,22 +8,10 @@
 }
 
 .site-settings-grid {
-  padding: 0;
-  align-items: start;
-}
-
-.site-settings-tab-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: var(--space-3);
+  align-items: start;
   min-width: 0;
-}
-
-.site-settings-tab-row .section-tabs {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-bottom: 0;
 }
 
 .site-settings-fields {
@@ -30,6 +19,12 @@
   margin: 0;
   border: 0;
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Label column is the shared 120px; cap the control column so inputs do
+   not stretch away from their labels on wide screens. */
+.site-settings-fields .sp-form-field {
+  max-width: 560px;
 }
 
 .site-settings-preview {
@@ -47,9 +42,11 @@
   border-radius: var(--radius-lg);
 }
 
-.site-preview-dark {
-  background: var(--color-site-preview-dark);
-  color: var(--color-primary-contrast);
+/* User navigation is the light inset sidebar; preview it in system style,
+   not as a near-black bar. */
+.site-preview-nav {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
 }
 
 .site-preview-icon {
@@ -59,8 +56,13 @@
 }
 
 @media (min-width: 860px) {
-  .site-settings-grid[data-preview='true'] {
+  .site-settings-grid {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .site-settings-preview {
+    position: sticky;
+    top: var(--space-3);
   }
 }
 
@@ -76,4 +78,13 @@
 .site-settings-filename {
   display: block;
   overflow-wrap: anywhere;
+}
+
+/* Save bar: version left, save bottom right. */
+.site-settings-form .settings-action-bar {
+  justify-content: flex-end;
+}
+
+.site-settings-version {
+  margin-right: auto;
 }

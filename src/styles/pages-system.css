@@ -167,7 +167,7 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -230,10 +230,11 @@
   max-width: 100%;
 }
 
+.data-header-main:has(> .sys-domain-hint-button) { gap: 2px; }
 .sys-domain-hint-button {
   display: inline-grid;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: none;
   place-items: center;
   padding: 0;
@@ -290,7 +291,7 @@
   grid-column: 1 / -1;
   align-items: center;
   min-width: 0;
-  padding-block: var(--space-3);
+  padding-block: var(--space-2);
 }
 
 .sys-domain-identity {
@@ -347,9 +348,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 36px;
   white-space: nowrap;
 }
+.sys-domain-row-primary .sys-domain-primary-choice { font-weight: var(--weight-semibold); }
 
 .sys-domain-primary-choice input {
   width: 16px;
@@ -377,13 +379,19 @@
   min-width: 0;
 }
 
-/* A locked switch stays a pale gray track. Fading the blue "on" color still reads as enabled. */
+/* The primary domain is forced on and cannot toggle off: its switch must
+   read as locked ON (primary track), not as a grayed-out off. Only a
+   disabled-and-off switch (unverified domain) stays pale gray. */
 .sys-domain-switch .sp-switch:has(input:disabled) {
   cursor: not-allowed;
   opacity: 1;
 }
 
-.sys-domain-switch .sp-switch:has(input:disabled) .sp-switch-track {
+.sys-domain-switch .sp-switch:has(input:disabled:checked) .sp-switch-track {
+  background: var(--color-primary);
+}
+
+.sys-domain-switch .sp-switch:has(input:disabled:not(:checked)) .sp-switch-track {
   background: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-surface));
 }
 
@@ -393,7 +401,7 @@
   outline-offset: -1px;
 }
 
-.sys-domain-switch .sp-switch:has(input:disabled) .sp-switch-state {
+.sys-domain-switch .sp-switch:has(input:disabled:not(:checked)) .sp-switch-state {
   color: var(--color-text-faint);
 }
 
@@ -458,7 +466,7 @@
   gap: var(--space-2);
   min-width: 0;
   max-width: 100%;
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -466,9 +474,9 @@
 
 .dom-platform-name {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(110px, 220px) minmax(88px, 160px) auto;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .dom-platform-name strong,
@@ -488,11 +496,15 @@
 
 .dom-platform-renderer {
   justify-self: start;
+  white-space: nowrap;
   padding-inline: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
 
+@media (width <= 1100px) {
+  .dom-platform-name { grid-template-columns: minmax(96px, 160px) minmax(76px, 120px) auto; gap: var(--space-2); }
+}
 .dom-platform-actions {
   display: grid;
   grid-template-columns: 32px 32px 56px 32px;
@@ -513,7 +525,7 @@
 .dom-platform-add {
   display: flex;
   justify-content: flex-start;
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .sys-invite-form {

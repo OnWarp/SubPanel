@@ -340,7 +340,11 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
 
   return (<>
     <SectionAnchor query="distributionTab=domains">
-    <Section title={hideTitle ? undefined : '域名管理'} actions={
+    <Section title={hideTitle ? undefined : '域名管理'} filters={
+      <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
+        {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
+      </DomainHint>
+    } actions={
       <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
         { to: domainTabTo('panel', search, pathname), label: '面板域名' },
         { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
@@ -361,9 +365,6 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
 
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
         <FilterBar actions={<Button variant="primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</Button>}>
-          <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
-            {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
-          </DomainHint>
           <SearchInput label="搜索域名" placeholder="搜索域名" value={domainQuery} onChange={setDomainQuery} />
         </FilterBar>
         {loading && !domains ? (
@@ -380,7 +381,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
                 const reason = switchReason(item)
                 const eligible = canBePrimary(item)
                 return (
-                  <li className="sys-domain-row" key={item.id} aria-busy={busy || undefined}>
+                  <li className={`sys-domain-row${item.isPrimary ? ' sys-domain-row-primary' : ''}`} key={item.id} aria-busy={busy || undefined}>
                     <div className="sys-domain-identity">
                       <strong className="sys-domain-host">{item.hostname}</strong>
                       <Mark status={item.verificationStatus} />

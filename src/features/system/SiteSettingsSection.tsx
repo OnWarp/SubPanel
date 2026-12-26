@@ -1,27 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useBeforeUnload, useBlocker, useLocation } from 'react-router-dom'
+import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { BRAND_ASSET_FIELDS, BRAND_IMAGE_KINDS, SITE_LOCALES, SITE_LOCALE_LABELS, type PublicSiteConfig } from '../../../shared/site-brand'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Checkbox, FileInput, FormSelect, Input, Textarea } from '../../ui/Controls'
 import { ErrorState } from '../../ui/ErrorState'
-import { FormActions, FormField } from '../../ui/FormField'
+import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
-import { DetailTabs } from '../../ui/SectionTabs'
 import { useToast } from '../../ui/Toast'
+import { SectionAnchor } from '../../ui/SectionAnchor'
+import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 import './site-settings.css'
 
 const settingsUrl = '/api/admin/site/settings'
 const pagePath = '/system/site'
-const tabs = [
-  { id: 'basic', label: '基本信息' },
-  { id: 'domains', label: '域名管理' },
-  { id: 'brand', label: '品牌外观' },
-  { id: 'advanced', label: '高级设置' },
-] as const
 
 const basicFields = [
   ['siteName', '站点名称', 'text'],
@@ -53,7 +48,6 @@ function assetUrl(id: string | null) {
 
 function SitePreview({ draft, files }: { draft: Settings; files: DraftFiles }) {
   const logo = files.logoAssetId?.url ?? assetUrl(draft.logoAssetId)
-  const darkLogo = files.logoDarkAssetId?.url ?? (draft.logoDarkAssetId ? assetUrl(draft.logoDarkAssetId) : logo)
   const icon = files.faviconAssetId?.url ?? assetUrl(draft.faviconAssetId)
   const name = draft.siteName.trim() || 'SubPanel'
   return <aside className="site-settings-preview" aria-label="草稿预览">
@@ -65,8 +59,8 @@ function SitePreview({ draft, files }: { draft: Settings; files: DraftFiles }) {
       {draft.footerText && <p>{draft.footerText}</p>}
     </div>
     <h3>用户端导航预览</h3>
-    <div className="brand site-preview-card site-preview-dark">
-      <img className="brand-mark" src={darkLogo} alt="" /><strong>{draft.siteShortName.trim() || name}</strong>
+    <div className="brand site-preview-card site-preview-nav">
+      <img className="brand-mark" src={logo} alt="" /><strong>{draft.siteShortName.trim() || name}</strong>
     </div>
     <h3>浏览器标题预览</h3>
     <div className="brand site-preview-card"><img className="site-preview-icon" src={icon} alt="" /><span>{name}</span></div>
@@ -74,9 +68,6 @@ function SitePreview({ draft, files }: { draft: Settings; files: DraftFiles }) {
 }
 
 export function SiteSettingsSection() {
-  const { search } = useLocation()
-  const requested = new URLSearchParams(search).get('siteTab')
-  const active = tabs.find(({ id }) => id === requested) ?? tabs[0]
   const [saved, setSaved] = useState<Settings | null>(null)
   const [draft, setDraft] = useState<Settings | null>(null)
   const [files, setFiles] = useState<DraftFiles>({})
@@ -148,7 +139,7 @@ export function SiteSettingsSection() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (active.id === 'advanced' && changed('maintenanceEnabled') && draft?.maintenanceEnabled) {
+    if (changed('maintenanceEnabled') && draft?.maintenanceEnabled) {
       setConfirmMaintenance(true)
     } else {
       void save()
@@ -156,8 +147,8 @@ export function SiteSettingsSection() {
   }
 
   async function save(confirmed = false) {
-    if (!draft || !saved || busy || active.id === 'domains') return
-    const keys = fields[active.id].filter(changed)
+    if (!draft || !saved || busy) return
+    const keys = Object.values(fields).flat().filter(changed)
     if (!keys.length) return
     setBusy(true)
     setError('')
@@ -169,7 +160,7 @@ export function SiteSettingsSection() {
       if (confirmed) patch.confirmMaintenance = true
       for (const [index, field] of BRAND_ASSET_FIELDS.entries()) {
         const image = files[field]
-        if (active.id !== 'brand' || !image) continue
+        if (!image) continue
         uploading = field
         const { asset } = await api<{ asset: { id: string } }>(`/api/admin/site/assets?kind=${BRAND_IMAGE_KINDS[index]}`, {
           method: 'POST',
@@ -184,10 +175,9 @@ export function SiteSettingsSection() {
         headers: { 'If-Match': `"${saved.version}"` },
         body: jsonBody(patch),
       })
-      const untouchedDrafts = Object.values(fields).flat().filter((field) => !keys.includes(field) && changed(field))
-      setDraft({ ...settings, ...Object.fromEntries(untouchedDrafts.map((key) => [key, draft[key]])) })
+      setDraft(settings)
       setSaved(settings)
-      if (active.id === 'brand') BRAND_ASSET_FIELDS.forEach((field) => updateFile(field))
+      BRAND_ASSET_FIELDS.forEach((field) => updateFile(field))
       toast.notify('站点设置已保存')
       window.dispatchEvent(new Event('site-settings-saved'))
     } catch (cause) {
@@ -211,75 +201,83 @@ export function SiteSettingsSection() {
     }
   }
 
-  const params = new URLSearchParams(search)
-  const tabLinks = tabs.map(({ id, label }) => {
-    const query = new URLSearchParams(params)
-    query.set('siteTab', id)
-    return { label: id !== 'domains' && fields[id].some(changed) ? `${label} · 未保存` : label, to: `${pagePath}?${query}` }
-  })
   const errorFor = (field: string) => fieldError?.field === field ? fieldError.message : undefined
 
   return <>
-    <div className="site-settings-tab-row">
-      <DetailTabs label="站点设置" tabs={tabLinks} activeTo={tabLinks[tabs.indexOf(active)].to} />
-      {saved ? <span className="sys-hint">版本 {saved.version}</span> : null}
-    </div>
-    {active.id === 'domains' ? <DomainSettingsSection showPlatforms={false} hideTitle /> : <Section>
-      {error && <ErrorState message={error} onRetry={!draft ? () => { void load() } : undefined} />}
-      {conflict && <Button onClick={() => { void load(saved ?? undefined) }}>载入最新版本并保留草稿</Button>}
-      {!draft && !error && <LoadingState label="正在加载站点设置" />}
-      {draft && <div className="site-settings-grid" data-preview={active.id !== 'advanced'}>
-        <form className="sys-form" noValidate onSubmit={submit}>
-          <fieldset className="site-settings-fields" disabled={busy}>
-            {active.id === 'basic' && basicFields.map(([field, label, type]) =>
-              <FormField key={field} label={label} htmlFor={`site-field-${field}`} error={errorFor(field)}>
-                {(control) => type === 'textarea'
-                  ? <Textarea {...control} rows={3} value={draft[field]} onChange={(event) => update(field, event.currentTarget.value)} />
-                  : <Input {...control} type={type} required={field === 'siteName'} value={draft[field]} onChange={(event) => update(field, event.currentTarget.value)} />}
-              </FormField>)}
-            {active.id === 'brand' && <>
-              {BRAND_ASSET_FIELDS.map((field, index) => <FormField key={field} label={assetLabels[index]} htmlFor={`site-field-${field}`} error={errorFor(field)}>
-                {(control) => <div>
-                  <FileInput {...control} aria-label={`选择${assetLabels[index]}`} accept={field === 'faviconAssetId' ? '.png,.jpg,.jpeg,.webp,.ico' : '.png,.jpg,.jpeg,.webp'} onChange={(event) => {
-                    const file = event.currentTarget.files?.[0]
-                    if (file) updateFile(field, file)
-                    event.currentTarget.value = ''
-                  }} />
-                  {files[field] && <span className="site-settings-filename">{files[field].file.name}</span>}
-                  {(draft[field] || files[field]) && <Button type="button" variant="secondary" onClick={() => {
-                    updateFile(field)
-                    update(field, null)
-                  }}>移除{assetLabels[index]}</Button>}
-                </div>}
-              </FormField>)}
-              <FormField label="品牌强调色" htmlFor="site-field-accentColor" error={errorFor('accentColor')}>
-                {(control) => <Input {...control} placeholder="#336699" value={draft.accentColor} onChange={(event) => update('accentColor', event.currentTarget.value)} />}
-              </FormField>
-            </>}
-            {active.id === 'advanced' && <>
-              <FormField label="默认语言" htmlFor="site-field-defaultLocale" error={errorFor('defaultLocale')}>
-                {(control) => <FormSelect {...control} value={draft.defaultLocale} onChange={(event) => {
-                  const value = SITE_LOCALES.find((locale) => locale === event.currentTarget.value)
-                  if (value) update('defaultLocale', value)
-                }}>{SITE_LOCALES.map((locale) => <option key={locale} value={locale}>{SITE_LOCALE_LABELS[locale]}</option>)}</FormSelect>}
-              </FormField>
-              <FormField label="允许搜索引擎索引公开页面" htmlFor="site-field-indexingEnabled" error={errorFor('indexingEnabled')}>
-                {(control) => <Checkbox {...control} checked={draft.indexingEnabled} onChange={(event) => update('indexingEnabled', event.currentTarget.checked)} />}
-              </FormField>
-              <FormField label="维护模式" htmlFor="site-field-maintenanceEnabled" error={errorFor('maintenanceEnabled')}>
-                {(control) => <Checkbox {...control} checked={draft.maintenanceEnabled} onChange={(event) => update('maintenanceEnabled', event.currentTarget.checked)} />}
-              </FormField>
-              <FormField label="维护提示" htmlFor="site-field-maintenanceMessage" error={errorFor('maintenanceMessage')}>
-                {(control) => <Textarea {...control} value={draft.maintenanceMessage} onChange={(event) => update('maintenanceMessage', event.currentTarget.value)} />
-                }
-              </FormField>
-            </>}
-          </fieldset>
-          <FormActions><Button type="submit" variant="primary" disabled={busy || conflict || !fields[active.id].some(changed)}>{busy ? '保存中' : '保存设置'}</Button></FormActions>
-        </form>
-        {active.id !== 'advanced' && <SitePreview draft={draft} files={files} />}
-      </div>}
-    </Section>}
+    {error && <ErrorState message={error} onRetry={!draft ? () => { void load() } : undefined} />}
+    {conflict && <Button onClick={() => { void load(saved ?? undefined) }}>载入最新版本并保留草稿</Button>}
+    {!draft && !error && <LoadingState label="正在加载站点设置" />}
+    {draft && <form className="site-settings-form" noValidate onSubmit={submit}>
+      <div className="site-settings-grid">
+        <div className="site-settings-sections">
+          <SectionAnchor query="siteTab=basic">
+            <Section title="基本信息">
+              <fieldset className="site-settings-fields" disabled={busy}>
+                {basicFields.map(([field, label, type]) =>
+                  <FormField key={field} label={label} htmlFor={`site-field-${field}`} error={errorFor(field)}>
+                    {(control) => type === 'textarea'
+                      ? <Textarea {...control} rows={3} value={draft[field]} onChange={(event) => update(field, event.currentTarget.value)} />
+                      : <Input {...control} type={type} required={field === 'siteName'} value={draft[field]} onChange={(event) => update(field, event.currentTarget.value)} />}
+                  </FormField>)}
+              </fieldset>
+            </Section>
+          </SectionAnchor>
+          <SectionAnchor query="siteTab=brand">
+            <Section title="品牌外观">
+              <fieldset className="site-settings-fields" disabled={busy}>
+                  {BRAND_ASSET_FIELDS.map((field, index) => <FormField key={field} label={assetLabels[index]} htmlFor={`site-field-${field}`} error={errorFor(field)}>
+                    {(control) => <div>
+                      <FileInput {...control} aria-label={`选择${assetLabels[index]}`} accept={field === 'faviconAssetId' ? '.png,.jpg,.jpeg,.webp,.ico' : '.png,.jpg,.jpeg,.webp'} onChange={(event) => {
+                        const file = event.currentTarget.files?.[0]
+                        if (file) updateFile(field, file)
+                        event.currentTarget.value = ''
+                      }} />
+                      {files[field] && <span className="site-settings-filename">{files[field].file.name}</span>}
+                      {(draft[field] || files[field]) && <Button type="button" variant="secondary" onClick={() => {
+                        updateFile(field)
+                        update(field, null)
+                      }}>移除{assetLabels[index]}</Button>}
+                    </div>}
+                  </FormField>)}
+                  <FormField label="品牌强调色" htmlFor="site-field-accentColor" error={errorFor('accentColor')}>
+                    {(control) => <Input {...control} placeholder="#336699" value={draft.accentColor} onChange={(event) => update('accentColor', event.currentTarget.value)} />}
+                  </FormField>
+              </fieldset>
+            </Section>
+          </SectionAnchor>
+          <SectionAnchor query="siteTab=advanced">
+            <Section title="高级设置">
+              <fieldset className="site-settings-fields" disabled={busy}>
+                  <FormField label="默认语言" htmlFor="site-field-defaultLocale" error={errorFor('defaultLocale')}>
+                    {(control) => <FormSelect {...control} value={draft.defaultLocale} onChange={(event) => {
+                      const value = SITE_LOCALES.find((locale) => locale === event.currentTarget.value)
+                      if (value) update('defaultLocale', value)
+                    }}>{SITE_LOCALES.map((locale) => <option key={locale} value={locale}>{SITE_LOCALE_LABELS[locale]}</option>)}</FormSelect>}
+                  </FormField>
+                  <FormField label="允许搜索引擎索引公开页面" htmlFor="site-field-indexingEnabled" error={errorFor('indexingEnabled')}>
+                    {(control) => <Checkbox {...control} checked={draft.indexingEnabled} onChange={(event) => update('indexingEnabled', event.currentTarget.checked)} />}
+                  </FormField>
+                  <FormField label="维护模式" htmlFor="site-field-maintenanceEnabled" error={errorFor('maintenanceEnabled')}>
+                    {(control) => <Checkbox {...control} checked={draft.maintenanceEnabled} onChange={(event) => update('maintenanceEnabled', event.currentTarget.checked)} />}
+                  </FormField>
+                  <FormField label="维护提示" htmlFor="site-field-maintenanceMessage" error={errorFor('maintenanceMessage')}>
+                    {(control) => <Textarea {...control} value={draft.maintenanceMessage} onChange={(event) => update('maintenanceMessage', event.currentTarget.value)} />
+                    }
+                  </FormField>
+              </fieldset>
+            </Section>
+          </SectionAnchor>
+        </div>
+        <SitePreview draft={draft} files={files} />
+      </div>
+      <SettingsActionBar sticky>
+        {saved ? <span className="sys-hint site-settings-version">版本 {saved.version}</span> : null}
+        <Button type="submit" variant="primary" disabled={busy || conflict || !dirty}>{busy ? '保存中' : '保存设置'}</Button>
+      </SettingsActionBar>
+    </form>}
+    <SectionAnchor query="siteTab=domains">
+      <DomainSettingsSection showPlatforms={false} />
+    </SectionAnchor>
     <ConfirmDialog open={confirmMaintenance} title="开启维护模式？"
       description="用户端暂时不可用，订阅下载与管理员入口不受影响"
       confirmLabel="开启维护模式" danger onClose={() => setConfirmMaintenance(false)}

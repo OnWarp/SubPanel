@@ -323,16 +323,36 @@
 .workspace-topbar .topbar-context {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   flex: 1 1 240px;
+  min-width: 0;
 }
-.topbar-context .topbar-page-title { flex: 0 1 auto; }
+.topbar-title-slot { display: flex; align-items: center; min-width: 0; }
+.topbar-context .topbar-page-title { flex: 0 1 auto; min-width: 0; }
 .topbar-context h1 { font-size: var(--font-page-title); }
-.topbar-context .page-header-navigation {
+/* Search sits beside the title, same height and pill shape as the capsule track. */
+.page-search-button {
+  flex: none;
+  height: 34px;
+  min-height: 34px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  gap: 6px;
+}
+.topbar-navigation-slot {
   display: flex;
   justify-content: flex-end;
   flex: 1 1 0;
   min-width: 0;
+  margin-left: auto;
+}
+.topbar-navigation-slot:empty { display: none; }
+.topbar-context .page-header-navigation {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
 }
 .topbar-context .page-header-navigation > * { min-width: 0; max-width: 100%; margin: 0; }
 .workspace-topbar .topbar-page-actions { flex-wrap: wrap; max-width: 100%; }
@@ -340,8 +360,15 @@
   .workspace-topbar .admin-workspace-brand strong { display: none; }
   .workspace-topbar .topbar-context { flex-basis: 180px; gap: var(--space-2); }
   .topbar-context h1 { font-size: var(--font-lg); }
-  .topbar-context:has(.page-header-navigation) .topbar-page-title { max-width: 40vw; }
   .topbar-context .topbar-page-title { max-width: 58vw; }
+  /* Narrow: search collapses to an icon beside the title, capsules drop
+     to their own row and keep scrolling horizontally. */
+  .page-search-button { width: 40px; height: 40px; min-height: 40px; padding-inline: 0; justify-content: center; }
+  .page-search-button > span { display: none; }
+  .topbar-navigation-slot { order: 3; flex-basis: 100%; justify-content: flex-start; margin-left: 0; }
+  .workspace-topbar { align-items: flex-start; }
+  .workspace-topbar .admin-workspace-brand { margin-top: 6px; }
+  .topbar-context .page-header-navigation { justify-content: flex-start; }
   .workspace-topbar .topbar-page-actions { margin-left: auto; }
   .workspace-topbar .topbar-page-actions:has(> a:first-child) { width: 100%; }
   .workspace-topbar .topbar-page-actions > a:first-child { margin-right: auto; }
@@ -380,7 +407,7 @@
 @container form-row (width >= 420px) {
   .sp-form-field > :is(.sp-form-field-label, .sp-form-field-label-row) {
     grid-column: 1;
-    width: 156px;
+    width: 120px;
   }
   .sp-form-field > :not(.sp-form-field-label, .sp-form-field-label-row) { grid-column: 2; }
 }
