@@ -398,15 +398,16 @@ tbody tr:last-child td { border-bottom: 0; }
     box-shadow: none;
   }
   .menu:popover-open { inset: calc(env(safe-area-inset-top, 0px) + 52px) 16px auto auto; }
-  .workspace-topbar { padding-inline: 12px; gap: 6px; }
+  .workspace-topbar { padding-inline: 12px; gap: 8px; }
   .topbar-page-title { gap: 6px; }
   .topbar-page-title h1 { font-size: 21px; }
   .page-header h1 { font-size: 21px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
-  /* 品牌与标题同一行：logo + 名称在左，颜色切换固定右上角 */
-  .site-mobile-brand { order: -1; flex: none; min-width: 0; max-width: 40vw; }
-  .site-mobile-brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Mobile brand slot: logo always, site-name text only on the home page;
+     the page title takes the same text position on every other page. */
+  .site-mobile-brand { flex: none; min-width: 0; max-width: 52vw; }
+  .site-mobile-brand > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .app-layout {
     --mobile-bar-height: 56px;
@@ -540,5 +541,11 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .site-auth-footer p { margin: 0; }
 
-.site-mobile-brand { min-width: 0; font-size: 18px; }
+.site-mobile-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text);
+}
 .site-mobile-brand .brand-mark { width: 30px; height: 30px; }

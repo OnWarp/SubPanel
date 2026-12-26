@@ -275,12 +275,22 @@ describe('navigation ownership and route compatibility', () => {
     expect(render('/me', 'user')).not.toContain('重置订阅')
     expect(render('/subscriptions', 'user')).toContain('正在加载订阅')
   })
-  it('keeps the home CTA desktop-only and shows the mobile brand on every page', () => {
+  it('keeps the home CTA desktop-only and shows one mobile topbar title text', () => {
     const mobileHome = render('/home', 'user', true)
     expect(mobileHome).not.toContain('打开订阅')
     expect(mobileHome).toContain('site-mobile-brand')
+    expect(mobileHome).toContain('data-mobile-title="brand"')
+    expect(mobileHome).toContain('<strong class="mobile-topbar-title">SubPanel</strong>')
     const mobileTitled = render('/subscriptions', 'user', true)
     expect(mobileTitled).toContain('site-mobile-brand')
+    expect(mobileTitled).toContain('data-mobile-title="page"')
+    expect(mobileTitled).not.toContain('mobile-topbar-title')
+    const mobileDashboard = render('/dashboard', 'admin', true)
+    expect(mobileDashboard).toContain('data-mobile-title="brand"')
+    expect(mobileDashboard).toContain('<strong class="mobile-topbar-title">SubPanel</strong>')
+    const mobileUsers = render('/users', 'admin', true)
+    expect(mobileUsers).toContain('data-mobile-title="page"')
+    expect(mobileUsers).not.toContain('mobile-topbar-title')
   })
   it.each(['/users', '/invites', '/users/recycle-bin', '/system', '/system/distribution', '/catalog/apps', '/operations/notices', '/audit-logs', '/delivery/tickets/tkt_1'])('retains administrator protection on %s', path => {
     expect(render(path, 'user')).not.toContain('workspace-content')

@@ -168,6 +168,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
   const isUserHome = Boolean(matchPath('/home', location.pathname))
+  // Mobile topbar carries one title text: the site name on the home page
+  // (admin overview / user home), the page title everywhere else. The logo
+  // stays in the same slot so the text starts at the same x on every page.
+  const isMobileHome = isMobile && (isAdmin
+    ? Boolean(matchPath('/dashboard', location.pathname))
+    : isUserHome)
 
   const hasAdminDrawer = isAdmin && isMobile
   const drawerId = useId()
@@ -233,11 +239,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
           mainRef={isAdmin ? main : undefined}
-          leadingTools={isMobile && (isAdmin
-            ? <Link className="admin-workspace-brand site-mobile-brand" to="/dashboard" title={brand.siteName}>
-                <SiteLogo /><strong>{narrowBrand}</strong>
-              </Link>
-            : <Link className="brand site-mobile-brand" to="/home" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></Link>)}
+          mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
+          leadingTools={isMobile && (
+            <Link className="site-mobile-brand" to={isAdmin ? '/dashboard' : '/home'} title={brand.siteName} aria-label={brand.siteName}>
+              <SiteLogo />
+              {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
+            </Link>
+          )}
           tools={<ThemeMenu />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
