@@ -124,7 +124,7 @@ test.describe('Administrator mobile navigation', () => {
   for (const [path, label, section, tab] of [
     ['/invites', '用户管理', '用户管理子页', '邀请'],
     ['/users/recycle-bin', '用户管理', '用户管理子页', '回收站'],
-    ['/notifications/advanced', '通知中心', '通知中心导航', '高级设置'],
+    ['/notifications/deliveries', '通知中心', '通知中心导航', '投递记录'],
   ] as const) {
     test(`highlights the owning domain on direct entry to ${path}`, async ({ page }) => {
       await page.goto(path)

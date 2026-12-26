@@ -476,8 +476,8 @@ export function SystemPage() {
   const legacy = query.get('section') ?? query.get('tab') ?? location.hash.slice(1)
   const aliases: Record<string, string> = {
     // P2: the legacy Telegram notification section moved to the notification
-    // center's advanced tab; the old URL keeps working through this redirect.
-    notifications: '/notifications/advanced',
+    // center; the old URL keeps working through this redirect.
+    notifications: '/notifications/policies',
     'admin-mail': 'mail',
     share: 'distribution',
     domain: 'distribution',

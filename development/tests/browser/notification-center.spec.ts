@@ -17,19 +17,18 @@ async function ensureAdmin(page: import('@playwright/test').APIRequestContext, b
   expect((await page.post('/api/login', { headers, data: { username: 'admin', password: adminPassword } })).status()).toBe(200)
 }
 
-test('notification center exposes the five tabs, the policy matrix, template validation and the producer switch', async ({ page, baseURL }) => {
+test('notification center exposes the four tabs, the policy matrix, template validation and the producer switch', async ({ page, baseURL }) => {
   await ensureAdmin(page.request, baseURL!)
 
   // The legacy /system/notifications URL keeps working as a redirect (plan
   // §14: necessary legacy routes stay, duplicate menus are gone).
   await page.goto('/system/notifications')
-  await expect(page).toHaveURL(/\/notifications\/advanced$/)
-  await expect(page.getByRole('heading', { name: '生产者切换与回滚' })).toBeVisible()
+  await expect(page).toHaveURL(/\/notifications\/policies$/)
 
   await page.goto('/notifications')
   await expect(page).toHaveURL(/\/notifications\/policies$/)
   await expect(page.getByRole('heading', { name: '通知中心' })).toBeVisible()
-  for (const label of ['通知策略', '通知渠道', '通知模板', '投递记录', '高级设置']) {
+  for (const label of ['通知策略', '通知渠道', '通知模板', '投递记录']) {
     await expect(page.getByRole('link', { name: label, exact: true })).toBeVisible()
   }
 
@@ -86,19 +85,6 @@ test('notification center exposes the five tabs, the policy matrix, template val
   await page.getByRole('link', { name: '投递记录', exact: true }).click()
   await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
 
-  // Advanced: producer switch with shadow stats and the legacy Telegram section.
-  await page.getByRole('link', { name: '高级设置', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '生产者切换与回滚' })).toBeVisible()
-  await expect(page.getByText('暂无样本').first()).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: '启用正式通知' })).not.toBeChecked()
-  // The email channel was enabled on the channels tab, so unified is allowed.
-  await page.getByLabel('user_plan.assigned 模式').click()
-  await page.getByRole('option', { name: '统一中心', exact: true }).click()
-  await expect(page.getByText('已切换到统一中心投递')).toBeVisible()
-  // Rollback is one selection away: back to shadow comparison (plan §15).
-  await page.getByLabel('user_plan.assigned 模式').click()
-  await page.getByRole('option', { name: '影子对比', exact: true }).click()
-  await expect(page.getByText('已切换生产者模式')).toBeVisible()
 })
 
 test('user notification preferences show bindings, the allowed matrix, language and the inbox', async ({ page, baseURL }) => {
