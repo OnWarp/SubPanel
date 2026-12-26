@@ -143,11 +143,11 @@ test.describe('Administrator mobile navigation', () => {
   test('redirects the legacy user-navigation entry to the unified settings section', async ({ page }) => {
     await page.goto('/system/user-navigation')
     await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
-    const tabs = page.getByRole('navigation', { name: '系统设置导航', exact: true })
+    const tabs = page.getByRole('navigation', { name: '运营管理导航', exact: true })
     await expect(tabs).toHaveCount(1)
     await expect(linkByName(tabs, '用户端设置')).toHaveAttribute('aria-current', 'page')
     await openDrawer(page)
-    await expectCurrentDomain(page, '系统设置', 'location')
+    await expectCurrentDomain(page, '运营管理', 'location')
   })
 
   test('highlights the owning domain on plan and ticket details', async ({ page }) => {

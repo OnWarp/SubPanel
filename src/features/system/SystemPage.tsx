@@ -19,7 +19,7 @@ import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { Section } from '../../ui/Section'
 import { SectionAnchor } from '../../ui/SectionAnchor'
-import { SettingsTabs } from '../../ui/SectionTabs'
+import { ModuleTabs, SettingsTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
@@ -500,11 +500,13 @@ export function SystemPage() {
     const search = query.size ? `?${query}` : ''
     return <Navigate replace to={(active.startsWith('/') ? active : `/system/${SECTIONS.includes(active) ? active : 'registration'}`) + search} />
   }
-  const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
-  const title = settingsNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
+  // 用户端设置入口在运营管理下（路由仍为 /system/user-settings，深链不变），
+  // 该页取运营管理导航与标题，其余系统设置页取系统设置导航。
+  const pageNav = adminDomains.find((domain) => domain.to === (active === 'user-settings' ? '/delivery/tickets' : '/system/registration'))?.section
+  const title = pageNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
   return (
     <SettingsPage title={title} width="list" className="system-settings-page"
-      navigation={settingsNav ? <SettingsTabs {...settingsNav} /> : undefined}>
+      navigation={pageNav ? (active === 'user-settings' ? <ModuleTabs {...pageNav} /> : <SettingsTabs {...pageNav} />) : undefined}>
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
         {active === 'site' ? <SiteSettingsSection /> : null}

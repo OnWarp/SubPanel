@@ -35,11 +35,12 @@ const pages: Array<{
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
   ...[
     ['registration', undefined], ['mail', undefined], ['notifications', undefined], ['distribution', undefined],
-    // Stage 2: the legacy entries redirect into the unified user-settings page.
-    ['user-navigation', '/system/user-settings#user-settings-navigation'],
     ['status', undefined],
-    ['home-shortcuts', '/system/user-settings#user-settings-home'],
   ].map(([section, destination]) => ({ path: '/system/' + section, destination, title: '系统设置', tabs: '系统设置导航' })),
+  // Stage 2: the legacy entries redirect into the unified user-settings page,
+  // whose entry now lives under operations management.
+  { path: '/system/user-navigation', destination: '/system/user-settings#user-settings-navigation', title: '用户端设置', tabs: '运营管理导航' },
+  { path: '/system/home-shortcuts', destination: '/system/user-settings#user-settings-home', title: '用户端设置', tabs: '运营管理导航' },
 ]
 
 async function position(locator: Locator) {
