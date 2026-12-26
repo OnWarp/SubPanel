@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -29,18 +30,15 @@ async function openSettings(page: Page) {
   await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
 }
 
-test('renders the five sections on desktop and phone', async ({ page, baseURL }) => {
+test('renders the settings sections on desktop and phone', async ({ page, baseURL }) => {
   test.setTimeout(60_000)
   mkdirSync(shots, { recursive: true })
   await signIn(page, baseURL!)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openSettings(page)
-  for (const name of ['导航', '首页', '订阅', '节点', '个人中心']) {
+  for (const name of ['导航', '首页', '节点', '个人中心']) {
     await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
   }
-  await expect(page.getByRole('heading', { name: '公共功能', level: 3 })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '用户端设置分区' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: '分区' })).toBeHidden()
   const navigation = page.locator('#user-settings-navigation')
   const home = page.locator('#user-settings-home')
   await expect(navigation.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['首页', '订阅', '节点', '我的'])
@@ -51,18 +49,12 @@ test('renders the five sections on desktop and phone', async ({ page, baseURL })
   await expect(page.getByText('第 2 阶段接线')).toHaveCount(0)
   await expect(page.getByRole('link', { name: '在旧页编辑底栏' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '在旧页编辑快捷入口' })).toHaveCount(0)
-  await expect(page.locator('[data-setting-key="user_settings.subscriptions.page_enabled"]').getByRole('switch')).toBeChecked()
+  await expect(page.locator('[data-setting-key="user_settings.subscriptions.page_enabled"]')).toHaveCount(0)
   await expect(page.locator('[data-setting-key="user_settings.user_mail_enabled"]').getByRole('switch')).not.toBeChecked()
-  await expect(page.getByText('Mihomo')).toBeVisible()
   await page.screenshot({ path: join(shots, 'desktop-1440.png'), fullPage: true })
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByRole('navigation', { name: '用户端设置分区' })).toBeHidden()
-  const picker = page.getByRole('combobox', { name: '分区' })
-  await expect(picker).toBeVisible()
-  await picker.click()
-  await page.getByRole('listbox', { name: '分区' }).getByRole('option', { name: '节点' }).click()
-  await expect(page.getByRole('heading', { name: '节点', level: 2 })).toBeInViewport()
+  await expect(page.locator('#user-settings-nodes').getByRole('combobox', { name: '默认视图' })).toBeVisible()
   await page.screenshot({ path: join(shots, 'mobile-390.png'), fullPage: true })
 })
 
@@ -70,7 +62,7 @@ test('saves the whole page and keeps the value after reload', async ({ page, bas
   test.setTimeout(60_000)
   await signIn(page, baseURL!)
   await openSettings(page)
-  const toggle = page.locator('[data-setting-key="user_settings.mine.show_notification_prefs_entry"]').getByRole('switch')
+  const toggle = page.locator('[data-setting-key="user_settings.user_mail_enabled"]').getByRole('switch')
   const before = await toggle.isChecked()
   await toggle.click()
   await expect(page.getByText('已修改 1 项')).toBeVisible()
@@ -80,6 +72,9 @@ test('saves the whole page and keeps the value after reload', async ({ page, bas
   await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
   if (before) await expect(toggle).not.toBeChecked()
   else await expect(toggle).toBeChecked()
+  await toggle.click()
+  await page.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()
 })
 
 test('discards unsaved edits across sections', async ({ page, baseURL }) => {
@@ -93,11 +88,11 @@ test('discards unsaved edits across sections', async ({ page, baseURL }) => {
   await view.click()
   await page.getByRole('option', { name: '按订阅' }).click()
   await expect(page.getByText('已修改 2 项')).toBeVisible()
-  await page.getByRole('navigation', { name: '用户端设置分区' }).getByRole('link', { name: '导航' }).click()
+  await page.getByRole('heading', { name: '导航', level: 2 }).scrollIntoViewIfNeeded()
   await expect(page.getByRole('heading', { name: '导航', level: 2 })).toBeInViewport()
   await expect(page.getByText('已修改 2 项')).toBeVisible()
   await page.getByRole('button', { name: '放弃更改' }).click()
-  await expect(mailBefore ? mail : mail).toBeChecked({ checked: mailBefore })
+  await expect(mail).toBeChecked({ checked: mailBefore })
   await expect(page.getByRole('button', { name: '保存更改' })).toHaveCount(0)
 })
 
@@ -107,30 +102,31 @@ test('shows a revision conflict and reapplies the pending edit', async ({ page, 
   await openSettings(page)
   const headers = { origin: new URL(baseURL!).origin }
   const before = await (await page.request.get(adminPath)).json()
-  const summaryKey = 'user_settings.mine.show_subscription_summary'
-  const noticesKey = 'user_settings.mine.show_notification_prefs_entry'
-  const notices = page.locator(`[data-setting-key="${noticesKey}"]`).getByRole('switch')
-  const noticesBefore = await notices.isChecked()
-  await notices.click()
-  await expect(notices).toBeChecked({ checked: !noticesBefore })
+  const viewKey = 'user_settings.nodes.default_view'
+  const mailKey = 'user_settings.user_mail_enabled'
+  const mail = page.locator(`[data-setting-key="${mailKey}"]`).getByRole('switch')
+  const nextView = before.fields[viewKey].value === 'all' ? 'subscriptions' : 'all'
+  const mailBefore = await mail.isChecked()
+  await mail.click()
+  await expect(mail).toBeChecked({ checked: !mailBefore })
   expect((await page.request.put(adminPath, {
     headers,
-    data: { expectedRevision: before.revision, changes: { [summaryKey]: !before.fields[summaryKey].value } },
+    data: { expectedRevision: before.revision, changes: { [viewKey]: nextView } },
   })).status()).toBe(200)
   await page.getByRole('button', { name: '保存更改' }).click()
   const conflict = page.getByRole('region', { name: '版本冲突' })
   await expect(conflict).toBeVisible()
-  await expect(conflict).toContainText('显示订阅摘要')
-  await expect(notices).toBeChecked({ checked: !noticesBefore })
+  await expect(conflict).toContainText('默认视图')
+  await expect(mail).toBeChecked({ checked: !mailBefore })
   await page.getByRole('button', { name: '刷新并重新应用' }).click()
   await expect(page.getByRole('status').filter({ hasText: '已载入最新版本，请确认修改后保存' })).toBeVisible()
-  await expect(notices).toBeChecked({ checked: !noticesBefore })
+  await expect(mail).toBeChecked({ checked: !mailBefore })
   await page.getByRole('button', { name: '保存更改' }).click()
   await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()
   const after = await (await page.request.get(adminPath)).json()
   expect(after.revision).toBe(before.revision + 2)
-  expect(after.fields[summaryKey].value).toBe(!before.fields[summaryKey].value)
-  expect(after.fields[noticesKey].value).toBe(!noticesBefore)
+  expect(after.fields[viewKey].value).toBe(nextView)
+  expect(after.fields[mailKey].value).toBe(!mailBefore)
 })
 
 test('redirects the legacy entries to the unified sections', async ({ page, baseURL }) => {
@@ -202,7 +198,7 @@ test('keeps the home shortcut into nodes when the dock hides the nodes entry', a
     // Register through the user's own context: the response signs the new
     // user in, and the admin page must keep its own session.
     expect((await userPage.request.post('/api/register', {
-      headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+      headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
     })).status()).toBe(201)
     await userPage.context().clearCookies()
     await login(userPage, username, userPassword)

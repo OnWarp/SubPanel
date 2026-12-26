@@ -101,7 +101,8 @@ function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
   const events = useMemo(
     () => (data?.events ?? []).filter(event => event.kind !== 'transactional'),
     [data])
-  const channels = useMemo(() => events[0]?.policies.map(p => p.channelId) ?? [], [events])
+  // In-app is always on; the matrix covers external channels only.
+  const channels = useMemo(() => (events[0]?.policies.map(p => p.channelId) ?? []).filter(id => id !== 'inapp'), [events])
 
   const setPriority = async (eventId: string, channelId: string, priority: string) => {
     setSaving(`${eventId}:${channelId}`)
@@ -117,7 +118,7 @@ function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
   }
 
   return <Section title={showTitle ? '通知策略矩阵' : undefined}
-    actions={<HintTip text="必达始终投递；普通由用户自行开启（默认关）；停用立即取消待投递任务" />}>
+    actions={<HintTip text="站内默认开启；必达始终投递，普通由用户开启，停用取消待投递" />}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
@@ -261,7 +262,7 @@ function ChannelsTab() {
   return <>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
-    {data?.channels.map(channel => (
+    {data?.channels.filter(channel => channel.id !== 'inapp').map(channel => (
       <Section key={channel.id} title={`${channel.title}（${channel.id}）`}
         actions={channel.id === data.channels[0]?.id
           ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>

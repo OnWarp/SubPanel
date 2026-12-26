@@ -153,7 +153,6 @@ for (const width of [1440, 1024, 390]) {
     test('app creates and edits using the platform fields', async ({ page }) => {
       let apps: Array<{ id: string; name: string }> = []
       await mock(page, {
-        '/api/admin/system/app-downloads': { enabled: true },
         '/api/admin/apps': async (route: Route) => {
           if (route.request().method() === 'POST') {
             const body = route.request().postDataJSON()
@@ -220,7 +219,6 @@ for (const width of [1440, 1024, 390]) {
         const shareToken = randomUUID()
         let revoked = false
         let shareEnabled = true
-        let downloadsEnabled = true
         let platformCount = 2
         const platforms = [
           ['mihomo', 'Mihomo'], ['clash-meta', 'Clash Meta'], ['shadowrocket', 'Shadowrocket'],
@@ -240,7 +238,7 @@ for (const width of [1440, 1024, 390]) {
             supportedFormats: ['mihomo'], importPlatforms: platforms.slice(0, platformCount),
             shareEnabled, hasAvailableNodes: true, nodeCount: 1,
           } }),
-          '/api/apps': (route: Route) => route.fulfill({ json: { apps: [], downloadsEnabled } }),
+          '/api/apps': { apps: [], downloadsEnabled: true },
           '/api/shares': async (route: Route) => {
             expect(route.request().method()).toBe('POST')
             expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
@@ -312,10 +310,8 @@ for (const width of [1440, 1024, 390]) {
         const downloads = directory.getByRole('link', { name: '下载', exact: true })
         await expect(downloads).toHaveAttribute('href', '/apps')
         await screenshot('mine-download')
-        downloadsEnabled = false
-        await page.reload()
-        await expect(directory).toBeVisible()
-        await expect(downloads).toHaveCount(0)
+        await downloads.click()
+        await expect(page.getByRole('heading', { name: '客户端下载' })).toBeVisible()
       })
     }
 

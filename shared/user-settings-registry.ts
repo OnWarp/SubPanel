@@ -4,8 +4,6 @@ import { defaultUserMobileNavigation, isValidUserMobileNavigation } from './user
 /** Optimistic-lock row in `system_settings`. Missing means revision 0. */
 export const USER_SETTINGS_REVISION_KEY = 'user_settings_revision'
 
-export const subscriptionLinkMessage = '启用订阅页时至少保留一种链接展示方式'
-
 export const userMailItemOptions = [
   { value: 'user_plan.expiring', label: '套餐即将到期' },
   { value: 'user_plan.assigned', label: '发放套餐' },
@@ -46,7 +44,7 @@ export const userSettingsSections = [
 ] as const
 
 export type UserSettingsSectionId = (typeof userSettingsSections)[number]['id']
-export type UserSettingVerb = 'show_entry' | 'enable_page' | 'allow_action'
+export type UserSettingVerb = 'show_entry' | 'allow_action'
 export type UserSettingGroup = 'primary' | 'shared' | 'related'
 export type UserSettingStorage =
   | 'system_settings'
@@ -95,7 +93,6 @@ export type UserSettingDefinition = {
 }
 
 const showEntry = 'show_entry' as const
-const enablePage = 'enable_page' as const
 const allowAction = 'allow_action' as const
 
 export const userSettingDefinitions: readonly UserSettingDefinition[] = [
@@ -125,48 +122,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     storage: 'home_shortcuts_settings',
     writable: false,
     added: false,
-    scope: 'site',
-  },
-  {
-    key: 'user_settings.subscriptions.page_enabled',
-    section: 'subscriptions',
-    group: 'primary',
-    label: '启用订阅页',
-    description: '至少保留一种链接展示',
-    verb: enablePage,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-  },
-  {
-    key: 'user_settings.subscriptions.show_aggregate',
-    section: 'subscriptions',
-    group: 'primary',
-    label: '显示聚合链接',
-    description: '隐藏不影响链接本身',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-  },
-  {
-    key: 'user_settings.subscriptions.show_per_plan',
-    section: 'subscriptions',
-    group: 'primary',
-    label: '显示各套餐独立链接',
-    description: '隐藏不影响原地址',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
     scope: 'site',
   },
   {
@@ -233,20 +188,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     linkPlacement: 'inline',
   },
   {
-    key: 'user_settings.nodes.page_enabled',
-    section: 'nodes',
-    group: 'primary',
-    label: '启用节点页',
-    description: '关闭后入口隐藏，客户端更新不受影响',
-    verb: enablePage,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-  },
-  {
     key: 'user_settings.nodes.default_view',
     section: 'nodes',
     group: 'primary',
@@ -258,115 +199,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     writable: true,
     added: true,
     scope: 'site',
-    dependsOn: [{ key: 'user_settings.nodes.page_enabled', reason: '节点页已关闭，默认视图会保留，重新启用后恢复' }],
-  },
-  {
-    key: 'user_settings.nodes.allow_view_switch',
-    section: 'nodes',
-    group: 'primary',
-    label: '允许用户切换视图',
-    verb: allowAction,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-    dependsOn: [{ key: 'user_settings.nodes.page_enabled', reason: '节点页已关闭，切换许可会保留，重新启用后恢复' }],
-  },
-  {
-    key: 'user_settings.mine.show_subscription_summary',
-    section: 'mine',
-    group: 'primary',
-    label: '显示订阅摘要',
-    description: '仅个人中心摘要',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-  },
-  {
-    key: 'user_settings.mine.show_redeem_entry',
-    section: 'mine',
-    group: 'primary',
-    label: '显示兑换入口',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-    dependsOn: [{ key: 'user_settings.redeem_allowed', reason: '全站已不允许兑换，入口会隐藏；重新允许后恢复此处选择' }],
-    manageHref: '/delivery/redemptions',
-    manageLabel: '管理兑换码',
-    linkPlacement: 'inline',
-  },
-  {
-    key: 'user_settings.mine.show_app_download_entry',
-    section: 'mine',
-    group: 'primary',
-    label: '显示应用下载入口',
-    description: '全站下载关闭时一并隐藏',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-    dependsOn: [{ key: 'show_app_downloads', reason: '全站应用下载已关闭，入口会隐藏；重新启用后恢复此处选择' }],
-  },
-  {
-    key: 'user_settings.mine.show_notification_prefs_entry',
-    section: 'mine',
-    group: 'primary',
-    label: '显示通知偏好入口',
-    description: '不改变已保存偏好',
-    verb: showEntry,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-  },
-  {
-    key: 'user_settings.redeem_allowed',
-    section: 'mine',
-    group: 'shared',
-    label: '允许兑换套餐',
-    description: '关闭后拒绝兑换且不消耗次数，入口同步隐藏',
-    verb: allowAction,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: true,
-    scope: 'site',
-    manageHref: '/delivery/redemptions',
-    manageLabel: '管理兑换码',
-    linkPlacement: 'group',
-  },
-  {
-    key: 'show_app_downloads',
-    section: 'mine',
-    group: 'shared',
-    label: '启用应用下载',
-    description: '关闭后隐藏全部下载入口',
-    verb: allowAction,
-    control: { type: 'switch' },
-    defaultValue: true,
-    storage: 'system_settings',
-    writable: true,
-    added: false,
-    scope: 'site',
-    manageHref: '/catalog/apps',
-    manageLabel: '管理应用',
-    linkPlacement: 'group',
   },
   {
     key: 'user_settings.user_mail_enabled',
@@ -499,32 +331,17 @@ export function dependencyBlock(definition: UserSettingDefinition, values: Recor
   return null
 }
 
-export function subscriptionLinksMissing(values: Record<string, unknown>): boolean {
-  return values['user_settings.subscriptions.page_enabled'] === true
-    && values['user_settings.subscriptions.show_aggregate'] !== true
-    && values['user_settings.subscriptions.show_per_plan'] !== true
-}
 
-/** User-facing effective configuration: only the fields the user pages render (plan §4.3). */
+/** User-facing effective configuration: only the optional fields the user
+ *  pages render. Default features (subscription/node pages and links,
+ *  subscription summary, redeem and download entries, notification entry)
+ *  are always on and have no switch (Roye 2026-12-27). */
 export type UserEffectiveSettings = {
   revision: number
-  subscriptions: {
-    pageEnabled: boolean
-    showAggregate: boolean
-    showPerPlan: boolean
-  }
   nodes: {
-    pageEnabled: boolean
     defaultView: 'all' | 'subscriptions'
-    allowViewSwitch: boolean
   }
   mine: {
-    showSubscriptionSummary: boolean
-    showRedeemEntry: boolean
-    showAppDownloadEntry: boolean
-    showNotificationPrefsEntry: boolean
-    redeemAllowed: boolean
-    appDownloadsEnabled: boolean
     userMailEnabled: boolean
     userMailItems: readonly string[]
   }
@@ -532,30 +349,13 @@ export type UserEffectiveSettings = {
 
 export function effectiveUserSettings(values: Record<string, unknown>, revision: number): UserEffectiveSettings {
   const defaultView = values['user_settings.nodes.default_view'] === 'subscriptions' ? 'subscriptions' : 'all'
-  const redeemAllowed = values['user_settings.redeem_allowed'] !== false
-  const appDownloadsEnabled = values['show_app_downloads'] !== false
   const userMailItems = Array.isArray(values['user_settings.user_mail_items'])
     ? (values['user_settings.user_mail_items'] as unknown[]).filter((item): item is string => typeof item === 'string')
     : []
   return {
     revision,
-    subscriptions: {
-      pageEnabled: values['user_settings.subscriptions.page_enabled'] === true,
-      showAggregate: values['user_settings.subscriptions.show_aggregate'] === true,
-      showPerPlan: values['user_settings.subscriptions.show_per_plan'] === true,
-    },
-    nodes: {
-      pageEnabled: values['user_settings.nodes.page_enabled'] === true,
-      defaultView,
-      allowViewSwitch: values['user_settings.nodes.allow_view_switch'] === true,
-    },
+    nodes: { defaultView },
     mine: {
-      showSubscriptionSummary: values['user_settings.mine.show_subscription_summary'] === true,
-      showRedeemEntry: values['user_settings.mine.show_redeem_entry'] === true && redeemAllowed,
-      showAppDownloadEntry: values['user_settings.mine.show_app_download_entry'] === true && appDownloadsEnabled,
-      showNotificationPrefsEntry: values['user_settings.mine.show_notification_prefs_entry'] === true,
-      redeemAllowed,
-      appDownloadsEnabled,
       userMailEnabled: values['user_settings.user_mail_enabled'] === true,
       userMailItems,
     },
@@ -622,11 +422,6 @@ export function prepareUserSettingsUpdate(current: Record<string, unknown>, patc
       continue
     }
     if (!sameSettingValue(checked.value, current[key])) changes[key] = checked.value
-  }
-  const merged = { ...current, ...changes }
-  if (subscriptionLinksMissing(merged)) {
-    pushError(fieldErrors, 'user_settings.subscriptions.show_aggregate', subscriptionLinkMessage)
-    pushError(fieldErrors, 'user_settings.subscriptions.show_per_plan', subscriptionLinkMessage)
   }
   const messages = Object.values(fieldErrors).flat()
   if (messages.length > 0) {

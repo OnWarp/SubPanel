@@ -1,8 +1,7 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test, type Page } from '@playwright/test'
 
-// Stage 4 wiring: the personal center section and the three site-wide public
-// policies (redeem / app downloads / user notification mail) referenced by
-// both the personal center and the home page.
+// Personal center entries and external notification preferences.
 const adminPath = '/api/admin/system/user-settings'
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'stage4 user password 123'
@@ -61,7 +60,7 @@ async function provisionUser(page: Page, browser: import('@playwright/test').Bro
   const regPage = await browser.newPage({ baseURL })
   try {
     const registered = await regPage.request.post('/api/register', {
-      headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+      headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
     })
     expect(registered.status()).toBe(201)
     var userId = (await registered.json()).user.id as string
@@ -90,10 +89,9 @@ const directory = (page: Page) => page.getByRole('navigation', { name: '常用�
 const settingsNav = (page: Page) => page.getByRole('navigation', { name: '设置' })
 
 test.describe.serial('stage 4 personal center and public policies', () => {
-  test('refuses redemption while disabled without consuming the code, then resumes', async ({ page, browser, baseURL }) => {
+  test('opens redemption from both user pages and previews a valid code', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
-    const headers = { origin: new URL(baseURL!).origin }
     const { planId } = await provisionUser(page, browser, baseURL!, 'stage4-redeem-user')
     const generated = await post(page, '/api/admin/redeem-codes', {
       planId, quantity: 1, maxUses: 1, perUserLimit: 1, durationMode: 'snapshot',
@@ -114,42 +112,16 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       }, code)
       expect(preview).toEqual({ status: 200, code: undefined })
 
-      // Site-wide closure: entries hide and requests are refused.
-      await changeSettings(page, headers, { 'user_settings.redeem_allowed': false })
-      await userPage.reload()
-      await expect(userPage.getByRole('button', { name: '兑换套餐' })).toHaveCount(0)
       await userPage.goto('/subscriptions')
-      await expect(userPage.getByRole('button', { name: '兑换套餐' })).toHaveCount(0)
-      const blocked = await userPage.evaluate(async code => {
-        const response = await fetch('/api/me/plans/redeem/preview', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
-        })
-        return { status: response.status, code: (await response.json()).error?.code }
-      }, code)
-      expect(blocked).toEqual({ status: 403, code: 'REDEEM_DISABLED' })
-
-      // Re-allowing resumes the original validation: the code still works.
-      await changeSettings(page, headers, { 'user_settings.redeem_allowed': true })
-      await userPage.goto('/me/plans')
       await expect(userPage.getByRole('button', { name: '兑换套餐' })).toBeVisible()
-      const resumed = await userPage.evaluate(async code => {
-        const response = await fetch('/api/me/plans/redeem/preview', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
-        })
-        return response.status
-      }, code)
-      expect(resumed).toBe(200)
     } finally {
       await userPage.close()
     }
   })
 
-  test('hides the personal center entries while the account area stays reachable', async ({ page, browser, baseURL }) => {
+  test('shows the personal center entries and account controls', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
-    const headers = { origin: new URL(baseURL!).origin }
     await provisionUser(page, browser, baseURL!, 'stage4-mine-user')
 
     const userPage = await openUserSession(browser, baseURL, 'stage4-mine-user')
@@ -159,38 +131,17 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await expect(directory(userPage).getByRole('link', { name: '下载' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '通知偏好' })).toBeVisible()
 
-      await changeSettings(page, headers, {
-        'user_settings.mine.show_subscription_summary': false,
-        'user_settings.mine.show_app_download_entry': false,
-        'user_settings.mine.show_notification_prefs_entry': false,
-        'user_settings.mine.show_redeem_entry': false,
-      })
-      await userPage.goto('/me')
-      // Optional modules disappear, the account area and basic operations stay.
-      await expect(userPage.getByRole('region', { name: '套餐概览' })).toHaveCount(0)
-      await expect(directory(userPage).getByRole('link', { name: '下载' })).toHaveCount(0)
-      await expect(settingsNav(userPage).getByRole('link', { name: '通知偏好' })).toHaveCount(0)
       await expect(userPage.getByRole('region', { name: '账户信息' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '安全' })).toBeVisible()
-      // The stored overview data is untouched; the summary comes back on re-open.
-      await changeSettings(page, headers, { 'user_settings.mine.show_subscription_summary': true })
-      await userPage.goto('/me')
-      await expect(userPage.getByRole('region', { name: '套餐概览' })).toBeVisible()
-
-      await changeSettings(page, headers, {
-        'user_settings.mine.show_app_download_entry': true,
-        'user_settings.mine.show_notification_prefs_entry': true,
-        'user_settings.mine.show_redeem_entry': true,
-      })
+      await expect(settingsNav(userPage).getByRole('link', { name: '显示设置' })).toBeVisible()
     } finally {
       await userPage.close()
     }
   })
 
-  test('hides every download entry and disables the user app list while downloads are off', async ({ page, browser, baseURL }) => {
+  test('keeps the downloads entry and app list available', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
-    const headers = { origin: new URL(baseURL!).origin }
     await provisionUser(page, browser, baseURL!, 'stage4-download-user')
 
     const userPage = await openUserSession(browser, baseURL, 'stage4-download-user')
@@ -198,21 +149,15 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await userPage.goto('/me')
       await expect(directory(userPage).getByRole('link', { name: '下载' })).toBeVisible()
 
-      await changeSettings(page, headers, { show_app_downloads: false })
-      await userPage.goto('/me')
-      // The site switch hides the entry even with the mine-section switch on.
-      await expect(directory(userPage).getByRole('link', { name: '下载' })).toHaveCount(0)
       const apps = await userPage.evaluate(async () => {
         const response = await fetch('/api/apps', { credentials: 'same-origin' })
         return (await response.json()) as { downloadsEnabled: boolean; apps: unknown[] }
       })
-      expect(apps).toEqual({ downloadsEnabled: false, apps: [] })
-      await userPage.goto('/apps')
-      await expect(userPage.getByText('APP 下载暂未开放')).toBeVisible()
-
-      await changeSettings(page, headers, { show_app_downloads: true })
-      await userPage.goto('/me')
-      await expect(directory(userPage).getByRole('link', { name: '下载' })).toBeVisible()
+      expect(apps.downloadsEnabled).toBe(true)
+      expect(apps.apps).toEqual(expect.any(Array))
+      await directory(userPage).getByRole('link', { name: '下载' }).click()
+      await expect(userPage.getByRole('heading', { name: '客户端下载' })).toBeVisible()
+      await expect(userPage.getByText('APP 下载暂未开放')).toHaveCount(0)
     } finally {
       await userPage.close()
     }
@@ -231,33 +176,31 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await userPage.goto('/me/notifications')
       await expect(userPage.getByRole('heading', { name: '通知偏好' })).toBeVisible()
       await expect(userPage.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
-      const redeemedInapp = userPage.getByRole('switch', { name: '兑换套餐 · 站内' })
-      const expiringInapp = userPage.getByRole('switch', { name: '套餐即将到期 · 站内' })
-      await expect(redeemedInapp).not.toBeChecked()
-      await expect(expiringInapp).not.toBeChecked()
+      await expect(userPage.getByRole('heading', { name: '站内通知' })).toBeVisible()
+      await expect(userPage.getByRole('switch', { name: /· 站内/ })).toHaveCount(0)
+      const expiringEmail = userPage.getByRole('switch', { name: '套餐即将到期 · 邮件' })
+      await expect(expiringEmail).not.toBeChecked()
 
       // The user opts in to one combo; the change saves immediately.
-      await expiringInapp.click()
+      await expiringEmail.click()
       await expect(userPage.getByText('通知偏好已保存')).toBeVisible()
-      await expect(expiringInapp).toBeChecked()
+      await expect(expiringEmail).toBeChecked()
 
       // The administrator disables the combo: it disappears from the page.
       await page.request.fetch('/api/admin/notifications/policies', {
         headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', priority: 'disabled' }),
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'email', priority: 'disabled' }),
       })
       await userPage.goto('/me/notifications')
-      await expect(expiringInapp).toHaveCount(0)
-      await expect(redeemedInapp).not.toBeChecked()
+      await expect(expiringEmail).toHaveCount(0)
 
       // Re-allowing resurfaces the stored opt-in.
       await page.request.fetch('/api/admin/notifications/policies', {
         headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'inapp', priority: 'optional' }),
+        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'email', priority: 'optional' }),
       })
       await userPage.goto('/me/notifications')
-      await expect(expiringInapp).toBeChecked()
-      await expect(redeemedInapp).not.toBeChecked()
+      await expect(expiringEmail).toBeChecked()
     } finally {
       await userPage.close()
     }
@@ -270,21 +213,25 @@ test.describe.serial('stage 4 personal center and public policies', () => {
     await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     const mineSection = page.locator('#user-settings-mine')
     await expect(mineSection.getByRole('heading', { name: '个人中心', level: 2 })).toBeVisible()
-    // Each site-wide policy has exactly one edit control in this section.
-    for (const key of ['user_settings.redeem_allowed', 'show_app_downloads', 'user_settings.user_mail_enabled']) {
-      await expect(mineSection.locator(`[data-setting-key="${key}"]`)).toHaveCount(1)
+    for (const key of [
+      'user_settings.redeem_allowed', 'show_app_downloads', 'user_settings.mine.show_subscription_summary',
+      'user_settings.mine.show_redeem_entry', 'user_settings.mine.show_app_download_entry',
+      'user_settings.mine.show_notification_prefs_entry',
+    ]) {
+      await expect(page.locator(`[data-setting-key="${key}"]`)).toHaveCount(0)
     }
     await expect(mineSection.locator('[data-setting-key="user_settings.user_mail_items"]')
       .getByRole('checkbox')).toHaveCount(4)
-    const redeemEntry = mineSection.locator('[data-setting-key="user_settings.mine.show_redeem_entry"]').getByRole('switch')
-    await expect(redeemEntry).toBeChecked()
-    await redeemEntry.click()
+    const mailKey = 'user_settings.user_mail_enabled'
+    const mail = mineSection.locator(`[data-setting-key="${mailKey}"]`).getByRole('switch')
+    const initial = await mail.isChecked()
+    await mail.click()
     await expect(page.getByText('已修改 1 项')).toBeVisible()
     await page.getByRole('button', { name: '保存更改' }).click()
     await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()
     const saved = await readAdminSettings(page)
-    expect(saved.fields['user_settings.mine.show_redeem_entry'].value).toBe(false)
+    expect(saved.fields[mailKey].value).toBe(!initial)
     // Restore for the following suites.
-    await changeSettings(page, { origin: new URL(baseURL!).origin }, { 'user_settings.mine.show_redeem_entry': true })
+    await changeSettings(page, { origin: new URL(baseURL!).origin }, { [mailKey]: initial })
   })
 })

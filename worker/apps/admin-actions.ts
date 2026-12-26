@@ -3,7 +3,6 @@ import { countContentAudience } from '../accounts/permissions.js'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { auditStatement } from '../admin/audit.js'
 import { APPS_D1_READY_KEY, isModuleReady } from '../db/module-switch.js'
-import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { activePlanGuard, planAudit, requireGlobalScope, runIdempotent } from '../plans/admin-runtime.js'
 import { planBatchAborted } from '../plans/service.js'
@@ -107,7 +106,7 @@ export const appsEnabled = defineAdminAction({
     if (!current) throw new AppsError('APP_NOT_FOUND')
     if (previewOnly) {
       const audience = await countContentAudience(context.env.DB, 'app.download')
-      const total = await getShowAppDownloads(context.env.DB) ? audience : 0
+      const total = audience
       return { preview: { revision: snapshot.revision, before: current.enabled ? total : 0, after: enabled ? total : 0 } }
     }
     if (context.grantId && expectedRevision === undefined) throw apiError(400, 'VALIDATION_FAILED', '请先预览，再提交目录版本')

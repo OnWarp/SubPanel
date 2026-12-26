@@ -1,7 +1,7 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test, type Page } from '@playwright/test'
 
-// Stage 3 wiring: subscription + nodes sections of the unified user settings.
-// §6 closed-page interception, link display modes and the nodes view controls.
+// User-facing subscription links, node navigation and node view settings.
 const adminPath = '/api/admin/system/user-settings'
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'stage3 user password 123'
@@ -63,7 +63,7 @@ async function provisionUser(page: Page, browser: import('@playwright/test').Bro
   const regPage = await browser.newPage({ baseURL })
   try {
     const registered = await regPage.request.post('/api/register', {
-      headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+      headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
     })
     expect(registered.status()).toBe(201)
     var userId = (await registered.json()).user.id as string
@@ -91,39 +91,24 @@ async function openUserSession(browser: import('@playwright/test').Browser, base
 const dock = (page: Page) => page.getByRole('navigation', { name: '快捷导航', exact: true })
 
 test.describe.serial('stage 3 user-side wiring', () => {
-  test('closes the nodes page: dock, shortcuts, direct visit and API all follow §6', async ({ page, browser, baseURL }) => {
+  test('keeps the nodes dock, home shortcut, page and API available', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
-    const headers = { origin: new URL(baseURL!).origin }
     await provisionUser(page, browser, baseURL!, 'stage3-nodes-user')
 
     const userPage = await openUserSession(browser, baseURL, 'stage3-nodes-user', { width: 390, height: 844 })
     try {
       await expect(dock(userPage).getByRole('link')).toHaveText(['首页', '订阅', '节点', '我的'])
-      await expect(userPage.getByRole('link', { name: '节点', exact: true })).toBeVisible()
+      await expect(userPage.getByRole('region', { name: '快捷入口' }).getByRole('link', { name: '节点', exact: true })).toBeVisible()
 
-      await changeSettings(page, headers, { 'user_settings.nodes.page_enabled': false })
-      await userPage.reload()
-      await expect(userPage).toHaveURL(/\/home$/)
-      // Dock entry and home shortcut disappear together.
-      await expect(dock(userPage).getByRole('link')).toHaveText(['首页', '订阅', '我的'])
       const shortcuts = await userPage.evaluate(async () =>
         (await (await fetch('/api/me/home-shortcuts')).json()).items as Array<{ target: string }>)
-      expect(shortcuts.some(item => item.target === 'nodes')).toBe(false)
-      const effective = await userPage.evaluate(async () => (await (await fetch('/api/user/settings')).json()) as { nodes: { pageEnabled: boolean } })
-      expect(effective.nodes.pageEnabled).toBe(false)
+      expect(shortcuts.some(item => item.target === 'nodes')).toBe(true)
+      const effective = await (await userPage.request.get('/api/user/settings')).json()
+      expect(effective.nodes).toEqual({ defaultView: 'all' })
 
-      // Direct visit offers the way back home; the API refuses reads.
       await userPage.goto('/nodes')
-      await expect(userPage.getByText('该页面已被管理员关闭')).toBeVisible()
-      const apiStatus = await userPage.evaluate(async () => (await fetch('/api/user/nodes')).status)
-      expect(apiStatus).toBe(403)
-      await userPage.getByRole('link', { name: '返回首页' }).click()
-      await expect(userPage).toHaveURL(/\/home$/)
-
-      // Re-enabling restores the page; stored sub-config was retained all along.
-      await changeSettings(page, headers, { 'user_settings.nodes.page_enabled': true })
-      await userPage.goto('/nodes')
+      expect((await userPage.request.get('/api/user/nodes')).status()).toBe(200)
       await expect(userPage.getByRole('heading', { name: '我的节点' })).toBeVisible()
       await expect(userPage.getByText('UserNode')).toBeVisible()
       await expect(dock(userPage).getByRole('link')).toHaveText(['首页', '订阅', '节点', '我的'])
@@ -132,10 +117,14 @@ test.describe.serial('stage 3 user-side wiring', () => {
     }
   })
 
-  test('renders subscription link display modes from the unified settings', async ({ page, browser, baseURL }) => {
+  test('shows both aggregate and per-plan subscription links', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
-    const headers = { origin: new URL(baseURL!).origin }
+    await page.goto('/system/user-settings')
+    await expect(page.getByText(/当前版本/)).toBeVisible()
+    for (const key of ['page_enabled', 'show_per_plan', 'show_aggregate']) {
+      await expect(page.locator(`[data-setting-key="user_settings.subscriptions.${key}"]`)).toHaveCount(0)
+    }
     await provisionUser(page, browser, baseURL!, 'stage3-subs-user')
 
     const userPage = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } })
@@ -149,31 +138,12 @@ test.describe.serial('stage 3 user-side wiring', () => {
       await expect(userPage.getByRole('button', { name: '复制聚合链接' })).toHaveCount(1)
       expect(await userPage.getByRole('button', { name: '复制单独链接' }).count()).toBeGreaterThan(0)
 
-      // Hide per-plan links: only the aggregate stays, and at least one link mode remains.
-      await changeSettings(page, headers, { 'user_settings.subscriptions.show_per_plan': false })
-      await userPage.reload()
-      await expect(userPage.getByRole('heading', { name: '我的套餐' })).toBeVisible()
-      await expect(userPage.getByRole('region', { name: '聚合订阅' })).toBeVisible()
-      await expect(userPage.getByRole('button', { name: '复制单独链接' })).toHaveCount(0)
-      await expect(userPage.getByRole('button', { name: '复制聚合链接' })).toHaveCount(1)
-
-      // Hide the aggregate instead: per-plan links carry the page.
-      await changeSettings(page, headers, {
-        'user_settings.subscriptions.show_per_plan': true,
-        'user_settings.subscriptions.show_aggregate': false,
-      })
-      await userPage.reload()
-      await expect(userPage.getByRole('heading', { name: '我的套餐' })).toBeVisible()
-      await expect(userPage.getByRole('region', { name: '聚合订阅' })).toHaveCount(0)
-      expect(await userPage.getByRole('button', { name: '复制单独链接' }).count()).toBeGreaterThan(0)
-
-      await changeSettings(page, headers, { 'user_settings.subscriptions.show_aggregate': true })
     } finally {
       await userPage.close()
     }
   })
 
-  test('applies the nodes default view and the view-switch permission', async ({ page, browser, baseURL }) => {
+  test('applies the nodes default view and allows users to switch views', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
     const headers = { origin: new URL(baseURL!).origin }
@@ -184,20 +154,10 @@ test.describe.serial('stage 3 user-side wiring', () => {
     try {
       await changeSettings(page, headers, {
         'user_settings.nodes.default_view': 'subscriptions',
-        'user_settings.nodes.allow_view_switch': false,
       })
       await userPage.goto('/nodes')
       await expect(userPage.getByRole('heading', { name: '我的节点' })).toBeVisible()
-      // Switching is not allowed: the view selector is gone and the default (按订阅) applies,
-      // even when the URL asks for the flat view.
-      await expect(userPage.getByRole('combobox', { name: '节点视图' })).toHaveCount(0)
-      await userPage.goto('/nodes?view=all')
-      await expect(userPage.getByRole('combobox', { name: '节点视图' })).toHaveCount(0)
       await expect(userPage.locator('.stage2-node-groups')).toBeVisible()
-      await expect(userPage.getByText(/Stage3 plan\.stage3-view-user · 1 个节点/)).toBeVisible()
-
-      await changeSettings(page, headers, { 'user_settings.nodes.allow_view_switch': true })
-      await userPage.goto('/nodes')
       await expect(userPage.getByRole('combobox', { name: '节点视图' })).toBeVisible()
       await userPage.getByRole('combobox', { name: '节点视图' }).click()
       await userPage.getByRole('option', { name: '全部节点' }).click()
@@ -206,7 +166,6 @@ test.describe.serial('stage 3 user-side wiring', () => {
 
       await changeSettings(page, headers, {
         'user_settings.nodes.default_view': 'all',
-        'user_settings.nodes.allow_view_switch': true,
       })
     } finally {
       await userPage.close()
@@ -220,17 +179,16 @@ test.describe.serial('stage 3 user-side wiring', () => {
     await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     const nodesSection = page.locator('#user-settings-nodes')
     await expect(nodesSection.getByRole('heading', { name: '节点', level: 2 })).toBeVisible()
-    const switchControl = nodesSection.locator('[data-setting-key="user_settings.nodes.allow_view_switch"]').getByRole('switch')
-    await expect(switchControl).toBeChecked()
-    await expect(nodesSection.locator('[data-setting-key="user_settings.nodes.default_view"]').getByRole('combobox')).toBeVisible()
-    await switchControl.click()
+    for (const key of ['page_enabled', 'allow_view_switch']) {
+      await expect(nodesSection.locator(`[data-setting-key="user_settings.nodes.${key}"]`)).toHaveCount(0)
+    }
+    const view = nodesSection.locator('[data-setting-key="user_settings.nodes.default_view"]').getByRole('combobox')
+    await view.click()
+    await page.getByRole('option', { name: '按订阅' }).click()
     await expect(page.getByText('已修改 1 项')).toBeVisible()
     await page.getByRole('button', { name: '保存更改' }).click()
     await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()
     const saved = await readAdminSettings(page)
-    expect(saved.fields['user_settings.nodes.allow_view_switch'].value).toBe(false)
-    // The description no longer defers the user-side interception to a later stage.
-    await expect(nodesSection.getByText('后续阶段')).toHaveCount(0)
-    await expect(nodesSection.getByText('订阅客户端仍可更新')).toBeVisible()
+    expect(saved.fields['user_settings.nodes.default_view'].value).toBe('subscriptions')
   })
 })

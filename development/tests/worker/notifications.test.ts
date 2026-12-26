@@ -96,6 +96,9 @@ it('migrates an empty D1 and delivers only enabled, verified, deduplicated activ
   expect(initial.enabled).toBe(false)
   expect(initial.events).toEqual(notificationEvents)
   expect(initial.rules).toEqual([])
+  const { channels } = await (await call('/api/admin/notifications/channels', undefined, 'GET', admin))
+    .json<{ channels: Array<{ id: string }> }>()
+  expect(channels.map(channel => channel.id).sort()).toEqual(['email', 'telegram'])
   await createPlan()
 
   const connection = await post('/connections', { name: 'Bot', secret_ref: reference })

@@ -105,7 +105,7 @@ export function createNotificationUserRoutes() {
         channelId: provider.id, title: provider.title,
         bound: provider.id === 'inapp' ? true : Boolean(address),
         address: provider.id === 'inapp' ? null : address,
-        enabled: Boolean(channel?.enabled),
+        enabled: provider.id === 'inapp' ? true : Boolean(channel?.enabled),
       })
     }
     return c.json({ items })
@@ -163,6 +163,8 @@ export function createNotificationUserRoutes() {
       if (event.kind !== 'business') continue
       if (event.audience === 'admin') continue
       for (const channelId of event.supportedChannels) {
+        // In-app is always on; there is no user switch for it.
+        if (channelId === 'inapp') continue
         const priority = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyPriority(event)
         if (priority === 'disabled') continue
         const userMode = await readUserPreference(db, userId, event.id, channelId)
@@ -188,6 +190,7 @@ export function createNotificationUserRoutes() {
     if (!event || event.kind !== 'business' || event.audience === 'admin' || !event.supportedChannels.includes(body.channelId)) {
       throw apiError(404, 'NOTIFICATION_EVENT_NOT_FOUND', '未找到通知事件')
     }
+    if (body.channelId === 'inapp') throw apiError(409, 'POLICY_REQUIRED', '站内通知默认开启')
     const priority = (await readAdminPolicy(db, event.id, body.channelId)) ?? defaultPolicyPriority(event)
     if (priority === 'disabled') throw apiError(409, 'POLICY_DISABLED', '管理员已停用该通知，无法修改')
     if (priority === 'required') throw apiError(409, 'POLICY_REQUIRED', '该通知为必达，无需设置')

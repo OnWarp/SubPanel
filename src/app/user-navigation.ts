@@ -5,7 +5,6 @@ import { useDownloadsEnabledState } from '../features/apps/downloads-visibility'
 import { useKnowledgeAccess } from '../features/kb/kb-visibility'
 import { api } from './api'
 import { resolveUserNavigation, type UserNavigationCapabilities } from './user-destinations'
-import { useUserEffectiveSettings } from './user-effective-settings'
 
 type UserNavigation = ReturnType<typeof resolveUserNavigation>
 export const UserNavigationContext = createContext<UserNavigation['directory']>([])
@@ -117,19 +116,14 @@ export function useUserNavigation(userId: string | undefined, path: string, isMo
   const downloadsSession = needsDirectory || (isMobile && items?.includes('downloads')) ? (userId ?? null) : null
   const { access } = useKnowledgeAccess(knowledgeSession)
   const downloadsState = useDownloadsEnabledState(downloadsSession)
-  const { settings: effective, failed: effectiveFailed } = useUserEffectiveSettings(userId)
 
   // Capability flags the server has not answered yet fall back to the cached
   // values, so a custom knowledge/downloads entry does not pop in late.
   const capabilities: Required<UserNavigationCapabilities> = {
     knowledge: access ? 'categories' in access : cached?.capabilities.knowledge ?? false,
     downloads: downloadsState.known ? downloadsState.enabled : cached?.capabilities.downloads ?? false,
-    nodes: effective || effectiveFailed
-      ? effective?.nodes.pageEnabled !== false
-      : cached?.capabilities.nodes ?? true,
-    subscriptions: effective || effectiveFailed
-      ? effective?.subscriptions.pageEnabled !== false
-      : cached?.capabilities.subscriptions ?? true,
+    nodes: true,
+    subscriptions: true,
   }
 
   useEffect(() => {

@@ -5,9 +5,7 @@ import {
 } from '../../shared/user-mobile-navigation.js'
 import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
-import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readUserPageEnabled } from './user-settings.js'
 import type { ActionContext } from '../admin/actions/registry.js'
 import { activePlanGuard, planAudit } from '../plans/admin-runtime.js'
 
@@ -45,13 +43,9 @@ async function readConfiguration(db: D1Database) {
 }
 
 async function adminView(db: D1Database, config: Awaited<ReturnType<typeof readConfiguration>>) {
-  // Knowledge access is per-user. Downloads also have a site-wide switch.
-  const downloads = await getShowAppDownloads(db).catch(() => null)
-  const [nodes, subscriptions] = await Promise.all([
-    readUserPageEnabled(db, 'user_settings.nodes.page_enabled'),
-    readUserPageEnabled(db, 'user_settings.subscriptions.page_enabled'),
-  ])
-  return { ...config, defaultItems: [...defaultUserMobileNavigation], modules: { knowledge: true, downloads, nodes, subscriptions } }
+  void db
+  // Default features are always on; per-user permission still applies.
+  return { ...config, defaultItems: [...defaultUserMobileNavigation], modules: { knowledge: true, downloads: true, nodes: true, subscriptions: true } }
 }
 
 export async function readAdminUserNavigation(db: D1Database) {

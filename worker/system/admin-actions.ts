@@ -8,38 +8,7 @@ import { readAdminUserNavigation, userNavigationInput, writeAdminUserNavigation 
 import { homeShortcutsInput, readAdminHomeShortcuts, writeAdminHomeShortcuts } from './home-shortcuts.js'
 import { defineAdminAction } from '../admin/actions/registry.js'
 import { auditStatement } from '../admin/audit.js'
-import { getShowAppDownloads, putShowAppDownloads } from '../db/settings-repository.js'
 import { activePlanGuard, planAudit, requireGlobalScope } from '../plans/admin-runtime.js'
-
-const appDownloads = z.strictObject({ enabled: z.boolean() })
-
-export const appDownloadsList = defineAdminAction({
-  id: 'system_app_downloads_list', title: '查看应用下载入口',
-  description: '读取应用下载模块是否在站点显示',
-  permission: 'content.app_downloads.read', risk: 'read', retry: 'safe',
-  input: z.strictObject({}), output: appDownloads,
-  async handler(context) {
-    requireGlobalScope(context.userScope)
-    return { enabled: await getShowAppDownloads(context.env.DB) }
-  },
-})
-
-export const appDownloadsUpdate = defineAdminAction({
-  id: 'system_app_downloads_update', title: '设置应用下载入口',
-  description: '设置应用下载模块是否对拥有下载权限的用户可见',
-  permission: 'content.app_downloads.write', risk: 'write', retry: 'safe',
-  input: appDownloads, output: appDownloads,
-  async handler(context, input) {
-    requireGlobalScope(context.userScope)
-    const { DB: db } = context.env
-    await putShowAppDownloads(db, input.enabled, new Date().toISOString(), [
-      ...activePlanGuard(context),
-      auditStatement(db, context.principal.id, 'put.system.app-downloads', 'system', null,
-        { enabled: input.enabled, ...planAudit(context) }),
-    ])
-    return input
-  },
-})
 
 const navigationResult = z.strictObject({
   schemaVersion: z.number(), revision: z.number(), items: z.unknown(), defaultItems: z.array(z.unknown()),

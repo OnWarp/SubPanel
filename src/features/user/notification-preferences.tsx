@@ -9,11 +9,11 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { SwitchRow } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
-// User notification preferences: channel binding status on top, the
+// User notification preferences: external channel binding status on top, the
 // administrator-allowed event × channel matrix below, the notification
-// language, and the in-app inbox. Required items are locked on; optional
-// items default off and are the user's own choice; disabled combinations
-// never appear here and the backend refuses them too.
+// language, and the in-app inbox. In-app is always on and has no switch.
+// Required items are locked on; optional items default off and are the
+// user's own choice; disabled combinations never appear here.
 
 const root = '/api/me/notifications'
 
@@ -29,7 +29,7 @@ type PreferenceItem = {
 }
 type InboxItem = { id: string; title: string; body: string; created_at: number; read: 0 | 1 }
 
-const channelLabels: Record<string, string> = { inapp: '站内', email: '邮件', telegram: 'Telegram' }
+const channelLabels: Record<string, string> = { email: '邮件', telegram: 'Telegram' }
 
 type TelegramBinding = { bound: boolean; chatId: string | null; username: string | null; boundAt: string | null }
 
@@ -89,7 +89,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
     <p>
       Telegram：{bound
         ? `已绑定${detail?.username ? ` @${detail.username}` : ''}（chat ${detail?.chatId ?? binding.address}）`
-        : '未绑定（站内通知不受影响）'}
+        : '未绑定'}
       {!binding.enabled ? '（管理员未启用该渠道）' : ''}
     </p>
     {link ? (
@@ -191,20 +191,18 @@ export function NotificationPreferences() {
 
   return <>
     <h3>渠道绑定状态</h3>
-    {bindings.map(binding => binding.channelId === 'telegram'
+    {bindings.filter(binding => binding.channelId !== 'inapp').map(binding => binding.channelId === 'telegram'
       ? <TelegramBindingPanel key={binding.channelId} binding={binding} onChanged={load} />
       : (
         <p key={binding.channelId} className="profile-hint">
           {channelLabels[binding.channelId] ?? binding.channelId}：
-          {binding.channelId === 'inapp'
-            ? '站内收件箱始终可用'
-            : binding.bound ? `已绑定 ${binding.address}` : '未绑定（站内通知不受影响）'}
+          {binding.bound ? `已绑定 ${binding.address}` : '未绑定'}
           {!binding.enabled ? '（管理员未启用该渠道）' : ''}
         </p>
       ))}
     <h3>通知偏好</h3>
     {items.length === 0 ? <p className="profile-hint">管理员未开放任何通知项</p> : null}
-    {items.map(item => {
+    {items.filter(item => item.channelId !== 'inapp').map(item => {
       const key = `${item.eventId}:${item.channelId}`
       const serverChecked = item.effective === 'on' || item.effective === 'required'
       return (

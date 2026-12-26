@@ -5,7 +5,6 @@ import { allowsFeature, requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
-import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { readJson } from '../platform/http.js'
 import {
@@ -94,7 +93,7 @@ adminAppRoutes.delete('/:id', async c => {
 export const userAppRoutes = new Hono<AppEnv>()
 
 userAppRoutes.get('/', async (c) => {
-  if (!await allowsFeature(c, 'app.download') || !await getShowAppDownloads(c.env.DB)) {
+  if (!await allowsFeature(c, 'app.download')) {
     return c.json({ downloadsEnabled: false, apps: [] })
   }
   const snapshot = await run(() => readAppsState(c.env))
@@ -102,9 +101,6 @@ userAppRoutes.get('/', async (c) => {
 })
 
 userAppRoutes.get('/:id', async (c) => {
-  if (!(await getShowAppDownloads(c.env.DB))) {
-    throw apiError(404, 'APP_NOT_FOUND', '应用不存在')
-  }
   await requireFeature(c, 'app.download')
   const id = requireAppId(c.req.param('id'))
   const snapshot = await run(() => readAppsState(c.env))

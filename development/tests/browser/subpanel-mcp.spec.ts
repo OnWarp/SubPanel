@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -99,7 +100,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const { invitations: [invite] } = await (await api('/api/admin/invitations', 'POST', { type: 'batch', count: 1 })).json()
   const username = `mcp-test-${Date.now()}`
   const response = await api('/api/register', 'POST', {
-    username, email: `${username}@example.com`, inviteCode: invite.code, password,
+    username, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode: invite.code, password,
   })
   expect(response.status()).toBe(201)
   const { user } = await response.json()
@@ -196,14 +197,11 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect(secondPlan.status()).toBe(201)
     // Switch the plan.created producer to unified through the web admin API
     // so the read-only client has a real delivery record to read.
-    expect((await api('/api/admin/notifications/channels/inapp', 'PATCH', { enabled: true })).ok()).toBe(true)
+    expect((await api('/api/admin/notifications/channels/inapp', 'PATCH', { enabled: false })).status()).toBe(422)
     expect((await api('/api/admin/notifications/channels/telegram', 'PATCH', { enabled: true })).ok()).toBe(true)
-    // Priority model (0064): optional combos stay off until the user opts in, and
-    // the user-preferences API refuses admin-audience events (404 by design), so
-    // set the inapp combo to required in the matrix: the unified emit creates
-    // the delivery row on inapp (inbox address always resolves), while telegram
-    // needs a bound admin chat this scenario does not create.
-    expect((await api('/api/admin/notifications/policies', 'PATCH', { eventId: 'plan.created', channelId: 'inapp', priority: 'required' })).ok()).toBe(true)
+    expect((await api('/api/admin/notifications/policies', 'PATCH', {
+      eventId: 'plan.created', channelId: 'inapp', priority: 'optional',
+    })).status()).toBe(422)
     const switched = await api('/api/admin/notifications/producer-modes', 'PATCH',
       { eventKey: 'plan.created', channelId: 'telegram', mode: 'unified' })
     expect(switched.ok(), await switched.text()).toBe(true)
@@ -214,9 +212,12 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
     expect((await reconnected.callTool({ name: 'notification_center_events_list', arguments: {} })).structuredContent)
       .toMatchObject({ events: expect.arrayContaining([expect.objectContaining({ id: 'plan.created' })]) })
     const policyRead = await reconnected.callTool({ name: 'notification_center_policies_list', arguments: {} })
-    expect((policyRead.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }).policies)
-      .toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'optional' }))
+    const policies = (policyRead.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }).policies
+    expect(policies.map(policy => policy.channelId)).not.toContain('inapp')
+    expect(policies).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'email', priority: 'optional' }))
     const channelsRead = await reconnected.callTool({ name: 'notification_center_channels_list', arguments: {} })
+    expect((channelsRead.structuredContent as { channels: Array<{ id: string }> }).channels.map(channel => channel.id))
+      .not.toContain('inapp')
     const channelsText = JSON.stringify(channelsRead.structuredContent)
     expect(channelsText).toContain('botTokenRef')
     expect(channelsText).not.toContain(process.env.TELEGRAM_BOT_TOKEN ?? 'no-token-env')
@@ -362,7 +363,7 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const { invitations: [webInvite] } = await post('/api/admin/invitations', { type: 'batch', count: 1 })
   const webUsername = `compile-web-${Date.now()}`
   const webRegistration = await api('/api/register', 'POST', {
-    username: webUsername, email: `${webUsername}@example.com`, inviteCode: webInvite.code, password,
+    username: webUsername, email: `${webUsername}@example.com`, code: await seedRegisterVerification(`${webUsername}@example.com`), inviteCode: webInvite.code, password,
   })
   expect(webRegistration.status()).toBe(201)
   const { user: webUser } = await webRegistration.json()

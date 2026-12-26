@@ -192,12 +192,7 @@ describe('P4 MCP parity and secrets', () => {
 
   it('runs a read-only connection test: list notification operations, read a policy and a delivery record', async () => {
     const db = env.DB
-    // One unified delivery so the read-only client can read a real record.
-    await setChannel('inapp', true)
-    // Priority model (0064): optional combos stay off until the user opts in, and
-    // the user-preferences API refuses admin-audience events (404 by design), so
-    // set this combo to required in the matrix for the delivery to be recorded.
-    expect((await send('/api/admin/notifications/policies', { eventId: 'plan.created', channelId: 'inapp', priority: 'required' }, 'PATCH')).status).toBe(200)
+    // In-app creates a delivery without an administrator channel or policy write.
     await emitNotification(env, {
       eventKey: 'plan.created', idempotencyKey: `nc-p4-mcp:${crypto.randomUUID()}`,
       payload: { planId: crypto.randomUUID() }, recipients: [{ type: 'admins' }],
@@ -216,7 +211,8 @@ describe('P4 MCP parity and secrets', () => {
 
       const policies = await client.callTool({ name: 'notification_center_policies_list', arguments: {} })
       const policyList = policies.structuredContent as { policies: Array<{ eventId: string; channelId: string; priority: string }> }
-      expect(policyList.policies).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'optional' }))
+      expect(policyList.policies.map(policy => policy.channelId)).not.toContain('inapp')
+      expect(policyList.policies).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'email', priority: 'optional' }))
 
       const deliveries = await client.callTool({ name: 'notification_center_deliveries_list', arguments: { pageSize: 10 } })
       const deliveryList = deliveries.structuredContent as { items: Array<{ channel_id: string; status: string }>; total: number }
@@ -225,9 +221,9 @@ describe('P4 MCP parity and secrets', () => {
 
       // The grant is read-only: a write tool is refused without side effects.
       const refused = await client.callTool({ name: 'notification_center_policies_update',
-        arguments: { eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'disabled' } })
+        arguments: { eventId: 'user_plan.assigned', channelId: 'email', priority: 'disabled' } })
       expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('FORBIDDEN') }] })
-      expect((await db.prepare("SELECT priority FROM notification_policies WHERE event_id='user_plan.assigned' AND channel_id='inapp'").first())?.priority).toBe('optional')
+      expect((await db.prepare("SELECT priority FROM notification_policies WHERE event_id='user_plan.assigned' AND channel_id='email'").first())?.priority).toBe('optional')
     } finally {
       await client.close()
     }

@@ -4,18 +4,16 @@ import navigationMigration from '../../../migrations/0048_user_mobile_navigation
 import shortcutsMigration from '../../../migrations/0049_home_shortcuts.sql?raw'
 import notificationSql from '../../../migrations/0045_notification_tables.sql?raw'
 import { defaultShareSettingsSummary, mailCredentialKeys, USER_SETTINGS_REVISION_KEY, userSettingDefinitions } from '../../../shared/user-settings-registry'
-import { MAIL_SETTING_KEYS, getShowAppDownloads } from '../../../worker/db/settings-repository'
+import { MAIL_SETTING_KEYS } from '../../../worker/db/settings-repository'
 import { notificationSwitch } from '../../../worker/notifications/delivery'
 import { DEFAULT_SHARE_SETTINGS } from '../../../worker/shares/schema'
 import { applyMigrations, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const adminPath = '/api/admin/system/user-settings'
-const notices = 'user_settings.mine.show_notification_prefs_entry'
-const summary = 'user_settings.mine.show_subscription_summary'
-const pageEnabled = 'user_settings.subscriptions.page_enabled'
-const aggregate = 'user_settings.subscriptions.show_aggregate'
-const perPlan = 'user_settings.subscriptions.show_per_plan'
+const mailEnabled = 'user_settings.user_mail_enabled'
+const mailItems = 'user_settings.user_mail_items'
+const defaultView = 'user_settings.nodes.default_view'
 const request = (cookie = '', init?: RequestInit) => exports.default.fetch(TEST_ORIGIN + adminPath, withCookie(cookie, init))
 const put = (cookie: string, expectedRevision: number, changes: Record<string, unknown>) =>
   request(cookie, jsonRequest({ expectedRevision, changes }, { method: 'PUT' }))
@@ -67,21 +65,18 @@ it('keeps new-key defaults equal to current behavior and reuses existing keys', 
   })
   const body = await document()
   expect(body).toMatchObject({ schemaVersion: 1, revision: 0 })
-  expect(body.fields[pageEnabled]).toEqual({ value: true, source: 'default' })
-  expect(body.fields[aggregate]).toEqual({ value: true, source: 'default' })
-  expect(body.fields[perPlan]).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.nodes.page_enabled']).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.nodes.default_view']).toEqual({ value: 'all', source: 'default' })
-  expect(body.fields['user_settings.nodes.allow_view_switch']).toEqual({ value: true, source: 'default' })
-  expect(body.fields[notices]).toEqual({ value: true, source: 'default' })
-  expect(body.fields[summary]).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.mine.show_redeem_entry']).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.mine.show_app_download_entry']).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.mine.show_notification_prefs_entry']).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.redeem_allowed']).toEqual({ value: true, source: 'default' })
-  expect(body.fields.show_app_downloads).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.user_mail_enabled']).toEqual({ value: false, source: 'default' })
-  expect(body.fields['user_settings.user_mail_items']).toEqual({ value: [], source: 'default' })
+  // Default features have no switch and no registry field.
+  for (const key of [
+    'user_settings.subscriptions.page_enabled', 'user_settings.subscriptions.show_aggregate',
+    'user_settings.subscriptions.show_per_plan', 'user_settings.nodes.page_enabled',
+    'user_settings.nodes.allow_view_switch', 'user_settings.mine.show_subscription_summary',
+    'user_settings.mine.show_redeem_entry', 'user_settings.mine.show_app_download_entry',
+    'user_settings.mine.show_notification_prefs_entry', 'user_settings.redeem_allowed',
+    'show_app_downloads',
+  ]) expect(body.fields[key]).toBeUndefined()
+  expect(body.fields[defaultView]).toEqual({ value: 'all', source: 'default' })
+  expect(body.fields[mailEnabled]).toEqual({ value: false, source: 'default' })
+  expect(body.fields[mailItems]).toEqual({ value: [], source: 'default' })
   expect(body.fields.user_mobile_navigation).toMatchObject({ value: ['home', 'subscriptions', 'nodes', 'me'], source: 'default' })
   expect(body.fields.home_shortcuts.source).toBe('default')
   expect(body.fields.notifications_enabled).toEqual({ value: false, source: 'default' })
@@ -93,16 +88,15 @@ it('keeps new-key defaults equal to current behavior and reuses existing keys', 
 it('rejects anonymous and non-admin callers', async () => {
   expect((await request()).status).toBe(401)
   expect((await request(user)).status).toBe(403)
-  expect((await put(user, 0, { [notices]: false })).status).toBe(403)
+  expect((await put(user, 0, { [mailEnabled]: true })).status).toBe(403)
 })
 
 it('saves changed fields atomically, bumps the revision and writes one audit row', async () => {
-  const saved = await put(admin, 0, { [notices]: false, 'user_settings.nodes.default_view': 'subscriptions', 'user_settings.user_mail_items': ['user_plan.redeemed', 'user_plan.expiring'] })
+  const saved = await put(admin, 0, { [mailEnabled]: true, 'user_settings.nodes.default_view': 'subscriptions', 'user_settings.user_mail_items': ['user_plan.redeemed', 'user_plan.expiring'] })
   expect(saved.status).toBe(200)
   const body = await saved.json() as Document
   expect(body.revision).toBe(1)
-  expect(body.fields[notices]).toEqual({ value: false, source: 'stored' })
-  expect(body.fields[summary]).toEqual({ value: true, source: 'default' })
+  expect(body.fields[mailEnabled]).toEqual({ value: true, source: 'stored' })
   expect(body.fields['user_settings.nodes.default_view']).toEqual({ value: 'subscriptions', source: 'stored' })
   expect(body.fields['user_settings.user_mail_items']).toEqual({ value: ['user_plan.expiring', 'user_plan.redeemed'], source: 'stored' })
   const revision = await env.DB.prepare('SELECT value FROM system_settings WHERE key = ?').bind(USER_SETTINGS_REVISION_KEY).first<{ value: string }>()
@@ -113,8 +107,8 @@ it('saves changed fields atomically, bumps the revision and writes one audit row
   expect(results).toHaveLength(1)
   expect(results[0]).toMatchObject({ actor_user_id: 'usr_1', target_type: 'system', target_id: 'user_settings' })
   expect(JSON.parse(results[0].detail)).toEqual({
-    before: { revision: 0, fields: { [notices]: true, 'user_settings.nodes.default_view': 'all', 'user_settings.user_mail_items': [] } },
-    after: { revision: 1, fields: { [notices]: false, 'user_settings.nodes.default_view': 'subscriptions', 'user_settings.user_mail_items': ['user_plan.expiring', 'user_plan.redeemed'] } },
+    before: { revision: 0, fields: { [mailEnabled]: false, 'user_settings.nodes.default_view': 'all', 'user_settings.user_mail_items': [] } },
+    after: { revision: 1, fields: { [mailEnabled]: true, 'user_settings.nodes.default_view': 'subscriptions', 'user_settings.user_mail_items': ['user_plan.expiring', 'user_plan.redeemed'] } },
     source: 'web',
     requestId: expect.any(String),
   })
@@ -122,53 +116,49 @@ it('saves changed fields atomically, bumps the revision and writes one audit row
 
 it('does not bump the revision when nothing changed', async () => {
   expect((await put(admin, 0, {})).status).toBe(200)
-  expect((await put(admin, 0, { [notices]: true })).status).toBe(200)
+  expect((await put(admin, 0, { [mailEnabled]: false })).status).toBe(200)
   expect((await document()).revision).toBe(0)
   const audits = await env.DB.prepare("SELECT COUNT(*) AS total FROM audit_logs WHERE action = 'put.system.user-settings'").first<{ total: number }>()
   expect(audits?.total).toBe(0)
 })
 
 it('returns 409 when the revision is stale and keeps the first write', async () => {
-  expect((await put(admin, 0, { [notices]: false })).status).toBe(200)
-  const stale = await put(admin, 0, { [summary]: false })
+  expect((await put(admin, 0, { [mailEnabled]: true })).status).toBe(200)
+  const stale = await put(admin, 0, { [defaultView]: 'subscriptions' })
   expect(stale.status).toBe(409)
   const body = await stale.json() as { error: { code: string; details: { currentRevision: number; current: Document } } }
   expect(body.error.code).toBe('USER_SETTINGS_CONFLICT')
   expect(body.error.details.currentRevision).toBe(1)
-  expect(body.error.details.current.fields[notices]).toEqual({ value: false, source: 'stored' })
-  expect(body.error.details.current.fields[summary]).toEqual({ value: true, source: 'default' })
+  expect(body.error.details.current.fields[mailEnabled]).toEqual({ value: true, source: 'stored' })
   expect((await document()).revision).toBe(1)
 })
 
 it('lets only one of two concurrent saves commit', async () => {
   const other = await login()
   const responses = await Promise.all([
-    put(admin, 0, { [notices]: false }),
-    put(other, 0, { [summary]: false }),
+    put(admin, 0, { [mailEnabled]: true }),
+    put(other, 0, { [defaultView]: 'subscriptions' }),
   ])
   expect(responses.map(response => response.status).sort()).toEqual([200, 409])
   const current = await document()
   expect(current.revision).toBe(1)
-  const changed = [current.fields[notices].value, current.fields[summary].value].filter(value => value === false)
+  const changed = [current.fields[mailEnabled].value === true, current.fields[defaultView].value === 'subscriptions'].filter(Boolean)
   expect(changed).toHaveLength(1)
   const audits = await env.DB.prepare("SELECT COUNT(*) AS total FROM audit_logs WHERE action = 'put.system.user-settings'").first<{ total: number }>()
   expect(audits?.total).toBe(1)
 })
 
-it('rejects a subscription page that would show no links and does not write', async () => {
-  const denied = await put(admin, 0, { [aggregate]: false, [perPlan]: false })
-  expect(denied.status).toBe(400)
-  const body = await denied.json() as { error: { code: string; message: string; details: { fieldErrors: Record<string, string[]> } } }
-  expect(body.error.code).toBe('VALIDATION_FAILED')
-  expect(body.error.message).toContain('至少保留')
-  expect(body.error.details.fieldErrors[aggregate]?.[0]).toContain('至少保留')
-  expect(body.error.details.fieldErrors[perPlan]?.[0]).toContain('至少保留')
+it('rejects default-feature switch keys as unknown settings', async () => {
+  for (const key of [
+    'user_settings.subscriptions.page_enabled', 'user_settings.subscriptions.show_aggregate',
+    'user_settings.mine.show_redeem_entry', 'show_app_downloads',
+  ]) {
+    const denied = await put(admin, 0, { [key]: false })
+    expect(denied.status).toBe(400)
+    const body = await denied.json() as { error: { details: { fieldErrors: Record<string, string[]> } } }
+    expect(body.error.details.fieldErrors[key]?.[0]).toContain('未知设置')
+  }
   expect((await document()).revision).toBe(0)
-  const closed = await put(admin, 0, { [pageEnabled]: false, [aggregate]: false, [perPlan]: false })
-  expect(closed.status).toBe(200)
-  const reopened = await put(admin, 1, { [pageEnabled]: true })
-  expect(reopened.status).toBe(400)
-  expect((await document()).fields[pageEnabled]).toEqual({ value: false, source: 'stored' })
 })
 
 it('checks types, unknown keys and navigation or shortcut targets', async () => {
@@ -179,7 +169,7 @@ it('checks types, unknown keys and navigation or shortcut targets', async () => 
     [{ user_mobile_navigation: ['nope', 'me'] }, 'user_mobile_navigation', '注册表'],
     [{ user_mobile_navigation: ['home', 'me'] }, 'user_mobile_navigation', '只读'],
     [{ home_shortcuts: [{ id: 'x', type: 'internal', enabled: true, target: 'not-a-page' }] }, 'home_shortcuts', '注册表'],
-    [{ show_app_downloads: 'yes' }, 'show_app_downloads', '开关'],
+    [{ 'user_settings.user_mail_enabled': 'yes' }, 'user_settings.user_mail_enabled', '开关'],
   ] as const) {
     const response = await put(admin, 0, changes)
     expect(response.status).toBe(400)
@@ -187,12 +177,6 @@ it('checks types, unknown keys and navigation or shortcut targets', async () => 
     expect(body.error.details.fieldErrors[key]?.[0]).toContain(text)
   }
   expect((await document()).revision).toBe(0)
-})
-
-it('writes the existing download switch through the same batch', async () => {
-  expect((await put(admin, 0, { show_app_downloads: false })).status).toBe(200)
-  expect(await getShowAppDownloads(env.DB)).toBe(false)
-  expect((await document()).fields.show_app_downloads).toEqual({ value: false, source: 'stored' })
 })
 
 it('reflects navigation and shortcuts saved through their own services', async () => {

@@ -67,7 +67,9 @@ export const centerEventsList = defineAdminAction({
       events: listNotificationEvents().map(event => ({
         id: event.id, category: event.category, title: event.title, audience: event.audience, kind: event.kind,
         variables: [...event.variables], defaultTemplate: event.defaultTemplate, supportedChannels: [...event.supportedChannels],
-        policies: listChannelProviders().map(provider => ({
+        // In-app is always on and has no policy switch; the matrix lists
+        // only the external channels.
+        policies: listChannelProviders().filter(provider => provider.id !== 'inapp').map(provider => ({
           channelId: provider.id,
           priority: byEvent.get(event.id)?.get(provider.id)
             ?? (event.kind === 'transactional' ? 'required' : 'optional'),
@@ -87,7 +89,7 @@ export const centerPoliciesList = defineAdminAction({
   })) }),
   async handler(context) {
     const rows = await listPolicies(context.env.DB) as { event_id: string; channel_id: string; priority: string; updated_at: string }[]
-    return { policies: rows.map(row => ({ eventId: row.event_id, channelId: row.channel_id, priority: row.priority, updatedAt: row.updated_at })) }
+    return { policies: rows.filter(row => row.channel_id !== 'inapp').map(row => ({ eventId: row.event_id, channelId: row.channel_id, priority: row.priority, updatedAt: row.updated_at })) }
   },
 })
 
@@ -99,6 +101,7 @@ export const centerPoliciesUpdate = defineAdminAction({
   async handler(context, input) {
     const event = requireEvent(input.eventId)
     requireChannel(input.channelId)
+    if (input.channelId === 'inapp') throw apiError(422, 'POLICY_NOT_EDITABLE', '站内通知默认开启')
     if (event.kind === 'transactional') throw apiError(422, 'POLICY_NOT_EDITABLE', '事务性消息策略独立，不在此调整')
     await audit(context, 'notification_center_policies_update', input.eventId).run()
     await setAdminPolicy(context.env.DB, input.eventId, input.channelId, input.priority)
@@ -120,6 +123,8 @@ export const centerChannelsList = defineAdminAction({
     }>()
     const channels = []
     for (const row of results) {
+      // In-app is always on; it has no channel switch to list.
+      if (row.id === 'inapp') continue
       const provider = getChannelProvider(row.id)
       let config: unknown = {}
       try { config = JSON.parse(row.config || '{}') } catch { /* invalid config reported below */ }
@@ -142,6 +147,7 @@ export const centerChannelUpdate = defineAdminAction({
   output: z.strictObject({ id: z.string(), enabled: z.boolean(), config: z.looseObject({}) }),
   async handler(context, input) {
     const provider = requireChannel(input.id)
+    if (input.id === 'inapp') throw apiError(422, 'CHANNEL_NOT_EDITABLE', '站内通知默认开启')
     const db = context.env.DB
     const row = await db.prepare('SELECT enabled, config FROM notification_channels WHERE id=?').bind(input.id)
       .first<{ enabled: number; config: string }>()
@@ -169,7 +175,7 @@ export const centerChannelTest = defineAdminAction({
     const row = await context.env.DB.prepare('SELECT config, enabled FROM notification_channels WHERE id=?').bind(input.id)
       .first<{ config: string; enabled: number }>()
     if (!row) throw channelNotFound()
-    if (!row.enabled) throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，无法测试')
+    if (input.id !== 'inapp' && !row.enabled) throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，无法测试')
     let config: unknown = {}
     try { config = JSON.parse(row.config || '{}') } catch { config = {} }
     const ok = await provider.test(context.env, config, input.address)
@@ -348,7 +354,7 @@ export const centerProducerModeUpdate = defineAdminAction({
     // Switching the real sender to the unified pipeline requires an enabled
     // channel; otherwise mail would silently stop. Rollback (shadow/legacy)
     // is always allowed.
-    if (input.mode === 'unified' && !channel.enabled) {
+    if (input.mode === 'unified' && input.channelId !== 'inapp' && !channel.enabled) {
       throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，不能切换到 unified')
     }
     await context.env.DB.batch([

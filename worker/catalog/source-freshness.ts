@@ -121,7 +121,7 @@ async function ensureSourceAlertReady(db: D1Database, now: string): Promise<void
       '["time","sourceId","sourceName","problem","detail"]',
       now,
     ).run()
-  for (const channelId of ['inapp', 'email', 'telegram']) {
+  for (const channelId of ['email', 'telegram']) {
     await db.prepare(`INSERT OR IGNORE INTO notification_policies
       (event_id, channel_id, mode, priority, updated_at) VALUES (?, ?, 'required', 'required', ?)`)
       .bind(SOURCE_ALERT_EVENT, channelId, now).run()

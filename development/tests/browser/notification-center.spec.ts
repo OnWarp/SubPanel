@@ -43,12 +43,11 @@ test('notification center exposes the four tabs, the policy matrix, template val
   await expect(page.getByText('account.password_reset')).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '类型', exact: true })).toHaveCount(0)
   await expect(page.getByText('user_plan.assigned')).toHaveCount(0)
-  const assignedInapp = page.getByLabel('发放套餐 站内 优先级')
-  await expect(assignedInapp).toContainText('普通')
-  await assignedInapp.click()
-  for (const option of ['必达', '停用']) {
-    await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible()
-  }
+  await expect(page.getByRole('columnheader', { name: '站内', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('发放套餐 站内 优先级')).toHaveCount(0)
+  const assignedEmail = page.getByLabel('发放套餐 邮件 优先级')
+  await expect(assignedEmail).toContainText('普通')
+  await assignedEmail.click()
   await page.getByRole('option', { name: '停用', exact: true }).click()
   await expect(page.getByText('通知策略已更新')).toBeVisible()
 
@@ -64,9 +63,10 @@ test('notification center exposes the four tabs, the policy matrix, template val
   // Channels: the email channel starts disabled with a config problem; the
   // test button waits for both an enabled channel and an address.
   await page.getByRole('link', { name: '通知渠道', exact: true }).click()
+  await expect(page.getByRole('region', { name: /站内/ })).toHaveCount(0)
   const emailGroup = page.getByRole('region', { name: /邮件（email）/ })
   await expect(emailGroup.getByText('邮件服务未配置', { exact: false })).toBeVisible()
-  await emailGroup.getByRole('checkbox').setChecked(true)
+  await emailGroup.getByRole('switch').setChecked(true)
   await expect(emailGroup.getByRole('button', { name: '发送测试' })).toBeDisabled()
 
   // Templates: unknown variables are rejected, valid drafts save as a new version.
@@ -108,17 +108,17 @@ test('user notification preferences show bindings, the allowed matrix, language 
 
   await expect(page.getByRole('heading', { name: '通知偏好' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
-  await expect(page.getByText('站内收件箱始终可用')).toBeVisible()
   await expect(page.getByText(`已绑定 ${userEmail}`)).toBeVisible()
 
   // The matrix lists only administrator-allowed combos; optional items start
   // off (default) and the user can switch them on.
-  const expiringInapp = page.getByRole('switch', { name: '套餐即将到期 · 站内' })
-  await expect(expiringInapp).toBeVisible()
-  await expect(expiringInapp).not.toBeChecked()
-  await expiringInapp.check()
+  await expect(page.getByRole('switch', { name: /· 站内/ })).toHaveCount(0)
+  const expiringEmail = page.getByRole('switch', { name: '套餐即将到期 · 邮件' })
+  await expect(expiringEmail).toBeVisible()
+  await expect(expiringEmail).not.toBeChecked()
+  await expiringEmail.click()
   await expect(page.getByText('通知偏好已保存')).toBeVisible()
-  await expect(expiringInapp).toBeChecked()
+  await expect(expiringEmail).toBeChecked()
 
   // Language preference round-trips.
   await page.getByLabel('通知语言').click()

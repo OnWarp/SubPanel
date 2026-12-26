@@ -1,4 +1,4 @@
-import { appDownloadsList, appDownloadsUpdate, homeShortcutsList, homeShortcutsUpdate, userNavigationList, userNavigationUpdate, mailSettingsList, mailSettingsUpdate, userSettingsList, userSettingsUpdate } from './admin-actions.js'
+import { homeShortcutsList, homeShortcutsUpdate, userNavigationList, userNavigationUpdate, mailSettingsList, mailSettingsUpdate, userSettingsList, userSettingsUpdate } from './admin-actions.js'
 import { registrationList, registrationUpdate } from '../accounts/registration-actions.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
@@ -44,14 +44,6 @@ adminSystemRoutes.get('/system/registration', async c =>
 
 adminSystemRoutes.put('/system/registration', async c =>
   c.json(await executeWebAction(c, registrationUpdate, await readJson(c, registrationBodySchema))))
-
-const appDownloadsBodySchema = z.object({ enabled: z.boolean() }).strict()
-
-adminSystemRoutes.get('/system/app-downloads', async c =>
-  c.json(await executeWebAction(c, appDownloadsList, {})))
-
-adminSystemRoutes.put('/system/app-downloads', async c =>
-  c.json(await executeWebAction(c, appDownloadsUpdate, await readJson(c, appDownloadsBodySchema))))
 
 adminSystemRoutes.get('/system/mail', async c =>
   c.json(await executeWebAction(c, mailSettingsList, {})))

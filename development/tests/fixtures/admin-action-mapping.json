@@ -345,11 +345,6 @@
       "action": "agent_approval_detail"
     },
     {
-      "endpoint": "GET /api/admin/system/app-downloads",
-      "module": "内容与导航",
-      "action": "system_app_downloads_list"
-    },
-    {
       "endpoint": "GET /api/admin/system/domains",
       "module": "域名",
       "action": "system_domains_list"
@@ -1004,11 +999,6 @@
       "endpoint": "PUT /api/admin/system/agent",
       "module": "MCP 管理",
       "action": "agent_service_update"
-    },
-    {
-      "endpoint": "PUT /api/admin/system/app-downloads",
-      "module": "内容与导航",
-      "action": "system_app_downloads_update"
     },
     {
       "endpoint": "PUT /api/admin/system/domain-restriction",

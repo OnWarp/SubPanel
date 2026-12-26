@@ -123,12 +123,13 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
     notificationIds.push(notificationId)
     for (const channelId of event.supportedChannels) {
       const channel = await readChannel(db, channelId)
-      if (!channel || !channel.enabled) continue
+      // In-app delivery has no channel switch; external channels keep theirs.
+      if (channelId !== 'inapp' && (!channel || !channel.enabled)) continue
       const decision = await resolvePolicy(db, event, channelId, recipient.id)
       if (!decision.deliver) continue
       const provider = getChannelProvider(channelId)
       if (!provider) continue
-      const address = await provider.resolveRecipient(env, recipient.id, JSON.parse(channel.config || '{}'))
+      const address = await provider.resolveRecipient(env, recipient.id, JSON.parse(channel?.config || '{}'))
       if (channelId !== 'inapp' && !address) continue
       const template = await resolveTemplate(db, event.id, channelId, locale)
       if (!template) continue
@@ -136,7 +137,7 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
       await db.prepare(`INSERT INTO notification_deliveries
         (id, notification_id, channel_id, status, attempts, max_attempts, next_attempt_at, template_id, template_version, locale, created_at, updated_at)
         VALUES (?,?,?,'queued',0,?,?,?,?,?,?,?)`)
-        .bind(deliveryId, notificationId, channelId, channelMaxAttempts(channel.config), occurredAt,
+        .bind(deliveryId, notificationId, channelId, channelMaxAttempts(channel?.config ?? '{}'), occurredAt,
           template.templateId, template.version, locale, occurredAt, occurredAt).run()
       deliveryIds.push(deliveryId)
     }

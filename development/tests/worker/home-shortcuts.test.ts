@@ -6,7 +6,6 @@ import { createFixtureAccount, jsonRequest, login, setupContractedAdmin, TEST_OR
 
 const adminPath = '/api/admin/system/home-shortcuts'
 const userPath = '/api/me/home-shortcuts'
-const downloadsPath = '/api/admin/system/app-downloads'
 const nodes = defaultHomeShortcuts[0]
 const external = { id: 'docs', type: 'external', enabled: true, target: 'https://example.test/docs', label: '帮助文档' }
 let admin: string
@@ -16,7 +15,6 @@ const request = (path: string, cookie: string, init?: RequestInit) =>
   exports.default.fetch(TEST_ORIGIN + path, withCookie(cookie, init))
 const publish = (expectedRevision: number, items: unknown, cookie = admin) =>
   request(adminPath, cookie, jsonRequest({ expectedRevision, items }, { method: 'PUT' }))
-const setDownloads = (enabled: boolean) => request(downloadsPath, admin, jsonRequest({ enabled }, { method: 'PUT' }))
 const read = async () => {
   const response = await request(userPath, user)
   expect(response.status).toBe(200)
@@ -34,7 +32,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM home_shortcuts_settings').run()
-  expect((await setDownloads(true)).status).toBe(200)
 })
 
 it('rejects unauthorized writes and invalid shortcut lists', async () => {
@@ -69,9 +66,7 @@ it('filters disabled and unavailable items without changing order or adding acco
   const items = [external, defaultHomeShortcuts[1], nodes, { ...external, id: 'disabled', enabled: false }]
   expect((await publish(0, items)).status).toBe(200)
   expect(await read()).toEqual({ schemaVersion: 1, revision: 1, items: items.slice(0, 3) })
-  expect((await setDownloads(false)).status).toBe(200)
-  expect(await read()).toMatchObject({ revision: 1, items: [external, nodes] })
-  expect((await setDownloads(true)).status).toBe(200)
+  // Downloads has no global switch any more: the entry stays visible.
   expect(await read()).toMatchObject({ revision: 1, items: items.slice(0, 3) })
 })
 
