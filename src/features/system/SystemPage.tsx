@@ -1,6 +1,5 @@
 import { SiteSettingsSection } from './SiteSettingsSection'
 import { AgentAccessSection } from './AgentAccessSection'
-import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
 import { UserSettingsSection } from './UserSettingsSection'
 import { Input } from '../../ui/Controls'
@@ -12,7 +11,7 @@ import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { ErrorState } from '../../ui/ErrorState'
-import { AdvancedFields, FormField, FormGroup } from '../../ui/FormField'
+import { FormField, FormGroup } from '../../ui/FormField'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
@@ -520,7 +519,6 @@ export function SystemPage() {
         {active === 'user-settings' && <UserSettingsSection />}
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
-          <SectionAnchor query="agentTab=password"><AdvancedFields label="一次性密码录入"><PasswordEntrySection /></AdvancedFields></SectionAnchor>
         </>}
         {active === 'status' ? <HealthSection /> : null}
       </div>

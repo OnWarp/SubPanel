@@ -107,10 +107,10 @@
 | 从回收站恢复用户 | `POST /api/admin/users/:id/restore` | `user_restore` | [mcp-stage2.test.ts](../worker/mcp-stage2.test.ts) | 通过。网页契约、MCP 结果及来源审计 |
 | 更新用户账户 | `PATCH /api/admin/users/:id` | `user_update` | [mcp-stage2.test.ts](../worker/mcp-stage2.test.ts) | 通过。网页契约、MCP 结果及来源审计 |
 | 复制聚合订阅链接 | `POST /api/admin/users/:id/aggregate-subscription-link` | `users_aggregate_subscription_link` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 200 返回凭据，MCP 返回脱敏 `maskedUrl` 且不含明文，`plan.token.copy` 来源审计 web/mcp 各一条。 |
-| 设置用户密码 | `POST /api/admin/users/:id/password` | `users_password` | [password-entry-stage3.test.ts](../worker/password-entry-stage3.test.ts) | 通过。网页响应与短时引用已对照 |
+| 设置用户密码 | `POST /api/admin/users/:id/password` | —（网页直调，MCP 工具已删） | [admin-user-password.test.ts](../worker/admin-user-password.test.ts) | 通过。网页响应已对照 |
 | 更新用户权限 | `PATCH /api/admin/users/:id/permissions` | `users_permissions_update` | [mcp-stage2.test.ts](../worker/mcp-stage2.test.ts) | 通过。网页契约、MCP 结果及来源审计 |
 | 重置聚合订阅凭据 | `POST /api/admin/users/:id/reset-aggregate-token` | `users_reset_aggregate_token` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 200 返回凭据，MCP 返回脱敏结果且不含明文，`plan.token.reset` 来源审计 web/mcp 各一条。 |
-| 重置用户密码 | `POST /api/admin/users/:id/reset-password` | `users_reset_password` | [password-entry-stage3.test.ts](../worker/password-entry-stage3.test.ts) | 通过。网页响应与短时引用已对照 |
+| 重置用户密码 | `POST /api/admin/users/:id/reset-password` | —（网页直调，MCP 工具已删） | [admin-user-password.test.ts](../worker/admin-user-password.test.ts) | 通过。网页响应已对照 |
 | 重置统一订阅凭据 | `POST /api/admin/users/:id/subscription/reset-token` | `users_subscription_reset_token` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 200 版本递增，MCP `users_subscription_reset_token` 同结构且版本递进，`plan.token.reset` 来源审计 web/mcp 各一条。 |
 | 撤销用户模板授权 | `DELETE /api/admin/users/:id/template-bindings/:templateId` | `users_template_bindings_delete` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3「creates and manages private template bindings through both entries」：网页 200 与 MCP 同结构且修订递增，`plan.binding.revoke` 来源审计 web/mcp 各一条。 |
 | 创建用户专属模板 | `POST /api/admin/users/:id/template-bindings/private-template` | `users_template_bindings_private_template` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 201 与 MCP 同结构（ownerUserId 正确、allowRedemption false），`plan.definition.create` 来源审计 web/mcp 各一条。 |

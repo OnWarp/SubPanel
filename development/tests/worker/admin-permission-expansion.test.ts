@@ -123,13 +123,11 @@ const expanded = [
   ['user_update_email', 'users.email.update', 'write', 'safe'],
   ['user_update_enabled', 'users.enabled.update', 'write', 'safe'],
   ['user_update_role', 'users.role.update', 'write', 'safe'],
-  ['users_password', 'users.password', 'write', 'safe'],
-  ['users_reset_password', 'users.password.reset', 'write', 'safe'],
 ] as const
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(123)
+    expect(expanded).toHaveLength(121)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()

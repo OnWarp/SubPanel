@@ -3,17 +3,13 @@ import { apiError } from '../platform/api-error.js'
 import { requestDigest } from '../plans/admin-runtime.js'
 
 const ttlSeconds = 300
-export const passwordActionIds = ['users_password', 'users_reset_password', 'shares_create'] as const
+export const passwordActionIds = ['shares_create'] as const
 const materialKey = (id: string) => `password-material:${id}`
 
 export const passwordMaterialSchema = z.strictObject({
   password: z.string().min(8).max(128),
   userId: z.string().min(1).max(512),
   actionId: z.enum(passwordActionIds),
-}).superRefine((value, context) => {
-  if (value.actionId !== 'shares_create' && value.password.length < 12) {
-    context.addIssue({ code: 'custom', path: ['password'], message: '密码至少 12 位' })
-  }
 })
 
 export async function stagePasswordMaterial(env: Env, payload: z.infer<typeof passwordMaterialSchema>) {
@@ -35,7 +31,7 @@ export async function takePasswordMaterial(env: Env, input: {
   actionId: typeof passwordActionIds[number]
 }) {
   const raw = await env.DATA.get(materialKey(input.passwordRef))
-  if (!raw) throw apiError(409, 'VERSION_CONFLICT', '密码引用已失效，请在面板重新录入')
+  if (!raw) throw apiError(409, 'VERSION_CONFLICT', '密码引用已失效，请重试')
   let parsedJson: unknown
   try {
     parsedJson = JSON.parse(raw)

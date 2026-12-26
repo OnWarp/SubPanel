@@ -45,7 +45,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 系统 | `/system/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
 | 系统 | `/system/distribution` | `system/domain-settings/*` + `ShareSettingsSection` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms`、`/api/admin/share-settings` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*`、`share_settings_*` |
 | 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`（含 `…/snapshots`、`…/rollback`），`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_settings_snapshots`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
-| 系统 | `/system/agent` | `system/AgentAccessSection` + `PasswordEntrySection` | `/api/admin/system/agent*`、`POST /system/password-materials` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
+| 系统 | `/system/agent` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
 | 系统 | `/system/status` | `SystemPage`（`HealthSection` + `StatusSection`） | `GET /api/admin/system/status`、`GET /api/admin/operations/status` | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
 | 系统 | `/audit-logs` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
 
