@@ -12,7 +12,7 @@
 ## 2. 按模块的 Action 清单（id / permission / risk）
 
 ### accounts（21）— `worker/accounts/admin-actions.ts` + registration-actions + mail-test-action
-user_search, user_detail, users_permissions_list, user_update, user_recycle, user_restore, users_permissions_update, users_password, users_reset_password, user_purge(high), invitations_list, invitations_create, invitations_delete, invitations_delete_permanent(high), email_domains_list/create/delete, system_registration_list/update, system_domain_restriction_update, mail_test_create
+user_search, user_detail, users_permissions_list, user_update, user_recycle, user_restore, users_permissions_update, user_purge(high), invitations_list, invitations_create, invitations_delete, invitations_delete_permanent(high), email_domains_list/create/delete, system_registration_list/update, system_domain_restriction_update, mail_test_create
 （permission 前缀：users.*, invitations.*, registration.*, email_domains.*, mail.test.send）
 
 ### activity（4）— `worker/activity/admin-actions.ts`

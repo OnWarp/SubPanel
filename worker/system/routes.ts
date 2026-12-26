@@ -16,7 +16,6 @@ import { readSystemStatus } from './status.js'
 import { userNavigationWebInput } from './user-navigation.js'
 import { homeShortcutsInput } from './home-shortcuts.js'
 import { userSettingsInput, userSettingsRollbackInput } from './user-settings.js'
-import { passwordActionIds, stagePasswordMaterial } from '../accounts/password-material.js'
 
 export const adminSystemRoutes = new Hono<AppEnv>()
 
@@ -47,30 +46,6 @@ adminSystemRoutes.get('/system/user-settings/snapshots/:id', async c => {
 })
 adminSystemRoutes.post('/system/user-settings/rollback', async c =>
   c.json(await executeWebAction(c, userSettingsRollback, await readJson(c, userSettingsRollbackInput, 400))))
-
-const passwordMaterialBody = z.strictObject({
-  userId: z.string().min(1).max(512),
-  actionId: z.enum(passwordActionIds),
-  newPassword: z.string().min(8).max(128),
-}).superRefine((value, context) => {
-  if (value.actionId !== 'shares_create' && value.newPassword.length < 12) {
-    context.addIssue({ code: 'custom', path: ['newPassword'], message: '密码至少 12 位' })
-  }
-})
-
-adminSystemRoutes.post('/system/password-materials', async c => {
-  const input = await readJson(c, passwordMaterialBody, 400, { includeValidationDetails: false })
-  const staged = await stagePasswordMaterial(c.env, {
-    password: input.newPassword, userId: input.userId, actionId: input.actionId,
-  })
-  return c.json({
-    passwordRef: staged.passwordRef,
-    passwordHash: staged.passwordHash,
-    expiresAt: staged.expiresAt,
-    userId: input.userId,
-    actionId: input.actionId,
-  })
-})
 
 const registrationBodySchema = z.object({ mode: registrationModeSchema }).strict()
 

@@ -15,9 +15,6 @@ import {
 } from './admin-service.js'
 import { emailInputSchema, roleSchema } from './schema.js'
 import { permissionKeys, permissionUpdateSchema, readUserPermissions } from './permissions.js'
-import { takePasswordMaterial } from './password-material.js'
-import { applyUserPassword } from './password-service.js'
-import { planAudit } from '../plans/admin-runtime.js'
 
 export const searchUsers = defineAdminAction({
   id: 'user_search',
@@ -391,52 +388,6 @@ export const readUserDetail = defineAdminAction({
       throw error
     }
   },
-})
-
-const passwordReference = z.strictObject({
-  userId: userIdInput,
-  passwordRef: z.uuid(),
-  passwordHash: z.string().regex(/^[a-f0-9]{64}$/),
-})
-
-function passwordHandler(action: 'users_password' | 'users_reset_password') {
-  return async (context: ActionContext, input: z.infer<typeof passwordReference>) => {
-    requireUserScope(context.userScope, input.userId)
-    const password = await takePasswordMaterial(context.env, { ...input, actionId: action })
-    try {
-      return await applyUserPassword(context.env, input.userId, password, {
-        actorId: context.principal.id,
-        action,
-        detail: planAudit(context),
-      })
-    } catch (error) {
-      rethrowMissingUser(error, context.grantId)
-    }
-  }
-}
-
-export const usersPassword = defineAdminAction({
-  id: 'users_password',
-  title: '设置用户密码',
-  description: '用面板一次性录入产生的短时引用设置用户密码。明文不进入工具参数',
-  permission: 'users.password',
-  risk: 'write',
-  retry: 'safe',
-  input: passwordReference,
-  output: z.strictObject({ user: publicUserResult }),
-  handler: passwordHandler('users_password'),
-})
-
-export const usersResetPassword = defineAdminAction({
-  id: 'users_reset_password',
-  title: '重置用户密码',
-  description: '用面板一次性录入产生的短时引用重置用户密码。网页仍返回一次性密码，委托结果只含用户对象',
-  permission: 'users.password.reset',
-  risk: 'write',
-  retry: 'safe',
-  input: passwordReference,
-  output: z.strictObject({ user: publicUserResult }),
-  handler: passwordHandler('users_reset_password'),
 })
 
 export {

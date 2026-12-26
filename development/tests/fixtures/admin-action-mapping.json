@@ -862,13 +862,6 @@
       "action": "notification_target_verify_or_test"
     },
     {
-      "endpoint": "POST /api/admin/system/password-materials",
-      "module": "系统管理",
-      "action": null,
-      "reason": "local-ui",
-      "detail": "面板一次性录入密码，明文换成短时引用，不进入 Agent 工具"
-    },
-    {
       "endpoint": "POST /api/admin/system/user-settings/rollback",
       "module": "系统管理",
       "action": "system_user_settings_rollback"
@@ -936,7 +929,9 @@
     {
       "endpoint": "POST /api/admin/users/:id/password",
       "module": "用户与账户",
-      "action": "users_password"
+      "action": null,
+      "reason": "local-ui",
+      "detail": "网页直调设置用户密码，MCP 工具已删"
     },
     {
       "endpoint": "POST /api/admin/users/:id/plans",
@@ -956,7 +951,9 @@
     {
       "endpoint": "POST /api/admin/users/:id/reset-password",
       "module": "用户与账户",
-      "action": "users_reset_password"
+      "action": null,
+      "reason": "local-ui",
+      "detail": "网页直调设置用户密码，MCP 工具已删"
     },
     {
       "endpoint": "POST /api/admin/users/:id/restore",

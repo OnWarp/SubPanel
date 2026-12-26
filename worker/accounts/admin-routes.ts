@@ -1,7 +1,7 @@
 import { mailTestCreate } from './mail-test-action.js'
-import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserEmail, updateUserRole, updateUserEnabled, updateUserPermissions, usersPassword, usersResetPassword } from './admin-actions.js'
+import { readUserDetail, searchUsers, listUserPermissions, recycleUser, restoreUser, updateUser, updateUserEmail, updateUserRole, updateUserEnabled, updateUserPermissions } from './admin-actions.js'
 import type { AdminAction } from '../admin/actions/registry.js'
-import { stagePasswordMaterial } from './password-material.js'
+import { applyUserPassword } from './password-service.js'
 import { adminUserUpdateSchema } from './admin-service.js'
 import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
@@ -90,8 +90,9 @@ adminAccountRoutes.patch('/users/:id/permissions', async (c) => {
 adminAccountRoutes.post('/users/:id/password', async (c) => {
   const input = await readJson(c, resetPasswordSchema)
   const userId = c.req.param('id')
-  const staged = await stagePasswordMaterial(c.env, { password: input.newPassword, userId, actionId: 'users_password' })
-  const result = await executeWebAction(c, usersPassword, { userId, passwordRef: staged.passwordRef, passwordHash: staged.passwordHash })
+  const result = await applyUserPassword(c.env, userId, input.newPassword, {
+    actorId: c.get('principal').id, action: 'users_password', detail: { source: 'web', requestId: crypto.randomUUID() },
+  })
   return c.json({ user: result.user })
 })
 
@@ -101,8 +102,9 @@ adminAccountRoutes.post('/users/:id/password', async (c) => {
 adminAccountRoutes.post('/users/:id/reset-password', async (c) => {
   const input = await readJson(c, resetPasswordSchema)
   const userId = c.req.param('id')
-  const staged = await stagePasswordMaterial(c.env, { password: input.newPassword, userId, actionId: 'users_reset_password' })
-  const result = await executeWebAction(c, usersResetPassword, { userId, passwordRef: staged.passwordRef, passwordHash: staged.passwordHash })
+  const result = await applyUserPassword(c.env, userId, input.newPassword, {
+    actorId: c.get('principal').id, action: 'users_reset_password', detail: { source: 'web', requestId: crypto.randomUUID() },
+  })
   return c.json({ user: result.user, temporaryPassword: input.newPassword })
 })
 
