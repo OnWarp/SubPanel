@@ -1,3 +1,4 @@
+import { DEFAULT_FILTER_KEYWORDS } from '../../../shared/catalog-node-filter'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
@@ -64,8 +65,6 @@ const EGRESS_MODES: Array<{ value: SourceEgress['mode']; label: string }> = [
   { value: 'user', label: '用户访问节点' },
 ]
 const EGRESS_NODE_PROTOCOLS = ['http', 'https', 'socks5']
-
-const DEFAULT_FILTER_KEYWORDS = ['官网', '官方网站', '订阅', '有效期', '到期', '剩余流量', '流量', '套餐', '公告', '客服', '群组', '余额', '重置', '通知', '提示']
 
 type InboundDraft = { filter: InboundFilter; rename: RenameRule }
 
