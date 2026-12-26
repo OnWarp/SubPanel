@@ -61,18 +61,14 @@
 }
 
 /* Page switching is one capsule segmented control everywhere: a light
-   rounded track, the current page on a raised white segment in bold.
-   Long tab sets scroll horizontally instead of wrapping or nesting. */
+   track, the current page on a raised segment in bold. Pill radius,
+   padding and item height live with the shared capsule rules in
+   components.css. Long tab sets scroll instead of wrapping. */
 .section-tabs {
   display: flex;
-  gap: 2px;
-  width: fit-content;
-  max-width: 100%;
   margin-bottom: var(--space-4);
-  padding: 4px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  border-radius: var(--radius-xl);
   background: var(--color-surface-sunken);
   scrollbar-width: none;
 }
@@ -80,14 +76,8 @@
 .section-tabs::-webkit-scrollbar { display: none; }
 
 .section-tabs a {
-  display: inline-flex;
   flex: none;
-  min-height: 32px;
-  padding: 6px 14px;
-  align-items: center;
-  border-radius: var(--radius-menu);
   color: var(--color-text-muted);
-  font-size: var(--font-tab);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   transition: background-color var(--duration-ui) var(--ease-out),
@@ -106,14 +96,6 @@
   font-weight: var(--weight-display);
 }
 
-@media (width < 768px) {
-  .section-tabs a { min-height: var(--size-touch-target); }
-}
-
-.section-tabs a:focus-visible {
-  outline-offset: -2px;
-}
-
 .admin-desktop-topbar {
   display: none;
 }
@@ -128,26 +110,21 @@
 }
 
 .mobile-bar-options .account-menu-choices button {
-  min-height: var(--size-touch-target);
   cursor: pointer;
 }
 
+/* Two equal columns fill the menu. Capsule radius and item height come
+   from the shared rules; this track is not width: fit-content. */
 .account-menu-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  min-height: var(--space-6);
-  padding: 4px;
-  gap: 2px;
-  border-radius: var(--radius-xl);
   background: var(--color-surface-sunken);
 }
 
 :is(.admin-account nav, .mobile-bar-options) .account-menu-choices button {
-  padding: 0 var(--space-1);
   border: 0;
   background: transparent;
-  border-radius: var(--radius-menu);
   color: var(--color-text-muted);
   text-align: center;
   white-space: nowrap;
