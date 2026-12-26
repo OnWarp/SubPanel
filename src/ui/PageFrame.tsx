@@ -1,8 +1,11 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, mainRef, children }: {
+export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileTitle, children }: {
   path: string
+  /** Mobile only: 'brand' shows the site name as the topbar title and
+   * visually hides the page heading; 'page' shows the page title. */
+  mobileTitle?: 'brand' | 'page'
   leadingTools?: ReactNode
   tools?: ReactNode
   account?: ReactNode
@@ -18,7 +21,7 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, childre
   return (
     <PageHeaderSlots value={slots}>
       <div className="workspace">
-        <header className="workspace-topbar">
+        <header className="workspace-topbar" data-mobile-title={mobileTitle}>
           {leadingTools}
           <div className="topbar-context">
             <div ref={setTitle} id="page-title-slot" className="topbar-title-slot" />

@@ -355,16 +355,76 @@
 .page-header > .page-header-navigation { margin-left: auto; }
 .workspace-topbar .topbar-page-actions { flex-wrap: wrap; max-width: 100%; }
 @media (width < 768px) {
-  .workspace .workspace-topbar { padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px)); }
-  .workspace-topbar .topbar-context { flex-basis: 180px; gap: var(--space-2); }
-  .topbar-context h1 { font-size: 21px; }
+  /* One mobile topbar geometry for admin and user: logo slot, one title
+     text (site name on home, page title elsewhere) at the same x and the
+     same 21px display type, search/actions beside it, theme pinned to the
+     first row right corner, capsule selector on its own row pinned right.
+     The grid keeps the theme on row one however wide search/actions get. */
+  .workspace .workspace-topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2);
+    row-gap: var(--space-2);
+    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) 12px var(--space-2);
+  }
+  .workspace-topbar .site-mobile-brand {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    margin-top: 7px;
+  }
+  .workspace-topbar .topbar-context {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    align-content: flex-start;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  /* First row is always 44px tall, so the title text, logo and theme
+     share one vertical centre however search/actions wrap below. */
+  .workspace-topbar .topbar-title-slot { min-height: 44px; align-items: center; }
+  .workspace-topbar > .theme-control {
+    grid-column: 3;
+    grid-row: 1;
+    margin-left: 0;
+    align-self: start;
+    margin-top: 2px;
+  }
+  /* Detail back links sit after the title on mobile so the title text
+     keeps the same left coordinate as every other page. */
+  .topbar-title-slot { flex-wrap: wrap; gap: var(--space-2); }
+  .topbar-title-slot > .topbar-page-title { order: 1; }
+  .topbar-title-slot > :not(.topbar-page-title) { order: 2; }
+  .workspace-topbar .topbar-navigation-slot {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-end;
+    margin-left: 0;
+    min-width: 0;
+  }
+  .topbar-context h1, .mobile-topbar-title {
+    font-size: 21px;
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.2;
+  }
   .topbar-context .topbar-page-title { max-width: 58vw; }
-  /* Narrow: search shrinks beside the title, capsules drop to their own
-     row pinned right and keep scrolling horizontally. */
-  .topbar-search-slot { flex: 1 1 140px; }
-  .topbar-navigation-slot { order: 3; flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
-  .workspace-topbar { align-items: flex-start; }
-  .workspace-topbar .admin-workspace-brand { margin-top: 6px; }
+  /* Home: the site name is the visible title; the page heading stays for
+     assistive technology only, never beside the site name. */
+  .workspace-topbar[data-mobile-title='brand'] .topbar-title-slot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Narrow: search shrinks beside the title instead of pushing the theme
+     or the title onto another row. */
+  .topbar-search-slot { flex: 1 1 120px; min-width: 0; }
   .workspace-topbar .topbar-page-actions { margin-left: 0; }
 }
 

@@ -1,16 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 移动端顶栏一行：品牌在左、标题随后、颜色切换固定右上角；桌面端品牌在侧边栏。
+// 移动端顶栏只有一个标题文字：首页展示网站名，其他页展示页面标题，
+// 同一位置、同一字号字重；颜色切换固定第一行右上角，胶囊选择器独立行靠右。
+// 桌面端品牌在侧边栏，标题照常展示。
 
 const user = { id: 'topbar-user', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
+const admin = { id: 'topbar-admin', username: 'admin', email: 'admin@example.test', role: 'admin', enabled: true }
 
-async function mockUserApis(page: Page) {
+async function mockApis(page: Page, account: typeof user) {
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url())
     switch (pathname) {
-      case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user } })
-      case '/api/me/overview': return route.fulfill({ json: { user, plans: { active: 1 }, nodeCount: 4 } })
-      case '/api/account/profile': return route.fulfill({ json: { user, avatar: { url: '/favicon.svg' }, session: null } })
+      case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user: account } })
+      case '/api/me/overview': return route.fulfill({ json: { user: account, plans: { active: 1 }, nodeCount: 4 } })
+      case '/api/account/profile': return route.fulfill({ json: { user: account, avatar: { url: '/favicon.svg' }, session: null } })
       case '/api/notices': return route.fulfill({ json: { notices: [{ id: 1, title: '公告标题', sortOrder: 0 }], total: 1 } })
       case '/api/me/subscriptions': return route.fulfill({ json: { packages: [] } })
       case '/api/me/home-shortcuts': return route.fulfill({ json: { items: [] } })
@@ -22,68 +25,124 @@ async function mockUserApis(page: Page) {
   })
 }
 
+async function measureTopbar(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element | null) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      const cs = getComputedStyle(el)
+      return {
+        text: el.textContent?.trim() ?? '', x: r.x, y: r.y, right: r.right, bottom: r.bottom,
+        width: r.width, height: r.height, fontSize: cs.fontSize, fontWeight: cs.fontWeight,
+      }
+    }
+    const topbar = document.querySelector('.workspace-topbar')
+    const brandText = document.querySelector('.mobile-topbar-title')
+    const heading = document.querySelector('.topbar-page-title h1')
+    const headingVisible = !!heading && heading.getBoundingClientRect().width > 2
+    return {
+      topbar: rect(topbar),
+      mode: topbar?.getAttribute('data-mobile-title'),
+      brandText: rect(brandText),
+      heading: headingVisible ? rect(heading) : null,
+      headingText: heading?.textContent?.trim() ?? null,
+      logo: rect(document.querySelector('.site-mobile-brand .brand-mark')),
+      theme: rect(document.querySelector('.workspace-topbar > .theme-control .icon-button')),
+      capsule: rect(document.querySelector('.topbar-navigation-slot .section-tabs, .topbar-navigation-slot .sp-segmented')),
+      search: rect(document.querySelector('.topbar-search-slot .sp-search')),
+      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }
+  })
+}
+
 test.use({ reducedMotion: 'reduce' })
 
-test('shows the mobile home topbar brand and title on one row without a subscription CTA', async ({ page }, testInfo) => {
+test('mobile user topbar shows the site name only on home and the page title elsewhere, same position and type', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mockUserApis(page)
+  await mockApis(page, user)
+
   await page.goto('/home')
-
   const topbar = page.locator('.workspace-topbar')
-  const brand = topbar.locator('.site-mobile-brand')
-  await expect(brand).toBeVisible()
-  await expect(brand.locator('img.brand-mark')).toBeVisible()
-  await expect(brand).toContainText('SubPanel')
+  await expect(topbar.locator('.mobile-topbar-title')).toHaveText('SubPanel')
   await expect(page.getByRole('link', { name: '打开订阅' })).toHaveCount(0)
-  await expect(topbar.getByRole('heading', { name: '首页', exact: true })).toBeVisible()
+  const home = await measureTopbar(page)
+  expect(home.mode).toBe('brand')
+  expect(home.heading).toBeNull()
+  expect(home.headingText).toBe('首页')
+  await page.screenshot({ path: testInfo.outputPath('mobile-home-390.png'), animations: 'disabled' })
 
-  const brandBox = await brand.boundingBox()
-  const topbarBox = await topbar.boundingBox()
-  expect(brandBox && topbarBox).toBeTruthy()
-  expect(brandBox!.x - topbarBox!.x).toBeLessThanOrEqual(16)
-  const theme = topbar.getByRole('button', { name: '主题' })
-  const themeBox = await theme.boundingBox()
-  expect(themeBox && brandBox).toBeTruthy()
-  expect(brandBox!.x).toBeLessThan(themeBox!.x)
+  const titles = []
+  for (const [path, title] of [['/notices', '公告'], ['/apps', '客户端下载'], ['/subscriptions', '我的订阅']] as const) {
+    await page.goto(path)
+    await expect(topbar.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    const m = await measureTopbar(page)
+    expect(m.mode).toBe('page')
+    expect(m.brandText).toBeNull()
+    expect(m.heading?.text).toBe(title)
+    titles.push(m)
+    await page.screenshot({ path: testInfo.outputPath(`mobile-${path.slice(1)}-390.png`), animations: 'disabled' })
+  }
 
-  await page.screenshot({ path: testInfo.outputPath('mobile-home-390.png'), fullPage: false, animations: 'disabled' })
+  const all = [home, ...titles]
+  const titleX = all.map(m => (m.brandText ?? m.heading)!.x)
+  for (const x of titleX) expect(Math.abs(x - titleX[0])).toBeLessThanOrEqual(1)
+  for (const m of all) {
+    const title = (m.brandText ?? m.heading)!
+    expect(title.fontSize).toBe('21px')
+    expect(title.fontWeight).toBe('650')
+    expect(m.logo?.width).toBe(30)
+    // Theme stays on the first row, at the right corner.
+    expect(m.theme!.y).toBeLessThan(m.topbar!.y + 16)
+    expect(Math.abs(m.theme!.right - (m.topbar!.right - 12))).toBeLessThanOrEqual(1)
+    expect(m.overflowX).toBeLessThanOrEqual(1)
+  }
 })
 
-test('shows the notice title and brand in the mobile topbar', async ({ page }, testInfo) => {
+test('mobile admin topbar shows the site name on the overview and the page title with search and capsule on users', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mockUserApis(page)
-  await page.goto('/notices')
+  await mockApis(page, admin)
 
+  await page.goto('/dashboard')
   const topbar = page.locator('.workspace-topbar')
-  await expect(topbar.getByRole('heading', { name: '公告', exact: true })).toBeVisible()
-  await expect(topbar.locator('.site-mobile-brand')).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('mobile-titled-390.png'), fullPage: false, animations: 'disabled' })
+  await expect(topbar.locator('.mobile-topbar-title')).toHaveText('SubPanel')
+  const dashboard = await measureTopbar(page)
+  expect(dashboard.mode).toBe('brand')
+  expect(dashboard.heading).toBeNull()
+  expect(dashboard.headingText).toBe('管理员总览')
+  expect(dashboard.theme!.y).toBeLessThan(dashboard.topbar!.y + 16)
+  await page.screenshot({ path: testInfo.outputPath('mobile-dashboard-390.png'), animations: 'disabled' })
+
+  await page.goto('/users')
+  await expect(topbar.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
+  const users = await measureTopbar(page)
+  expect(users.mode).toBe('page')
+  expect(users.brandText).toBeNull()
+  expect(Math.abs(users.heading!.x - dashboard.brandText!.x)).toBeLessThanOrEqual(1)
+  expect(users.heading!.fontSize).toBe(dashboard.brandText!.fontSize)
+  expect(users.heading!.fontWeight).toBe(dashboard.brandText!.fontWeight)
+  // Search beside the title on row one; theme still top-right on row one;
+  // capsule selector on its own row, right edge aligned.
+  expect(users.search).not.toBeNull()
+  expect(users.search!.y).toBeLessThan(users.topbar!.y + 20)
+  expect(users.theme!.y).toBeLessThan(users.topbar!.y + 16)
+  expect(Math.abs(users.theme!.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(1)
+  if (users.capsule) {
+    expect(users.capsule.y).toBeGreaterThan(users.theme!.bottom - 4)
+    expect(Math.abs(users.capsule.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(2)
+  }
+  expect(users.overflowX).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: testInfo.outputPath('mobile-users-390.png'), animations: 'disabled' })
 })
 
-test('shows the brand in the title position on mobile pages without a topbar title', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await mockUserApis(page)
-  await page.goto('/apps')
-
-  const brand = page.locator('.site-mobile-brand')
-  await expect(brand).toBeVisible()
-  await expect(brand.locator('img.brand-mark')).toBeVisible()
-  const topbar = page.locator('.workspace-topbar')
-  const brandBox = await brand.boundingBox()
-  const topbarBox = await topbar.boundingBox()
-  expect(brandBox && topbarBox).toBeTruthy()
-  expect(brandBox!.x - topbarBox!.x).toBeLessThanOrEqual(16)
-  await page.screenshot({ path: testInfo.outputPath('mobile-untitled-390.png'), fullPage: false, animations: 'disabled' })
-})
-
-test('keeps the desktop home sidebar brand and subscription CTA', async ({ page }, testInfo) => {
+test('keeps the desktop home sidebar brand, page title and subscription CTA', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await mockUserApis(page)
+  await mockApis(page, user)
   await page.goto('/home')
 
   await expect(page.locator('.sidebar-brand')).toBeVisible()
+  await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '首页', exact: true })).toBeVisible()
   const cta = page.getByRole('link', { name: '打开订阅' })
   await expect(cta).toBeVisible()
   await expect(page.locator('.site-mobile-brand')).toHaveCount(0)
-  await page.screenshot({ path: testInfo.outputPath('desktop-home-1440.png'), fullPage: false, animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('desktop-home-1440.png'), animations: 'disabled' })
 })
