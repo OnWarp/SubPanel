@@ -1,6 +1,7 @@
 import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
 import userMailSql from '../../../migrations/0059_user_mail.sql?raw'
 import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_snapshots.sql?raw'
+import dropSettingsHistorySql from '../../../migrations/0080_drop_user_settings_snapshots.sql?raw'
 import notificationCenterSql from '../../../migrations/0061_notification_center.sql?raw'
 import notificationCenterP2Sql from '../../../migrations/0062_notification_center_p2.sql?raw'
 import notificationCenterP3Sql from '../../../migrations/0063_notification_center_p3.sql?raw'
@@ -162,7 +163,6 @@ export const D1_TABLES = [
   'user_mail_preferences',
   'user_permission_overrides',
   'user_permission_versions',
-  'user_settings_snapshots',
   'user_subscription_access',
   'user_subscription_reminders',
   'user_subscription_shares',
@@ -479,6 +479,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0073_readiness_alert_state.sql', queries: splitSqlStatements(readinessAlertStateSql) },
     { name: '0075_consolidate_downloads.sql', queries: splitSqlStatements(consolidateDownloadsSql) },
     { name: '0076_catalog_node_labels.sql', queries: splitSqlStatements(catalogNodeLabelsSql) },
+    { name: '0080_drop_user_settings_snapshots.sql', queries: splitSqlStatements(dropSettingsHistorySql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.

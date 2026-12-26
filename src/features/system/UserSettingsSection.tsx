@@ -34,25 +34,12 @@ const groups = ['primary', 'shared'] as const
 /** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */
 const editorKeys = new Set(['user_mobile_navigation', 'home_shortcuts'])
 
-type SnapshotRow = { id: number; revision: number; source: string; created_at: string; created_by: string }
-
 function isDocument(value: unknown): value is UserSettingsDocument {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const document = value as Partial<UserSettingsDocument>
   return document.schemaVersion === 1 && typeof document.revision === 'number'
     && !!document.fields && typeof document.fields === 'object' && !Array.isArray(document.fields)
 }
-
-function isSnapshotRows(value: unknown): value is SnapshotRow[] {
-  return Array.isArray(value) && value.every(row => !!row && typeof row === 'object'
-    && typeof (row as SnapshotRow).id === 'number' && typeof (row as SnapshotRow).revision === 'number')
-}
-const snapshotSourceLabels: Record<string, string> = {
-  'user-settings': '整页保存',
-  'user-navigation': '底栏保存',
-  'home-shortcuts': '快捷入口保存',
-}
-
 type ConflictItem = {
   key: string
   label: string
@@ -112,11 +99,11 @@ export function UserSettingsSection() {
   // account (settings-cache.ts); the fetch below corrects it in place, so
   // revisiting the page no longer shows a loading frame every time.
   const [ownerId, setOwnerId] = useState(userId)
-  const [snapshot, setSnapshot] = useState<UserSettingsDocument | undefined>(
+  const [baseline, setBaseline] = useState<UserSettingsDocument | undefined>(
     () => readSettingsCache('admin-user-settings', userId, isDocument),
   )
   const [draft, setDraft] = useState<Record<string, unknown>>(
-    () => snapshot ? writableDraft(snapshot) : {},
+    () => baseline ? writableDraft(baseline) : {},
   )
   const [conflict, setConflict] = useState<UserSettingsDocument>()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
@@ -124,32 +111,22 @@ export function UserSettingsSection() {
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const [snapshots, setSnapshots] = useState<SnapshotRow[] | undefined>(
-    () => readSettingsCache('admin-user-settings-snapshots', userId, isSnapshotRows),
-  )
   if (ownerId !== userId) {
     // Account switch without a remount: show the new account's own cache.
     const cached = readSettingsCache('admin-user-settings', userId, isDocument)
     setOwnerId(userId)
-    setSnapshot(cached)
+    setBaseline(cached)
     setDraft(cached ? writableDraft(cached) : {})
-    setSnapshots(readSettingsCache('admin-user-settings-snapshots', userId, isSnapshotRows))
     setConflict(undefined)
     setError('')
     setStatus('')
   }
 
-  const loadSnapshots = useCallback(() => {
-    void api<{ snapshots: SnapshotRow[] }>(`${path}/snapshots`).then(result => {
-      writeSettingsCache('admin-user-settings-snapshots', userId, result.snapshots)
-      setSnapshots(result.snapshots)
-    }).catch(() => setSnapshots(current => current ?? []))
-  }, [userId])
 
   // The revalidation below must not clobber edits made against the cached
   // document while it was in flight; it reads the latest render's state.
-  const latest = useRef({ snapshot, draft, pending })
-  useEffect(() => { latest.current = { snapshot, draft, pending } })
+  const latest = useRef({ baseline, draft, pending })
+  useEffect(() => { latest.current = { baseline, draft, pending } })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -157,30 +134,29 @@ export function UserSettingsSection() {
       if (controller.signal.aborted) return
       writeSettingsCache('admin-user-settings', userId, document)
       const current = latest.current
-      const edited = current.snapshot ? changedKeys(current.snapshot, current.draft).length > 0 : false
-      if (!current.snapshot || (!edited && !current.pending)) {
-        setSnapshot(document)
+      const edited = current.baseline ? changedKeys(current.baseline, current.draft).length > 0 : false
+      if (!current.baseline || (!edited && !current.pending)) {
+        setBaseline(document)
         setDraft(writableDraft(document))
         setError('')
-      } else if (document.revision !== current.snapshot.revision) {
+      } else if (document.revision !== current.baseline.revision) {
         // Edited against a stale cache and the server moved on: keep the
         // draft and surface the existing conflict flow instead of losing it.
         setConflict(document)
         setError('配置已更新，请查看冲突项后再保存')
       } else {
-        setSnapshot(document)
+        setBaseline(document)
       }
     }).catch(() => {
       if (controller.signal.aborted) return
-      setError(latest.current.snapshot
+      setError(latest.current.baseline
         ? '加载用户端设置失败，当前显示上次的配置'
         : '加载用户端设置失败，请重试')
     })
-    loadSnapshots()
     return () => controller.abort()
-  }, [attempt, loadSnapshots, userId])
+  }, [attempt])
 
-  const dirty = snapshot ? changedKeys(snapshot, draft) : []
+  const dirty = baseline ? changedKeys(baseline, draft) : []
   // React Router only consults one blocker per router, so the unified page
   // owns it for its scalar draft and both embedded editors.
   const [editorGuards, setEditorGuards] = useState({ navigation: false, home: false })
@@ -208,7 +184,7 @@ export function UserSettingsSection() {
 
   function adopt(document: UserSettingsDocument, nextStatus: string) {
     writeSettingsCache('admin-user-settings', userId, document)
-    setSnapshot(document)
+    setBaseline(document)
     setDraft(writableDraft(document))
     setConflict(undefined)
     setFieldErrors({})
@@ -217,20 +193,20 @@ export function UserSettingsSection() {
   }
 
   function discard() {
-    if (!snapshot) return
-    setDraft(writableDraft(snapshot))
+    if (!baseline) return
+    setDraft(writableDraft(baseline))
     setFieldErrors({})
     setError('')
     setStatus('')
   }
 
   function reapply() {
-    if (!snapshot || !conflict) return
-    const pendingKeys = changedKeys(snapshot, draft)
+    if (!baseline || !conflict) return
+    const pendingKeys = changedKeys(baseline, draft)
     writeSettingsCache('admin-user-settings', userId, conflict)
     const next = writableDraft(conflict)
     for (const key of pendingKeys) next[key] = draft[key]
-    setSnapshot(conflict)
+    setBaseline(conflict)
     setDraft(next)
     setConflict(undefined)
     setError('')
@@ -238,7 +214,7 @@ export function UserSettingsSection() {
   }
 
   async function save() {
-    if (!snapshot || dirty.length === 0 || pending) return
+    if (!baseline || dirty.length === 0 || pending) return
     setPending(true)
     setStatus('')
     setError('')
@@ -246,7 +222,7 @@ export function UserSettingsSection() {
     try {
       adopt(await api<UserSettingsDocument>(path, {
         method: 'PUT',
-        body: jsonBody({ expectedRevision: snapshot.revision, changes }),
+        body: jsonBody({ expectedRevision: baseline.revision, changes }),
       }), '用户端设置已保存')
     } catch (cause) {
       if (cause instanceof ApiClientError && cause.status === 409) {
@@ -267,40 +243,12 @@ export function UserSettingsSection() {
     }
   }
 
-  // plan §5: restore a snapshotted version as a new revision (never rewinds the
-  // version counter, so later admin changes stay recorded in the audit trail).
-  async function rollback(snapshotId: number) {
-    if (!snapshot || pending) return
-    setPending(true)
-    setStatus('')
-    setError('')
-    try {
-      const document = await api<UserSettingsDocument>(`${path}/rollback`, {
-        method: 'POST',
-        body: jsonBody({ expectedRevision: snapshot.revision, snapshotId }),
-      })
-      adopt(document, '已回滚')
-      loadSnapshots()
-    } catch (cause) {
-      if (cause instanceof ApiClientError && cause.status === 409) {
-        const current = conflictDocument(cause)
-        if (current) { writeSettingsCache('admin-user-settings', userId, current); setConflict(current) }
-        setError('配置已更新，请查看冲突项后再回滚')
-      } else {
-        setError(cause instanceof ApiClientError ? cause.message : '回滚失败')
-      }
-    } finally {
-      setPending(false)
-    }
-  }
-
-
-  if (!snapshot) {
+  if (!baseline) {
     return <SettingsSection error={error} status={error ? '' : '正在加载用户端设置'} onRetry={error ? () => { setError(''); setAttempt(current => current + 1) } : undefined}><></></SettingsSection>
   }
 
   const conflictItems: ConflictItem[] = conflict ? userSettingDefinitions.flatMap(definition => {
-    const before = snapshot.fields[definition.key]?.value
+    const before = baseline.fields[definition.key]?.value
     const current = conflict.fields[definition.key]?.value
     if (sameSettingValue(before, current)) return []
     return [{
@@ -339,7 +287,7 @@ export function UserSettingsSection() {
           const links = definitions.filter(definition => definition.linkPlacement === 'group' && definition.manageHref && definition.manageLabel)
             .filter((definition, index, list) => list.findIndex(item => item.manageHref === definition.manageHref && item.manageLabel === definition.manageLabel) === index)
           return <div key={group}>
-            {definitions.map(definition => <SettingRow key={definition.key} definition={definition} field={snapshot.fields[definition.key]} draft={draft} disabled={pending} errorText={fieldErrorText(definition.key, fieldErrors, draft)} onChange={edit} />)}
+            {definitions.map(definition => <SettingRow key={definition.key} definition={definition} field={baseline.fields[definition.key]} draft={draft} disabled={pending} errorText={fieldErrorText(definition.key, fieldErrors, draft)} onChange={edit} />)}
             {links.length > 0 ? <SettingsActionBar>
               {links.map(definition => <Button key={definition.manageHref} as="link" to={definition.manageHref!}>{definition.manageLabel}</Button>)}
             </SettingsActionBar> : null}
@@ -349,21 +297,6 @@ export function UserSettingsSection() {
       </SettingsSection>
       </SectionAnchor>
     ))}
-    <SectionAnchor id="user-settings-snapshots">
-    <SettingsSection title="版本快照">
-      <p className="user-settings-meta">每次保存保留快照，回滚恢复为一个新版本</p>
-      {snapshots === undefined ? <p className="user-settings-meta">正在加载快照…</p> : null}
-      {snapshots && snapshots.length === 0 ? <p className="user-settings-meta">暂无快照</p> : null}
-      {snapshots && snapshots.length > 0 ? <ul className="user-settings-snapshot-list">
-        {snapshots.map(row => (
-          <li key={row.id}>
-            <span>版本 {row.revision} · {snapshotSourceLabels[row.source] ?? row.source} · {row.created_at} · {row.created_by}</span>
-            <Button type="button" variant="secondary" disabled={pending} onClick={() => void rollback(row.id)}>回滚到此版本</Button>
-          </li>
-        ))}
-      </ul> : null}
-    </SettingsSection>
-    </SectionAnchor>
     {dirty.length > 0 ? <SettingsActionBar sticky>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>

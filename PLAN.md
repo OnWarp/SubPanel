@@ -88,7 +88,7 @@ RedemptionCode 1 ─── N RedemptionRecord ─── Subscription
 
 - 与模板创建共用 `createSubscription` 服务。
 - `source_type=manual`，`template_version_id=NULL`；允许全部字段直接配置。
-- 使用模板时先加载版本快照填充表单，管理员可在创建前覆盖；实际最终配置保存在订阅自身。
+- 使用模板时先加载版本的快照填充表单，管理员可在创建前覆盖；实际最终配置保存在订阅自身。
 - 覆盖模板后仍保留来源版本与覆盖差异（可选），不得影响模板。
 - 手动创建可选择单独节点、节点组或按现有系统支持的混合模式。
 
