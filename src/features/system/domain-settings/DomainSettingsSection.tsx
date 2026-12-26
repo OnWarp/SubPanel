@@ -49,9 +49,9 @@ import {
 
 import { SectionAnchor } from '../../../ui/SectionAnchor'
 
-export function DomainSettingsSection({ showPlatforms = true, hideTitle = false }: { showPlatforms?: boolean; hideTitle?: boolean }) {
+export function DomainSettingsSection({ showPlatforms = true, hideTitle = false, fixedKind, showRestriction = true }: { showPlatforms?: boolean; hideTitle?: boolean; fixedKind?: DomainKind; showRestriction?: boolean }) {
   const { search, pathname } = useLocation()
-  const kind: DomainKind = new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel'
+  const kind: DomainKind = fixedKind ?? (new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel')
   const [domains, setDomains] = useState<DomainsResponse | null>(() => {
     const cached = peekApi<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains')
     return cached ? normalizeResponse(cached) : null
@@ -334,19 +334,19 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false 
   }
 
   return (<>
-    <SectionAnchor query="distributionTab=domains">
-    <Section title={hideTitle ? undefined : '域名管理'} filters={
+    <SectionAnchor query={kind === 'panel' ? 'siteTab=domains' : 'distributionTab=domains'}>
+    <Section title={hideTitle ? undefined : fixedKind ? KIND_LABEL[kind] : '域名管理'} filters={
       <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
         {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
       </DomainHint>
-    } actions={
+    } actions={fixedKind ? undefined : (
       <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
         { to: domainTabTo('panel', search, pathname), label: '面板域名' },
         { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
       ]} />
-    }>
+    )}>
       {feedback ? <InlineMessage tone={feedback.tone}>{feedback.text}</InlineMessage> : null}
-      {domains ? (
+      {domains && showRestriction ? (
         <FormGroup id="sys-domain-restriction-title" title="访问限制">
           <FormField label="域名限制">
             <span className="sys-domain-restriction">

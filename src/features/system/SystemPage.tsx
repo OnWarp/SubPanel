@@ -29,7 +29,6 @@ import {
   type SystemMailSettings,
 } from './api'
 import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
-import { ShareSettingsSection } from './ShareSettingsSection'
 
 
 function isNotFound(cause: unknown) {
@@ -380,7 +379,7 @@ function MailSection() {
   )
 }
 
-const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'user-settings', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'user-settings', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -394,8 +393,9 @@ export function SystemPage() {
     // center; the old URL keeps working through this redirect.
     notifications: '/notifications/policies',
     'admin-mail': 'mail',
-    share: 'distribution',
-    domain: 'distribution',
+    share: '/operations/distribution',
+    domain: '/operations/distribution',
+    distribution: '/operations/distribution',
     'app-downloads': '/catalog/apps',
     notices: '/operations/notices',
     templates: '/plans',
@@ -403,7 +403,7 @@ export function SystemPage() {
     'user-navigation': '/system/user-settings#user-settings-navigation',
     'home-shortcuts': '/system/user-settings#user-settings-home',
   }
-  if (section === 'site' && query.get('siteTab') === 'domains') return <Navigate replace to="/system/distribution" />
+  if (section === 'distribution' && query.get('domainKind') === 'panel') return <Navigate replace to="/system/site?siteTab=domains" />
   const requested = section ?? legacy ?? 'registration'
   const active = aliases[requested] ?? requested
   // Stage 5: legacy query aliases on the unified page itself jump to the section hash.
@@ -425,15 +425,14 @@ export function SystemPage() {
       navigation={pageNav ? (active === 'user-settings' ? <ModuleTabs {...pageNav} /> : <SettingsTabs {...pageNav} />) : undefined}>
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
-        {active === 'site' ? <SiteSettingsSection /> : null}
+        {active === 'site' && <>
+          <SiteSettingsSection />
+          <DomainSettingsSection fixedKind="panel" showPlatforms={false} />
+        </>}
         {active === 'mail' && <div className="mail-layout">
           <SectionAnchor query="mailTab=service"><MailSection /></SectionAnchor>
           <AdminMailSection />
         </div>}
-        {active === 'distribution' && <>
-          <DomainSettingsSection />
-          <SectionAnchor query="distributionTab=share"><ShareSettingsSection /></SectionAnchor>
-        </>}
         {active === 'user-settings' && <UserSettingsSection />}
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
