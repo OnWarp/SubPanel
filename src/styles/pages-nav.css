@@ -28,57 +28,7 @@
   white-space: nowrap;
 }
 
-.nav-dock .dock-item {
-  position: relative;
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 0;
-  height: 54px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-nav);
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--font-xs);
-  font-weight: var(--weight-regular);
-  line-height: 1.15;
-  text-align: center;
-}
-
-.nav-dock .dock-item svg {
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-}
-
-.nav-dock .dock-item.active {
-  background: var(--color-primary-soft);
-  color: var(--color-accent-text);
-  font-weight: var(--weight-semibold);
-}
-
-.nav-dock .dock-item.active::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  margin-inline: auto;
-  width: 20px;
-  height: 2px;
-  background: var(--color-accent);
-}
-
-.nav-dock .dock-item span {
-  display: block;
-  overflow: visible;
-  max-width: none;
-  text-overflow: clip;
-  white-space: nowrap;
-}
+/* Dock items are the shared expanding capsules in components.css. */
 
 .nav-status-body {
   display: grid;

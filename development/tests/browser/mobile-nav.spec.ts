@@ -212,8 +212,8 @@ test.describe('Administrator mobile navigation', () => {
       await expect(main).toHaveCSS('padding-bottom', '16px')
       await expect.poll(() => main.evaluate(element => innerHeight - element.getBoundingClientRect().bottom))
         .toBeLessThanOrEqual(8)
-      await expect(trigger(page)).toHaveCSS('width', '44px')
-      await expect(trigger(page)).toHaveCSS('height', '44px')
+      await expect(trigger(page)).toHaveCSS('height', '52px')
+      expect((await trigger(page).boundingBox())!.width).toBeGreaterThanOrEqual(44)
 
       await openDrawer(page)
       await expect(main).toHaveCSS('overflow-y', 'hidden')
@@ -271,7 +271,7 @@ async function expectFloatingDock(dock: Locator) {
   expect.soft(layout.bottom, 'bottom viewport gap').toBeGreaterThan(0)
   expect.soft(layout.verticalOverlap, 'navigation links share one row').toBeGreaterThan(0)
   await expect(dock).toHaveCSS('position', 'fixed')
-  await expectRounded(dock, 'dock', 10)
+  await expectRounded(dock, 'dock', 999)
 }
 
 async function expectActiveItem(dock: Locator, label: string) {
@@ -290,7 +290,7 @@ async function expectActiveItem(dock: Locator, label: string) {
     links.filter((link) => !link.hasAttribute('aria-current'))
       .map((link) => getComputedStyle(link).backgroundColor))
   expect.soft(inactive, 'unselected links have a different background').not.toContain(fill.color)
-  await expectRounded(active, 'selected item', 8)
+  await expectRounded(active, 'selected item', 999)
 }
 
 test('ordinary user has four floating links and a subtle selected item', async ({ page, browser, baseURL }) => {
