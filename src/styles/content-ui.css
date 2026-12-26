@@ -355,7 +355,7 @@
 .page-header > .page-header-navigation { margin-left: auto; }
 .workspace-topbar .topbar-page-actions { flex-wrap: wrap; max-width: 100%; }
 @media (width < 768px) {
-  .workspace-topbar .admin-workspace-brand strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .workspace .workspace-topbar { padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px)); }
   .workspace-topbar .topbar-context { flex-basis: 180px; gap: var(--space-2); }
   .topbar-context h1 { font-size: 21px; }
   .topbar-context .topbar-page-title { max-width: 58vw; }
