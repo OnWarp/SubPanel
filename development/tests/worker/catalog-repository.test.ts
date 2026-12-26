@@ -84,6 +84,18 @@ describe('catalog snapshot repository', () => {
     await expect(readCatalog(env)).rejects.toThrow('Catalog snapshot is corrupt')
   })
 
+  it('tolerates double-encoded catalog meta values from external maintenance', async () => {
+    const saved = await writeCatalog(env, validSnapshot(), NOW)
+    const doubleEncode = (value: unknown) => JSON.stringify(JSON.stringify(value))
+    await env.DB.prepare(`UPDATE system_settings SET value = ? WHERE key = 'catalog_updated_at'`)
+      .bind(doubleEncode(NOW)).run()
+    await env.DB.prepare(`UPDATE system_settings SET value = ? WHERE key = 'catalog_revision'`)
+      .bind(doubleEncode(saved.revision)).run()
+    await env.DB.prepare(`UPDATE system_settings SET value = ? WHERE key = 'catalog_entity_order'`)
+      .bind(doubleEncode({ sources: ['src_1'], nodes: ['node_1'] })).run()
+    expect(await readCatalog(env)).toEqual(saved)
+  })
+
   it('increments revision after a validated write', async () => {
     const saved = await writeCatalog(env, validSnapshot(), NOW)
     expect(saved.revision).toBe(1)
