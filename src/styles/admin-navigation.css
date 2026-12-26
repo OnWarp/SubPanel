@@ -34,7 +34,6 @@
 }
 
 .admin-layout .admin-account {
-  border-top: 1px solid var(--color-border);
   padding: 12px 0;
 }
 
@@ -456,7 +455,6 @@
    full-width row, hover feedback, chevron flips while the menu is open. */
 .sidebar .user-center {
   padding: 12px 0 2px;
-  border-top: 1px solid var(--color-border);
 }
 
 .admin-layout .sidebar .admin-account {
