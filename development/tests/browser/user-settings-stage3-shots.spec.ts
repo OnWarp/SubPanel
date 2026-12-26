@@ -94,14 +94,14 @@ test('captures the admin unified page subscription and nodes sections', async ({
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/system/user-settings${hash}`)
     await page.waitForLoadState('networkidle')
-    await expect(page.getByText("版本快照")).toBeVisible()
+    await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     await page.locator(hash).scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, `${name}-${suffix}-1440.png`), fullPage: true })
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/system/user-settings${hash}`)
     await page.waitForLoadState('networkidle')
-    await expect(page.getByText("版本快照")).toBeVisible()
+    await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     await page.screenshot({ path: join(shots, `${name}-${suffix}-390.png`), fullPage: true })
   }
 })

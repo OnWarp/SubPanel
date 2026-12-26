@@ -2,8 +2,7 @@
   margin: var(--space-5) 0 var(--space-2);
 }
 
-.user-settings-note,
-.user-settings-meta {
+.user-settings-note {
   color: var(--color-text-muted);
   margin: var(--space-2) 0;
 }
@@ -30,21 +29,4 @@
 .user-settings-conflict ul {
   margin: var(--space-2) 0;
   padding-inline-start: var(--space-4);
-}
-
-.user-settings-snapshot-list {
-  list-style: none;
-  margin: var(--space-2) 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.user-settings-snapshot-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
 }

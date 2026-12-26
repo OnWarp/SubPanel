@@ -407,16 +407,6 @@
       "action": "system_user_settings_list"
     },
     {
-      "endpoint": "GET /api/admin/system/user-settings/snapshots",
-      "module": "系统管理",
-      "action": "system_user_settings_snapshots_list"
-    },
-    {
-      "endpoint": "GET /api/admin/system/user-settings/snapshots/:id",
-      "module": "系统管理",
-      "action": "system_user_settings_snapshot_detail"
-    },
-    {
       "endpoint": "GET /api/admin/tickets",
       "module": "系统管理",
       "action": "tickets_list"
@@ -860,11 +850,6 @@
       "endpoint": "POST /api/admin/system/notifications/targets/:id/:action{verify|test}",
       "module": "邮件与通知",
       "action": "notification_target_verify_or_test"
-    },
-    {
-      "endpoint": "POST /api/admin/system/user-settings/rollback",
-      "module": "系统管理",
-      "action": "system_user_settings_rollback"
     },
     {
       "endpoint": "POST /api/admin/tickets/:id/close",

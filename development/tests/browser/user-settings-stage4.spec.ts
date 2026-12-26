@@ -267,7 +267,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
     test.setTimeout(90_000)
     await signInAdmin(page, baseURL!)
     await page.goto('/system/user-settings')
-    await expect(page.getByText("版本快照")).toBeVisible()
+    await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     const mineSection = page.locator('#user-settings-mine')
     await expect(mineSection.getByRole('heading', { name: '个人中心', level: 2 })).toBeVisible()
     // Each site-wide policy has exactly one edit control in this section.

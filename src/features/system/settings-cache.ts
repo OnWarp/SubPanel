@@ -2,14 +2,13 @@
 //
 // The configuration itself lives in D1 (system_settings and friends), but
 // every visit used to start from an empty state and show a loading frame
-// until the document, the snapshot list and both embedded editors had each
+// until the document and both embedded editors had each
 // fetched their own endpoint. Cache the last server response per admin
 // account and render from it on the first frame; the fresh response then
 // corrects the page and re-syncs the cache. Keys carry the account id, so
 // switching accounts never shows the previous account's configuration.
 export type SettingsCacheKind =
   | 'admin-user-settings'
-  | 'admin-user-settings-snapshots'
   | 'admin-user-navigation'
   | 'admin-home-shortcuts'
 

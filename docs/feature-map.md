@@ -14,10 +14,10 @@
 | 管理员导航域 / 子页签 | 8 / 25 | `src/app/navigation.ts`（`adminDomains`） |
 | 系统设置分区 | 7 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
 | 用户端设置分区 | 5 | `userSettingsSections`，`shared/user-settings-registry.ts` |
-| Admin Action（= MCP Tool，1:1） | 221（read 85 / write 120 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
-| HTTP 路由（其中管理员） | 328（225） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
-| 迁移文件 | 77（0001–0078，缺 0013） | `migrations/*.sql` |
-| 本地重放后表数 | 147 | migrations/*.sql 顺序重放，跳过 0069（0078 删除 8 张分组表） |
+| Admin Action（= MCP Tool，1:1） | 218（read 83 / write 119 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
+| HTTP 路由（其中管理员） | 325（222） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
+| 迁移文件 | 78（0001–0080，缺 0013、0079） | `migrations/*.sql` |
+| 本地重放后表数 | 146 | migrations/*.sql 顺序重放，跳过 0069（0078 删除 8 张分组表，0080 删除 1 张表） |
 
 MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授权范围过滤后分页暴露，故下表「动作」列写 action id 即为 MCP 工具名。
 
@@ -44,7 +44,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 系统 | `/system/mail` | `SystemPage` + `AdminMailSection` | `GET/PUT /api/admin/system/mail`、`/mail-templates*`、`/mail-broadcasts*`、`POST /mail/test` | `mail_templates`、`mail_broadcasts`、`admin_mail_jobs`、`admin_mail_items`、`admin_test_deliveries`、`system_settings` | `system_mail_*`、`mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
 | 系统 | `/system/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
 | 系统 | `/system/distribution` | `system/domain-settings/*` + `ShareSettingsSection` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms`、`/api/admin/share-settings` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*`、`share_settings_*` |
-| 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`（含 `…/snapshots`、`…/rollback`），`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_settings_snapshots`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
+| 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`，`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
 | 系统 | `/system/agent` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
 | 系统 | `/system/status` | 重定向到 `/dashboard`（运行状态已融合到概览） | `GET /api/admin/system/status`、`GET /api/admin/operations/status`（概览消费） | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
 | 系统 | `/audit-logs` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
@@ -116,7 +116,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 ## 6. API 与动作索引
 
-`development/tests/fixtures/admin-action-mapping.json` 逐条记录 225 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 221 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
+`development/tests/fixtures/admin-action-mapping.json` 逐条记录 222 个管理员 HTTP 入口及 action 或例外原因，`development/tests/fixtures/admin-tools.json` 逐条记录 218 个 action 的权限、风险、输入与输出。MCP 经 `/mcp` 及 `/oauth/*` 使用同一 action 注册表并按 grant 过滤。以下为页面表外的入口与兼容关系。
 
 | 能力 | 路由组 | 表或数据 |
 |---|---|---|
