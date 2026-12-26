@@ -81,7 +81,7 @@ test('captures the admin personal center section', async ({ page, baseURL }) => 
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await page.goto('/system/user-settings#user-settings-mine')
     await page.waitForLoadState('networkidle')
-    await expect(page.getByText(/当前版本/)).toBeVisible()
+    await expect(page.getByText("版本快照")).toBeVisible()
     await page.locator('#user-settings-mine').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, `stage4-admin-mine-${suffix}-${width}.png`), fullPage: true })
   }

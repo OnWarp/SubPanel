@@ -135,7 +135,7 @@ export function UserNavigationEditor({ onGuardChange }: { onGuardChange?: (dirty
       ? '无法读取已保存的顺序，可以恢复默认并保存'
       : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
     {latest && <SettingsActionBar>
-      <p>最新顺序（版本 {latest.revision}）{Array.isArray(latest.items) ? latest.items.map(label).join('、') : '无法读取'}</p>
+      <p>最新顺序：{Array.isArray(latest.items) ? latest.items.map(label).join('、') : '无法读取'}</p>
       <Button type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</Button>
       {supported(latest) && <Button type="button" onClick={() => {
         setBase(latest)

@@ -217,7 +217,7 @@ test.describe.serial('stage 3 user-side wiring', () => {
     test.setTimeout(90_000)
     await signInAdmin(page, baseURL!)
     await page.goto('/system/user-settings')
-    await expect(page.getByText(/当前版本/)).toBeVisible()
+    await expect(page.getByText("版本快照")).toBeVisible()
     const nodesSection = page.locator('#user-settings-nodes')
     await expect(nodesSection.getByRole('heading', { name: '节点', level: 2 })).toBeVisible()
     const switchControl = nodesSection.locator('[data-setting-key="user_settings.nodes.allow_view_switch"]').getByRole('switch')

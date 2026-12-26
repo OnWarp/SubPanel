@@ -81,10 +81,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await page.goto(entry.path)
         await expect(page).toHaveURL(new URL(entry.destination ?? entry.path, baseURL).href)
         // 阶段②：旧入口跳到统一页的 hash 分区，文档加载完成后会自动滚到目标分区。
-        // 等统一文档就绪（“当前版本”出现）、定位滚动落定，再回顶部量布局。
+        // 等统一文档就绪（“版本快照”出现）、定位滚动落定，再回顶部量布局。
         const sectionHash = (entry.destination ?? '').split('#')[1]
         if (sectionHash) {
-          await expect(page.getByText(/当前版本/)).toBeVisible()
+          await expect(page.getByText("版本快照")).toBeVisible()
           await expect(page.locator(`#${sectionHash}`)).toBeInViewport()
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
           // The app scrolls an inner container, so reset every scrolled

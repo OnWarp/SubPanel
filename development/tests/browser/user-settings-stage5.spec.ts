@@ -104,7 +104,7 @@ test.describe('stage 5: legacy entry migration and rollback snapshots', () => {
 
     // The UI panel offers the rollback too and reflects the restored state.
     await page.goto('/system/user-settings')
-    await expect(page.getByText(`当前版本 ${after.revision}`)).toBeVisible()
+    await expect(page.getByText("版本快照")).toBeVisible()
     await expect(page.locator('.user-settings-snapshots li').first()).toContainText(`版本 ${after.revision}`)
     const rollbackButtons = page.locator('.user-settings-snapshots').getByRole('button', { name: '回滚到此版本' })
     await rollbackButtons.first().click()

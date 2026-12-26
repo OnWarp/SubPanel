@@ -80,11 +80,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Save bar: version left, save bottom right. */
+/* Save bar: save button bottom right. */
 .site-settings-form .settings-action-bar {
   justify-content: flex-end;
 }
 
-.site-settings-version {
-  margin-right: auto;
-}

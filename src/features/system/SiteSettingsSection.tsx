@@ -258,7 +258,6 @@ export function SiteSettingsSection() {
         <SitePreview draft={draft} files={files} />
       </div>
       <SettingsActionBar sticky>
-        {saved ? <span className="sys-hint site-settings-version">版本 {saved.version}</span> : null}
         <Button type="submit" variant="primary" disabled={busy || conflict || !dirty}>{busy ? '保存中' : '保存设置'}</Button>
       </SettingsActionBar>
     </form>}
