@@ -26,7 +26,7 @@ async function signIn(page: Page, baseURL: string) {
 
 async function openSettings(page: Page) {
   await page.goto('/system/user-settings')
-  await expect(page.getByText(/当前版本/)).toBeVisible()
+  await expect(page.getByText("版本快照")).toBeVisible()
 }
 
 test('renders the five sections on desktop and phone', async ({ page, baseURL }) => {
@@ -77,7 +77,7 @@ test('saves the whole page and keeps the value after reload', async ({ page, bas
   await page.getByRole('button', { name: '保存更改' }).click()
   await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()
   await page.reload()
-  await expect(page.getByText(/当前版本/)).toBeVisible()
+  await expect(page.getByText("版本快照")).toBeVisible()
   if (before) await expect(toggle).not.toBeChecked()
   else await expect(toggle).toBeChecked()
 })
@@ -138,7 +138,7 @@ test('redirects the legacy entries to the unified sections', async ({ page, base
   await signIn(page, baseURL!)
   await page.goto('/system/user-navigation')
   await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
-  await expect(page.getByText(/当前版本/)).toBeVisible()
+  await expect(page.getByText("版本快照")).toBeVisible()
   await expect(page.getByRole('heading', { name: '导航', level: 2 })).toBeInViewport()
   await expect(page.locator('#user-settings-navigation').getByRole('navigation', { name: '底栏预览' })).toBeVisible()
 

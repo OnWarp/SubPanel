@@ -219,7 +219,7 @@ export function UserSettingsSection() {
         method: 'POST',
         body: jsonBody({ expectedRevision: snapshot.revision, snapshotId }),
       })
-      adopt(document, `已回滚到版本 ${document.revision}`)
+      adopt(document, '已回滚')
       loadSnapshots()
     } catch (cause) {
       if (cause instanceof ApiClientError && cause.status === 409) {
@@ -253,12 +253,11 @@ export function UserSettingsSection() {
   }) : []
 
   return <div className="user-settings">
-    <p className="user-settings-meta">当前版本 {snapshot.revision}</p>
     {status ? <p role="status">{pending ? '正在保存用户端设置' : status}</p> : null}
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     {conflict ? <section className="user-settings-conflict" aria-label="版本冲突">
       <h2>版本冲突</h2>
-      <p>其他人已保存版本 {conflict.revision}。刷新后可以重新应用你这次的修改</p>
+      <p>设置已被其他人更新，刷新后可以重新应用你这次的修改</p>
       {conflictItems.length === 0 ? <p>没有字段差异</p> : <ul>
         {conflictItems.map(item => <li key={item.key}>
           {item.label}：读取时{displayValue(item.before)}，当前{displayValue(item.current)}

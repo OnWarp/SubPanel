@@ -174,7 +174,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
       ? '顺序无法读取，可恢复默认'
       : '配置版本较新，仅可查看'}</p>}
     {latest && <SettingsActionBar>
-      <p>最新顺序（版本 {latest.revision}）{supported(latest) ? latest.items.map(item => displayItem(item, latest.modules).label).join('、') : '无法读取'}</p>
+      <p>最新顺序：{supported(latest) ? latest.items.map(item => displayItem(item, latest.modules).label).join('、') : '无法读取'}</p>
       <Button type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</Button>
       {supported(latest) && <Button type="button" onClick={() => {
         setBase(latest)
