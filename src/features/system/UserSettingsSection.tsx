@@ -391,13 +391,13 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
   const selectOptions = definition.control.type === 'select' ? definition.control.options : []
   const multiOptions = definition.control.type === 'multi_select' ? definition.control.options : []
   return <div data-setting-key={definition.key}>
-    {definition.control.type === 'switch' ? <FormField label={definition.label} hint={definition.description} error={errorText || undefined}>
+    {definition.control.type === 'switch' ? <FormField label={definition.label} hintTip={definition.description} error={errorText || undefined}>
       {control => <Switch id={control.id} describedBy={control['aria-describedby']} ariaLabel={definition.label} checked={draft[definition.key] === true} disabled={controlDisabled} onChange={checked => onChange(definition.key, checked)} />}
     </FormField> : null}
-    {definition.control.type === 'select' ? <FormField label={definition.label} hint={definition.description} error={errorText || undefined}>
+    {definition.control.type === 'select' ? <FormField label={definition.label} hintTip={definition.description} error={errorText || undefined}>
       {control => <Select id={control.id} describedBy={control['aria-describedby']} invalid={Boolean(errorText)} label={definition.label} value={String(draft[definition.key] ?? '')} options={[...selectOptions]} disabled={controlDisabled} onChange={value => onChange(definition.key, value)} />}
     </FormField> : null}
-    {definition.control.type === 'multi_select' ? <FormField label={definition.label} hint={definition.description} error={errorText || undefined}>
+    {definition.control.type === 'multi_select' ? <FormField label={definition.label} hintTip={definition.description} error={errorText || undefined}>
       {() => <div role="group" aria-label={definition.label}>
         {multiOptions.map(option => <label key={option.value} className="user-settings-check">
           <Checkbox aria-label={option.label} checked={selected.includes(option.value)} disabled={controlDisabled} onChange={event => {
@@ -409,7 +409,7 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
       </div>}
     </FormField> : null}
     {definition.control.type === 'readonly_list' ? <ReadonlyList definition={definition} field={field} /> : null}
-    {definition.control.type === 'readonly_status' ? <FormField label={definition.label} hint={definition.description}>
+    {definition.control.type === 'readonly_status' ? <FormField label={definition.label} hintTip={definition.description}>
       {() => <p>{summarize(definition, field?.value)}</p>}
     </FormField> : null}
     {reason ? <p className="user-settings-note">{reason}</p> : null}
@@ -425,7 +425,6 @@ function ReadonlyList({ definition, field }: { definition: UserSettingDefinition
   const text = platformText(field?.value)
   return <div>
     <h3>{definition.label}</h3>
-    <p>{definition.description}</p>
     <p>启用：{text.enabled}</p>
     <p>停用：{text.disabled}</p>
   </div>

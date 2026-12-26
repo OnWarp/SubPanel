@@ -452,7 +452,7 @@ export function NodesPage() {
               {busy ? '保存中' : '保存地区标注'}
             </button>
           </div>
-          <p className="dialog-note">手动修正后同步不再自动覆盖；选「自动判定」按原始名重新判定</p>
+          <p className="dialog-note">手动修正后同步不覆盖</p>
         </div>
         </PageContainer>}
       </Dialog>

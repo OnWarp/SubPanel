@@ -13,13 +13,13 @@
 
 .home-shortcuts-items li {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: var(--space-3);
-  align-items: start;
+  align-items: center;
   padding: var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 0;
+  border-radius: var(--radius-lg);
 }
 
 .home-shortcuts-items li.disabled {
@@ -37,11 +37,15 @@
 .home-shortcut-external-fields {
   grid-column: 1 / -1;
   display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-3);
 }
+.home-shortcut-type { grid-column: 1 / -1; order: 5; max-width: 320px; }
+.home-shortcut-internal-meta .home-shortcut-field { max-width: 320px; }
+.home-shortcuts-items li > label { order: 2; }
+.home-shortcuts-items li > .settings-action-bar { order: 3; }
+.home-shortcuts-items li > small { grid-column: 1 / -1; order: 4; color: var(--color-text-muted); }
+.home-shortcut-internal-meta, .home-shortcut-external-fields { order: 6; }
 
 .home-shortcut-internal-meta small {
   color: var(--color-text-muted);
@@ -49,30 +53,15 @@
 
 .home-shortcut-field {
   display: grid;
-  gap: var(--space-1);
+  gap: 6px;
+  min-width: 0;
 }
 
 .home-shortcut-field label {
+  color: var(--color-text-muted);
   font-size: var(--font-sm);
-  font-weight: var(--weight-medium);
-}
-
-.home-shortcut-field input,
-.home-shortcut-field select {
-  min-height: var(--size-input);
-  padding: 0 12px;
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-body);
-}
-.home-shortcut-field select { padding-right: 28px; }
-
-.home-shortcut-field input:disabled,
-.home-shortcut-field select:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
 }
 
 .required {
@@ -91,9 +80,9 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 0;
+  border-radius: var(--radius-lg);
   font-size: var(--font-sm);
   font-weight: var(--weight-regular);
 }

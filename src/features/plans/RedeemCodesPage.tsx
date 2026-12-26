@@ -313,7 +313,7 @@ export function RedeemCodesPage() {
               </FormSelect>
             </FormField>
             <FormField label="数量" htmlFor="redeem-quantity"><Input id="redeem-quantity" aria-label="生成数量" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} /></FormField>
-            <FormField label="可用次数" htmlFor="redeem-uses" hintTip="每个兑换码可被使用的总次数。同一用户默认只能兑换一次"><Input id="redeem-uses" aria-label="可用次数" inputMode="numeric" value={maxUses} onChange={(event) => setMaxUses(event.currentTarget.value)} /></FormField>
+            <FormField label="可用次数" htmlFor="redeem-uses" hintTip="同一用户默认仅兑换一次"><Input id="redeem-uses" aria-label="可用次数" inputMode="numeric" value={maxUses} onChange={(event) => setMaxUses(event.currentTarget.value)} /></FormField>
             <FormField label="用途" htmlFor="issue-purpose">
               <FormSelect id="issue-purpose" value={purpose} onChange={(event) => setPurpose(event.currentTarget.value as typeof purpose)}>
                 <option value="create">新建</option>
@@ -336,7 +336,7 @@ export function RedeemCodesPage() {
               </FormSelect>
               {durationMode === 'fixed' ? <Input aria-label="指定天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
             </FormField>}
-            {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="有效期从兑换成功起算。用户须在此窗口内且在套餐到期前手动激活">
+            {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="须在窗口内且套餐到期前激活">
               <Input id="activation-hours" type="number" min={1} max={720} value={activationHours} onChange={event => setActivationHours(event.currentTarget.value)} />
             </FormField>}
             {purpose !== 'renew' && <FormField label="补发关联原收据（可选）" htmlFor="reissue-receipt">
@@ -390,7 +390,7 @@ export function RedeemCodesPage() {
         danger
         busy={busy}
         title="删除兑换码"
-        description="没有兑换记录时会删除。已有记录时只停用并保留，已发出的套餐不受影响"
+        description="有兑换记录时仅停用，已发套餐不受影响"
         confirmLabel="删除兑换码"
         onClose={() => { if (!busy) setRemoving(null) }}
         onConfirm={() => void remove()}

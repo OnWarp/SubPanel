@@ -187,7 +187,6 @@
 .content-page .sys-body,
 .content-page .sys-form { padding-inline: 0; }
 .content-page .usr-table.sp-table-wrap { overflow: visible; }
-.content-dialog .sp-form-group + .sp-form-group { border-top-color: var(--content-border); }
 .content-dialog .sp-form-field-label,
 .content-dialog .sp-form-hint,
 .content-dialog .drawer-note { color: var(--content-text-secondary); }
@@ -324,7 +323,6 @@
 .admin-layout .system-settings-page .settings-action-bar {
   justify-content: flex-end;
   padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
 }
 
 @media (width >= 1024px) {
@@ -334,8 +332,7 @@
     grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
     align-items: center;
     max-width: none;
-    padding-block: var(--space-1);
-    border-bottom: 1px solid var(--color-border);
+    padding-block: var(--space-2);
   }
 
   .admin-layout .system-settings-page :is(.sys-grid, .sys-body) > .sp-form-field > :is(.sp-form-field-error, .sp-form-hint),

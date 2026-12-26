@@ -53,7 +53,7 @@ function NotificationSettings() {
     <NotificationInbox />
     <h3>本地到期提醒</h3>
     <Switch label="到期提醒" checked={reminder} onChange={updateReminder} />
-    <p className="profile-hint">仅在此浏览器生效，到期前 7 天在首页提醒</p>
+    <p className="profile-hint">到期前 7 天提醒</p>
     {preferenceError ? <p role="alert">{preferenceError}</p> : null}
   </section>
 }
@@ -160,10 +160,9 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
           </FormField>
         ) : (
           <>
-            <label>{label}
-              <input value={value} maxLength={32} required onChange={event => setValue(event.target.value)} />
-            </label>
-            {error && <p role="alert">{error}</p>}
+            <FormField label={label} error={error}>
+              {control => <input {...control} className="sp-input" value={value} maxLength={32} required onChange={event => setValue(event.target.value)} />}
+            </FormField>
           </>
         )}
       </form>

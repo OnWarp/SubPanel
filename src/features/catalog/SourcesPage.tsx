@@ -582,7 +582,7 @@ export function SourcesPage() {
           {editor !== 'create' && inbound && <details className="sources-advanced" open>
             <summary>入站筛选与重命名</summary>
             <div className="form-stack">
-              <p className="dialog-note">同步时只保留纯节点，官网、订阅、有效期等信息节点会被过滤；修改在下次同步生效</p>
+              <p className="dialog-note">仅保留纯节点，下次同步生效</p>
               <FilterSwitch checked={inbound.filter.enabled}
                 onChange={(enabled) => setInbound({ ...inbound, filter: { ...inbound.filter, enabled } })} />
               {inbound.filter.enabled && <>

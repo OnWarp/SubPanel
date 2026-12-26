@@ -161,3 +161,87 @@ select:not([multiple]):not([size]) {
   background: transparent;
   opacity: 0;
 }
+
+/* Form art sweep (2026-12-26): one shared control surface for every bare
+   input/select/textarea and every label that wraps a control, so a page
+   that forgets .sp-input/.field still renders the system form. Labels sit
+   above their control with a fixed 6px gap; nothing touches a border. */
+:where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='submit'], [type='button'], [type='reset'], [type='image'], .sp-select-validation), select, textarea) {
+  box-sizing: border-box;
+  min-height: var(--size-input);
+  padding: 0 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body);
+}
+:where(textarea) { min-height: 96px; padding: 8px 12px; resize: vertical; }
+:where(select:not([multiple]):not([size])) { padding-right: 32px; cursor: pointer; }
+:where(input, select, textarea)::placeholder { color: var(--color-text-faint); opacity: 1; }
+:where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], .sp-select-validation), select, textarea):focus {
+  border-color: var(--color-focus);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], .sp-select-validation), select, textarea):disabled {
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-faint);
+  cursor: default;
+  opacity: 1;
+}
+@media (hover: hover) {
+  :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], .sp-select-validation), select, textarea):hover:not(:focus, :disabled, [aria-invalid='true']) {
+    border-color: var(--color-text-muted);
+  }
+}
+/* Search keeps its wrapper frame; the inner input stays frameless. */
+.sp-search input.sp-input { min-height: 0; padding: 0; border: 0; background: transparent; }
+.sp-search input.sp-input:focus { border: 0; outline: 0; }
+.sp-search:has(input:disabled) { background: var(--color-surface-subtle); opacity: 1; }
+
+/* Bare wrapping labels become the standard stacked field. Classed labels
+   (filter-field, field, checkbox rows) keep their own layout. */
+label:not([class]):has(> :is(input:not([type='checkbox'], [type='radio']), select, textarea, .sp-input, .sp-textarea, .sp-form-select, .sp-select, .password-input)) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+label:not([class]):has(> input:is([type='checkbox'], [type='radio'])) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-input);
+  color: var(--color-text);
+  font-size: var(--font-body);
+  font-weight: var(--weight-regular);
+  cursor: pointer;
+}
+label:not([class]) > :is(input:not([type='checkbox'], [type='radio']), select, textarea, .sp-input, .sp-textarea, .sp-form-select, .password-input) {
+  width: 100%;
+  min-width: 0;
+}
+/* A select inside a form field spans the field like every other control. */
+.sp-form-field .sp-select, .sp-form-field .sp-select-trigger { width: 100%; }
+.sp-select-trigger:disabled {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+.sp-select-option-disabled { color: var(--color-text-faint); cursor: default; }
+@media (hover: hover) {
+  .sp-select-option-disabled:hover { background: transparent; }
+}
+@media (width < 768px) {
+  :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], .sp-select-validation), select, textarea) {
+    min-height: var(--size-touch-target);
+  }
+  .sp-search input.sp-input { min-height: 0; }
+}

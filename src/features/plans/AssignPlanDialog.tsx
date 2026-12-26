@@ -114,7 +114,7 @@ export function AssignPlanDialog({
             </FormSelect>
           </FormField>
         )}
-        <FormField label="时长" hintTip="沿用套餐默认时长，或为这一次分配单独指定天数。再次分配会新建一条实例">
+        <FormField label="时长" hintTip="再次分配将新建实例">
           <FormSelect aria-label="分配时长" value={mode} onChange={(event) => setMode(event.currentTarget.value as DurationMode)}>
             <option value="inherit">套餐默认时长</option>
             <option value="custom">自定义天数</option>

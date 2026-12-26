@@ -204,7 +204,7 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
           },
         }),
       })
-      toast.notify('Telegram 渠道配置已保存（仅保存 secret 引用名，密钥本身不入库）')
+      toast.notify('Telegram 配置已保存')
       onSaved()
     } catch (cause) {
       toast.notifyError(failure(cause, '保存 Telegram 配置失败'))
@@ -227,18 +227,15 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
   }
 
   return <>
-    <p className="sys-hint">
-      一个站点一个 Bot：用户通过 Bot 的 /start 绑定链接绑定账号。Bot Token 与 Webhook Secret 保存为 Worker secret（如 TELEGRAM_BOT_TOKEN、TELEGRAM_WEBHOOK_SECRET），此处只填写引用名，密钥不会入库、不会进入前端或日志。
-    </p>
-    <FormField label="Bot Token 的 secret 引用名" htmlFor="tg-bot-token-ref">
+    <FormField label="Bot Token 引用名" htmlFor="tg-bot-token-ref" hintTip="密钥存于 Worker Secret，此处仅填引用名，不入库">
       <Input id="tg-bot-token-ref" value={draft.botTokenRef} disabled={saving}
         onChange={e => setDraft(current => ({ ...current, botTokenRef: e.currentTarget.value }))} />
     </FormField>
-    <FormField label="Webhook Secret 的 secret 引用名" htmlFor="tg-webhook-secret-ref">
+    <FormField label="Webhook Secret 引用名" htmlFor="tg-webhook-secret-ref">
       <Input id="tg-webhook-secret-ref" value={draft.webhookSecretRef} disabled={saving}
         onChange={e => setDraft(current => ({ ...current, webhookSecretRef: e.currentTarget.value }))} />
     </FormField>
-    <FormField label="Bot 用户名（用于生成绑定链接，可选）" htmlFor="tg-bot-username">
+    <FormField label="Bot 用户名（可选）" hintTip="用于生成绑定链接" htmlFor="tg-bot-username">
       <Input id="tg-bot-username" value={draft.botUsername} placeholder="your_site_bot" disabled={saving}
         onChange={e => setDraft(current => ({ ...current, botUsername: e.currentTarget.value }))} />
     </FormField>
@@ -247,7 +244,7 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
       <Button variant="secondary" loading={registering}
         disabled={!channel.enabled}
         onClick={() => { void register() }}>
-        注册 Webhook（setWebhook）
+        注册 Webhook
       </Button>
     </div>
     {!channel.enabled ? <StatusMessage tone="warning">启用渠道并完成配置后，才能注册 Webhook</StatusMessage> : null}

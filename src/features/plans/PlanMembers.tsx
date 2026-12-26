@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { errorText, formatInstant } from './model'
+import { Input } from '../../ui/Controls'
 
 type Membership = {
   membershipId: string
@@ -54,9 +55,9 @@ export function PlanMembers({ instanceId, admin = false }: { instanceId: string;
     {data && <>
       {!admin && (data.sharingAllowed
         ? <form onSubmit={event => { event.preventDefault(); void mutate(endpoint, 'POST', { memberUserId: member.trim() }) }}>
-          <label>成员账号 ID <input value={member} onChange={event => setMember(event.target.value)} required maxLength={512} /></label>
+          <label>成员账号 ID<Input value={member} onChange={event => setMember(event.target.value)} required maxLength={512} /></label>
           <button className="button secondary" disabled={busy || !member.trim()} type="submit">邀请成员</button>
-          <p>邀请有效期为 7 天，最多 5 名成员。成员共用该套餐的流量额度记录</p>
+          <p>有效期 7 天，最多 5 人，共用流量额度</p>
         </form>
         : <p>此套餐版本未开放共享</p>)}
       {data.members.length === 0 && <p>暂无成员</p>}
@@ -69,7 +70,7 @@ export function PlanMembers({ instanceId, admin = false }: { instanceId: string;
           event.preventDefault()
           void mutate(`${endpoint}/${encodeURIComponent(item.membershipId)}`, 'DELETE', admin ? { reason } : {})
         }}>
-          {admin && <label>移除原因 <input value={reason} onChange={event => setReason(event.target.value)} required maxLength={2000} /></label>}
+          {admin && <label>移除原因<Input value={reason} onChange={event => setReason(event.target.value)} required maxLength={2000} /></label>}
           <button className="button secondary" type="button" disabled={busy} onClick={() => setRemoving('')}>取消</button>
           <button className="button danger" type="submit" disabled={busy || (admin && !reason.trim())}>确认移除</button>
         </form>}
