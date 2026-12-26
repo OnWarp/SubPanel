@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { homeShortcutDestinationIds, type HomeShortcutDestinationId, type HomeShortcutItem, type HomeShortcutIconName, homeShortcutIconNames, defaultHomeShortcuts, getHomeShortcutIcon, validateHomeShortcutItems } from '../../../shared/home-shortcuts'
 import { Button } from '../../ui/Button'
+import { FormSelect, Input } from '../../ui/Controls'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { SettingsActionBar, SettingsIconButton } from '../../ui/SettingsActionBar'
 import './home-shortcuts.css'
@@ -76,7 +77,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
     void api<Configuration>(path, { signal: controller.signal }).then(config => {
       if (!controller.signal.aborted) adopt(config)
     }).catch(() => {
-      if (!controller.signal.aborted) setError('加载首页快捷入口失败，请重试')
+      if (!controller.signal.aborted) setError('加载失败，请重试')
     })
     return () => controller.abort()
   }, [attempt])
@@ -103,18 +104,18 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
       adopt(await api<Configuration>(path, {
         method: 'PUT', body: jsonBody({ expectedRevision: base.revision, items: draft }),
       }))
-      setStatus('首页快捷入口已保存')
+      setStatus('已保存')
     } catch (cause) {
       const conflict = cause instanceof ApiClientError && cause.status === 409
       const current = (conflict ? (cause.details as { current?: Configuration } | undefined)?.current : undefined)
         ?? await api<Configuration>(path).catch(() => undefined)
       if (!conflict && current && supported(current) && sameItems(current.items, draft)) {
         adopt(current)
-        setStatus('首页快捷入口已保存')
+        setStatus('已保存')
       } else if (current && (conflict || current.revision !== base.revision ||
         current.schemaVersion !== base.schemaVersion || (supported(base) && !supported(current)))) {
         setLatest(current)
-        setError('配置已更新，请查看最新顺序后再保存')
+        setError('配置已更新，请载入最新顺序')
       } else {
         setError('保存失败，草稿已保留')
       }
@@ -154,7 +155,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
   const canEdit = !!base && !readOnly && !pending
 
   const availableInternal = homeShortcutDestinationIds.filter(id => !draft.some(item => item.type === 'internal' && item.target === id))
-  const validationError = dirty && !validateHomeShortcutItems(draft) ? '请为每个外部入口填写标题和无凭据的 HTTPS 链接' : ''
+  const validationError = dirty && !validateHomeShortcutItems(draft) ? '外部入口须填写标题与 HTTPS 链接' : ''
 
   const preview = draft.filter(item => item.enabled && !displayItem(item, modules ?? { knowledge: true, downloads: true }).disabled)
 
@@ -163,14 +164,14 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
     setAttempt(previous => previous + 1)
   } : undefined
 
-  const statusText = pending ? '正在保存首页快捷入口' : status || (!base && !error ? '正在加载首页快捷入口' : '')
+  const statusText = pending ? '保存中' : status || (!base && !error ? '加载中' : '')
   return <div className="user-settings-editor-block">
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     {statusText ? <p role="status">{statusText}</p> : null}
     {retry ? <SettingsActionBar><Button type="button" onClick={retry}>重试</Button></SettingsActionBar> : null}
     {readOnly && <p role="status">{base?.schemaVersion === 1 && !latest
-      ? '无法读取已保存的顺序，可以恢复默认并保存'
-      : '已保存的配置需要新版管理界面，当前仅可查看'}</p>}
+      ? '顺序无法读取，可恢复默认'
+      : '配置版本较新，仅可查看'}</p>}
     {latest && <SettingsActionBar>
       <p>最新顺序（版本 {latest.revision}）{supported(latest) ? latest.items.map(item => displayItem(item, latest.modules).label).join('、') : '无法读取'}</p>
       <Button type="button" onClick={() => { adopt(latest); setError('') }}>重新载入</Button>
@@ -178,7 +179,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
         setBase(latest)
         setLatest(undefined)
         setError('')
-        setStatus('已采用最新版本，请确认草稿后保存')
+        setStatus('已采用最新版本')
       }}>保留草稿并采用最新版本</Button>}
     </SettingsActionBar>}
     {base && <div className="home-shortcuts-editor">
@@ -196,9 +197,9 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
                   onChange={e => updateItem(index, { enabled: e.currentTarget.checked })} />
                 启用
               </label>
-              <label>
-                类型
-                <select value={item.type} disabled={!canEdit} onChange={e => {
+              <div className="home-shortcut-field home-shortcut-type">
+                <label htmlFor={`shortcut-type-${item.id}`}>类型</label>
+                <FormSelect id={`shortcut-type-${item.id}`} value={item.type} disabled={!canEdit} onChange={e => {
                   const { id, enabled } = item
                   const next: HomeShortcutItem = e.currentTarget.value === 'internal'
                     ? { id, enabled, type: 'internal', target: availableInternal[0] }
@@ -207,8 +208,8 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
                 }}>
                   <option value="internal" disabled={item.type === 'external' && !availableInternal.length}>站内入口</option>
                   <option value="external">外部链接</option>
-                </select>
-              </label>
+                </FormSelect>
+              </div>
               <SettingsActionBar>
                 <SettingsIconButton aria-label={`上移${label}`} disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={16} /></SettingsIconButton>
                 <SettingsIconButton aria-label={`下移${label}`} disabled={!canEdit || index >= draft.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={16} /></SettingsIconButton>
@@ -216,33 +217,33 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
               </SettingsActionBar>
               {item.type === 'internal' ? (
                 <div className="home-shortcut-internal-meta">
-                  <label>
-                    目的地
-                    <select value={item.target} disabled={!canEdit} onChange={e => updateItem(index, { target: e.currentTarget.value })}>
+                  <div className="home-shortcut-field">
+                    <label htmlFor={`shortcut-destination-${item.id}`}>目的地</label>
+                    <FormSelect id={`shortcut-destination-${item.id}`} value={item.target} disabled={!canEdit} onChange={e => updateItem(index, { target: e.currentTarget.value })}>
                       {homeShortcutDestinationIds.filter(id => id === item.target || availableInternal.includes(id))
                         .map(id => <option key={id} value={id}>{destinationInfo(id).label}</option>)}
-                    </select>
-                  </label>
+                    </FormSelect>
+                  </div>
                   {item.label && <small>自定义标题：{item.label}</small>}
                 </div>
               ) : (
                 <div className="home-shortcut-external-fields">
                   <div className="home-shortcut-field">
                     <label htmlFor={`shortcut-target-${item.id}`}>链接</label>
-                    <input id={`shortcut-target-${item.id}`} type="url" placeholder="https://example.com" value={item.target} disabled={!canEdit}
+                    <Input id={`shortcut-target-${item.id}`} type="url" placeholder="https://example.com" value={item.target} disabled={!canEdit}
                       onChange={e => updateItem(index, { target: e.currentTarget.value })} />
                   </div>
                   <div className="home-shortcut-field">
                     <label htmlFor={`shortcut-label-${item.id}`}>标题 <span className="required">*</span></label>
-                    <input id={`shortcut-label-${item.id}`} type="text" maxLength={32} placeholder="入口名称" value={item.label ?? ''} disabled={!canEdit}
+                    <Input id={`shortcut-label-${item.id}`} type="text" maxLength={32} placeholder="入口名称" value={item.label ?? ''} disabled={!canEdit}
                       onChange={e => updateItem(index, { label: e.currentTarget.value })} />
                   </div>
                   <div className="home-shortcut-field">
                     <label htmlFor={`shortcut-icon-${item.id}`}>图标</label>
-                    <select id={`shortcut-icon-${item.id}`} value={item.icon ?? 'external-link'} disabled={!canEdit}
+                    <FormSelect id={`shortcut-icon-${item.id}`} value={item.icon ?? 'external-link'} disabled={!canEdit}
                       onChange={e => updateItem(index, { icon: e.currentTarget.value as HomeShortcutIconName })}>
                       {homeShortcutIconNames.map(name => <option key={name} value={name}>{name}</option>)}
-                    </select>
+                    </FormSelect>
                   </div>
                 </div>
               )}
@@ -251,7 +252,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
         </ol> : <p>无法读取已保存的顺序</p>}
         {!readOnly && <>
           <h3 id={addHeadingId}>添加入口</h3>
-          {draft.length >= 6 && <p>已达到上限（6 个），请先移除一项</p>}
+          {draft.length >= 6 && <p>已达上限（6 个）</p>}
           <div role="group" aria-labelledby={addHeadingId} aria-describedby={validationError ? validationId : undefined}>
             <SettingsActionBar>
               {availableInternal.map(id => {

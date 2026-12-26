@@ -123,7 +123,7 @@ export function TicketDetailPage() {
         open={closeOpen}
         appearance="content"
         title="关闭工单"
-        description="关闭后不能再回复，如需继续请新建工单；管理员回复已关闭的工单会自动重开"
+        description="关闭后不可回复；管理员回复将自动重开"
         confirmLabel="关闭工单"
         danger
         busy={busy}

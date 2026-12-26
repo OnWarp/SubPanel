@@ -4,9 +4,12 @@
 @media (width < 640px) {
   .plans-filter.sp-filter-bar {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     flex-wrap: nowrap;
   }
 
-  .plans-filter .sp-search { width: 100%; }
+  /* Column direction: the shared row rule flex-basis:100% would become
+     height, so the search keeps its fixed control height here. */
+  .admin-layout .content-page .sp-filter-bar.plans-filter > .sp-search { width: 100%; flex: none; }
+  .plans-filter .filter-field, .plans-filter .content-toolbar-actions { align-self: flex-start; }
 }

@@ -53,11 +53,11 @@ type FormSelectProps = {
 export function FormSelect({ children, value = '', id, name, disabled, required, onChange, 'aria-label': label, 'aria-describedby': describedBy, 'aria-invalid': invalid }: FormSelectProps) {
   const options: SelectOption[] = []
   const collect = (nodes: ReactNode) => Children.forEach(nodes, (child) => {
-    if (!isValidElement<{ value?: string | number; children?: ReactNode }>(child)) return
+    if (!isValidElement<{ value?: string | number; children?: ReactNode; disabled?: boolean }>(child)) return
     if (child.type === Fragment) collect(child.props.children)
     else if (child.type === 'option') {
       const text = Children.toArray(child.props.children).join('')
-      options.push({ value: String(child.props.value ?? text), label: text })
+      options.push({ value: String(child.props.value ?? text), label: text, disabled: child.props.disabled })
     }
   })
   collect(children)

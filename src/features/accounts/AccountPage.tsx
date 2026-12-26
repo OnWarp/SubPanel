@@ -93,7 +93,7 @@ export function AccountPage({
             <Button variant="primary" type="submit" form="account-password-editor" loading={passwordBusy}><KeyRound aria-hidden="true" size={17} />更新密码</Button>
           </>}>
           {passwordOpen && <>
-            <p>用户名不可修改，新密码须为 12 至 128 个字符</p>
+            <p>新密码 12 至 128 个字符</p>
             <form id="account-password-editor" onChange={(event) => setPasswordDirty([...new FormData(event.currentTarget).values()].some(Boolean))} className="form-stack content-scope" onSubmit={changePassword}>
               <FormField label="当前密码" htmlFor="account-current-password">
                 <Input id="account-current-password" name="currentPassword" type="password" autoComplete="current-password" required />
@@ -138,7 +138,7 @@ export function AccountPage({
         open={confirmLogoutAll}
         appearance="content"
         title="退出全部设备"
-        description="所有设备上的会话都会失效，包括当前设备，需要重新登录"
+        description="全部会话失效，须重新登录"
         confirmLabel="退出全部设备"
         danger
         busy={logoutBusy}

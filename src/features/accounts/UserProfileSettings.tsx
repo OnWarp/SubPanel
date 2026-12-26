@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, ApiClientError, jsonBody, type AdminUserDetail, type AdminUserPermissions, type PermissionOverride } from '../../app/api'
 import { Button } from '../../ui/Button'
+import { FormSelect, Input, Textarea } from '../../ui/Controls'
+import { FormField } from '../../ui/FormField'
 import { DetailList } from '../../ui/DetailList'
 import { Dialog } from '../../ui/Dialog'
 import { formatProfileDate } from './profile'
@@ -47,12 +49,12 @@ function RenamePermission({ path }: { path: string }) {
   return <section className="data-section">
     <h2>修改用户名权限</h2>
     {permission && <form className="page-stack" onSubmit={event => { event.preventDefault(); void save() }}>
-      <label>权限覆盖
-        <select value={effect} disabled={busy} onChange={event => setEffect(event.target.value as PermissionOverride)}>
+      <FormField label="权限覆盖">
+        {control => <FormSelect id={control.id} value={effect} disabled={busy} onChange={event => setEffect(event.target.value as PermissionOverride)}>
           {Object.entries(effects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <p>有效结果 {effects[permission.effective]} · 来源{permission.source === 'default' ? '默认策略' : '用户覆盖'}</p>
+        </FormSelect>}
+      </FormField>
+      <p>有效结果 {effects[permission.effective]} · {permission.source === 'default' ? '默认策略' : '用户覆盖'}</p>
       <div><Button type="submit" variant="primary" loading={busy} disabled={effect === permission.override}>保存权限</Button></div>
     </form>}
     {error && <div><p role="alert">{error}</p><Button onClick={() => setRevision(value => value + 1)}>重新加载权限</Button></div>}
@@ -97,9 +99,9 @@ export function UserProfileSettings({ user, onSaved }: {
     <Dialog open={draft !== undefined} onClose={() => setDraft(undefined)} title="编辑用户资料" busy={busy}
       footer={<Button type="submit" form="admin-profile-form" variant="primary" loading={busy}>保存</Button>}>
       {draft && <form id="admin-profile-form" className="page-stack" onSubmit={event => { event.preventDefault(); void save() }}>
-        <label>用户名<input required maxLength={32} value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label>
-        <label>显示名称<input maxLength={80} value={draft.display_name} onChange={event => setDraft({ ...draft, display_name: event.target.value })} /></label>
-        <label>管理员备注<textarea maxLength={2000} value={draft.admin_note} onChange={event => setDraft({ ...draft, admin_note: event.target.value })} /></label>
+        <FormField label="用户名">{control => <Input {...control} required maxLength={32} value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} />}</FormField>
+        <FormField label="显示名称">{control => <Input {...control} maxLength={80} value={draft.display_name} onChange={event => setDraft({ ...draft, display_name: event.target.value })} />}</FormField>
+        <FormField label="管理员备注">{control => <Textarea {...control} maxLength={2000} value={draft.admin_note} onChange={event => setDraft({ ...draft, admin_note: event.target.value })} />}</FormField>
         {error && <p role="alert">{error}</p>}
       </form>}
     </Dialog>

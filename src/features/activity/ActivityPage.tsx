@@ -12,6 +12,7 @@ import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Button } from '../../ui/Button'
+import { FormSelect, Input } from '../../ui/Controls'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { SectionTabs } from '../../ui/SectionTabs'
 import './activity.css'
@@ -164,7 +165,7 @@ function ActivitySettings({ onClose }: { onClose: () => void }) {
       <form id="activity-settings" className="activity-settings" onSubmit={submit}>
         <label><input type="checkbox" name="enabled" defaultChecked={data.activity_log_enabled} /> 启用操作记录</label>
         <label><input type="checkbox" name="collectIp" defaultChecked={data.activity_log_collect_ip} /> 采集完整 IP</label>
-        <p>操作记录保留 30 天，完整 IP 保留 7 天</p>
+        <p>记录保留 30 天，完整 IP 保留 7 天</p>
         {failed && <p role="alert">保存设置失败</p>}
       </form>}
   </Dialog>
@@ -185,6 +186,9 @@ function Options({ options }: { options: Record<string, string> }) {
 function ActivityFilters({ params, subscription, onApply }: {
   params: URLSearchParams; subscription: boolean; onApply: (params: URLSearchParams) => void
 }) {
+  const [subscriptionType, setSubscriptionType] = useState(params.get('subscriptionType') ?? '')
+  const [format, setFormat] = useState(params.get('format') ?? '')
+  const [outcome, setOutcome] = useState(params.get('outcome') ?? '')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const query = new URLSearchParams()
@@ -197,19 +201,19 @@ function ActivityFilters({ params, subscription, onApply }: {
     onApply(query)
   }
   return <form className="activity-filters" onSubmit={submit}>
-    <label>开始时间<input name="from" type="datetime-local" defaultValue={localInput(params.get('from'))} /></label>
-    <label>结束时间<input name="to" type="datetime-local" defaultValue={localInput(params.get('to'))} /></label>
-    <label>用户 ID<input name="userId" pattern="usr_[0-9]+" placeholder="usr_123" defaultValue={params.get('userId') ?? ''} /></label>
+    <label>开始时间<Input name="from" type="datetime-local" defaultValue={localInput(params.get('from'))} /></label>
+    <label>结束时间<Input name="to" type="datetime-local" defaultValue={localInput(params.get('to'))} /></label>
+    <label>用户 ID<Input name="userId" pattern="usr_[0-9]+" placeholder="usr_123" defaultValue={params.get('userId') ?? ''} /></label>
     {subscription && <>
-      <label>访问域名<input name="host" maxLength={253} defaultValue={params.get('host') ?? ''} /></label>
-      <label>订阅类型<select name="subscriptionType" defaultValue={params.get('subscriptionType') ?? ''}><Options options={subscriptions} /></select></label>
-      <label>输出格式<select name="format" defaultValue={params.get('format') ?? ''}>
-        <Options options={Object.fromEntries(formats.map(format => [format, format]))} />
-      </select></label>
+      <label>访问域名<Input name="host" maxLength={253} defaultValue={params.get('host') ?? ''} /></label>
+      <label>订阅类型<FormSelect name="subscriptionType" value={subscriptionType} onChange={event => setSubscriptionType(event.target.value)}><Options options={subscriptions} /></FormSelect></label>
+      <label>输出格式<FormSelect name="format" value={format} onChange={event => setFormat(event.target.value)}>
+        <Options options={Object.fromEntries(formats.map(item => [item, item]))} />
+      </FormSelect></label>
     </>}
-    <label>结果<select name="outcome" defaultValue={params.get('outcome') ?? ''}>
+    <label>结果<FormSelect name="outcome" value={outcome} onChange={event => setOutcome(event.target.value)}>
       <Options options={subscription ? Object.fromEntries(Object.entries(outcomes).filter(([key]) => key !== 'success')) : { success: outcomes.success }} />
-    </select></label>
+    </FormSelect></label>
     <button type="submit" className="button secondary">筛选</button>
     {!params.has('from') && !params.has('to') && <span>最近 24 小时</span>}
   </form>

@@ -217,7 +217,7 @@ export function NotificationPreferences() {
         />
       )
     })}
-    {items.length > 0 ? <p className="profile-hint">必达项不可关闭；普通项由你自行开启，默认关闭</p> : null}
+    {items.length > 0 ? <p className="profile-hint">必达项不可关闭</p> : null}
     <FormField label="通知语言" htmlFor="notification-locale">
       <FormSelect id="notification-locale" value={locale} disabled={busy === 'locale'}
         onChange={event => { void changeLocale(event.currentTarget.value) }}>

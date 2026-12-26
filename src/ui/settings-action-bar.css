@@ -10,7 +10,6 @@
   z-index: 1;
   bottom: env(safe-area-inset-bottom, 0px);
   padding-block: var(--space-3);
-  border-block-start: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 

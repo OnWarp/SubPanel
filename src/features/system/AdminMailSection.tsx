@@ -99,7 +99,7 @@ export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' 
  <Section title="群发邮件">
  {ready ? <>
  <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/mail-broadcasts',{method:'POST',body:jsonBody({subject,body,target})}))}}>
- <FormGroup hintTip="逐个发送并记录结果；无邮箱或邮件服务未配置会计为失败">
+ <FormGroup hintTip="无邮箱或未配置邮件服务计为失败">
  <FormField label="目标"><FormSelect aria-label="目标" value={target} onChange={e=>setTarget(e.target.value)}><option value="all">全部用户</option><option value="active">有效订阅用户</option><option value="expiring">7 日内到期用户</option></FormSelect></FormField>
  <FormField label="标题"><Input required maxLength={500} value={subject} onChange={e=>setSubject(e.target.value)}/></FormField>
  <FormField label="正文" wide><Textarea required maxLength={50000} value={body} onChange={e=>setBody(e.target.value)}/></FormField>
@@ -111,7 +111,7 @@ export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' 
  </> : null}
  {part !== 'main' && ready ? <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/system/reminders',{method:'PUT',body:jsonBody({reminder_days:days})}))}}>
  <Section title={part === 'reminder' ? undefined : '到期提醒'} actions={<Button type="submit" disabled={busy}>保存天数</Button>}>
- <FormField label="提前天数" hintTip="同一到期日只提醒一次；失败可重试。自动定时触发待 cron 修复"><Input type="number" min={1} max={365} required value={days} onChange={e=>setDays(Number(e.target.value))}/></FormField>
+ <FormField label="提前天数" hintTip="同一到期日仅提醒一次，失败可重试"><Input type="number" min={1} max={365} required value={days} onChange={e=>setDays(Number(e.target.value))}/></FormField>
  <FormActions><button className="button" type="button" disabled={busy} onClick={()=>void run(()=>api('/api/admin/jobs/expiry-reminders',{method:'POST'}))}>手动发送到期提醒</button></FormActions>
  </Section>
  </form> : null}

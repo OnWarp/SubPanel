@@ -5,6 +5,7 @@ import { Check, ChevronDown } from 'lucide-react'
 export type SelectOption = {
   value: string
   label: string
+  disabled?: boolean
 }
 
 type SelectProps = {
@@ -115,7 +116,7 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
             setActive((current) => event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : Math.max(0, Math.min(options.length - 1, (open ? current : Math.max(0, options.findIndex((option) => option.value === value))) + (event.key === 'ArrowUp' ? -1 : 1))))
           } else if (open && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault()
-            if (options[active]) onChange(options[active].value)
+            if (options[active] && !options[active].disabled) onChange(options[active].value)
             setOpen(false)
           } else if (event.key === 'Tab' || event.key === 'Escape') setOpen(false)
           else if (event.key.length === 1 && event.key !== ' ') {
@@ -137,9 +138,11 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
               onPointerMove={() => setActive(index)}
               role="option"
               aria-selected={option.value === value}
-              className={`sp-select-option${option.value === value || index === active ? ' sp-select-option-active' : ''}`}
+              aria-disabled={option.disabled || undefined}
+              className={`sp-select-option${option.value === value || index === active ? ' sp-select-option-active' : ''}${option.disabled ? ' sp-select-option-disabled' : ''}`}
               onClick={(event) => {
                 event.preventDefault()
+                if (option.disabled) return
                 onChange(option.value)
                 setOpen(false)
                 triggerRef.current?.focus()

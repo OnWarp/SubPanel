@@ -201,7 +201,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
         title={`包含节点（${included.length}）`}
         actions={<Button variant="primary" type="button" onClick={() => setPicking(true)}>选节点</Button>}
       >
-        {grouped.length === 0 ? <p className="dialog-note">暂无包含节点，点「选节点」按地区或来源添加</p> : grouped.map(([sourceId, nodes]) => (
+        {grouped.length === 0 ? <p className="dialog-note">暂无节点</p> : grouped.map(([sourceId, nodes]) => (
           <div key={sourceId || 'manual'} className="plan-node-group">
             <h3>{sourceNames.get(sourceId) ?? '手工节点'} · {nodes.length} 个</h3>
             <ul className="plan-node-list">
@@ -250,7 +250,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
           value: 'rules',
           label: '来源自动纳入',
           content: <Section title="来源自动纳入">
-        <p className="dialog-note">开启后，该来源同步到的新节点会自动加入这个套餐，可再按地区限定；逐节点排除始终优先</p>
+        <p className="dialog-note">新节点自动加入，可按地区限定；排除优先</p>
         <ul className="plan-source-rules">
           {(catalog?.sources ?? []).map((source) => {
             const rule = ruleFor(source.id)
@@ -511,7 +511,7 @@ function NodePicker({ planId, sources, sourceNames, onClose, onSaved }: {
             {candidates.length === 0 ? <li className="dialog-note">暂无匹配节点</li> : null}
           </ul>
         )}
-        <p className="dialog-note">取消勾选只是移除；被来源自动纳入覆盖的节点要长期不用，请点「排除」</p>
+        <p className="dialog-note">取消勾选仅移除；长期不用请点「排除」</p>
       </div>
     </Dialog>
   )
