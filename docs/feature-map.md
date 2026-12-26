@@ -126,7 +126,6 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 用户套餐与兑换 | `/api/me/plans*`、`/api/me/shared-plans*`、`/api/me/redeem` | `user_plans`、`redeem_codes`、`p5_subscription_memberships`，旧兑换路径调用同一个 handler |
 | 用户分享与公开订阅 | `/api/shares*`、`/s/:token/:client?`、`/sub/:token/:client?` | `shares`、`user_subscription_shares`、`subscription_tokens`，前端公开页使用分享元数据接口 |
 | 任务、队列与内部运维 | `/api/admin/compile-jobs*`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `compile_jobs`、`catalog_refresh_jobs`、`cron_task_status`，队列入口 `worker/index.ts` |
-| 删除 MoneyBack 运维（一次性） | `POST /api/ops/delete-moneyback-20261226` | `OPS_ONE_TIME_KEY` 鉴权的一次性端点，调用 `deleteApp` 删除 MoneyBack（app_2/plt_1）且成功后防重放，用完即回滚 |
 | Telegram 与域名验证 | `/api/telegram/webhook`、`/.well-known/subpanel-verify` | `notification_telegram_webhook_updates`、`domain_verification_challenges` |
 | 旧浏览器书签 | `/delivery/templates`、`/system/templates` → `/plans`，`/me/subscription(s)` → `/subscriptions`，`/me/redemption` → `/me/plans`，`/notifications` → `/notifications/policies` | 重定向 |
 | 路由控制 | `/`、`*`、`/__examples/patterns/:pattern` | 按会话/初始化状态跳转，示例仅开发模式可访问 |

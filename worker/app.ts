@@ -1,6 +1,3 @@
-import {
-  authorizeDeleteMoneyback, DELETE_MONEYBACK_OPS_PATH, deleteMoneybackOps,
-} from './operations/delete-moneyback-ops.js'
 import { createMcpRoutes, mcpManagementRoutes } from './mcp/routes.js'
 import { adminOverviewRoutes } from './admin/overview.js'
 import { createNotificationRoutes } from './notifications/routes.js'
@@ -51,8 +48,7 @@ app.use('/api/*', (c, next) => {
   }
   return noStore(c, next)
 })
-app.use('/api/*', (c, next) => c.req.path === DELETE_MONEYBACK_OPS_PATH && c.req.method === 'POST'
-  ? authorizeDeleteMoneyback(c, next) : originGuard(c, next))
+app.use('/api/*', originGuard)
 app.use('/s/*', subscriptionPrivacy)
 app.use('/sub/*', subscriptionPrivacy)
 
@@ -70,7 +66,6 @@ app.get('/api/readiness', async c => {
 app.use('*', hostGate)
 app.route('/', createMcpRoutes())
 app.use('*', maintenanceGate)
-app.post(DELETE_MONEYBACK_OPS_PATH, deleteMoneybackOps)
 
 // Telegram binding webhook (P3). Public and exempt from the Origin guard
 // (Telegram sends no Origin header); it authenticates via the secret token
