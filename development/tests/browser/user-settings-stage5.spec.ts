@@ -6,8 +6,8 @@ const adminPath = '/api/admin/system/user-settings'
 const snapshotsPath = `${adminPath}/snapshots`
 const rollbackPath = `${adminPath}/rollback`
 const adminPassword = 'correct horse battery staple'
-const noticesKey = 'user_settings.home.show_notices'
-const summaryKey = 'user_settings.home.show_subscription_summary'
+const noticesKey = 'user_settings.mine.show_notification_prefs_entry'
+const summaryKey = 'user_settings.mine.show_subscription_summary'
 
 async function login(page: Page, username: string, secret: string) {
   await page.goto('/login')

@@ -26,7 +26,9 @@ import { UserNavigationEditor } from './UserNavigationSection'
 import './user-settings.css'
 
 const path = '/api/admin/system/user-settings'
-const groups = ['primary', 'shared', 'related'] as const
+// Related readonly rows duplicated other settings pages (share, domains,
+// platforms, mail credentials, notification counts); they are not rendered.
+const groups = ['primary', 'shared'] as const
 /** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */
 const editorKeys = new Set(['user_mobile_navigation', 'home_shortcuts'])
 
@@ -70,36 +72,6 @@ function displayValue(value: unknown): string {
   if (Array.isArray(value)) return value.length === 0 ? '空' : value.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join('、')
   if (value === null || value === undefined) return '无'
   return JSON.stringify(value)
-}
-
-function summarize(definition: UserSettingDefinition, value: unknown): string {
-  if (definition.key === 'subscription_primary_domain') {
-    const domain = value as { hostname?: string | null; origin?: string | null }
-    if (!domain?.hostname) return '未配置订阅主域'
-    return domain.origin ? domain.hostname : `${domain.hostname}（未验证或未启用）`
-  }
-  if (definition.key === 'primary_subscription_domain_id') {
-    return value ? `${String(value)}（遗留，代码已不读取，不迁移）` : '无此键'
-  }
-  if (definition.key === 'share_settings') {
-    const share = value as { enabled?: boolean; createAllowed?: boolean; maxSharesPerSubscription?: number; maxActiveSharesPerUser?: number; maxValidityDays?: number }
-    return `分享${share?.enabled ? '已开启' : '已关闭'}，创建分享${share?.createAllowed ? '允许' : '关闭'}。每订阅最多 ${share?.maxSharesPerSubscription ?? 0} 条，每用户有效分享最多 ${share?.maxActiveSharesPerUser ?? 0} 条，最长 ${share?.maxValidityDays ?? 0} 天。与套餐兑换无关`
-  }
-  if (definition.key === 'notifications_enabled') return value === true ? '已开启（管理端 Telegram）' : '关闭（管理端 Telegram，不是用户邮件）'
-  if (definition.key === 'notification_targets' || definition.key === 'notification_rules') {
-    const count = value as { total?: number; enabled?: number }
-    return `已启用 ${count?.enabled ?? 0} / ${count?.total ?? 0}`
-  }
-  if (value && typeof value === 'object' && 'present' in value) return value.present ? '已配置' : '未配置'
-  return displayValue(value)
-}
-
-function platformText(value: unknown): { enabled: string; disabled: string } {
-  const rows = Array.isArray(value) ? value as { displayName?: string; platform?: string; enabled?: boolean }[] : []
-  const name = (row: { displayName?: string; platform?: string }) => row.displayName || row.platform || '未命名'
-  const enabled = rows.filter(row => row.enabled).map(name)
-  const disabled = rows.filter(row => !row.enabled).map(name)
-  return { enabled: enabled.join('、') || '无', disabled: disabled.join('、') || '无' }
 }
 
 function focusSetting(key: string) {
@@ -308,8 +280,6 @@ export function UserSettingsSection() {
           const links = definitions.filter(definition => definition.linkPlacement === 'group' && definition.manageHref && definition.manageLabel)
             .filter((definition, index, list) => list.findIndex(item => item.manageHref === definition.manageHref && item.manageLabel === definition.manageLabel) === index)
           return <div key={group}>
-            {group === 'shared' ? <h3 className="user-settings-group-title">公共功能</h3> : null}
-            {group === 'related' ? <h3 className="user-settings-group-title">相关现状</h3> : null}
             {definitions.map(definition => <SettingRow key={definition.key} definition={definition} field={snapshot.fields[definition.key]} draft={draft} disabled={pending} errorText={fieldErrorText(definition.key, fieldErrors, draft)} onChange={edit} />)}
             {links.length > 0 ? <SettingsActionBar>
               {links.map(definition => <Button key={definition.manageHref} as="link" to={definition.manageHref!}>{definition.manageLabel}</Button>)}
@@ -387,10 +357,6 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
         </label>)}
       </div>}
     </FormField> : null}
-    {definition.control.type === 'readonly_list' ? <ReadonlyList definition={definition} field={field} /> : null}
-    {definition.control.type === 'readonly_status' ? <FormField label={definition.label} hintTip={definition.description}>
-      {() => <p>{summarize(definition, field?.value)}</p>}
-    </FormField> : null}
     {reason ? <p className="user-settings-note">{reason}</p> : null}
     {field?.source === 'invalid' ? <p className="user-settings-note">已保存的值无法读取，当前显示默认值</p> : null}
     {definition.stageNote ? <p className="user-settings-note">{definition.stageNote}</p> : null}
@@ -400,11 +366,3 @@ function SettingRow({ definition, field, draft, disabled, errorText, onChange }:
   </div>
 }
 
-function ReadonlyList({ definition, field }: { definition: UserSettingDefinition; field: UserSettingFieldState | undefined }) {
-  const text = platformText(field?.value)
-  return <div>
-    <h3>{definition.label}</h3>
-    <p>启用：{text.enabled}</p>
-    <p>停用：{text.disabled}</p>
-  </div>
-}

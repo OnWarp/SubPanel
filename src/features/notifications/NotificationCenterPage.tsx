@@ -6,7 +6,8 @@ import { Button } from '../../ui/Button'
 import { DataTable } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
-import { Checkbox, Input, FormSelect, Textarea } from '../../ui/Controls'
+import { Input, FormSelect, Textarea } from '../../ui/Controls'
+import { Switch } from '../../ui/Switch'
 import { LoadingState } from '../../ui/LoadingState'
 import { SettingsTabs } from '../../ui/SectionTabs'
 import { Section } from '../../ui/Section'
@@ -15,11 +16,10 @@ import { SectionAnchor } from '../../ui/SectionAnchor'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
-import { NotificationSection } from '../system/NotificationSection'
 
 // Unified notification center admin surface (P2, plan §3): one navigation
 // entry with five tabs — policies, channels, templates, delivery records and
-// advanced settings (producer switch, shadow comparison, legacy Telegram).
+// advanced settings (producer switch and shadow comparison).
 
 const root = '/api/admin/notifications'
 const policyPriorityLabels: Record<string, string> = {
@@ -183,8 +183,6 @@ function channelLabel(channelId: string) {
 
 function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSaved: () => void }) {
   const [draft, setDraft] = useState({
-    botTokenRef: String(channel.config.botTokenRef ?? 'TELEGRAM_BOT_TOKEN'),
-    webhookSecretRef: String(channel.config.webhookSecretRef ?? 'TELEGRAM_WEBHOOK_SECRET'),
     botUsername: String(channel.config.botUsername ?? ''),
   })
   const [saving, setSaving] = useState(false)
@@ -198,8 +196,10 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
         method: 'PATCH',
         body: jsonBody({
           config: {
-            botTokenRef: draft.botTokenRef.trim(),
-            webhookSecretRef: draft.webhookSecretRef.trim(),
+            // Secret reference names are code defaults, not admin settings;
+            // preserve any stored values while saving the bot username.
+            botTokenRef: String(channel.config.botTokenRef ?? 'TELEGRAM_BOT_TOKEN'),
+            webhookSecretRef: String(channel.config.webhookSecretRef ?? 'TELEGRAM_WEBHOOK_SECRET'),
             ...(draft.botUsername.trim() ? { botUsername: draft.botUsername.trim().replace(/^@/, '') } : {}),
           },
         }),
@@ -227,14 +227,6 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
   }
 
   return <>
-    <FormField label="Bot Token 引用名" htmlFor="tg-bot-token-ref" hintTip="密钥存于 Worker Secret，此处仅填引用名，不入库">
-      <Input id="tg-bot-token-ref" value={draft.botTokenRef} disabled={saving}
-        onChange={e => setDraft(current => ({ ...current, botTokenRef: e.currentTarget.value }))} />
-    </FormField>
-    <FormField label="Webhook Secret 引用名" htmlFor="tg-webhook-secret-ref">
-      <Input id="tg-webhook-secret-ref" value={draft.webhookSecretRef} disabled={saving}
-        onChange={e => setDraft(current => ({ ...current, webhookSecretRef: e.currentTarget.value }))} />
-    </FormField>
     <FormField label="Bot 用户名（可选）" hintTip="用于生成绑定链接" htmlFor="tg-bot-username">
       <Input id="tg-bot-username" value={draft.botUsername} placeholder="your_site_bot" disabled={saving}
         onChange={e => setDraft(current => ({ ...current, botUsername: e.currentTarget.value }))} />
@@ -299,8 +291,8 @@ function ChannelsTab() {
         actions={channel.id === data.channels[0]?.id
           ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>
         <FormField label="启用渠道">
-          {control => <Checkbox {...control} checked={channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled}
-            onChange={e => { void update(channel.id, { enabled: e.currentTarget.checked }) }} />}
+          <Switch ariaLabel={`启用${channel.title}渠道`} checked={channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled}
+            onChange={checked => { void update(channel.id, { enabled: checked }) }} />
         </FormField>
         {channel.configProblems.length ? <StatusMessage tone="warning">{channel.configProblems.join('；')}</StatusMessage> : null}
         {channel.id === 'telegram' ? <TelegramChannelForm channel={channel} onSaved={reload} /> : null}
@@ -637,9 +629,6 @@ function AdvancedTab() {
         </FormGroup>
       ) : null}
       </Section>
-      </SectionAnchor>
-      <SectionAnchor query="advancedTab=legacy">
-        <NotificationSection />
       </SectionAnchor>
     </>
 }

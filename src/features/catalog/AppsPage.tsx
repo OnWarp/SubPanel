@@ -5,7 +5,6 @@ import { RowActions } from '../../ui/RowActions'
 import { Input, Textarea, FormSelect } from '../../ui/Controls'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
-import { AppDownloadsSection } from './AppDownloadsSection'
 import { Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
@@ -388,7 +387,6 @@ export function AppsPage() {
         ) : null}
       </section>
 
-      <AppDownloadsSection />
 
       <Dialog open={editor !== null} title={editor?.mode === 'create' ? '添加客户端' : '编辑客户端'} busy={busy} size="l" appearance="content" onClose={closeEditor}
         dirty={JSON.stringify(form) !== JSON.stringify(baseline)}

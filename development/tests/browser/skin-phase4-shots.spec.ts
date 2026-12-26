@@ -67,7 +67,7 @@ for (const [name, path, width] of shots) {
     } else if (name === 'nodes') {
       await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     } else {
-      await expect(page.getByText('账户与注册')).toBeVisible()
+      await expect(page.getByText('注册')).toBeVisible()
     }
     await page.mouse.move(width - 1, 0)
     await page.evaluate(() => document.fonts.ready.then(() => undefined))

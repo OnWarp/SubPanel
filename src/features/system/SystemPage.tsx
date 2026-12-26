@@ -3,7 +3,7 @@ import { AgentAccessSection } from './AgentAccessSection'
 import { PasswordEntrySection } from './PasswordEntrySection'
 import { Timeline } from '../../ui/Timeline'
 import { UserSettingsSection } from './UserSettingsSection'
-import { Input, FormSelect } from '../../ui/Controls'
+import { Input } from '../../ui/Controls'
 import { Button } from '../../ui/Button'
 import { AdminMailSection } from './AdminMailSection'
 import { Info, Plus } from 'lucide-react'
@@ -12,7 +12,8 @@ import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { ErrorState } from '../../ui/ErrorState'
-import { FormField, FormGroup } from '../../ui/FormField'
+import { AdvancedFields, FormField, FormGroup } from '../../ui/FormField'
+import { SegmentedControl } from '../../ui/SegmentedControl'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
@@ -88,25 +89,23 @@ function RegistrationSection() {
     }
   }
 
-  return (<>
-    <Section title="账户与注册">
+  return (
+    <Section title="注册" actions={<HintTip text="邮箱白名单为空时不限制域名，名单内域名才可注册与绑定" />}>
       {loading ? <LoadingState label="正在加载注册设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && mode ? (
         <div className="sys-body">
           {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
-          <FormField label="注册模式" htmlFor="sys-registration-mode">
-            <FormSelect id="sys-registration-mode" aria-label="注册模式" value={mode} disabled={saving} onChange={(event) => { void changeMode(event.currentTarget.value as RegistrationMode) }}>
-              {REGISTRATION_MODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </FormSelect>
+          <FormField label="注册模式">
+            <SegmentedControl label="注册模式" value={mode} disabled={saving}
+              options={REGISTRATION_MODES}
+              onChange={(next) => { void changeMode(next) }} />
           </FormField>
         </div>
       ) : null}
-    </Section>
-    <Section title="邮箱域名白名单" actions={<HintTip text="名单内的邮箱域名才可以注册与绑定，白名单为空时不限制域名" />}>
       <EmailDomains />
     </Section>
-  </>)
+  )
 }
 
 function EmailDomains() {
@@ -188,7 +187,7 @@ function EmailDomains() {
         <>
           {domains.length === 0 ? <p className="sys-hint">暂无白名单域名</p> : null}
           <form className="sys-domain-form" onSubmit={add}>
-            <FormField label="添加域名" htmlFor="sys-domain-input">
+            <FormField label="邮箱域名白名单" htmlFor="sys-domain-input">
               <div className="sys-domain-add field-with-action">
                 <Input
                   id="sys-domain-input"
@@ -319,15 +318,15 @@ function MailSection() {
       {!loading && !loadError && form && settings ? (
         <form id="ops-mail-settings" className="sys-form" onSubmit={save} noValidate>
           <div className="sys-grid">
-            <FormField label="邮件服务商" htmlFor="sys-mail-provider">
-              <FormSelect id="sys-mail-provider" value={form.provider} disabled={saving} onChange={(event) => setForm({ ...form, provider: event.currentTarget.value === 'resend' ? 'resend' : 'smtp' })}>
-                <option value="smtp">SMTP</option>
-                <option value="resend">Resend</option>
-              </FormSelect>
+            <FormField label="邮件服务商">
+              <SegmentedControl label="邮件服务商" value={form.provider} disabled={saving}
+                options={[{ value: 'smtp', label: 'SMTP' }, { value: 'resend', label: 'Resend' }]}
+                onChange={(provider) => setForm({ ...form, provider })} />
             </FormField>
             <FormField label="发件人" htmlFor="sys-mail-from">
               <Input id="sys-mail-from" type="text" placeholder="SubPanel <no-reply@example.com>" value={form.from} disabled={saving} onChange={(event) => setForm({ ...form, from: event.currentTarget.value })} />
             </FormField>
+            {form.provider === 'smtp' ? <>
             <FormField label="SMTP 主机" htmlFor="sys-mail-host">
               <Input id="sys-mail-host" type="text" placeholder="smtp.example.com" value={form.smtpHost} disabled={saving} onChange={(event) => setForm({ ...form, smtpHost: event.currentTarget.value })} />
             </FormField>
@@ -348,7 +347,8 @@ function MailSection() {
                 onChange={(event) => setForm({ ...form, smtpPass: event.currentTarget.value })}
               />
             </FormField>
-            <div className="sys-field-wide">
+            </> : null}
+            {form.provider === 'resend' ? <div className="sys-field-wide">
               <FormField label="Resend API Key" htmlFor="sys-mail-resend-key" hintTip="只写入不回显，留空表示不修改">
                 <Input
                   id="sys-mail-resend-key"
@@ -360,7 +360,7 @@ function MailSection() {
                   onChange={(event) => setForm({ ...form, resendKey: event.currentTarget.value })}
                 />
               </FormField>
-            </div>
+            </div> : null}
           </div>
           <FormGroup id="sys-mail-test-title" title="测试邮件">
             <FormField label="收件邮箱" htmlFor="sys-mail-test-to">
@@ -397,7 +397,7 @@ function HealthSection() {
   }, [])
   useEffect(() => { void load() }, [load])
   return (
-    <Section title="服务健康与定时任务" actions={<button className="button primary" onClick={() => { void load() }}>刷新</button>}>
+    <Section title="运行状态" actions={<button className="button secondary" onClick={() => { void load() }}>刷新</button>}>
       <div className="sys-body">{error ? <ErrorState message={error} onRetry={() => { void load() }} /> : !health ? <LoadingState label="正在加载服务健康" /> : <>
         <p>服务健康：{health.ok ? '正常' : '异常'}</p>
         <FormGroup id="sys-health-cron-title" title="来源刷新定时任务" hintTip="每 15 分钟检查需要刷新的来源">
@@ -412,6 +412,7 @@ function HealthSection() {
           </> : <p className="sys-hint">暂无任务运行记录</p>}
         </FormGroup>
       </>}</div>
+      <StatusSection />
     </Section>
   )
 }
@@ -438,10 +439,7 @@ function StatusSection() {
   useEffect(() => { load().catch(() => undefined) }, [load])
 
   return (
-    <Section
-      title="系统状态"
-      actions={<button className="button secondary" type="button" disabled={loading} onClick={() => { load().catch(() => undefined) }}>刷新</button>}
-    >
+    <div>
       {loading && !status ? <LoadingState label="正在加载系统状态" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {status ? (
@@ -462,23 +460,10 @@ function StatusSection() {
               </li>
             ))}
           </ul>
-          <FormGroup id="sys-migrations-title" title="已应用迁移">
-            {status.migrations.length === 0 ? (
-              <p className="sys-hint">暂无迁移记录</p>
-            ) : (
-              <ul className="sys-migration-list">
-                {status.migrations.map((migration) => (
-                  <li key={migration.name} className="sys-migration-item">
-                    <span>{migration.name}</span>
-                    <span className="sys-status-meta">{migration.appliedAt ? formatDate(migration.appliedAt) : ''}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </FormGroup>
+          <p className="sys-hint">已应用迁移 {status.migrations.length} 条</p>
         </div>
       ) : null}
-    </Section>
+    </div>
   )
 }
 
@@ -503,6 +488,7 @@ export function SystemPage() {
     'user-navigation': '/system/user-settings#user-settings-navigation',
     'home-shortcuts': '/system/user-settings#user-settings-home',
   }
+  if (section === 'site' && query.get('siteTab') === 'domains') return <Navigate replace to="/system/distribution" />
   const requested = section ?? legacy ?? 'registration'
   const active = aliases[requested] ?? requested
   // Stage 5: legacy query aliases on the unified page itself jump to the section hash.
@@ -534,9 +520,9 @@ export function SystemPage() {
         {active === 'user-settings' && <UserSettingsSection />}
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
-          <SectionAnchor query="agentTab=password"><PasswordEntrySection /></SectionAnchor>
+          <SectionAnchor query="agentTab=password"><AdvancedFields label="一次性密码录入"><PasswordEntrySection /></AdvancedFields></SectionAnchor>
         </>}
-        {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
+        {active === 'status' ? <HealthSection /> : null}
       </div>
     </SettingsPage>
   )
