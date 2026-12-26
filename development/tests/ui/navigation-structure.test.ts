@@ -198,24 +198,25 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).toContain('添加客户端')
     expect(render('/operations/notices')).toContain('公告')
   })
-  it('keeps security, appearance and logout in the administrator avatar menu', () => {
+  it('keeps security and logout in the administrator avatar menu, appearance in the topbar', () => {
     const html = render('/users')
     const menu = nav(html, '管理员账号菜单')
     expect(menu).toContain('href="/account"')
-    expect(menu).toContain('aria-label="外观"')
+    expect(menu).not.toContain('aria-label="外观"')
     expect(menu).toContain('退出登录')
+    expect(html).toContain('aria-label="主题"')
     expect(html).toContain('跟随系统')
     expect(html).toContain('浅色')
     expect(html).toContain('深色')
   })
-  it('keeps a single account menu in the mobile drawer with account actions and appearance', () => {
+  it('keeps a single account menu in the mobile drawer with account actions', () => {
     const html = render('/users', 'admin', true)
     expect(html).toContain('admin-account-drawer')
     expect(html).not.toContain('admin-toolbar-account')
     expect(html.match(/aria-label="管理员账号菜单"/g)).toHaveLength(1)
     const menu = nav(html, '管理员账号菜单')
     expect(links(menu)).toEqual(['/account'])
-    expect(menu).toContain('外观')
+    expect(menu).not.toContain('外观')
     expect(menu).toContain('退出登录')
     expect(menu).not.toContain('底栏')
   })
@@ -277,13 +278,11 @@ describe('navigation ownership and route compatibility', () => {
     expect(render('/me', 'user')).not.toContain('重置订阅')
     expect(render('/subscriptions', 'user')).toContain('正在加载订阅')
   })
-  it('keeps the home CTA desktop-only and marks the mobile home topbar', () => {
+  it('keeps the home CTA desktop-only and shows the mobile brand on every page', () => {
     const mobileHome = render('/home', 'user', true)
     expect(mobileHome).not.toContain('打开订阅')
-    expect(mobileHome).toContain('app-layout mobile-home-topbar')
     expect(mobileHome).toContain('site-mobile-brand')
     const mobileTitled = render('/subscriptions', 'user', true)
-    expect(mobileTitled).not.toContain('mobile-home-topbar')
     expect(mobileTitled).toContain('site-mobile-brand')
   })
   it.each(['/users', '/invites', '/users/recycle-bin', '/system', '/system/distribution', '/catalog/apps', '/operations/notices', '/audit-logs', '/delivery/tickets/tkt_1'])('retains administrator protection on %s', path => {

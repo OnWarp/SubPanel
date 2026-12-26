@@ -213,7 +213,7 @@ export function expiringSoonText(summary: PlanSummary, now = Date.now()): string
   if (summary.active === 0 || summary.hasPermanentActivePlan || summary.validUntil === null) return null
   const days = remainingDaysText(summary.validUntil, now)
   if (days === null) return null
-  return days === '不足 1 天' ? '距到期不足 1 天' : `距全部有效套餐到期还有 ${days}`
+  return days === '不足 1 天' ? '剩余不足 1 天' : `剩余 ${days}`
 }
 
 export function expiringSoonLabel(summary: PlanSummary, now = Date.now()): string | null {

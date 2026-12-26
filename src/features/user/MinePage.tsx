@@ -1,10 +1,9 @@
-import { ArrowLeft, Bell, ChevronRight, Monitor, Pencil, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bell, ChevronRight, Pencil, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
-import { MobileBarOptions } from '../../app/MobileBarOptions'
 import { useSession } from '../../app/session'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -58,10 +57,6 @@ function NotificationSettings() {
   </section>
 }
 
-function DisplaySettings() {
-  return <section className="data-section user-account-card"><MobileBarOptions /></section>
-}
-
 function SecuritySettings() {
   return <AccountPage embedded />
 }
@@ -69,7 +64,6 @@ function SecuritySettings() {
 const mineSettings = [
   { path: 'security', label: '安全', icon: ShieldCheck, Content: SecuritySettings },
   { path: 'notifications', label: '通知偏好', icon: Bell, Content: NotificationSettings },
-  { path: 'display', label: '显示设置', icon: Monitor, Content: DisplaySettings },
 ] as const
 
 // Old links keep working: subscription info moves to the subscription page and
@@ -181,12 +175,15 @@ function PlanOverviewCard({ overview, now, showRedeem }: { overview: PlanOvervie
   const soon = expiringSoonText(plans, now)
   const status = accessStatusLabels[plans.accessStatus]
   const tone = plans.accessStatus === 'active' ? 'is-success' : plans.accessStatus === 'expired' ? 'is-muted' : 'is-neutral'
+  const meta = [soon, `${nodeCount} 个可用节点`].filter(Boolean).join(' · ')
   return <section className="upd-mine-overview" aria-label="套餐概览">
     <div className="upd-mine-overview-top">
-      <p className="upd-mine-caption">{heading}</p>
-      <p className={`upd-mine-date ${tone}`}><strong>{bigValue}</strong>{plans.total > 0 && <span className={`upd-mine-status ${tone}`}>{status}</span>}</p>
-      {soon ? <p className="upd-mine-hint">{soon}</p> : null}
-      <p className="upd-mine-hint">{nodeCount} 个可用节点</p>
+      <p className={`upd-mine-date ${tone}`}>
+        <span className="upd-mine-caption">{heading}</span>
+        <strong>{bigValue}</strong>
+        {plans.total > 0 && <span className={`upd-mine-status ${tone}`}>{status}</span>}
+      </p>
+      <p className="upd-mine-hint">{meta}</p>
       {plans.total === 0 && showRedeem && <Link to="/subscriptions">去兑换套餐</Link>}
     </div>
     <MyPlansRow plans={plans} />
@@ -200,11 +197,11 @@ function MyPlansRow({ plans }: { plans?: PlanSummary }) {
         plans.pending ? `${plans.pending} 个待生效` : '', plans.disabled ? `${plans.disabled} 个已停用` : '']
         .filter(Boolean).join(' · ')
   return <Link className="upd-mine-overview-link" to="/me/plans">
-    <div>
-      <p className="upd-mine-caption">我的套餐</p>
-      <p className="upd-mine-count"><strong>{plans?.total ?? '—'}</strong> 个套餐</p>
-      {countLine && <p className="upd-mine-subcount">{countLine}</p>}
-    </div>
+    <p className="upd-mine-count">
+      <span className="upd-mine-caption">我的套餐</span>
+      <strong>{plans?.total ?? '—'} 个</strong>
+      {countLine && <span className="upd-mine-subcount">{countLine}</span>}
+    </p>
     <ChevronRight size={18} aria-hidden="true" />
   </Link>
 }
@@ -221,11 +218,7 @@ function OverviewSkeleton() {
         <div className="upd-mine-date"><Skeleton /><Skeleton /></div>
       </div>
       <Link className="upd-mine-overview-link" to="/me/plans">
-        <div>
-          <p className="upd-mine-caption">我的套餐</p>
-          <Skeleton />
-          <Skeleton />
-        </div>
+        <p className="upd-mine-count"><span className="upd-mine-caption">我的套餐</span><Skeleton /></p>
         <ChevronRight size={18} aria-hidden="true" />
       </Link>
     </section>

@@ -281,10 +281,7 @@
   .user-center nav,
   .admin-account nav,
   .usr-menu-panel,
-  .sp-anchored-menu,
-  .dock,
-  .admin-mobile-dock,
-  .user-navigation-preview
+  .sp-anchored-menu
 ) {
   box-shadow: var(--shadow-float);
 }
@@ -338,7 +335,14 @@
 }
 
 /* Inset shell panels (sidebar, workspace, topbar-layout header) float on
-   the shell canvas with one soft shadow, Edge-style. */
+   the shell canvas with one soft shadow, Edge-style. Mobile is
+   full-bleed: the workspace carries no shadow there. */
 :is(.sidebar, .workspace, .admin-desktop-topbar) {
   box-shadow: var(--shadow-shell);
+}
+
+@media (width < 768px) {
+  :is(.sidebar, .workspace, .admin-desktop-topbar) {
+    box-shadow: none;
+  }
 }

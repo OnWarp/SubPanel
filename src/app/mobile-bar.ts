@@ -1,9 +1,11 @@
-import { createContext, useState } from 'react'
+import { useState } from 'react'
 
 export const mobileBarKey = 'subpanel:mobile-bar'
 export type MobileBarStyle = 'floating' | 'inset'
 
-export const MobileBarContext = createContext<ReturnType<typeof useMobileBarPreference> | null>(null)
+// The stored floating/inset value is retained for compatibility; the
+// mobile shell is full-bleed with a flush bottom bar either way, so the
+// preference no longer changes mobile geometry and has no settings UI.
 
 function readStyle(key: string): MobileBarStyle {
   try {

@@ -68,7 +68,7 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 /* Menus */
 .theme-control { position: relative; }
 .menu { width: 180px; margin: 7px 0 0; padding: 6px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-menu); background: var(--color-surface-raised); color: var(--color-text); }
-.menu:popover-open { inset: calc(var(--space-shell) + var(--size-topbar)) 16px auto auto; }
+.menu:popover-open { inset: calc(var(--space-shell) + 60px) 16px auto auto; }
 .menu button { display: grid; grid-template-columns: 20px 1fr 18px; width: 100%; min-height: var(--size-menu-item); padding: 7px 9px; align-items: center; gap: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; }
 @media (hover: hover) {
   .menu button:hover { background: var(--color-surface-subtle); }
@@ -95,12 +95,12 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 .phase-header { display: flex; align-items: center; gap: 14px; }
 .phase-header h1 { line-height: var(--leading-tight); margin: 0; font-size: var(--font-title); }
 
-/* Application shell, Edge-style inset layout.
-   The sidebar and the workspace are both rounded panels floating on the
-   deeper shell canvas, inset on every side with a gap between them;
-   neither touches the window edge. The same inset shape applies on
-   mobile (workspace panel over the shell canvas, dock floating above).
-   Scrolling stays inside the panels; the sidebar nav scrolls on its own. */
+/* Application shell. Desktop keeps the Edge-style inset layout: the
+   sidebar and the workspace are rounded panels floating on the deeper
+   shell canvas. Mobile is full-bleed instead: the workspace fills the
+   viewport edge to edge with no margin, border, radius or shadow, and
+   the bottom bar sits flush against the bottom edge. Scrolling stays
+   inside the workspace; the sidebar nav scrolls on its own. */
 body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); row-gap: var(--space-shell); background: var(--color-shell-canvas); }
 .sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-shell-sidebar); background-image: none; color: var(--color-text); }
@@ -128,13 +128,14 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 }
 .workspace { display: grid; min-width: 0; min-height: 0; height: calc(100svh - 2 * var(--space-shell)); margin: var(--space-shell) var(--space-shell) var(--space-shell) 0; align-self: start; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-surface); background-image: none; }
 .workspace-topbar { display: flex; height: var(--size-topbar); padding: 0 clamp(24px,4vw,64px); position: relative; z-index: var(--z-topbar); align-items: center; gap: 8px; border-bottom: 1px solid var(--color-border); background: transparent; }
+.workspace-topbar > .theme-control { flex: none; margin-left: auto; order: 2; }
+.workspace-topbar > .theme-control .icon-button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 .admin-layout .workspace-topbar { padding-inline: var(--space-page-inline); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .page-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.topbar-context { min-width: 0; margin-right: auto; }
 .topbar-page-title { display: flex; min-width: 0; align-items: baseline; gap: 10px; }
-.topbar-page-title h1 { min-width: 0; margin: 0; overflow: hidden; font-size: var(--font-lg); font-weight: var(--weight-heading); letter-spacing: var(--tracking-title); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.page-header h1 { line-height: var(--leading-tight); font-size: var(--font-page-title); font-weight: var(--weight-heading); }
+.topbar-page-title h1 { min-width: 0; margin: 0; overflow: hidden; font-size: 26px; font-weight: var(--weight-display); letter-spacing: var(--tracking-title); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.page-header h1 { line-height: 1.2; font-size: 26px; font-weight: var(--weight-display); }
 .page-header h1 { white-space: normal; overflow-wrap: anywhere; }
 .topbar-page-title p { min-width: 0; margin: 0; overflow: hidden; color: var(--color-text-muted); font-size: var(--font-sm); text-overflow: ellipsis; white-space: nowrap; }
 .topbar-page-actions { display: flex; min-width: 0; margin-left: 8px; align-items: center; gap: 7px; }
@@ -148,7 +149,7 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
   .workspace { height: auto; margin: 0; align-self: stretch; }
   .workspace-topbar { gap: 12px; background: color-mix(in srgb, var(--color-surface) 85%, transparent); backdrop-filter: blur(10px); }
   .topbar-page-title { gap: 12px; }
-  .topbar-page-title h1 { font-size: 17px; }
+  .topbar-page-title h1 { font-size: 26px; }
   .topbar-page-actions { margin-left: 12px; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -156,7 +157,7 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
   .dock { backdrop-filter: none; background: var(--color-surface); }
   .sp-dialog::backdrop { backdrop-filter: none; }
 }
-.workspace-content { width: 100%; max-width: none; min-width: 0; min-height: 0; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 24px max(clamp(24px,4vw,64px), calc((100% - var(--size-content-max)) / 2)) 48px; }
+.workspace-content { width: 100%; max-width: none; min-width: 0; min-height: 0; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 16px max(clamp(24px,4vw,64px), calc((100% - var(--size-content-max)) / 2)) 48px; }
 
 /* User mobile dock. */
 .dock { display: none; }
@@ -378,71 +379,75 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Keep the 768px breakpoint in sync with MOBILE_MEDIA_QUERY in src/app/layout.ts */
 @media (width < 768px) {
-  .app-layout { display: block; }
+  /* Full-bleed mobile shell: no inset panel, no margin, border, radius
+     or shadow on any side, whichever layout preference is stored. The
+     stored floating/inset value is kept for compatibility but no longer
+     changes the mobile geometry. */
+  .app-layout { display: block; height: 100dvh; min-height: 100dvh; }
   .sidebar { display: none; }
-  .workspace { height: calc(100svh - 2 * var(--space-2)); margin: var(--space-2); }
-  .menu:popover-open { inset: calc(var(--space-2) + var(--size-topbar)) 16px auto auto; }
-  .workspace-topbar { padding: 0 12px; }
+  .workspace {
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .menu:popover-open { inset: calc(env(safe-area-inset-top, 0px) + 52px) 16px auto auto; }
+  .workspace-topbar { padding-inline: 12px; gap: 6px; }
   .topbar-page-title { gap: 6px; }
+  .topbar-page-title h1 { font-size: 21px; }
+  .page-header h1 { font-size: 21px; }
   .topbar-page-title p { display: none; }
   .topbar-page-actions { margin-left: 3px; }
-  /* 首页保留品牌，其他页面优先显示标题 */
-  .site-mobile-brand { order: -1; margin-right: auto; }
-  .workspace-topbar:has(.topbar-page-title) .site-mobile-brand { display: none; }
-  .app-layout.mobile-home-topbar .workspace-topbar .site-mobile-brand { display: inline-flex; }
+  /* 品牌与标题同一行：logo + 名称在左，颜色切换固定右上角 */
+  .site-mobile-brand { order: -1; flex: none; min-width: 0; max-width: 40vw; }
+  .site-mobile-brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .app-layout[data-mobile-bar] {
-    --mobile-bar-height: 66px;
+  .app-layout {
+    --mobile-bar-height: 56px;
     --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);
-    --mobile-bar-floating-offset: calc(12px + var(--mobile-bar-safe-bottom));
     --mobile-bar-content-gap: var(--space-4);
     --dialog-bottom-reserve: var(--mobile-bar-height);
   }
-  .app-layout[data-mobile-bar="floating"] {
-    --dialog-bottom-reserve: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--mobile-bar-safe-bottom));
+  .workspace-content {
+    padding: 12px var(--space-4) calc(var(--mobile-bar-height) + var(--mobile-bar-safe-bottom) + var(--mobile-bar-content-gap));
+    scroll-padding-bottom: calc(var(--mobile-bar-height) + var(--mobile-bar-safe-bottom) + var(--mobile-bar-content-gap));
   }
-  .workspace-content { padding: var(--space-4); }
   .admin-layout > .workspace {
-    height: calc(100svh - 2 * var(--space-2));
-    margin: var(--space-2);
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
   .admin-layout .workspace-content {
     padding-inline: var(--space-page-inline);
-    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
-    scroll-padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .app-layout[data-mobile-bar="floating"] .workspace-content {
-    /* Any workspace bottom gap already sits below the scrollport. */
-    --mobile-bar-overlap: calc(var(--mobile-bar-height) + var(--mobile-bar-floating-offset) - var(--workspace-bottom-gap, var(--space-2)));
-    padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
-    scroll-padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
-  }
-  /* Floating capsule bar: full pill, margins on every side, one soft
-     shadow. Width caps by item count so few-item docks stay a compact
-     capsule instead of stretching edge to edge. */
+  /* Flush full-width bottom bar: edge to edge, safe-area padding below,
+     hairline on top only, no floating frame or shadow. The selected
+     item keeps its expanding accent capsule inside the bar. */
   .dock {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
-    height: var(--mobile-bar-height);
-    padding: 6px;
+    height: calc(var(--mobile-bar-height) + var(--mobile-bar-safe-bottom));
+    padding: 6px calc(8px + env(safe-area-inset-right, 0px)) calc(6px + var(--mobile-bar-safe-bottom)) calc(8px + env(safe-area-inset-left, 0px));
     position: fixed;
-    left: calc(16px + env(safe-area-inset-left, 0px));
-    right: calc(16px + env(safe-area-inset-right, 0px));
-    bottom: var(--mobile-bar-floating-offset);
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: var(--z-sidebar);
-    max-width: 440px;
-    margin-inline: auto;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-pill);
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+    box-shadow: none;
     background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
     backdrop-filter: blur(12px);
   }
-  .dock-skeleton > span { flex: 1; height: 52px; border-radius: 999px; background: var(--color-surface-subtle); }
-  .dock:has(> :nth-child(2):last-child) { max-width: 280px; }
-  .dock:has(> :nth-child(3):last-child) { max-width: 340px; }
-  .dock:has(> :nth-child(4):last-child) { max-width: 400px; }
+  .dock-skeleton > span { flex: 1; height: 44px; border-radius: 999px; background: var(--color-surface-subtle); }
   .page-stack { gap: 10px; }
   .split-heading { display: grid; min-height: 0; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: 10px; }
   .split-heading > .button, .split-heading > .invite-form, .split-heading > .compact-field { width: 100%; min-width: 0; }
@@ -473,8 +478,9 @@ tbody tr:last-child td { border-bottom: 0; }
   .link-list > div { grid-template-columns: minmax(0,1fr) auto; }
   .link-list > div > span:first-child { grid-column: 1/-1; }
   .account-content { width: min(100% - 24px,680px); padding: 25px 0; }
-  .auth-topbar, .account-topbar { padding: 0 16px; }
-  .auth-panel { padding: var(--space-5); }
+  .auth-page { min-height: 100dvh; }
+  .auth-topbar, .account-topbar { min-height: calc(52px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 16px 0; }
+  .auth-panel { width: 100%; margin: 0; padding: var(--space-5) var(--space-4); border: 0; border-radius: 0; box-shadow: none; background: transparent; }
   .auth-panel .button, .auth-panel .button.primary { height: auto; min-height: var(--size-touch-target); }
   .page-stack > .form-message.success, .page-stack > .form-message.warning { right: 12px; bottom: 12px; }
 }
@@ -513,54 +519,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .key-value-rows dt { color: var(--color-text-muted); }
 .key-value-rows dd { margin: 0; overflow-wrap: anywhere; }
 .data-section .empty-state { border: 0; background: transparent; }
-
-@media (width < 768px) {
-  .app-layout[data-mobile-bar="inset"] {
-    --mobile-bar-height: 66px;
-    --mobile-bar-safe-top: env(safe-area-inset-top, 0px);
-    --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);
-    display: grid;
-    height: 100dvh;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .app-layout[data-mobile-bar="inset"] .workspace {
-    height: auto;
-    align-self: stretch;
-    margin: 0 0 var(--space-2);
-  }
-  .app-layout[data-mobile-bar="inset"] .workspace-topbar {
-    height: calc(var(--size-topbar) + var(--mobile-bar-safe-top));
-    padding-top: var(--mobile-bar-safe-top);
-  }
-  /* Inset preference keeps the same capsule, seated in the layout row
-     with margins and the safe area below it instead of floating. */
-  .app-layout[data-mobile-bar="inset"] .dock {
-    display: flex;
-    align-items: center;
-    position: static;
-    width: calc(100% - 32px);
-    height: var(--mobile-bar-height);
-    margin-inline: auto;
-    margin-bottom: calc(10px + var(--mobile-bar-safe-bottom));
-    padding: 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
-    backdrop-filter: blur(12px);
-  }
-}
-
-/* Apply the inset shell through 767px while preserving the floating breakpoint. */
-@media (760px < width < 768px) {
-  #root .app-layout[data-mobile-bar="inset"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .app-layout[data-mobile-bar="inset"] :is(.sidebar, .admin-desktop-topbar) { display: none; }
-  .app-layout[data-mobile-bar="inset"] .mobile-bar-settings { display: grid; }
-}
-
 
 .auth-page:has(.site-auth-footer) {
   grid-template-rows: var(--size-topbar) minmax(auto, 1fr) auto;

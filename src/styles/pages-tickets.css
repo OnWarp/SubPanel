@@ -319,8 +319,8 @@
     max-width: 100%;
   }
 
-  [data-mobile-bar="floating"] .tk-composer {
-    bottom: calc(var(--mobile-bar-overlap) + var(--space-1));
+  .tk-composer {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
   .tk-cell-time {

@@ -579,7 +579,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     transform: translateX(-50%);
   }
   html:has(.app-layout) .sp-toast-stack {
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
   dialog .sp-toast-stack {
     bottom: auto;
@@ -771,8 +771,8 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   align-items: center;
   justify-content: center;
   min-width: 44px;
-  height: 52px;
-  min-height: 52px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-pill);

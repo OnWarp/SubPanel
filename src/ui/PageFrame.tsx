@@ -21,13 +21,11 @@ export function PageFrame({ path, leadingTools, titleSearch, tools, account, mai
       <div className="workspace">
         <header className="workspace-topbar">
           {leadingTools}
-          <div className="topbar-context">
-            <div ref={setTitle} id="page-title-slot" className="topbar-title-slot" />
-            {titleSearch}
-            <div ref={setNavigation} id="page-navigation-slot" className="topbar-navigation-slot" />
-          </div>
-          {tools}
+          <div ref={setTitle} id="page-title-slot" className="topbar-title-slot" />
+          {titleSearch}
+          <div ref={setNavigation} id="page-navigation-slot" className="topbar-navigation-slot" />
           <div ref={setActions} id="page-actions-slot" className="topbar-page-actions" />
+          {tools}
           {account}
         </header>
         <main key={path} ref={mainRef} tabIndex={mainRef ? -1 : undefined} className="workspace-content content-scope">

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 页面标题在内容区内联渲染。移动端顶栏保留品牌，桌面端品牌在侧边栏。
+// 移动端顶栏一行：品牌在左、标题随后、颜色切换固定右上角；桌面端品牌在侧边栏。
 
 const user = { id: 'topbar-user', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
 
@@ -24,7 +24,7 @@ async function mockUserApis(page: Page) {
 
 test.use({ reducedMotion: 'reduce' })
 
-test('shows the mobile home topbar brand on the left and keeps the title inline without a subscription CTA', async ({ page }, testInfo) => {
+test('shows the mobile home topbar brand and title on one row without a subscription CTA', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockUserApis(page)
   await page.goto('/home')
@@ -35,8 +35,7 @@ test('shows the mobile home topbar brand on the left and keeps the title inline 
   await expect(brand.locator('img.brand-mark')).toBeVisible()
   await expect(brand).toContainText('SubPanel')
   await expect(page.getByRole('link', { name: '打开订阅' })).toHaveCount(0)
-  await expect(topbar.getByRole('heading', { name: '首页', exact: true })).toBeHidden()
-  await expect(page.getByRole('main').getByRole('heading', { name: '首页', exact: true })).toBeVisible()
+  await expect(topbar.getByRole('heading', { name: '首页', exact: true })).toBeVisible()
 
   const brandBox = await brand.boundingBox()
   const topbarBox = await topbar.boundingBox()
@@ -50,14 +49,13 @@ test('shows the mobile home topbar brand on the left and keeps the title inline 
   await page.screenshot({ path: testInfo.outputPath('mobile-home-390.png'), fullPage: false, animations: 'disabled' })
 })
 
-test('shows the notice title inline and keeps the brand in the mobile topbar', async ({ page }, testInfo) => {
+test('shows the notice title and brand in the mobile topbar', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockUserApis(page)
   await page.goto('/notices')
 
   const topbar = page.locator('.workspace-topbar')
-  await expect(page.getByRole('main').getByRole('heading', { name: '公告', exact: true })).toBeVisible()
-  await expect(topbar.getByRole('heading', { name: '公告', exact: true })).toBeHidden()
+  await expect(topbar.getByRole('heading', { name: '公告', exact: true })).toBeVisible()
   await expect(topbar.locator('.site-mobile-brand')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('mobile-titled-390.png'), fullPage: false, animations: 'disabled' })
 })
