@@ -1,4 +1,3 @@
-import { putShowAppDownloads } from '../../../worker/db/settings-repository'
 import { createFixtureAccount, readFixturePermissionDenials, setFixtureFeaturePermission } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -323,6 +322,8 @@ it('enforces app.download with a closed list response and keeps admin and global
   await setFixtureFeaturePermission(readerId, 'app.download', 'allow')
   expect(await (await authed(reader, 'GET', '/api/apps')).json()).toMatchObject({ downloadsEnabled: true, apps: [{ id: app.id }] })
   expect((await authed(reader, 'GET', path)).status).toBe(200)
-  await putShowAppDownloads(env.DB, false)
-  await expectError(await authed(reader, 'GET', path), 404, 'APP_NOT_FOUND')
+  // No global downloads switch any more: a legacy stored closure is ignored.
+  await env.DB.prepare(`INSERT INTO system_settings (key, value, updated_at) VALUES ('show_app_downloads', 'false', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(new Date().toISOString()).run()
+  expect((await authed(reader, 'GET', path)).status).toBe(200)
 })
