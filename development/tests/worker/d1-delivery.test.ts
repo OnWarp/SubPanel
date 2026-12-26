@@ -128,11 +128,11 @@ beforeEach(async () => {
   await clearDeliveryStorage(env.DB)
   await clearCatalogStorage(env.DB)
   await clearAppsStorage(env.DB)
-  await env.DB.prepare('DELETE FROM system_settings WHERE key IN (?, ?, ?, ?)').bind(
+  await env.DB.prepare('DELETE FROM system_settings WHERE key IN (?, ?, ?)').bind(
     CATALOG_D1_READY_KEY,
     APPS_D1_READY_KEY,
     DELIVERY_D1_READY_KEY,
-    ).run()
+  ).run()
 })
 
 it('preserves subscription and node order through a D1 snapshot update', async () => {

@@ -67,7 +67,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | `/tickets`、`/tickets/:id` | `tickets/TicketsPage`、`TicketDetailPage` | 角色 user | `/api/tickets*` | `tickets`、`ticket_replies` |
 | `/apps` | `apps/AppsPage` | `app.download` 能力 + `show_app_downloads` | `/api/apps`、`/api/apps/:id` | `apps`、`app_platforms` |
 | `/account` | `accounts/AccountPage` | 角色 admin | `/api/account*` | `users` |
-| `/s/:token`、`/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/invites/:token`、`/api/setup|login|register*` | `shares`、`invite_codes`、`users` |
+| `/s/:token`、`/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/invites/:token`、`/api/setup|login|register*` | `invite_codes`、`users` |
 
 移动端底栏（`user-destinations.ts`）与「我的」目录共用 `resolveUserNavigation`。移动端目录会略过底栏已显示的项。管理员在 `/system/user-settings#user-settings-navigation` 配置的项目经 `GET /api/user/navigation` 下发，60 秒刷新一次。
 
