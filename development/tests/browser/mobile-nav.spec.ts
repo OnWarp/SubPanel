@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import { seedRegisterVerification } from './verification-fixture'
 
 test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' })
 
@@ -18,7 +19,7 @@ const adminEntries = [
 
 const linkByName = (nav: Locator, name: string) => nav.getByRole('link', { name, exact: true })
 const trigger = (page: Page) => page.getByRole('button', { name: '打开管理菜单' })
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'SubPanel' })
+const drawer = (page: Page) => page.getByRole('dialog', { name: '管理菜单', exact: true })
 
 async function login(page: Page, username: string, password: string) {
   await page.goto('/login')
@@ -67,9 +68,14 @@ test.describe('Administrator mobile navigation', () => {
     await expect(drawer(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
     await expect(drawer(page)).toHaveAttribute('aria-modal', 'true')
     const close = drawer(page).getByRole('button', { name: '关闭' })
+    const account = drawer(page).getByLabel('admin，管理员账号菜单', { exact: true })
     await expect(close).toBeFocused()
     await page.keyboard.press('Shift+Tab')
+    await expect(account).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
     await expect(linkByName(drawer(page), '系统设置')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(account).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(close).toBeFocused()
 
@@ -209,9 +215,9 @@ test.describe('Administrator mobile navigation', () => {
       const main = page.locator('main.workspace-content')
       await expect(page.locator('.nav-dock')).toHaveCount(0)
       await expect(page.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
-      await expect(main).toHaveCSS('padding-bottom', '16px')
+      await expect(main).toHaveCSS('padding-bottom', '88px')
       await expect.poll(() => main.evaluate(element => innerHeight - element.getBoundingClientRect().bottom))
-        .toBeLessThanOrEqual(8)
+        .toBe(9)
       await expect(trigger(page)).toHaveCSS('height', '52px')
       expect((await trigger(page).boundingBox())!.width).toBeGreaterThanOrEqual(44)
 
@@ -296,11 +302,7 @@ async function expectActiveItem(dock: Locator, label: string) {
 test('ordinary user has four floating links and a subtle selected item', async ({ page, browser, baseURL }) => {
   await loginAdmin(page)
   const headers = { Origin: new URL(baseURL!).origin }
-  // Current registration flow: an invite code is only a qualification.
-  // The administrator enables invite registration and issues a code, then
-  // the user registers through /api/register with their own username,
-  // password and email. The legacy redemption endpoint
-  // (POST /api/invites/:token) no longer creates accounts and returns 410.
+  // Invite registration still requires an email verification code.
   const mode = await page.request.put('/api/admin/system/registration', {
     headers, data: { mode: 'invite' },
   })
@@ -313,6 +315,8 @@ test('ordinary user has four floating links and a subtle selected item', async (
   expect(inviteCode).toBeTruthy()
 
   const username = `mobile-nav-${randomUUID().slice(0, 8)}`
+  const email = `${username}@example.com`
+  const code = await seedRegisterVerification(email)
   const userPage = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' })
   try {
     const registered = await userPage.request.post('/api/register', {
@@ -320,8 +324,9 @@ test('ordinary user has four floating links and a subtle selected item', async (
       data: {
         username,
         password: userPassword,
-        email: `${username}@example.com`,
+        email,
         inviteCode,
+        code,
       },
     })
     expect(registered.status()).toBe(201)
