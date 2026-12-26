@@ -44,7 +44,7 @@ export const userSettingsSections = [
 ] as const
 
 export type UserSettingsSectionId = (typeof userSettingsSections)[number]['id']
-export type UserSettingVerb = 'show_entry' | 'enable_page' | 'allow_action'
+export type UserSettingVerb = 'show_entry' | 'allow_action'
 export type UserSettingGroup = 'primary' | 'shared' | 'related'
 export type UserSettingStorage =
   | 'system_settings'
@@ -93,7 +93,6 @@ export type UserSettingDefinition = {
 }
 
 const showEntry = 'show_entry' as const
-const enablePage = 'enable_page' as const
 const allowAction = 'allow_action' as const
 
 export const userSettingDefinitions: readonly UserSettingDefinition[] = [

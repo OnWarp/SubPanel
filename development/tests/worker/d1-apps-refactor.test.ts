@@ -3,7 +3,6 @@ import { env, exports } from 'cloudflare:workers'
 import { applyD1Migrations } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { readAppsFromD1 } from '../../../worker/apps/d1-repository'
-import { getShowAppDownloads, putShowAppDownloads } from '../../../worker/db/settings-repository'
 import { appRefactorMigration, emptyDatabase, initMigration } from './d1'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -223,8 +222,8 @@ describe('admin apps API', () => {
   })
 })
 
-describe('user apps API and the downloads switch', () => {
-  it('defaults the switch on and only exposes enabled apps with valid platforms', async () => {
+describe('user apps API (downloads are a default feature, no switch)', () => {
+  it('only exposes enabled apps with valid platforms', async () => {
     await createAppOne()
     const second = await fetchApi('/api/admin/apps', jsonRequest({
       name: '停用应用',
@@ -234,11 +233,6 @@ describe('user apps API and the downloads switch', () => {
       platforms: [{ platform: 'windows', downloadUrl: 'https://cdn.example.com/b.exe' }],
     }, withCookie(adminCookie, { method: 'POST' })))
     expect(second.status).toBe(201)
-
-    const setting = await fetchApi('/api/admin/system/app-downloads', withCookie(adminCookie))
-    expect(setting.status).toBe(200)
-    expect(await setting.json()).toEqual({ enabled: true })
-    expect(await getShowAppDownloads(env.DB)).toBe(true)
 
     userCookie = await createUser()
     const list = await fetchApi('/api/apps', withCookie(userCookie))
@@ -260,42 +254,17 @@ describe('user apps API and the downloads switch', () => {
     expect(anonymous.status).toBe(401)
   })
 
-  it('leaks nothing when the switch is off and restores visibility when back on', async () => {
+  it('stays visible despite a legacy stored downloads closure', async () => {
     const app = await createAppOne()
     userCookie = await createUser()
-
-    const off = await fetchApi('/api/admin/system/app-downloads', jsonRequest({ enabled: false }, withCookie(adminCookie, { method: 'PUT' })))
-    expect(off.status).toBe(200)
-    expect(await getShowAppDownloads(env.DB)).toBe(false)
-
+    await env.DB.prepare(`INSERT INTO system_settings (key, value, updated_at) VALUES ('show_app_downloads', 'false', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(new Date().toISOString()).run()
     const list = await fetchApi('/api/apps', withCookie(userCookie))
     expect(list.status).toBe(200)
-    const text = await list.text()
-    expect(JSON.parse(text)).toEqual({ downloadsEnabled: false, apps: [] })
-    expect(text).not.toContain('客户端')
-    expect(text).not.toContain('cdn.example.com')
-
+    const body = await list.json() as { downloadsEnabled: boolean, apps: unknown[] }
+    expect(body.downloadsEnabled).toBe(true)
+    expect(body.apps).toHaveLength(1)
     const detail = await fetchApi(`/api/apps/${app.id}`, withCookie(userCookie))
-    expect(detail.status).toBe(404)
-
-    const adminList = await fetchApi('/api/admin/apps', withCookie(adminCookie))
-    expect(adminList.status).toBe(200)
-    expect(((await adminList.json()) as { apps: unknown[] }).apps).toHaveLength(1)
-
-    const on = await fetchApi('/api/admin/system/app-downloads', jsonRequest({ enabled: true }, withCookie(adminCookie, { method: 'PUT' })))
-    expect(on.status).toBe(200)
-    const restored = await fetchApi('/api/apps', withCookie(userCookie))
-    const restoredBody = await restored.json() as { downloadsEnabled: boolean, apps: unknown[] }
-    expect(restoredBody.downloadsEnabled).toBe(true)
-    expect(restoredBody.apps).toHaveLength(1)
-  })
-
-  it('rejects an invalid switch payload and round-trips the repository helpers', async () => {
-    const invalid = await fetchApi('/api/admin/system/app-downloads', jsonRequest({ enabled: 'yes' }, withCookie(adminCookie, { method: 'PUT' })))
-    expect(invalid.status).toBe(422)
-    await putShowAppDownloads(env.DB, false)
-    expect(await getShowAppDownloads(env.DB)).toBe(false)
-    await putShowAppDownloads(env.DB, true)
-    expect(await getShowAppDownloads(env.DB)).toBe(true)
+    expect(detail.status).toBe(200)
   })
 })

@@ -5,17 +5,7 @@ import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TE
 
 const adminPath = '/api/admin/system/user-settings'
 const settingsPath = '/api/user/settings'
-const nodesPage = 'user_settings.nodes.page_enabled'
 const nodesView = 'user_settings.nodes.default_view'
-const nodesSwitch = 'user_settings.nodes.allow_view_switch'
-const subsPage = 'user_settings.subscriptions.page_enabled'
-const subsPerPlan = 'user_settings.subscriptions.show_per_plan'
-const mineSummary = 'user_settings.mine.show_subscription_summary'
-const mineRedeemEntry = 'user_settings.mine.show_redeem_entry'
-const mineDownloadEntry = 'user_settings.mine.show_app_download_entry'
-const mineNotifyEntry = 'user_settings.mine.show_notification_prefs_entry'
-const redeemAllowed = 'user_settings.redeem_allowed'
-const showDownloads = 'show_app_downloads'
 const mailEnabled = 'user_settings.user_mail_enabled'
 const mailItems = 'user_settings.user_mail_items'
 
@@ -23,7 +13,6 @@ const call = (path: string, cookie = '', init?: RequestInit) =>
   exports.default.fetch(TEST_ORIGIN + path, withCookie(cookie, init))
 const put = (cookie: string, expectedRevision: number, changes: Record<string, unknown>) =>
   call(adminPath, cookie, jsonRequest({ expectedRevision, changes }, { method: 'PUT' }))
-const errorCode = async (response: Response) => (await response.json() as { error: { code: string } }).error.code
 
 let admin: string
 let user: string
@@ -46,89 +35,63 @@ describe('GET /api/user/settings', () => {
     const body = await response.json()
     expect(body).toEqual({
       revision: 0,
-      subscriptions: { pageEnabled: true, showAggregate: true, showPerPlan: true },
-      nodes: { pageEnabled: true, defaultView: 'all', allowViewSwitch: true },
-      mine: {
-        showSubscriptionSummary: true,
-        showRedeemEntry: true,
-        showAppDownloadEntry: true,
-        showNotificationPrefsEntry: true,
-        redeemAllowed: true,
-        appDownloadsEnabled: true,
-        userMailEnabled: false,
-        userMailItems: [],
-      },
+      nodes: { defaultView: 'all' },
+      mine: { userMailEnabled: false, userMailItems: [] },
     })
   })
 
-  it('reflects the mine section switches and the shared public policies', async () => {
+  it('reflects the optional mail policy and rejects default-feature switches', async () => {
     expect((await put(admin, 0, {
-      [mineSummary]: false, [mineRedeemEntry]: true, [mineDownloadEntry]: false,
-      [mineNotifyEntry]: false, [redeemAllowed]: false, [showDownloads]: false,
       [mailEnabled]: true, [mailItems]: ['user_plan.redeemed', 'user_plan.expiring'],
     })).status).toBe(200)
     const body = await (await call(settingsPath, user)).json() as {
-      mine: {
-        showSubscriptionSummary: boolean
-        showRedeemEntry: boolean
-        showAppDownloadEntry: boolean
-        showNotificationPrefsEntry: boolean
-        redeemAllowed: boolean
-        appDownloadsEnabled: boolean
-        userMailEnabled: boolean
-        userMailItems: string[]
-      }
+      mine: { userMailEnabled: boolean; userMailItems: string[] }
     }
     expect(body.mine).toEqual({
-      showSubscriptionSummary: false,
-      // The site-wide redeem closure hides the entry even with the mine switch on.
-      showRedeemEntry: false,
-      showAppDownloadEntry: false,
-      showNotificationPrefsEntry: false,
-      redeemAllowed: false,
-      appDownloadsEnabled: false,
       userMailEnabled: true,
       userMailItems: ['user_plan.expiring', 'user_plan.redeemed'],
     })
+    // Default features have no switch: the old keys are unknown settings.
+    for (const key of [
+      'user_settings.subscriptions.page_enabled',
+      'user_settings.mine.show_subscription_summary',
+      'user_settings.mine.show_redeem_entry',
+      'user_settings.redeem_allowed',
+      'show_app_downloads',
+    ]) {
+      expect((await put(admin, 1, { [key]: false })).status).toBe(400)
+    }
   })
 
   it('reflects saved values and the document revision', async () => {
-    expect((await put(admin, 0, {
-      [nodesView]: 'subscriptions', [nodesSwitch]: false, [subsPerPlan]: false,
-    })).status).toBe(200)
+    expect((await put(admin, 0, { [nodesView]: 'subscriptions' })).status).toBe(200)
     const body = await (await call(settingsPath, user)).json() as {
       revision: number
-      subscriptions: { showPerPlan: boolean }
-      nodes: { defaultView: string; allowViewSwitch: boolean }
+      nodes: { defaultView: string }
     }
     expect(body.revision).toBe(1)
-    expect(body.subscriptions.showPerPlan).toBe(false)
-    expect(body.nodes).toEqual({ pageEnabled: true, defaultView: 'subscriptions', allowViewSwitch: false })
+    expect(body.nodes).toEqual({ defaultView: 'subscriptions' })
   })
 })
 
-describe('nodes page interception (§6)', () => {
-  it('refuses the user node APIs but keeps subscription reads and stored sub-config', async () => {
-    expect((await put(admin, 0, { [nodesPage]: false })).status).toBe(200)
-
-    for (const path of ['/api/user/nodes', '/api/user/nodes?page=1', '/api/user/subscription/node-browser', '/api/user/subscription/nodes']) {
-      const response = await call(path, user)
-      expect(response.status).toBe(403)
-      expect(await errorCode(response)).toBe('USER_PAGE_DISABLED')
+describe('default pages are always on', () => {
+  it('keeps node and subscription APIs available despite legacy stored closures', async () => {
+    for (const key of ['user_settings.nodes.page_enabled', 'user_settings.subscriptions.page_enabled']) {
+      await env.DB.prepare(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, 'false', ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+        .bind(key, new Date().toISOString()).run()
     }
-    // The subscription page is independent of the nodes page.
+    expect((await call('/api/user/nodes', user)).status).toBe(200)
     expect((await call('/api/user/subscription', user)).status).toBe(200)
-    // Effective settings report the closure; stored dock config keeps the entry.
-    const settings = await (await call(settingsPath, user)).json() as { nodes: { pageEnabled: boolean } }
-    expect(settings.nodes.pageEnabled).toBe(false)
+    expect((await call('/api/user/subscription/presentation', user)).status).not.toBe(403)
     const navigation = await (await call('/api/user/navigation', user)).json() as { items: string[] }
     expect(navigation.items).toContain('nodes')
-    // Home shortcuts drop the entry whose page is closed.
     const shortcuts = await (await call('/api/me/home-shortcuts', user)).json() as { items: Array<{ target: string }> }
-    expect(shortcuts.items.some(item => item.target === 'nodes')).toBe(false)
+    expect(shortcuts.items.some(item => item.target === 'nodes')).toBe(true)
+    expect(shortcuts.items.some(item => item.target === 'subscriptions')).toBe(true)
   })
 
-  it('keeps the subscription client link working while the nodes page is closed', async () => {
+  it('keeps the subscription client link working', async () => {
     const plan = await call('/api/admin/plan-definitions', admin,
       jsonRequest({ name: 'Stage3 plan', durationSeconds: 3600 }))
     expect(plan.status).toBe(201)
@@ -137,30 +100,7 @@ describe('nodes page interception (§6)', () => {
       jsonRequest({ planId, durationMode: 'inherit' }))
     expect(assigned.status).toBe(201)
     const { token } = await assigned.json<{ token: string }>()
-
-    expect((await put(admin, 0, { [nodesPage]: false })).status).toBe(200)
     expect((await call(`/s/${token}/clash`)).status).toBe(200)
-    // ...and also while the subscriptions page is closed: the link is not the page.
-    expect((await put(admin, 1, { [subsPage]: false })).status).toBe(200)
-    expect((await call(`/s/${token}/clash`)).status).toBe(200)
-  })
-})
-
-describe('subscriptions page interception', () => {
-  it('refuses the subscription page reads while node reads stay available', async () => {
-    expect((await put(admin, 0, { [subsPage]: false })).status).toBe(200)
-    for (const path of ['/api/user/subscription', '/api/user/subscription/presentation']) {
-      const response = await call(path, user)
-      expect(response.status).toBe(403)
-      expect(await errorCode(response)).toBe('USER_PAGE_DISABLED')
-    }
-    // Node APIs are gated only by the nodes switch, not by the subscriptions switch.
-    const nodeBrowser = await call('/api/user/subscription/node-browser', user)
-    expect(nodeBrowser.status).not.toBe(403)
-    if (nodeBrowser.status >= 400) expect(await errorCode(nodeBrowser)).not.toBe('USER_PAGE_DISABLED')
-    expect((await call('/api/user/nodes', user)).status).toBe(200)
-    const shortcuts = await (await call('/api/me/home-shortcuts', user)).json() as { items: Array<{ target: string }> }
-    expect(shortcuts.items.some(item => item.target === 'subscriptions')).toBe(false)
   })
 })
 
@@ -207,9 +147,10 @@ describe('user mail preferences (stage4)', () => {
   })
 })
 
-describe('reset-token page interception (stage3 patch)', () => {
+describe('reset-token', () => {
   const resetToken = () => call('/api/user/subscription/reset-token', user, jsonRequest({}))
-  const assignPlan = async () => {
+
+  it('keeps reset-token working (default feature, no page switch)', async () => {
     const plan = await call('/api/admin/plan-definitions', admin,
       jsonRequest({ name: 'Reset-token plan', durationSeconds: 3600 }))
     expect(plan.status).toBe(201)
@@ -217,25 +158,6 @@ describe('reset-token page interception (stage3 patch)', () => {
     const assigned = await call(`/api/admin/users/${userId}/plans`, admin,
       jsonRequest({ planId, durationMode: 'inherit' }))
     expect(assigned.status).toBe(201)
-  }
-
-  it('refuses reset-token with 403 USER_PAGE_DISABLED while the subscriptions page is closed', async () => {
-    expect((await put(admin, 0, { [subsPage]: false })).status).toBe(200)
-    const response = await resetToken()
-    expect(response.status).toBe(403)
-    expect(await errorCode(response)).toBe('USER_PAGE_DISABLED')
-  })
-
-  it('keeps reset-token working while the subscriptions page is open', async () => {
-    await assignPlan()
-    const response = await resetToken()
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true })
-  })
-
-  it('is not gated by the nodes page', async () => {
-    await assignPlan()
-    expect((await put(admin, 0, { [nodesPage]: false })).status).toBe(200)
     const response = await resetToken()
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ok: true })

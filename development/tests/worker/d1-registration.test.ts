@@ -756,12 +756,6 @@ it('issues invitations through both entries with one audit and one-time panel de
   }
 
 
-  await compare('/system/app-downloads', 'PUT', 'system_app_downloads_update',
-    { enabled: false }, { enabled: false }, { enabled: false })
-  const downloadsAudit = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
-    FROM audit_logs WHERE action='put.system.app-downloads' ORDER BY source`).all()
-  expect(downloadsAudit.results).toEqual([{ source: 'mcp' }, { source: 'web' }])
-
   for (const [path, tool, items] of [
     ['/system/user-navigation', 'system_user_navigation_update', ['home', 'me']],
     ['/system/home-shortcuts', 'system_home_shortcuts_update', []],
@@ -788,7 +782,6 @@ it('issues invitations through both entries with one audit and one-time panel de
     ['/system/domains', 'system_domains_list', {}],
     ['/system/domains?purpose=panel', 'system_domains_list', { purpose: 'panel' }],
     ['/site/settings', 'site_settings_list', {}],
-    ['/system/app-downloads', 'system_app_downloads_list', {}],
     ['/system/home-shortcuts', 'system_home_shortcuts_list', {}],
     ['/system/user-navigation', 'system_user_navigation_list', {}],
     ['/system/subscription-platforms', 'system_subscription_platforms_list', {}],
