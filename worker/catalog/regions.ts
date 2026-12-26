@@ -1,7 +1,7 @@
 export const catalogRegions = ['jp', 'sg', 'us', 'tw', 'hk', 'eu', 'apac', 'other'] as const
 export type CatalogRegion = typeof catalogRegions[number]
 
-const informationName = /官网|官方网站|官方地址|剩余流量|已用流量|流量剩余|流量重置|流量查询|更新提醒|公告|通知|提示|周期|(?:流量|套餐|到期|订阅|有效期|余额|重置)[\s:：|｜]|套餐信息|到期时间|有效期限|更新订阅|订阅到期|\b(?:official site|remaining traffic|traffic left|traffic reset|subscription expir\w*|expires?|expiration|traffic|website|bandwidth|renewal)\b/iu
+const informationName = /官网|官方网站|官方地址|剩余流量|已用流量|流量剩余|流量重置|流量查询|更新提醒|公告|通知|提示|周期|(?:流量|套餐|到期|订阅|有效期|余额|重置)[\s:：|｜]|套餐信息|到期时间|有效期限|更新订阅|订阅到期|\b(?:official site|remaining traffic|traffic left|traffic reset|subscription expir\w*|expires?|expiration|traffic|website|bandwidth|renewal|announcement|reminder|support|telegram|quota)\b/iu
 
 const regions: [CatalogRegion, RegExp][] = [
   ['jp', /🇯🇵|日本|东京|東京|大阪|名古屋|札幌|福冈|福岡|\b(?:JP|JPN|Japan|Tokyo|Osaka|Nagoya|Sapporo|Fukuoka)\b/iu],
@@ -15,7 +15,7 @@ const regions: [CatalogRegion, RegExp][] = [
 
 export function isInformationName(name: string): boolean {
   const text = name.normalize('NFKC').replaceAll('_', ' ').trim()
-  return informationName.test(text) || /^(?:官网|流量|到期|套餐|订阅|有效期|余额|重置)$/u.test(text)
+  return /https?:\/\//iu.test(text) || informationName.test(text) || /^(?:官网|流量|到期|套餐|订阅|有效期|余额|重置)$/u.test(text)
 }
 
 export function classifyCatalogName(name: string): CatalogRegion | undefined {

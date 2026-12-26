@@ -4,6 +4,7 @@ import { parse as parseYaml } from 'yaml'
 import {
   applyRenameRule, defaultInboundFilter, isFilteredNodeName, partitionFilteredNodes,
 } from '../../../worker/catalog/node-rules'
+import { isInformationName } from '../../../worker/catalog/regions'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { addPlanMembers, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -59,6 +60,21 @@ describe('node rules (pure)', () => {
     expect(filtered).toHaveLength(1)
   })
 
+  it('recognizes the expanded keywords and information patterns without filtering region and line names', () => {
+    const filter = defaultInboundFilter()
+    for (const keyword of ['提醒', '续费', '充值', '工单', '电报', '微信群', 'QQ群',
+      '使用说明', '注意事项', '请及时', '过期']) {
+      expect(isFilteredNodeName(`服务 | ${keyword}`, filter), keyword).toBe(true)
+    }
+    for (const name of ['资源 | http://example.com', '资源 | HTTPS://example.com',
+      'Announcement', 'Reminder', 'Support', 'Telegram', 'Quota']) {
+      expect(isInformationName(name), name).toBe(true)
+    }
+    for (const name of ['🇭🇰 香港 IEPL 01', 'JP Tokyo Premium', 'SG Supporter 02', 'US QuotaFree 03']) {
+      expect(isFilteredNodeName(name, filter), name).toBe(false)
+    }
+  })
+
   it('applies rename layers: strip prefix, replacements, prefix template', () => {
     const rule = {
       stripPrefix: '[机场] ',
@@ -92,6 +108,24 @@ describe('source inbound pipeline', () => {
     expect(sources[0].lastFilteredCount).toBe(3)
     const labels = Object.fromEntries(nodes.map((node: any) => [node.displayName, node.regionLabel]))
     expect(labels).toEqual({ '日本东京 01': 'jp', '美国洛杉矶 01': 'us' })
+  })
+
+  it('cleans an existing information node when the same content is synced with the default filter', async () => {
+    const real = ss('jp.example.com', '日本东京 01')
+    const informationName = '请及时续费'
+    const content = [real, ss('info.example.com', informationName)].join('\n')
+    const source = await createSource(real)
+    const inboundPath = `/api/admin/catalog/sources/${source.id}/inbound`
+    const sourcePath = `/api/admin/catalog/sources/${source.id}`
+    expect((await admin(inboundPath, { filter: { enabled: false, keywords: [] } }, 'PUT')).status).toBe(200)
+    expect((await admin(sourcePath, { content }, 'PUT')).status).toBe(200)
+    expect((await catalog()).nodes.map((node: any) => node.displayName)).toEqual(['日本东京 01', informationName])
+
+    expect((await admin(inboundPath, { filter: null }, 'PUT')).status).toBe(200)
+    expect((await admin(sourcePath, { content }, 'PUT')).status).toBe(200)
+    const { nodes, sources } = await catalog()
+    expect(nodes.map((node: any) => node.displayName)).toEqual(['日本东京 01'])
+    expect(sources[0]).toMatchObject({ lastFilteredCount: 1, lastFilteredNames: [informationName] })
   })
 
   it('applies inbound rename on next sync and keeps the original name', async () => {
