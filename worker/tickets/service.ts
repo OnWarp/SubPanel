@@ -41,7 +41,7 @@ const nowIso = (): string => new Date().toISOString()
 
 // Accounts may still live in KV while tickets run on D1; anchor the
 // referenced user row before the foreign-keyed insert, exactly like
-// subscriptions and shares do.
+// subscriptions do.
 async function anchorUser(env: TicketsEnv, userId: string): Promise<void> {
   const accounts = await readAccounts(env)
   const user = accounts.users.find((candidate) => candidate.id === userId)

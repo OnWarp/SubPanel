@@ -19,7 +19,6 @@ import { ApiError } from './platform/api-error.js'
 import { noStore, originGuard, securityHeaders, shellContentSecurityPolicy } from './platform/http.js'
 import { userNodeRoutes } from './delivery/user-nodes.js'
 import { adminAppRoutes, userAppRoutes } from './apps/routes.js'
-import { adminShareRoutes, shareRoutes } from './shares/routes.js'
 import { readReadiness } from './operations/readiness.js'
 import { readCronTasks } from './operations/cron-task-status.js'
 import { readCronStatus } from './operations/cron.js'
@@ -136,8 +135,6 @@ app.route('/', domainProbeRoutes)
 app.route('/api/admin/catalog', catalogRoutes)
 app.route('/api/admin/compile-jobs', compileJobRoutes)
 app.route('/api/user/nodes', userNodeRoutes)
-app.route('/api/shares', shareRoutes)
-app.route('/api/admin', adminShareRoutes)
 app.route('/api/apps', userAppRoutes)
 app.route('/api/admin/apps', adminAppRoutes)
 app.route('/api/tickets', userTicketRoutes)

@@ -1,6 +1,5 @@
 # SubPanel 弹层清单 · P0
 
-基底 `bfdb8a625`。从组件定义追踪导入、JSX 调用和打开状态，再从路由、原生弹层 API、遮罩与固定定位 CSS 反查。共 **52 个业务组件调用点**（17 个 `EditDrawer`、27 个 `ConfirmDialog`、7 个 `Dialog`、1 个 `ShareDrawer` 包装入口），另有 1 个浏览器原生确认、4 处原生锚点 Popover、2 处标题栏 Portal、兼容样式及非模态交互，分别见下表。多个业务入口共用一个 JSX 调用时登记在同一行。
 
 - 规格为内容目标 **S 400 / M 520 / L 720 / XL 960px**。括号内为 P0 实际组件规格。抽屉括号内为现有宽度档位
 - **抽**为抽屉 X / ESC 关闭，遮罩保持打开。**确**为确认窗 X / ESC / 取消关闭，遮罩保持打开。**窗**为Dialog X / ESC / 取消（有则适用）/ 空白遮罩关闭。**锁**表示提交或注明的操作期间拦截关闭，**脏**表示X / ESC 进入放弃确认，Dialog 的取消同样走守卫，遮罩保持打开。旧抽屉内容内的取消仍执行现有各自逻辑
@@ -23,7 +22,6 @@
 | catalog/AppsPage.tsx | ConfirmDialog · 行删除 | S | 确、锁 | — |
 | delivery/SubscriptionsPage.tsx | EditDrawer · 添加订阅向导 / 行编辑 | L（medium） | 抽、锁、脏，底部取消沿用原逻辑 | Admin / 转换 |
 | delivery/SubscriptionsPage.tsx | EditDrawer · 行查看详情 / 创建后的订阅详情 | L（medium） | 抽，由详情关闭动作清理二维码及错误 | Admin |
-| delivery/SubscriptionsPage.tsx | EditDrawer · 行临时分享，含创建及链接结果 | M（medium） | 抽、锁 | — |
 | delivery/SubscriptionsPage.tsx | ConfirmDialog · 详情内客户端二维码 | S | 确，复制动作关闭 | Admin |
 | delivery/SubscriptionsPage.tsx | ConfirmDialog · 批量删除 | S | 确、锁 | — |
 | delivery/SubscriptionsPage.tsx | ConfirmDialog · 详情重置令牌 | S | 确、锁 | Admin |
@@ -36,11 +34,7 @@
 | 旧权益模板页（已退役） | ConfirmDialog · 行停用 / 归档 | S | 确、锁 | — |
 | delivery/PlansPage.tsx | EditDrawer · 新增计划 / 行编辑 | M（medium） | 抽、锁、脏，底部取消沿用原逻辑 | — |
 | delivery/PlansPage.tsx | ConfirmDialog · 行删除计划 | S | 确、锁 | — |
-| delivery/AdminSharesPage.tsx | ConfirmDialog · 行禁用 / 撤销分享 | S | 确、锁 | Admin 窄屏 |
 | delivery/MySubscriptionsPage.tsx | ConfirmDialog · 重置订阅令牌 | S | 确、锁，显式恢复触发按钮 | 订阅 |
-| delivery/MySubscriptionsPage.tsx | ShareDrawer · 管理分享按钮 | M（包装入口） | 同下方 ShareDrawer 的 EditDrawer | — |
-| shares/ShareDrawer.tsx | EditDrawer · 我的订阅传入所选订阅，含创建、结果、列表 | M（large） | 抽、创建或变更时锁，内部完成仅清理结果 | — |
-| shares/ShareDrawer.tsx | ConfirmDialog · 分享行禁用 / 重置链接 / 删除 | S | 确、锁，关窗回到抽屉 | — |
 | 旧用户订阅授权面板（已退役） | EditDrawer · 用户行的订阅计划操作 | L（medium） | 抽、锁，保存后回到列表 | — |
 | accounts/UsersPage.tsx | Dialog · 用户行编辑邮箱 | M | 窗、锁、脏，改动后取消也需确认 | P0 |
 | accounts/UsersPage.tsx | Dialog · 用户行重置密码，含临时密码结果 | M | 窗、锁、脏，一次性密码结果屏蔽遮罩，X / ESC / 完成关闭 | P0 / Admin 有提交中 ESC |
@@ -84,6 +78,6 @@
 
 ## 公开与用户页面核对
 
-- `src/app/router.tsx` 的公开分享 `/s/:token`、邀请 `/invite/:token`、注册、登录、初始化及启动错误，分别核对 SharePage、InvitePage、RegisterPage、LoginPage、SetupPage 和路由错误区。分享访问验证、复制链接和客户端操作均在页内，诊断为原生 disclosure，邀请与认证使用页内表单及路由跳转。无独立 Drawer / Dialog / Modal / Sheet / Portal 或运行中的自定义遮罩，认证路由覆盖见 `auth.spec.ts`
+- `src/app/router.tsx` 的邀请 `/invite/:token`、注册、登录、初始化及启动错误，分别核对 InvitePage、RegisterPage、LoginPage、SetupPage 和路由错误区。邀请与认证使用页内表单及路由跳转。无独立 Drawer / Dialog / Modal / Sheet / Portal 或运行中的自定义遮罩，认证路由覆盖见 `auth.spec.ts`
 - 用户侧 `src/features/redemption/PersonalRedemptions.tsx` 的兑换码输入、匹配、确认与记录使用 `/me` 下页内状态，码规格记为 12 位 3 组 `XXXX-XXXX-XXXX`，无独立弹层。管理员结果抽屉仅展示 API 返回内容，12 位格式由兑换码收敛线提供
 - 公告编辑、邀请码创建、域名新增、知识库分类编辑为页内表单，用户侧公告、知识库、客户端下载、节点列表为独立页面或行内操作。相关确认弹层已列在上表

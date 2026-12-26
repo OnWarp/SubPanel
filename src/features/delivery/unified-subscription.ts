@@ -30,7 +30,6 @@ export type UnifiedSubscription = {
   subscriptionUrl: string | null
   supportedFormats: string[]
   importPlatforms: { platform: string; displayName: string }[]
-  shareEnabled: boolean
   hasAvailableNodes: boolean
   nodeCount: number
   /** Per-instance list; absent on the template-derived model. */
@@ -74,7 +73,7 @@ export function useUnifiedSubscription() {
   return { state, reload }
 }
 
-export type SubscriptionPresentation = Pick<UnifiedSubscription, 'importPlatforms' | 'shareEnabled'> & { ownsInstances: boolean }
+export type SubscriptionPresentation = Pick<UnifiedSubscription, 'importPlatforms'> & { ownsInstances: boolean }
 
 export function useSubscriptionPresentation() {
   const [state, setState] = useState<

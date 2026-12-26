@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createSubscription, disableExpiredSubscriptions, updateSubscription } from '../../../worker/delivery/service'
-import { readDelivery, writeDelivery } from '../../../worker/delivery/repository'
-import { createShare, readShareMeta } from '../../../worker/shares/service'
+import { readDelivery } from '../../../worker/delivery/repository'
 import type { DataEnv } from '../../../worker/db/module-switch'
 
 vi.mock('../../../worker/db/module-switch', async importOriginal => ({ ...await importOriginal<object>(), isModuleReady: async () => false }))
@@ -33,17 +32,3 @@ it('retains and disables at exact expiry and restores after extension and enable
   }])
 })
 
-it('uses existing share storage and guards for temporary links and preserves other shares', async () => {
-  const now = new Date()
-  const subscription = await createSubscription(env, { userId: 'usr_1', name: 'Sharing', })
-  const expiresAt = new Date(now.getTime() + 3600000).toISOString()
-  const temporary = await createShare(env, 'usr_1', { subscriptionId: subscription.subscription.id, expiresAt }, now)
-  const existing = await createShare(env, 'usr_1', { subscriptionId: subscription.subscription.id }, now)
-  expect(temporary.share.expiresAt).toBe(expiresAt)
-  await expect(readShareMeta(env, temporary.token, null, null, now)).resolves.toBeDefined()
-  await expect(readShareMeta(env, temporary.token, null, null, new Date(expiresAt))).rejects.toMatchObject({ code: 'SHARE_NOT_FOUND' })
-  await expect(readShareMeta(env, existing.token, null, null, new Date(expiresAt))).resolves.toBeDefined()
-  const snapshot = await readDelivery(env)
-  await writeDelivery(env, { ...snapshot, subscriptions: [{ ...subscription.subscription, userId: 'usr_2' }] })
-  await expect(readShareMeta(env, existing.token, null, null, now)).rejects.toMatchObject({ code: 'SHARE_NOT_FOUND' })
-})

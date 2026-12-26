@@ -19,7 +19,6 @@ const pages: Array<{
   { path: '/invites', title: '用户管理', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
   { path: '/users/recycle-bin', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
   { path: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
-  { path: '/delivery/shares', title: '分享管理', tabs: '套餐管理导航', actions: ['分享策略'], filter: filters },
   { path: '/delivery/redemptions', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
   { path: '/catalog/nodes', title: '节点', tabs: '节点管理导航', actions: ['添加节点'], filter: filters },
   { path: '/catalog/sources', title: '来源', tabs: '节点管理导航', actions: ['添加来源'], filter: filters },

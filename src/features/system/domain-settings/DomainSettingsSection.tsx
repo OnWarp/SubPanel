@@ -337,7 +337,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     <SectionAnchor query={kind === 'panel' ? 'siteTab=domains' : 'distributionTab=domains'}>
     <Section title={hideTitle ? undefined : fixedKind ? KIND_LABEL[kind] : '域名管理'} filters={
       <DomainHint label={kind === 'panel' ? '面板域名用途说明' : '订阅域名用途说明'}>
-        {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接与分享链接都使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
+        {kind === 'panel' ? '主链接用于邀请链接等面板绝对链接' : '订阅链接使用主订阅域名生成，备用域名不会出现在任何链接里。停用旧域名前，客户端可能需要更新订阅地址'}
       </DomainHint>
     } actions={fixedKind ? undefined : (
       <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
@@ -351,7 +351,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
           <FormField label="域名限制">
             <span className="sys-domain-restriction">
               <Switch checked={domains.restrictionEnabled} disabled={restrictionBusy} ariaLabel="域名限制" onChange={(enabled) => { toggleRestriction(enabled).catch(() => undefined) }} />
-              <DomainHint label="域名限制说明">开启后，面板只接受已启用的面板域名访问，订阅与分享只接受已启用的订阅域名访问；某一类没有已启用的域名时，该类不做限制，不会把任何人锁在门外</DomainHint>
+              <DomainHint label="域名限制说明">开启后，面板只接受已启用的面板域名访问，订阅只接受已启用的订阅域名访问；某一类没有已启用的域名时，该类不做限制，不会把任何人锁在门外</DomainHint>
             </span>
           </FormField>
           {restrictionFeedback && <InlineMessage tone={restrictionFeedback.tone}>{restrictionFeedback.text}</InlineMessage>}

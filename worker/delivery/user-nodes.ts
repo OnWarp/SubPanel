@@ -114,7 +114,7 @@ userNodeRoutes.get('/', async (c) => {
   await requireUnifiedSubscription(c.env.DB, true)
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()
-  const entitlement = await new EntitlementResolver(c.env.DB).resolve(user, null, Date.now(), undefined, true)
+  const entitlement = await new EntitlementResolver(c.env.DB).resolve(user, null, Date.now(), true)
   const nodes = projectUserNodes(entitlement, user.username)
   const query = c.req.query()
   if (!hasUserNodeParams(query)) return c.json({ nodes })

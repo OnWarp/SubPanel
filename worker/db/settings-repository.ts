@@ -1,14 +1,7 @@
 import { z } from 'zod'
-import {
-  canonicalPublicBaseUrl,
-  DEFAULT_SHARE_SETTINGS,
-  shareSettingsSchema,
-  type ShareSettings,
-} from '../shares/schema.js'
 import { queryFirst, type AppDatabase } from './db.js'
 
 export const REGISTRATION_MODE_KEY = 'registration_mode'
-export const SHARE_SETTINGS_KEY = 'share_settings'
 
 // Mail configuration keys (batch 5). Read by worker/accounts/email.ts when
 // no Worker secret covers the same setting; the admin settings UI that
@@ -89,27 +82,3 @@ export async function putRegistrationMode(
   await putSetting(db, REGISTRATION_MODE_KEY, registrationModeSchema.parse(mode), now, before)
 }
 
-export async function getShareSettings(db: AppDatabase): Promise<ShareSettings> {
-  const raw = await getSetting(db, SHARE_SETTINGS_KEY)
-  if (raw === null) return { ...DEFAULT_SHARE_SETTINGS }
-  const value = decodeSettingJson(raw)
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Setting value is corrupt')
-  }
-  const parsed = shareSettingsSchema.safeParse({ ...DEFAULT_SHARE_SETTINGS, ...value })
-  if (!parsed.success) throw new Error('Setting value is corrupt')
-  const publicBaseUrl = canonicalPublicBaseUrl(parsed.data.publicBaseUrl)
-  if (publicBaseUrl === null) throw new Error('Setting value is corrupt')
-  return { ...parsed.data, publicBaseUrl }
-}
-
-export async function putShareSettings(
-  db: AppDatabase,
-  settings: ShareSettings,
-  now = new Date().toISOString(),
-): Promise<void> {
-  const parsed = shareSettingsSchema.parse(settings)
-  const publicBaseUrl = canonicalPublicBaseUrl(parsed.publicBaseUrl)
-  if (publicBaseUrl === null) throw new Error('Setting value is corrupt')
-  await putSetting(db, SHARE_SETTINGS_KEY, { ...parsed, publicBaseUrl }, now)
-}

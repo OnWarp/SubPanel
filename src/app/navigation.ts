@@ -18,7 +18,6 @@ export const adminDomains: AdminDomain[] = [
     to: '/plans', label: '套餐管理', shortLabel: '套餐', group: '管理', icon: Send,
     section: { label: '套餐管理导航', tabs: [
       { to: '/plans', label: '套餐', includeChildren: true },
-      { to: '/delivery/shares', label: '分享' },
       { to: '/delivery/redemptions', label: '兑换码' },
     ] },
   },

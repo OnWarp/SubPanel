@@ -197,7 +197,7 @@ it('keeps web search and plan assignment compatible with MCP assignment and reco
   for (const id of [webUser, mcpUser]) {
     const user = await readPlanUser(db, id)
     expect(user).not.toBeNull()
-    const { effectivePlans } = await resolver.resolve(user!, null, assignment.startsAt + 1, undefined, true)
+    const { effectivePlans } = await resolver.resolve(user!, null, assignment.startsAt + 1, true)
     expect(effectivePlans).toMatchObject([{ kind: 'plan', id: plan.name, expires_at: assignment.startsAt + 60_000 }])
     const token = await db.prepare("SELECT count(*) AS count FROM subscription_tokens WHERE user_id=? AND scope='package' AND revoked_at IS NULL")
       .bind(id).first('count')
@@ -339,7 +339,7 @@ it('preserves user account web responses and records one source-specific audit',
   expect(Object.keys(permissionsBody).sort()).toEqual(['permissions', 'user_id', 'version'])
   expect(permissionsBody).toMatchObject({ user_id: userId, version: 1 })
   expect(permissionsBody.permissions.map(row => row.permission_key)).toEqual([
-    'share.create', 'knowledge.read', 'app.download', 'profile.change_username',
+    'knowledge.read', 'app.download', 'profile.change_username',
     'subscription.access', 'subscription.redeem', 'subscription.reset_token',
   ])
   const permissionKeys = permissionsBody.permissions.map(row => Object.keys(row).sort())

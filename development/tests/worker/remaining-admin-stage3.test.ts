@@ -2,13 +2,12 @@ import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import migration from '../../../migrations/0050_mcp_admin.sql?raw'
 import { activityContext, writeActivity } from '../../../worker/activity/events'
-import { sharesCreate, sharesDisable, sharesRevoke, shareSettingsUpdate } from '../../../worker/shares/admin-actions'
 import { ticketsClose, ticketsReopen, ticketsReplies } from '../../../worker/tickets/admin-actions'
 import { jobsExpiryRemindersCreate } from '../../../worker/admin/admin-actions'
 import { tokenDigest } from '../../../worker/mcp/oauth'
 import { putSetting } from '../../../worker/db/settings-repository'
 import { installActivitySchema, splitSqlStatements } from './d1'
-import { bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const db = env.DB
 const origin = 'http://127.0.0.1:49158'
@@ -17,8 +16,7 @@ const grant = 'stage3-remaining'
 const access = 'f'.repeat(64)
 const permissions = [
   'activity.events.read', 'overview.read', 'stats.read', 'jobs.expiry_reminders', 'tickets.read', 'tickets.reply',
-  'tickets.close', 'tickets.reopen', 'shares.read', 'shares.create', 'shares.disable', 'shares.revoke',
-  'shares.settings.read', 'shares.settings.write',
+  'tickets.close', 'tickets.reopen',
 ]
 
 const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -60,11 +58,10 @@ beforeEach(async () => {
     .bind(await tokenDigest(access), grant, 'access', now + 300_000).run()
 })
 
-it('keeps share and ticket writes strict and free of plaintext secrets', () => {
-  for (const action of [sharesCreate, sharesDisable, sharesRevoke, shareSettingsUpdate, ticketsReplies, ticketsClose, ticketsReopen, jobsExpiryRemindersCreate]) {
+it('keeps ticket writes strict and free of plaintext secrets', () => {
+  for (const action of [ticketsReplies, ticketsClose, ticketsReopen, jobsExpiryRemindersCreate]) {
     expect(action.inputSchema.additionalProperties).toBe(false)
   }
-  expect(sharesCreate.inputSchema.properties).not.toHaveProperty('password')
   expect(JSON.stringify(ticketsReplies.inputSchema.properties)).not.toContain('password')
 })
 
@@ -105,11 +102,6 @@ it('keeps overview, stats, tickets and the reminder job on the shared executor',
   expect(webJob.status).toBe(200)
   expect(await webJob.json()).toEqual(job.result?.structuredContent)
   await expectWriteAudits('jobs_expiry_reminders_create')
-
-  const missingKey = await call('shares_create', { userId: 'usr_1', scope: { type: 'unified' } })
-  expect(missingKey.result?.content?.[0].text).toContain('VALIDATION_FAILED')
-  const plaintext = await call('shares_create', { userId: 'usr_1', scope: { type: 'unified' }, password: 'share-secret', key: 'share-1' })
-  expect(plaintext.result?.content?.[0].text).toContain('VALIDATION_FAILED')
 })
 
 it('preserves ticket reply, close and reopen across web and MCP', async () => {
@@ -134,53 +126,5 @@ it('preserves ticket reply, close and reopen across web and MCP', async () => {
     const delegated = await call(action, { id: mcpId, ...body })
     expect(delegated.result?.structuredContent).toMatchObject({ ...expected, ticket: { ...('ticket' in expected && expected.ticket), id: mcpId } })
     await expectWriteAudits(action)
-  }
-})
-
-it('preserves the share settings document across web and MCP', async () => {
-  const admin = await login()
-  const response = await exports.default.fetch(`${TEST_ORIGIN}/api/admin/share-settings`, withCookie(admin))
-  expect(response.status).toBe(200)
-  const { settings } = await response.json<{ settings: Record<string, unknown> }>()
-  const update = { ...settings, maxValidityDays: 17 }
-  const web = await webWrite(admin, '/api/admin/share-settings', update, 'PUT')
-  expect(web.status).toBe(200)
-  expect(await web.json()).toEqual({ settings: update })
-  expect((await call('share_settings_update', update)).result?.structuredContent).toEqual({ settings: update })
-  await expectWriteAudits('share_settings_update')
-})
-
-it('preserves administrator share writes and records only one mutation audit per entry', async () => {
-  const admin = await login()
-  const account = await createFixtureAccount('share-parity', 'share-fixture-password')
-  expect(account.status).toBe(201)
-  const { user: { id: userId } } = await account.json<{ user: { id: string } }>()
-  const source = await webWrite(admin, '/api/admin/catalog/sources', {
-    name: '分享测试来源', type: 'manual', content: `ss://${btoa('aes-128-gcm:fixture')}@share.example.test:8388#fixture`,
-  })
-  expect(source.status).toBe(201)
-  const catalog = await (await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(admin))).json<{ nodes: Array<{ id: string }> }>()
-  const { id: templateId } = await bindFixtureTemplate(userId, { name: '分享测试模板', nodeIds: [catalog.nodes[0].id] })
-  const input = { userId, scope: { type: 'template', templateId } }
-  const created = await webWrite(admin, '/api/admin/shares', input)
-  expect(created.status).toBe(201)
-  const web = await created.json<{ share: { id: string }; token: string }>()
-  expect(web.token).toEqual(expect.any(String))
-  const request = { ...input, key: 'share-parity-create' }
-  const mcp = await call('shares_create', request)
-  expect(mcp.result?.structuredContent).toMatchObject({ share: { id: expect.any(String), ownerUserId: userId, status: 'active' } })
-  expect(mcp.result?.structuredContent).not.toHaveProperty('token')
-  expect(await call('shares_create', request)).toEqual(mcp)
-  const { share: { id: mcpId } } = mcp.result!.structuredContent as { share: { id: string } }
-  for (const [mode, status] of [['disable', 'disabled'], ['revoke', 'revoked']] as const) {
-    const changed = await webWrite(admin, `/api/admin/shares/${web.share.id}/${mode}`, {})
-    expect(changed.status).toBe(200)
-    expect(await changed.json()).toMatchObject({ share: { id: web.share.id, status } })
-    expect((await call('shares_' + mode, { id: mcpId })).result?.structuredContent).toMatchObject({ share: { id: mcpId, status } })
-  }
-  for (const [id, source] of [[web.share.id, 'web'], [mcpId, 'mcp']]) {
-    const { results } = await db.prepare(`SELECT action, json_extract(detail,'$.source') AS source
-      FROM audit_logs WHERE target_id=? ORDER BY action`).bind(id).all()
-    expect(results).toEqual(['create', 'disabled', 'revoked'].map(action => ({ action: 'subscription.share.' + action, source })))
   }
 })

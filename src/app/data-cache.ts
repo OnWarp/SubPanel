@@ -44,7 +44,7 @@ export function cacheable(path: string) {
   if (url === '/api/me/plans') return true
   return !excludedPaths.includes(url) && !excludedPaths.some(prefix => url.startsWith(prefix + '/'))
     && !['/api/register', '/api/password', '/api/invites', '/api/s']
-      .some((family) => inFamily(url, family)) && !/^\/api\/shares\/[^/]+\/(meta|verify|export)$/.test(url)
+      .some((family) => inFamily(url, family))
 }
 
 export function cacheKey(path: string, init: RequestInit) {

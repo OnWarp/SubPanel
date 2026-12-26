@@ -125,8 +125,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.goto('/system/distribution')
       await expect(page.getByRole('heading', { name: '系统设置' })).toBeVisible()
       await expect(page.getByRole('navigation', { name: '系统设置导航' }).getByRole('link', { name: '订阅分发' })).toBeVisible()
-      await expect(page.getByRole('heading', { name: '分享开关' })).toBeVisible()
-      await expect(page.getByText('分享功能开关控制普通用户的分享权限，管理员仍可分享。关闭期间所有分享链接暂停访问')).toBeVisible()
+      await expect(page.getByRole('heading', { name: '域名管理' })).toBeVisible()
     })
 
     await step('import', '节点导入并预览', ['login'], async () => {
@@ -404,10 +403,10 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.getByRole('row', { name: new RegExp(recycleName) })).toBeVisible()
     })
 
-    await step('share-unknown', '未知分享令牌整页导航', ['login'], async () => {
+    await step('unknown-token', '未知订阅令牌整页导航', ['login'], async () => {
       const short = await page.goto('/s/unknowntoken0001')
-      if ((short?.status() ?? 0) !== 200) throw new Error(`短令牌页面状态 ${short?.status() ?? 0}`)
-      await expect(page.getByRole('heading', { name: '链接不可用' })).toBeVisible()
+      expect(short?.status()).toBe(404)
+      expect(await short?.json()).toMatchObject({ error: { code: 'SUBSCRIPTION_NOT_FOUND' } })
       const longToken = 'A'.repeat(43)
       const long = await page.goto(`/s/${longToken}`)
       expect(long?.status()).toBe(404)

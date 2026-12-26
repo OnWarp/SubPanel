@@ -5,7 +5,6 @@ import * as client from '../../../src/app/api'
 import { ResourceFooter, ResourceRowActions, ResourceSelectAll } from '../../../src/features/admin-resources/ResourceCard'
 import { NodesPage } from '../../../src/features/catalog/NodesPage'
 import { SourcesPage } from '../../../src/features/catalog/SourcesPage'
-import { AdminSharesPage } from '../../../src/features/delivery/AdminSharesPage'
 import { DataTable } from '../../../src/ui/DataTable'
 import { PageHeader } from '../../../src/ui/PageHeader'
 import { Pagination } from '../../../src/ui/Pagination'
@@ -32,18 +31,6 @@ describe('admin resource list cards', () => {
     expect(card.includes('1 / 1 页')).toBe(paged)
     expect(card.includes('aria-label="下一页"')).toBe(paged)
 
-  })
-
-  it('renders the shares page heading and labelled list while loading', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><AdminSharesPage /></ToastProvider></MemoryRouter>)
-    const header = html.split('</header>')[0]
-    const list = html.split('aria-label="分享列表">')[1].split('</section>')[0]
-
-    expect(header).toContain('<h1>分享</h1>')
-    expect(header).toContain('分享策略</a>')
-    expect(list).toContain('aria-label="搜索分享"')
-    expect(list).toContain('正在加载分享')
-    expect(list).not.toContain('sp-table-summary')
   })
 
   it('renders the Sources create action in the header and search and status in the filter bar', () => {
@@ -90,13 +77,13 @@ describe('admin resource list cards', () => {
   it('connects a row trigger to all actions and preserves disabled states', () => {
     const html = renderToStaticMarkup(<ResourceRowActions actions={[
       { label: '查看详情', onClick: noop },
-      { label: '临时分享', disabled: true, onClick: noop },
+      { label: '临时操作', disabled: true, onClick: noop },
     ]} />)
     const id = html.match(/popoverTarget="([^"]+)"/i)?.[1]
     expect(id).toBeTruthy()
     expect(html).toContain(`id="${id}" popover="auto"`)
     expect(html).toContain('>查看详情</button>')
-    expect(html).toContain('disabled="">临时分享</button>')
+    expect(html).toContain('disabled="">临时操作</button>')
   })
 
   it('uses compact paging in the card and keeps numbered paging for existing callers', () => {

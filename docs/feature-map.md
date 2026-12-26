@@ -29,7 +29,6 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 节点管理 | `/catalog/nodes` | `catalog/NodesPage`（地区标注展示/筛选、详情内手动修正） | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output`、`PUT …/nodes/:id/region` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
 | 节点管理 | `/catalog/sources` | `catalog/SourcesPage`（编辑内入站筛选关键词/开关、入站重命名+预览、过滤计数与名称） | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress / inbound） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
 | 套餐管理 | `/plans`、`/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
-| 套餐管理 | `/delivery/shares` | `delivery/AdminSharesPage` | `/api/admin/shares*`，只读 `GET /api/admin/subscriptions` | `shares`、`system_settings` | `shares_*` |
 | 套餐管理 | `/delivery/redemptions` | `plans/RedeemCodesPage` | `/api/admin/redeem-codes*`、`/redeem-code-batches/:id/disable`、`/traffic-grants/:id/revoke` | `redeem_codes`、`p5_redeem_batches`、`p5_redemption_effects`、`p5_traffic_grants` | `redeem_codes_*`、`redeem_code_batches_disable`、`traffic_grants_revoke` |
 | 用户管理 | `/users`、`/users/:id` | `accounts/UserManagementPage`、`UserDetailPage` | `/api/admin/users*`、`/users/:id/permissions`、`…/plans`、`…/template-bindings*`、`…/subscription/*`、`/user-plans*` | `users`、`user_permission_overrides`、`user_plans`、`plan_definitions`、`subscription_tokens`、`audit_logs`、`username_history` | `user_search`、`user_detail`、`user_update*`、`users_permissions_*`、`user_plan_*`、`user_plans_*`、`plan_assignments_*`、`users_template_bindings_*`、`users_subscription_*` |
 | 用户管理 | `/invites` | `accounts/UserManagementPage` → `InviteCodesSection` | `/api/admin/invitations*` | `invite_codes`、`invite_code_redemptions` | `invitations_*` |
@@ -43,7 +42,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 系统 | `/system/registration` | `system/SystemPage` | `GET/PUT /api/admin/system/registration`、`/api/admin/email-domains*` | `system_settings`、`allowed_email_domains` | `system_registration_*`、`email_domains_*` |
 | 系统 | `/system/mail` | `SystemPage` + `AdminMailSection` | `GET/PUT /api/admin/system/mail`、`/mail-templates*`、`/mail-broadcasts*`、`POST /mail/test` | `mail_templates`、`mail_broadcasts`、`admin_mail_jobs`、`admin_mail_items`、`admin_test_deliveries`、`system_settings` | `system_mail_*`、`mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
 | 系统 | `/system/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
-| 系统 | `/system/distribution` | `system/domain-settings/*` + `ShareSettingsSection` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms`、`/api/admin/share-settings` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*`、`share_settings_*` |
+| 系统 | `/system/distribution` | `system/domain-settings/*` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*` |
 | 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`，`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
 | 系统 | `/system/agent` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
 | 系统 | `/system/status` | 重定向到 `/dashboard`（运行状态已融合到概览） | `GET /api/admin/system/status`、`GET /api/admin/operations/status`（概览消费） | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
@@ -56,7 +55,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 路由 | 页面 | 可见性来源 | 主要 API | 主要 D1 表 |
 |---|---|---|---|---|
 | `/home` | `user/HomePage` | 角色 user | `/api/me/overview`、`/api/me/home-shortcuts`、`/api/notices` | `user_plans`、`home_shortcuts_settings`、`notices` |
-| `/subscriptions` | `delivery/MySubscriptionsPage` | `user_settings.subscriptions.page_enabled` | `/api/user/subscription*`、`/api/me/subscriptions*`、`/api/shares*` | `user_plans`、`shares` |
+| `/subscriptions` | `delivery/MySubscriptionsPage` | `user_settings.subscriptions.page_enabled` | `/api/user/subscription*`、`/api/me/subscriptions*` | `user_plans` |
 | `/nodes` | `user/MyNodesPage` | `user_settings.nodes.page_enabled` | `/api/user/nodes`（权益解析，成员模式一致）、node-browser | `nodes`、`plan_node_members`、`user_plans` |
 | `/me` | `user/MinePage` | 角色 user | `/api/me/overview`、`/api/account/profile` | `user_plans`、`users` |
 | `/me/plans`、`/me/plans/:instanceId` | `plans/MyPlansPage`、`MyPlanDetailPage` | 角色 user | `/api/me/plans*` | `user_plans` |
@@ -68,7 +67,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | `/tickets`、`/tickets/:id` | `tickets/TicketsPage`、`TicketDetailPage` | 角色 user | `/api/tickets*` | `tickets`、`ticket_replies` |
 | `/apps` | `apps/AppsPage` | `app.download` 能力 + `show_app_downloads` | `/api/apps`、`/api/apps/:id` | `apps`、`app_platforms` |
 | `/account` | `accounts/AccountPage` | 角色 admin | `/api/account*` | `users` |
-| `/s/:token`、`/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/shares/:token/*`、`/api/invites/:token`、`/api/setup|login|register*` | `shares`、`invite_codes`、`users` |
+| `/s/:token`、`/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/invites/:token`、`/api/setup|login|register*` | `invite_codes`、`users` |
 
 移动端底栏（`user-destinations.ts`）与「我的」目录共用 `resolveUserNavigation`。移动端目录会略过底栏已显示的项。管理员在 `/system/user-settings#user-settings-navigation` 配置的项目经 `GET /api/user/navigation` 下发，60 秒刷新一次。
 
@@ -84,7 +83,6 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 站点品牌 / 维护模式 | `/system/site` | 公开 `GET /api/public/site` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update` |
 | 订阅域名 / 主域 / 访问限制 | `/system/distribution` | `/system/user-settings#user-settings-subscriptions`（只读 + 跳转） | `domain_bindings` | `system_domains_*`、`system_domain_restriction_update` |
 | 订阅平台（订阅输出格式） | `/system/distribution` | `/system/user-settings#user-settings-subscriptions`（只读 + 跳转） | `subscription_platform_settings` | `system_subscription_platforms_*` |
-| 分享策略 | `/system/distribution` | `/system/user-settings#user-settings-subscriptions`（只读 + 跳转） | `system_settings.share_settings` | `share_settings_*` |
 | 用户端页面开关 / 首页 / 个人中心 | `/system/user-settings` | 同页（导航、首页、订阅、节点、个人中心） | `system_settings`（`user_settings.*`） | `system_user_settings_*` |
 | 移动端底栏 | `/system/user-settings#user-settings-navigation` | 同页内嵌编辑器 | `user_navigation_settings` | `system_user_navigation_*` |
 | 首页快捷入口 | `/system/user-settings#user-settings-home` | 同页内嵌编辑器 | `home_shortcuts_settings` | `system_home_shortcuts_*` |
@@ -124,7 +122,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 注册、邀请、找回密码、账户资料/凭据 | `/api/setup`、`/api/login`、`/api/register*`、`/api/invites/:token`、`/api/password/*`、`/api/account*` | `users`、`invite_codes`、`allowed_email_domains`、`revoked_sessions`，部分验证码和旧数据由 KV 提供 |
 | 旧模板与绑定管理 | `/api/admin/plan-templates*`、`/api/admin/users/:id/template-bindings*`，无管理页面 | `plan_definitions`（`source_type=template`）、`plan_node_members`、`user_plans`，具体读写见 `worker/delivery/entitlement-templates.ts` 和 `worker/plans/admin-remainder.ts` |
 | 用户套餐与兑换 | `/api/me/plans*`、`/api/me/shared-plans*`、`/api/me/redeem` | `user_plans`、`redeem_codes`、`p5_subscription_memberships`，旧兑换路径调用同一个 handler |
-| 用户分享与公开订阅 | `/api/shares*`、`/s/:token/:client?`、`/sub/:token/:client?` | `shares`、`user_subscription_shares`、`subscription_tokens`，前端公开页使用分享元数据接口 |
+| 公开订阅 | `/s/:token/:client?`、`/sub/:token/:client?` | `subscription_tokens` |
 | 任务、队列与内部运维 | `/api/admin/compile-jobs*`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `compile_jobs`、`catalog_refresh_jobs`、`cron_task_status`，队列入口 `worker/index.ts` |
 | Telegram 与域名验证 | `/api/telegram/webhook`、`/.well-known/subpanel-verify` | `notification_telegram_webhook_updates`、`domain_verification_challenges` |
 | 旧浏览器书签 | `/delivery/templates`、`/system/templates` → `/plans`，`/me/subscription(s)` → `/subscriptions`，`/me/redemption` → `/me/plans`，`/notifications` → `/notifications/policies` | 重定向 |

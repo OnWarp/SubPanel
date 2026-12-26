@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     // unified subscription for the expiry reminder (unified-subscription.ts).
     // Probe 2026-12-02: these are the only other GETs the sections issue.
     ['/api/notices', { notices: [] }],
-    ['/api/user/subscription', { status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true, subscriptionUrl: 'https://example.test/s/subscription-token', supportedFormats: ['mihomo'], importPlatforms: [], shareEnabled: false, hasAvailableNodes: true, nodeCount: 1 }],
+    ['/api/user/subscription', { status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true, subscriptionUrl: 'https://example.test/s/subscription-token', supportedFormats: ['mihomo'], importPlatforms: [], hasAvailableNodes: true, nodeCount: 1 }],
     // The user directory on /me checks knowledge access (user-navigation.ts).
     ['/api/kb', { categories: [] }],
     // Mine overview for the retired-section redirect target (/me).

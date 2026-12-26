@@ -1,19 +1,15 @@
 import { applyD1Migrations } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SHARE_SETTINGS } from '../../../worker/shares/schema'
 import { batch } from '../../../worker/db/db'
 import {
   DEFAULT_REGISTRATION_MODE,
   decodeSettingJson,
   getRegistrationMode,
   getSetting,
-  getShareSettings,
   putRegistrationMode,
   putSetting,
-  putShareSettings,
   REGISTRATION_MODE_KEY,
-  SHARE_SETTINGS_KEY,
 } from '../../../worker/db/settings-repository'
 import {
   decryptText,
@@ -207,9 +203,8 @@ describe('settings repository', () => {
     await env.DB.prepare('DELETE FROM system_settings').run()
   })
 
-  it('returns defaults when registration mode and share settings are absent', async () => {
+  it('returns defaults when registration mode is absent', async () => {
     expect(await getRegistrationMode(env.DB)).toBe(DEFAULT_REGISTRATION_MODE)
-    expect(await getShareSettings(env.DB)).toEqual(DEFAULT_SHARE_SETTINGS)
     expect(await getSetting(env.DB, REGISTRATION_MODE_KEY)).toBeNull()
   })
 
@@ -224,25 +219,10 @@ describe('settings repository', () => {
     expect(row?.updated_at).toBe(LATER)
   })
 
-  it('writes, merges, and overwrites share settings', async () => {
-    await putSetting(env.DB, SHARE_SETTINGS_KEY, { enabled: false }, NOW)
-    const merged = await getShareSettings(env.DB)
-    expect(merged.enabled).toBe(false)
-    expect(merged.maxValidityDays).toBe(DEFAULT_SHARE_SETTINGS.maxValidityDays)
-    expect(merged.publicBaseUrl).toBe('')
-
-    const next = { ...DEFAULT_SHARE_SETTINGS, maxValidityDays: 30, publicBaseUrl: 'https://Example.com' }
-    await putShareSettings(env.DB, next, LATER)
-    expect(await getShareSettings(env.DB)).toEqual({ ...next, publicBaseUrl: 'https://example.com' })
-  })
-
   it('rejects corrupt stored values', async () => {
     await putSetting(env.DB, REGISTRATION_MODE_KEY, 'nope', NOW)
     await expect(getRegistrationMode(env.DB)).rejects.toThrow('Setting value is corrupt')
 
-    await putSetting(env.DB, SHARE_SETTINGS_KEY, { maxValidityDays: 0 }, NOW)
-    await expect(getShareSettings(env.DB)).rejects.toThrow('Setting value is corrupt')
-    await expect(putShareSettings(env.DB, { ...DEFAULT_SHARE_SETTINGS, publicBaseUrl: 'https://example.com/path' })).rejects.toThrow()
   })
 
   it('stores two settings in one batch', async () => {

@@ -1,7 +1,6 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { expiryFromDuration } from '../../../shared/subscription-duration'
-import { createShare, exportShare, readShareMeta } from '../../../worker/shares/service'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { addPlanMembers, bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -46,20 +45,10 @@ it('keeps the unified subscription private to its owner and administrators', asy
   expect((await fetchApi(bobAdmin, withCookie(admin))).status).toBe(200)
 })
 
-it('uses UTC duration boundaries and rejects share exports at the exact subscription deadline', async () => {
+it('uses UTC duration boundaries', () => {
   const leapDay = Date.parse('2028-02-29T22:15:00.000Z')
   expect(expiryFromDuration(leapDay, { value: 1, unit: 'year' })).toBe(Date.parse('2029-02-28T22:15:00.000Z'))
   expect(expiryFromDuration(Date.parse('2028-01-31T22:15:00.000Z'), { value: 1, unit: 'month' })).toBe(leapDay)
   expect(expiryFromDuration(Date.parse('2026-12-31T22:15:00.000Z'), { value: 1, unit: 'week' })).toBe(Date.parse('2027-01-07T22:15:00.000Z'))
 
-  const admin = await login()
-  const nodeId = await createNodeId(admin)
-  const startsAt = Date.now()
-  const deadline = startsAt + 86_400_000
-  const template = await bindFixtureTemplate('usr_1', { name: 'Timed', nodeIds: [nodeId], startsAt, expiresAt: deadline })
-  const { token } = await createShare(env, 'usr_1', { scope: { type: 'template', templateId: template.id } },
-    new Date(startsAt), 'admin')
-  await expect(exportShare(env, token, undefined, 'mihomo', null, null, TEST_ORIGIN, new Date(deadline - 1))).resolves.toMatchObject({ kind: 'client' })
-  await expect(exportShare(env, token, undefined, 'mihomo', null, null, TEST_ORIGIN, new Date(deadline))).rejects.toMatchObject({ status: 404 })
-  await expect(readShareMeta(env, token, null, null, new Date(deadline))).rejects.toMatchObject({ status: 404 })
 })

@@ -8,7 +8,6 @@ import {
   CATALOG_SETTING_KEYS,
   DELIVERY_D1_READY_KEY,
   readSettingMap,
-  SHARES_D1_READY_KEY,
 } from '../db/module-switch.js'
 
 // Mirrors the database_name of the DB binding in wrangler.jsonc. The worker
@@ -64,13 +63,6 @@ export const MODULE_STATUS_DESCRIPTORS: readonly ModuleDescriptor[] = [
     readyKey: DELIVERY_D1_READY_KEY,
     schemaVersionKey: 'delivery_schema_version',
     updatedAtKey: 'delivery_updated_at',
-  },
-  {
-    module: 'shares',
-    label: '分享',
-    readyKey: SHARES_D1_READY_KEY,
-    schemaVersionKey: 'shares_schema_version',
-    updatedAtKey: 'shares_updated_at',
   },
   {
     module: 'accounts',

@@ -5,7 +5,7 @@ import uriList from '../fixtures/import/uri-list.txt?raw'
 import { decodeSubscriptionBase64 } from '../../../worker/import/base64'
 import { parseUriList } from '../../../worker/import/uri'
 
-describe('share URI imports', () => {
+describe('node URI imports', () => {
   it('parses every supported line in uri-list.txt', () => {
     const result = parseUriList(uriList)
     expect(result.warnings).toEqual([])

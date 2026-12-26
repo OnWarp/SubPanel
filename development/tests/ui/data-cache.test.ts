@@ -89,7 +89,6 @@ describe('frontend response cache', () => {
     '/api/invites/token', '/api/admin/invitations',
     '/api/admin/subscriptions?page=2', '/api/account/subscriptions',
     '/api/me/plans/instance-id',
-    '/api/shares/token/meta', '/api/shares/token/verify', '/api/shares/token/export?type=link',
     '/api/s/token', '/s/token', '/sub/token', '/sub/token/mihomo',
   ])('bypasses the cache for %s', async (url) => {
     const fetcher = vi.fn(async () => json(1))

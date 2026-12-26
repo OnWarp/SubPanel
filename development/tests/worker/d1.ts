@@ -14,6 +14,7 @@ import consolidateDownloadsSql from '../../../migrations/0075_consolidate_downlo
 import catalogNodeLabelsSql from '../../../migrations/0076_catalog_node_labels.sql?raw'
 import planNodesSql from '../../../migrations/0077_plan_nodes.sql?raw'
 import dropNodeGroupsSql from '../../../migrations/0078_drop_node_groups.sql?raw'
+import dropSharesSql from '../../../migrations/0079_drop_shares.sql?raw'
 import readinessAlertStateSql from '../../../migrations/0073_readiness_alert_state.sql?raw'
 import cronTaskStatusSql from '../../../migrations/0072_cron_task_status.sql?raw'
 import retentionIndexesSql from '../../../migrations/0070_retention_indexes.sql?raw'
@@ -555,7 +556,7 @@ export async function applyContraction(db: D1Database = env.DB) {
   }])
   const flags = [
     'accounts_d1_ready', 'apps_d1_ready', 'catalog_d1_ready', 'delivery_d1_ready',
-    'shares_d1_ready', 'unified_subscription_ready', 'unified_subscription_public_ready',
+    'unified_subscription_ready', 'unified_subscription_public_ready',
   ]
   await db.batch(flags.map(flag => db.prepare(
     "INSERT OR REPLACE INTO system_settings (key,value,updated_at) VALUES (?,'true',?)",
@@ -574,4 +575,13 @@ export const dropNodeGroupsMigration = {
 
 export async function applyDropNodeGroupsMigration(db: D1Database = env.DB) {
   await applyD1Migrations(db, [dropNodeGroupsMigration])
+}
+
+export const dropSharesMigration = {
+  name: '0079_drop_shares.sql',
+  queries: orderedMigrationQueries(dropSharesSql),
+}
+
+export async function applyDropSharesMigration(db: D1Database = env.DB) {
+  await applyD1Migrations(db, [dropSharesMigration])
 }

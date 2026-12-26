@@ -365,8 +365,7 @@ export async function listAdminUserRedemptions(db: AppDatabase, userId: string):
 }
 
 // Permanent deletion, ordered so no foreign key is ever violated mid-batch:
-// shares reference both the user and their subscriptions with RESTRICT, so
-// they go first; subscriptions (RESTRICT from users) precede the user row;
+// subscriptions (RESTRICT from users) precede the user row;
 // redemptions reference both users and the user's own invitations; the
 // CASCADE tables (email_verifications, email_change_requests) are deleted
 // explicitly anyway so the batch does not depend on FK enforcement being on.
@@ -383,7 +382,6 @@ export function preparePurgeUserFromD1(
     db.prepare('DELETE FROM redeem_codes WHERE plan_id IN (SELECT id FROM plan_definitions WHERE owner_user_id=?)').bind(user.id),
     db.prepare('DELETE FROM plan_definitions WHERE owner_user_id=?').bind(user.id),
     db.prepare('DELETE FROM user_binding_requests WHERE user_id=?').bind(user.id),
-    db.prepare('DELETE FROM shares WHERE owner_user_id = ?').bind(user.id),
     db.prepare(
       `DELETE FROM invitation_redemptions
        WHERE user_id = ?

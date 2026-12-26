@@ -130,7 +130,7 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, migrationEntries)
   // D1 accounts mode (the same readiness flags the e2e harness sets) so the
   // users table backs logins, MCP grants and notification recipients.
-  await env.DB.batch(['accounts_d1_ready', 'apps_d1_ready', 'catalog_d1_ready', 'delivery_d1_ready', 'shares_d1_ready']
+  await env.DB.batch(['accounts_d1_ready', 'apps_d1_ready', 'catalog_d1_ready', 'delivery_d1_ready']
     .map(flag => env.DB.prepare(`INSERT INTO system_settings (key, value, updated_at) VALUES (?, 'true', ?)
       ON CONFLICT(key) DO UPDATE SET value='true', updated_at=excluded.updated_at`).bind(flag, new Date().toISOString())))
   await setupAdmin()

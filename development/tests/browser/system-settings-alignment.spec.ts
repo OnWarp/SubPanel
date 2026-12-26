@@ -134,7 +134,6 @@ for (const width of [390, 1440]) {
           if (tab.file === 'distribution') {
             const rows = content.locator('.dom-platform-row')
             await expect(rows.nth(2)).toBeVisible()
-            await expect(content.locator('#sys-share-public-base')).toBeVisible()
             const rowMeasurements = await rows.evaluateAll(items => items.map(item => {
               const center = (element: Element) => {
                 const { top, height } = element.getBoundingClientRect()

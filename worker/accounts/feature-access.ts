@@ -5,7 +5,7 @@ import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { hasEffectivePermission } from './permissions.js'
 
-type FeaturePermission = 'share.create' | 'knowledge.read' | 'app.download'
+type FeaturePermission = 'knowledge.read' | 'app.download'
 
 export async function allowsFeature(c: Context<AppEnv>, permissionKey: FeaturePermission): Promise<boolean> {
   c.header('Cache-Control', 'private, no-store')

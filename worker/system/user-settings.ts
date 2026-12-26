@@ -4,7 +4,6 @@ import { defaultHomeShortcuts, validateHomeShortcutItems } from '../../shared/ho
 import { defaultUserMobileNavigation, isValidUserMobileNavigation } from '../../shared/user-mobile-navigation.js'
 import {
   USER_SETTINGS_REVISION_KEY,
-  defaultShareSettingsSummary,
   effectiveUserSettings,
   prepareUserSettingsUpdate,
   userSettingDefinitions,
@@ -15,7 +14,7 @@ import {
 } from '../../shared/user-settings-registry.js'
 import type { AppEnv } from '../app-env.js'
 import { auditStatement } from '../admin/audit.js'
-import { decodeSettingJson, getShareSettings } from '../db/settings-repository.js'
+import { decodeSettingJson } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 
 export const userSettingsInput = z.strictObject({
@@ -194,26 +193,6 @@ async function readDomain(db: D1Database): Promise<UserSettingFieldState> {
   }
 }
 
-async function readShare(db: D1Database, raw: string | undefined): Promise<UserSettingFieldState> {
-  const fallback = { ...defaultShareSettingsSummary }
-  if (raw === undefined) return { value: fallback, source: 'default' }
-  try {
-    const settings = await getShareSettings(db)
-    return {
-      value: {
-        enabled: settings.enabled,
-        createAllowed: settings.createAllowed,
-        maxSharesPerSubscription: settings.maxSharesPerSubscription,
-        maxActiveSharesPerUser: settings.maxActiveSharesPerUser,
-        maxValidityDays: settings.maxValidityDays,
-      },
-      source: 'stored',
-    }
-  } catch {
-    return { value: fallback, source: 'invalid' }
-  }
-}
-
 async function readEnabledCounts(db: D1Database, table: 'notification_targets' | 'notification_rules'): Promise<UserSettingFieldState> {
   const empty = { total: 0, enabled: 0 }
   try {
@@ -233,7 +212,6 @@ async function readField(db: D1Database, definition: UserSettingDefinition, raw:
     case 'home_shortcuts': return readShortcuts(db)
     case 'subscription_platforms': return readPlatforms(db)
     case 'subscription_primary_domain': return readDomain(db)
-    case 'share_settings': return readShare(db, raw.get(definition.key))
     case 'notifications_enabled': return readNotificationsEnabled(raw.get(definition.key))
     case 'notification_targets': return readEnabledCounts(db, 'notification_targets')
     case 'notification_rules': return readEnabledCounts(db, 'notification_rules')
@@ -262,7 +240,7 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
     ...userSettingDefinitions.filter(definition => definition.storage === 'system_settings').map(definition => definition.key),
   ]
   const raw = await readRawSettings(db, systemKeys)
-  // The special fields (navigation, shortcuts, platforms, domain, share,
+  // The special fields (navigation, shortcuts, platforms, domain,
   // notification counts) each query D1; run them concurrently instead of
   // serialising ~8 round-trips into every settings load.
   const entries = await Promise.all(
@@ -274,7 +252,7 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
 
 // Every input effectiveUserSettings reads lives in system_settings, so the
 // user-side view needs one query — not the full admin document with its
-// navigation/shortcuts/platforms/domain/share/count reads.
+// navigation/shortcuts/platforms/domain/count reads.
 const effectiveSettingKeys = new Set([
   'user_settings.nodes.default_view',
   'user_settings.user_mail_enabled',

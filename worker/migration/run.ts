@@ -1,4 +1,3 @@
-import { readAccounts } from '../accounts/repository.js'
 import { persistAppsSnapshot, readAppsFromD1, appsCounts, type AppsCounts } from '../apps/d1-repository.js'
 import { readAppsKv } from '../apps/repository.js'
 import {
@@ -11,32 +10,20 @@ import { readCatalogKv } from '../catalog/repository.js'
 import {
   APPS_D1_READY_KEY,
   CATALOG_D1_READY_KEY,
-  SHARES_D1_READY_KEY,
   markModuleReady,
   type DataEnv,
 } from '../db/module-switch.js'
-import {
-  listSharesFromD1,
-  persistSharesSnapshot,
-  readNextShareId,
-  sharesCounts,
-  type SharesCounts,
-} from '../shares/d1-repository.js'
-import { readShareSeqKv, readShareSettingsKv, readShareValuesKv } from '../shares/repository.js'
-import { getShareSettings } from '../db/settings-repository.js'
-import { shareRecordSchema, type ShareRecord } from '../shares/schema.js'
 import { convertApps } from './apps.js'
 import { convertCatalog } from './catalog.js'
-import { convertShares } from './shares.js'
 
-export type MigrationModule = 'catalog' | 'apps' | 'shares'
+export type MigrationModule = 'catalog' | 'apps'
 
 export type MigrationReport = {
   module: MigrationModule
   converted: number
   skipped: number
   anomalies: string[]
-  counts: CatalogCounts | AppsCounts | SharesCounts
+  counts: CatalogCounts | AppsCounts
   ready: boolean
 }
 
@@ -133,79 +120,6 @@ async function importApps(env: DataEnv, now: string): Promise<MigrationReport> {
   return { ...report, ready: true }
 }
 
-function sortShares(records: readonly ShareRecord[]): ShareRecord[] {
-  return [...records].sort((left, right) => left.id.localeCompare(right.id))
-}
-
-async function importShares(env: DataEnv, now: string): Promise<MigrationReport> {
-  let values: unknown[]
-  let settings
-  let nextShareId: number
-  try {
-    values = await readShareValuesKv(env.DATA)
-    settings = await readShareSettingsKv(env.DATA)
-    nextShareId = await readShareSeqKv(env.DATA)
-  } catch {
-    throw new MigrationError('MIGRATION_SOURCE_INVALID', '分享数据无法读取')
-  }
-  const converted = convertShares(values, settings)
-  const records: ShareRecord[] = []
-  for (const value of values) {
-    const parsed = shareRecordSchema.safeParse(value)
-    if (parsed.success) records.push(parsed.data)
-  }
-  const uniqueRecords: ShareRecord[] = []
-  const seenHash = new Set<string>()
-  const seenId = new Set<string>()
-  for (const record of records) {
-    if (seenHash.has(record.tokenHash) || seenId.has(record.id)) continue
-    seenHash.add(record.tokenHash)
-    seenId.add(record.id)
-    uniqueRecords.push(record)
-  }
-  const accounts = await readAccounts(env)
-  const reportBase = {
-    module: 'shares' as const,
-    converted: converted.report.converted,
-    skipped: converted.report.skipped,
-    anomalies: converted.report.anomalies,
-    ready: false,
-  }
-  try {
-    await persistSharesSnapshot(env.DB, uniqueRecords, settings, nextShareId, accounts.users, now)
-  } catch {
-    const counts = await sharesCounts(env.DB).catch(() => ({ shares: 0, shareSettings: 0 }))
-    throw new MigrationError('MIGRATION_VERIFY_FAILED', '分享迁移校验未通过', { ...reportBase, counts })
-  }
-  let stored: ShareRecord[] | null
-  try {
-    stored = await listSharesFromD1(env.DB)
-  } catch {
-    stored = null
-  }
-  const counts = await sharesCounts(env.DB)
-  let storedSettings
-  let storedNext = 0
-  try {
-    storedSettings = await getShareSettings(env.DB)
-    storedNext = await readNextShareId(env.DB)
-  } catch {
-    storedSettings = null
-  }
-  const countsMatch = counts.shares === uniqueRecords.length && counts.shareSettings === 1
-  const relationsMatch = stored !== null
-    && storedSettings !== null
-    && sameJson(sortShares(stored), sortShares(uniqueRecords))
-    && sameJson(storedSettings, settings)
-    && storedNext === nextShareId
-  const report: MigrationReport = { ...reportBase, counts }
-  if (!countsMatch || !relationsMatch || converted.report.anomalies.length > 0) {
-    throw new MigrationError('MIGRATION_VERIFY_FAILED', '分享迁移校验未通过', report)
-  }
-  await markModuleReady(env.DB, SHARES_D1_READY_KEY, now)
-  return { ...report, ready: true }
-}
-
 // Re-reads the KV snapshot and replaces that module's D1 rows. Safe to repeat.
 // A repeat after cutover reloads D1 from KV and drops later D1-only edits.
 export async function runModuleImport(
@@ -214,6 +128,5 @@ export async function runModuleImport(
   now = new Date().toISOString(),
 ): Promise<MigrationReport> {
   if (module === 'catalog') return importCatalog(env, now)
-  if (module === 'apps') return importApps(env, now)
-  return importShares(env, now)
+  return importApps(env, now)
 }

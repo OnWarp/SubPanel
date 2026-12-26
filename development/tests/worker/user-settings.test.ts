@@ -3,10 +3,9 @@ import { beforeAll, beforeEach, expect, it } from 'vitest'
 import navigationMigration from '../../../migrations/0048_user_mobile_navigation.sql?raw'
 import shortcutsMigration from '../../../migrations/0049_home_shortcuts.sql?raw'
 import notificationSql from '../../../migrations/0045_notification_tables.sql?raw'
-import { defaultShareSettingsSummary, mailCredentialKeys, USER_SETTINGS_REVISION_KEY, userSettingDefinitions } from '../../../shared/user-settings-registry'
+import { mailCredentialKeys, USER_SETTINGS_REVISION_KEY, userSettingDefinitions } from '../../../shared/user-settings-registry'
 import { MAIL_SETTING_KEYS } from '../../../worker/db/settings-repository'
 import { notificationSwitch } from '../../../worker/notifications/delivery'
-import { DEFAULT_SHARE_SETTINGS } from '../../../worker/shares/schema'
 import { applyMigrations, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
@@ -56,13 +55,6 @@ async function document(cookie = admin): Promise<Document> {
 it('keeps new-key defaults equal to current behavior and reuses existing keys', async () => {
   expect(mailCredentialKeys).toEqual(Object.values(MAIL_SETTING_KEYS))
   expect(notificationSwitch).toBe('notifications_enabled')
-  expect(defaultShareSettingsSummary).toEqual({
-    enabled: DEFAULT_SHARE_SETTINGS.enabled,
-    createAllowed: DEFAULT_SHARE_SETTINGS.createAllowed,
-    maxSharesPerSubscription: DEFAULT_SHARE_SETTINGS.maxSharesPerSubscription,
-    maxActiveSharesPerUser: DEFAULT_SHARE_SETTINGS.maxActiveSharesPerUser,
-    maxValidityDays: DEFAULT_SHARE_SETTINGS.maxValidityDays,
-  })
   const body = await document()
   expect(body).toMatchObject({ schemaVersion: 1, revision: 0 })
   // Default features have no switch and no registry field.
@@ -82,7 +74,6 @@ it('keeps new-key defaults equal to current behavior and reuses existing keys', 
   expect(body.fields.notifications_enabled).toEqual({ value: false, source: 'default' })
   expect(body.fields.mail_resend_api_key).toEqual({ value: { present: false }, source: 'default' })
   expect(body.fields.primary_subscription_domain_id).toMatchObject({ source: 'stored', value: 'dom_sub_primary' })
-  expect(body.fields.share_settings.value).toMatchObject({ enabled: true, createAllowed: true })
 })
 
 it('rejects anonymous and non-admin callers', async () => {

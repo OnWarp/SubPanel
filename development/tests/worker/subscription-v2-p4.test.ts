@@ -6,7 +6,6 @@ import { allowSubscriptionFetch } from '../../../worker/delivery/public-rate-lim
 import { readCatalogFromD1 } from '../../../worker/catalog/d1-repository'
 import { fetchRemoteTextWithPolicy } from '../../../worker/catalog/egress-policy'
 import { assertYamlBudget } from '../../../worker/platform/yaml-budget'
-import { consumeVerifySlotD1 } from '../../../worker/shares/d1-repository'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 beforeEach(async () => {
@@ -63,12 +62,6 @@ it('requires authentication and validates the request on the plan redemption end
   const response = await exports.default.fetch(url, jsonRequest(input, withCookie(cookie)))
   expect(response.status).toBe(422)
   expect(await response.json()).toMatchObject({ error: { code: 'VALIDATION_FAILED' } })
-})
-
-it('atomically limits concurrent share password attempts', async () => {
-  const results = await Promise.all(Array.from({ length: 30 }, () =>
-    consumeVerifySlotD1(env.DB, 'local-fixture', Date.now())))
-  expect(results.filter(Boolean)).toHaveLength(10)
 })
 
 it('fails closed before contacting a remote origin without a configured gateway', async () => {

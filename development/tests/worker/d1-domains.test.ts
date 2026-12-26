@@ -473,21 +473,21 @@ describe('domain CRUD and verification rules', () => {
   })
 })
 
-describe('delivery links and share links', () => {
+describe('delivery links', () => {
   beforeEach(async () => {
     await setupContractedPlansAdmin()
     await reseedDomains()
     adminCookie = await login()
   })
 
-  it('generates unified subscription and share links on the primary subscription domain', async () => {
+  it('generates unified subscription links on the primary subscription domain', async () => {
     const auth = withCookie(adminCookie)
     const source = await fetchApi('/api/admin/catalog/sources', jsonRequest({
       type: 'manual', name: 'Domain source', content: `ss://${btoa('aes-128-gcm:fixture')}@domain.example:8388#Domain`,
     }, auth))
     expect(source.status).toBe(201)
     const { nodes } = await (await fetchApi('/api/admin/catalog', auth)).json<{ nodes: { id: string }[] }>()
-    const template = await bindFixtureTemplate('usr_1', { name: 'Domain template', nodeIds: [nodes[0].id] })
+    await bindFixtureTemplate('usr_1', { name: 'Domain template', nodeIds: [nodes[0].id] })
     const plan = await createDefinition(env.DB, {
       name: 'Domain plan', description: '', enabled: true, remark: null, durationSeconds: null,
     }, 'usr_1')
@@ -498,11 +498,6 @@ describe('delivery links and share links', () => {
     const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
     expect(new URL(subscriptionUrl).origin).toBe('https://sub.warp.dpdns.org')
     expect(new URL(subscriptionUrl).pathname).toMatch(/^\/s\//u)
-    const share = await fetchApi('/api/shares', jsonRequest({ scope: { type: 'template', templateId: template.id } }, auth))
-    expect(share.status).toBe(201)
-    const body = await share.json<{ token: string; linkBaseUrl: string }>()
-    expect(body.linkBaseUrl).toBe('https://sub.warp.dpdns.org')
-    expect(await (await fetchApi(`/api/shares/${body.token}/meta`)).json()).toMatchObject({ linkBaseUrl: body.linkBaseUrl })
 
     const service = new DomainService(env.DB)
     const backupHost = 'backup.example.com'

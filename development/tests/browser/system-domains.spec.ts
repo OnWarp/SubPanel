@@ -52,18 +52,6 @@ type Fixture = {
 
 type Call = { method: string; path: string; url: string; body: unknown }
 
-const SHARE_SETTINGS = {
-  enabled: true,
-  createAllowed: true,
-  maxSharesPerSubscription: 5,
-  maxActiveSharesPerUser: 20,
-  maxValidityDays: 90,
-  defaultAllowOriginalLink: false,
-  defaultAccessControl: 'none',
-  requireLoginDefault: false,
-  publicBaseUrl: '',
-}
-
 function deferred() {
   let release: () => void = () => undefined
   const promise = new Promise<void>((resolve) => { release = resolve })
@@ -160,7 +148,6 @@ async function install(page: Page, state: Fixture) {
   await page.route('**/api/bootstrap', (route) => route.fulfill({
     json: { initialized: true, user: { id: 'admin', username: 'admin', role: 'admin', enabled: true } },
   }))
-  await page.route('**/api/admin/share-settings', (route) => route.fulfill({ json: { settings: SHARE_SETTINGS } }))
   await page.route('**/api/admin/system/subscription-platforms', async (route) => {
     const call = record(route)
     if (route.request().method() === 'PUT') {

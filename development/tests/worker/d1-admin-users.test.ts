@@ -11,14 +11,6 @@ import {
 } from '../../../worker/db/module-switch'
 import { readDeliveryKv, writeDeliveryKv } from '../../../worker/delivery/repository'
 import {
-  addIndexHashKv,
-  readShareKv,
-  subscriptionIndexKey,
-  userIndexKey,
-  writeShareKv,
-} from '../../../worker/shares/repository'
-import type { ShareRecord } from '../../../worker/shares/schema'
-import {
   jsonRequest,
   login,
   setupAdmin,
@@ -343,15 +335,6 @@ describe('D1 admin user management (batch 8)', () => {
 
     await seedNode('node_1')
     await env.DB.prepare(
-      `INSERT INTO shares (
-         id, schema_version, owner_user_id, subscription_id, token_hash, token_prefix,
-         token_encrypted, remark, status, access_mode, expires_at, allow_original_link,
-         show_subscription_name, show_groups, show_expiry, show_node_names, require_login,
-         access_count, created_at, updated_at
-       ) VALUES ('shr_1', 1, ?, 'sub_21', ?, 'ShrPrefx', ?, '', 'active', 'none',
-         '2027-01-01T00:00:00.000Z', 0, 1, 1, 1, 1, 0, 0, ?, ?)`,
-    ).bind(erin.id, 'D'.repeat(43), ENCRYPTED, NOW, NOW).run()
-    await env.DB.prepare(
       `INSERT INTO invitations (id, schema_version, user_id, username, created_at, expires_at)
        VALUES ('inv_e', 1, ?, 'erin-peer', ?, '2027-01-01T00:00:00.000Z')`,
     ).bind(erin.id, NOW).run()
@@ -376,7 +359,7 @@ describe('D1 admin user management (batch 8)', () => {
       'INSERT INTO rate_limits (bucket, subject, window_start, count) VALUES (?, ?, 0, 2)',
     ).bind('login', 'erin@example.com').run()
 
-    // KV-side delivery subscription + compiled artifact + share record.
+    // KV-side delivery subscription + compiled artifact.
     const kvTokenHash = 'K'.repeat(43)
     await writeDeliveryKv(env.DATA, {
       schemaVersion: 1,
@@ -401,35 +384,6 @@ describe('D1 admin user management (batch 8)', () => {
       }],
     }, NOW)
     await env.DATA.put(`compiled:${kvTokenHash}:mihomo`, 'compiled-body')
-    const kvShare: ShareRecord = {
-      schemaVersion: 1,
-      id: 'shr_9',
-      ownerUserId: erin.id,
-      subscriptionId: 'sub_31',
-      tokenHash: 'S'.repeat(43),
-      tokenPrefix: 'ShrPref9',
-      tokenEncrypted: { version: 1, algorithm: 'AES-GCM', iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'A'.repeat(24) },
-      remark: '',
-      status: 'active',
-      accessControl: { mode: 'none' },
-      expiresAt: '2027-01-01T00:00:00.000Z',
-      allowOriginalLink: false,
-      showSubscriptionName: true,
-      showGroups: true,
-      showExpiry: true,
-      showNodeNames: true,
-      requireLogin: false,
-      maxAccessCount: null,
-      accessCount: 0,
-      lastAccessedAt: null,
-      lastOriginalRevealAt: null,
-      createdAt: NOW,
-      updatedAt: NOW,
-    }
-    await writeShareKv(env.DATA, kvShare)
-    await addIndexHashKv(env.DATA, userIndexKey(erin.id), kvShare.tokenHash)
-    await addIndexHashKv(env.DATA, subscriptionIndexKey('sub_31'), kvShare.tokenHash)
-
     const earlyPurge = await adminCall(admin, `/api/admin/users/${erin.id}/purge`, jsonRequest({}))
     expect(earlyPurge.status).toBe(409)
     expect(((await earlyPurge.json()) as ErrorBody).error.code).toBe('USER_NOT_DELETED')
@@ -440,7 +394,6 @@ describe('D1 admin user management (batch 8)', () => {
     expect(await purged.json()).toMatchObject({ purged: true, userId: erin.id })
 
     expect(await countRows('SELECT COUNT(*) AS count FROM users WHERE id = ?', erin.id)).toBe(0)
-    expect(await countRows('SELECT COUNT(*) AS count FROM shares WHERE owner_user_id = ?', erin.id)).toBe(0)
     expect(await countRows('SELECT COUNT(*) AS count FROM invitations WHERE user_id = ?', erin.id)).toBe(0)
     expect(await countRows('SELECT COUNT(*) AS count FROM invitation_redemptions WHERE invitation_id = ?', 'inv_e')).toBe(0)
     expect(await countRows('SELECT COUNT(*) AS count FROM invitation_redemptions WHERE user_id = ?', erin.id)).toBe(0)
@@ -454,33 +407,12 @@ describe('D1 admin user management (batch 8)', () => {
     const delivery = await readDeliveryKv(env.DATA)
     expect(delivery.subscriptions.some((subscription) => subscription.userId === erin.id)).toBe(false)
     expect(await env.DATA.get(`compiled:${kvTokenHash}:mihomo`)).toBeNull()
-    expect(await readShareKv(env.DATA, kvShare.tokenHash)).toBeNull()
 
     const purgedAgain = await adminCall(admin, `/api/admin/users/${erin.id}/purge`, jsonRequest({}))
     expect(purgedAgain.status).toBe(404)
 
     const invite = await adminCall(admin, '/api/admin/invitations', jsonRequest({ type: 'batch', count: 1 }))
     expect(invite.status).toBe(201)
-  })
-
-  it('keeps accounts with retained subscription shares in the recycle bin', async () => {
-    const admin = await login()
-    const account = await createAccountUser('historical', 'historical password')
-    const share: ShareRecord = {
-      schemaVersion: 1, id: 'shr_1', ownerUserId: account.id, subscriptionId: null, scope: { type: 'unified' },
-      tokenHash: 'H'.repeat(43), tokenPrefix: 'History1', tokenEncrypted: JSON.parse(ENCRYPTED),
-      remark: '', status: 'revoked', accessControl: { mode: 'none' }, expiresAt: NOW,
-      allowOriginalLink: false, showSubscriptionName: false, showGroups: false, showExpiry: false,
-      showNodeNames: false, requireLogin: false, maxAccessCount: null, accessCount: 0,
-      lastAccessedAt: null, lastOriginalRevealAt: null, createdAt: NOW, updatedAt: NOW,
-    }
-    await env.DB.prepare(`INSERT INTO user_subscription_shares (id,user_id,token_hash,record_json)
-      VALUES (?,?,?,?)`).bind(share.id, account.id, share.tokenHash, JSON.stringify(share)).run()
-    expect((await deleteCall(admin, `/api/admin/users/${account.id}`)).status).toBe(200)
-    const purge = await adminCall(admin, `/api/admin/users/${account.id}/purge`, jsonRequest({}))
-    expect(purge.status).toBe(409)
-    expect(await purge.json()).toMatchObject({ error: { code: 'USER_SUBSCRIPTION_HISTORY_RETAINED' } })
-    expect(await countRows('SELECT COUNT(*) AS count FROM user_subscription_shares WHERE user_id=?', account.id)).toBe(1)
   })
 
   it('reset-password reveals the temporary password once and rotates the session', async () => {

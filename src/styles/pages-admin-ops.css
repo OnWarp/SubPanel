@@ -150,7 +150,6 @@
   overflow: auto;
 }
 
-.sys-share-settings { display: grid; gap: var(--space-3); min-width: 0; }
 
 .ops-page .ops-filters .sp-select-trigger {
   width: auto;
