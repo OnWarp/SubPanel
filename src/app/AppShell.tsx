@@ -147,7 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const admin = useAdminLayout()
-  const mobileBar = useMobileBarPreference()
+  const mobileBar = useMobileBarPreference(user?.role === 'user' ? user.id : undefined)
   const isMobile = useMobileViewport()
   const shell = useRef<HTMLDivElement>(null)
   const restoreLayoutFocus = useRef(false)
@@ -277,7 +277,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
         </PageFrame>
-        {!isAdmin && <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />}
+        {!isAdmin && (userNavigation.ready
+          ? <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />
+          : <nav className="dock nav-dock dock-skeleton" aria-hidden="true"><span /><span /><span /><span /></nav>)}
         {hasAdminDrawer && (
           <>
             <nav className="admin-mobile-dock" aria-label="管理快捷入口">
