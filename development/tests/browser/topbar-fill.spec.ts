@@ -19,6 +19,9 @@ test('fills the desktop workspace away from the selected navigation edge', async
   const workspace = page.locator('.workspace')
   const main = page.locator('.workspace-content')
   const topbar = page.locator('.admin-desktop-topbar')
+  const sidebar = page.locator('.sidebar')
+  const shellGap = 12
+  const maxContentWidth = 1080
   const routes = [
     { path: '/dashboard', name: 'dashboard', card: '.content-page[data-width="list"]', ready: page.getByRole('region', { name: '上次全局节点拉取' }) },
     { path: '/users', name: 'users', card: '.content-page[data-width="list"]', ready: page.getByRole('row', { name: /admin/i }) },
@@ -27,7 +30,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
 
   for (const layout of ['sidebar', 'topbar'] as const) {
     if (layout === 'topbar') {
-      await page.locator('.sidebar .admin-account summary').click()
+      await sidebar.getByLabel('admin，管理员账号菜单', { exact: true }).click()
       await page.getByRole('button', { name: '顶部导航', exact: true }).click()
       await expect(topbar).toBeVisible()
     }
@@ -42,8 +45,8 @@ test('fills the desktop workspace away from the selected navigation edge', async
       const workspaceBox = (await workspace.boundingBox())!
       const contentBox = (await main.boundingBox())!
       const cardBox = (await surface.boundingBox())!
-      expect(workspaceBox.x + workspaceBox.width).toBe(1440)
-      expect(workspaceBox.y + workspaceBox.height).toBe(900)
+      expect(workspaceBox.x + workspaceBox.width).toBe(1440 - shellGap)
+      expect(workspaceBox.y + workspaceBox.height).toBe(900 - shellGap)
       const dimensions = await main.evaluate(element => {
         const style = getComputedStyle(element)
         return {
@@ -53,23 +56,25 @@ test('fills the desktop workspace away from the selected navigation edge', async
           paddingRight: parseFloat(style.paddingRight),
         }
       })
-      expect(cardBox.x).toBeCloseTo(contentBox.x + dimensions.paddingLeft, 0)
-      expect(cardBox.width).toBeCloseTo(dimensions.clientWidth - dimensions.paddingLeft - dimensions.paddingRight, 0)
+      const availableWidth = dimensions.clientWidth - dimensions.paddingLeft - dimensions.paddingRight
+      const expectedWidth = Math.min(availableWidth, maxContentWidth)
+      expect(cardBox.x).toBeCloseTo(contentBox.x + dimensions.paddingLeft + (availableWidth - expectedWidth) / 2, 0)
+      expect(cardBox.width).toBeCloseTo(expectedWidth, 0)
       if (name === 'users') await expect(surface.getByRole('navigation', { name: '用户管理子页' })).toBeVisible()
       if (name === 'settings') await expect(surface.getByRole('navigation', { name: '系统设置导航' })).toBeVisible()
       expect(dimensions.scrollWidth).toBe(dimensions.clientWidth)
 
       if (layout === 'topbar') {
         const topbarBox = (await topbar.boundingBox())!
-        expect(workspaceBox.x).toBe(0)
-        expect(workspaceBox.y).toBe(topbarBox.y + topbarBox.height)
-        await expect(topbar).toHaveCSS('border-bottom-width', '0px')
-        expect(await topbar.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(0)
-        expect(await topbar.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgba(0, 0, 0, 0)")
+        expect(workspaceBox.x).toBe(shellGap)
+        expect(workspaceBox.y).toBe(topbarBox.y + topbarBox.height + shellGap)
+        await expect(topbar).toHaveCSS('border-bottom-width', '1px')
+        await expect(topbar).toHaveCSS('border-top-left-radius', '16px')
+        await expect(topbar).toHaveCSS('background-color', 'rgb(255, 255, 255)')
       } else {
-        const sidebarBox = (await page.locator('.sidebar').boundingBox())!
-        expect(workspaceBox.y).toBe(0)
-        expect(workspaceBox.x).toBeGreaterThan(sidebarBox.x + sidebarBox.width)
+        const sidebarBox = (await sidebar.boundingBox())!
+        expect(workspaceBox.y).toBe(shellGap)
+        expect(workspaceBox.x).toBe(sidebarBox.x + sidebarBox.width + shellGap)
       }
 
       await page.screenshot({ path: testInfo.outputPath(`${layout}-${name}.png`) })
@@ -87,7 +92,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
     await page.setViewportSize({ width: 1440, height: 900 })
   }
-  await page.locator('.admin-account-topbar summary').click()
+  await page.locator('.admin-account-topbar').getByLabel('admin，管理员账号菜单', { exact: true }).click()
   await page.getByRole('button', { name: '侧边栏', exact: true }).click()
   await expect(topbar).toBeHidden()
 

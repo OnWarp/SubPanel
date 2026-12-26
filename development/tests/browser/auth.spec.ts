@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { seedRegisterVerification } from './verification-fixture'
 
 const adminPassword = 'correct horse battery staple'
 
@@ -98,10 +99,12 @@ test.describe.serial('SubPanel account shell', () => {
     expect((await api('/api/admin/system/registration', { mode: 'invite' }, 'PUT')).ok()).toBe(true)
     const invite = await api('/api/admin/invitations', { type: 'batch', count: 1 })
     expect(invite.status()).toBe(201)
-    const { invitations: [{ code }] } = await invite.json()
+    const { invitations: [{ code: inviteCode }] } = await invite.json()
+    const email = 'invited-browser-user@example.com'
+    const code = await seedRegisterVerification(email)
     const password = 'invited browser user password'
     const registered = await api('/api/register', {
-      username: 'invited-browser-user', password, email: 'invited-browser-user@example.com', inviteCode: code,
+      username: 'invited-browser-user', password, email, inviteCode, code,
     })
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()
@@ -113,7 +116,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.goto('/users')
     const row = page.getByRole('row', { name: /invited-browser-user/u })
     await row.getByLabel('invited-browser-user 的操作').click()
-    await row.getByRole('menuitem', { name: '停用' }).click()
+    await row.getByRole('menuitem', { name: '停用账号', exact: true }).click()
     await expect(row.getByText('已停用')).toBeVisible()
     expect((await api('/api/login', { username: user.username, password })).status()).toBe(401)
   })
@@ -125,7 +128,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page.getByRole('button', { name: '打开管理菜单' })).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByRole('dialog', { name: 'SubPanel' })).toBeHidden()
+    await expect(page.getByRole('dialog', { name: '管理菜单', exact: true })).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
@@ -184,7 +187,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByRole('link', { name: '用户管理' }).click()
     await expect(page).toHaveURL(/\/users$/)
     await expect(page).toHaveTitle('SubPanel')
-    await expect(page.locator('.page-header').getByRole('heading', { name: '用户管理' })).toBeVisible()
+    await expect(page.locator('.page-header').getByRole('heading', { name: '用户', exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     expect(errors).toEqual([])
   })
