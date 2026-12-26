@@ -220,7 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => observer.disconnect()
   }, [isAdmin, location.pathname])
 
-  const pageSearch = pageSearchAvailable && <Button variant="secondary" type="button" onClick={() => {
+  const pageSearch = pageSearchAvailable && <Button variant="secondary" type="button" className="page-search-button" aria-label="搜索本页" onClick={() => {
     main.current?.querySelector<HTMLInputElement>(pageSearchSelector)?.focus()
   }}><Search size={16} aria-hidden="true" /><span>搜索本页</span></Button>
 
@@ -269,7 +269,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
             <ThemeMenu />
           </>}
-          account={isAdmin && pageSearch ? <div className="admin-toolbar-account">{pageSearch}</div> : undefined}
+          titleSearch={isAdmin && pageSearch ? pageSearch : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>

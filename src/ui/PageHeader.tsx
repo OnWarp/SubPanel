@@ -39,8 +39,9 @@ export function PageHeader({ title, id, actions, navigation, leading, status, de
     {createPortal(<>
       {!navigation && leading}
       {heading}
-      {navigation && <div className="page-header-navigation">{navigation}</div>}
     </>, slots.title)}
+    {navigation && slots.navigation && createPortal(
+      <div className="page-header-navigation">{navigation}</div>, slots.navigation)}
     {(actions || (navigation && leading)) && createPortal(<>
       {navigation && leading}
       {actions}
