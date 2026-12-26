@@ -41,11 +41,11 @@ function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(
 function drawer(html: string) {
   return html.match(/<dialog[^>]*class="[^"]*admin-drawer"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? ''
 }
-const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '运营管理', '系统设置']
+const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置']
 
 describe('navigation ownership and route compatibility', () => {
-  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/delivery/tickets', '/system/registration']
-  it('renders seven ungrouped desktop destinations and a closed mobile drawer with the same destinations', () => {
+  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/notifications/policies', '/delivery/tickets', '/system/registration']
+  it('renders eight ungrouped desktop destinations and a closed mobile drawer with the same destinations', () => {
     const html = render('/invites')
     const sidebar = nav(html, '主导航')
     expect(links(sidebar)).toEqual(desktopDomains)
@@ -66,8 +66,8 @@ describe('navigation ownership and route compatibility', () => {
     ['节点管理导航', '/catalog/nodes', ['/catalog/nodes', '/catalog/sources']],
     ['套餐管理导航', '/plans', ['/plans', '/delivery/shares', '/delivery/redemptions']],
     ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin']],
-    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps']],
-    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/notifications', '/system/site', '/system/distribution', '/system/user-settings', '/system/agent', '/system/status', '/audit-logs']],
+    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps', '/system/user-settings']],
+    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/site', '/system/distribution', '/system/agent', '/system/status', '/audit-logs']],
   ] as const)('keeps %s visible across its routes and highlights the current page and domain', (label, owner, routes) => {
     for (const path of routes) {
       const html = render(path)
