@@ -1,3 +1,4 @@
+import { DEFAULT_FILTER_KEYWORDS } from '../../shared/catalog-node-filter.js'
 import { z } from 'zod'
 import { catalogRegions, classifyCatalogName, isInformationName, type CatalogRegion } from './regions.js'
 
@@ -7,10 +8,7 @@ import { catalogRegions, classifyCatalogName, isInformationName, type CatalogReg
 // (outbound_rename); null means "use the default" for the filter and
 // "no rename" for rename layers.
 
-export const DEFAULT_FILTER_KEYWORDS = [
-  '官网', '官方网站', '订阅', '有效期', '到期', '剩余流量', '流量', '套餐',
-  '公告', '客服', '群组', '余额', '重置', '通知', '提示',
-] as const
+export { DEFAULT_FILTER_KEYWORDS }
 
 export const inboundFilterSchema = z.strictObject({
   enabled: z.boolean(),

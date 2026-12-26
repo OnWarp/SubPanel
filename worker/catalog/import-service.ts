@@ -24,7 +24,7 @@ import {
 import { liveSourceNodeCount, observeSourceSync } from './source-freshness.js'
 import { importWithFormat } from '../import/detect.js'
 import {
-  applyRenameRule, defaultInboundFilter, partitionFilteredNodes, regionLabelForName,
+  applyRenameRule, defaultInboundFilter, isFilteredNodeName, partitionFilteredNodes, regionLabelForName,
   type InboundFilter, type RenameRule,
 } from './node-rules.js'
 import { fingerprintNode } from '../import/fingerprint.js'
@@ -273,6 +273,32 @@ async function groupParsedVariants<T extends ParsedNode>(nodes: T[]) {
   return groups
 }
 
+async function collectFilteredNodes(
+  filtered: ParsedNode[],
+  filter: InboundFilter,
+  existing: Node[],
+  sourceId?: SourceId,
+) {
+  const ids = new Set<NodeId>()
+  const names = new Set(filtered.map((node) => node.displayName.slice(0, 256)))
+  if (sourceId && filter.enabled) {
+    const fingerprints = new Set(await Promise.all(filtered.map(fingerprintNode)))
+    const prefix = `${sourceId}:`
+    for (const node of existing) {
+      const hasSourcePrefix = node.fingerprint.startsWith(prefix)
+      // Previously detached retained nodes can still be identified by this prefix.
+      if (!node.sourceIds.includes(sourceId) && !(node.sourceIds.length === 0 && hasSourcePrefix)) continue
+      const name = node.originalName ?? node.displayName
+      const fingerprint = node.fingerprint.replace(/^src_[1-9]\d*:/u, '').replace(/:node_[1-9]\d*$/u, '')
+      if (!isFilteredNodeName(name, filter) && !fingerprints.has(fingerprint)
+        && !(node.sourceFingerprint && fingerprints.has(node.sourceFingerprint))) continue
+      ids.add(node.id)
+      names.add(name.slice(0, 256))
+    }
+  }
+  return { ids, names: [...names].slice(0, 64) }
+}
+
 async function applyImport(
   snapshot: CatalogSnapshot,
   sourceId: SourceId,
@@ -284,10 +310,9 @@ async function applyImport(
   const source = sourceById(next, sourceId)
   const filter = source.inboundFilter ?? defaultInboundFilter()
   const { kept, filtered } = partitionFilteredNodes(nodes, filter)
-  // Filtering is recorded on the source so it stays visible (count + names)
-  // instead of silently dropping information/filler nodes.
-  source.lastFilteredCount = filtered.length
-  source.lastFilteredNames = filtered.slice(0, 64).map(node => node.displayName.slice(0, 256))
+  const cleanup = await collectFilteredNodes(filtered, filter, next.nodes, sourceId)
+  source.lastFilteredNames = cleanup.names
+  source.lastFilteredCount = cleanup.names.length
   const renamed = kept.map(node => ({
     ...node,
     originalName: node.displayName,
@@ -296,8 +321,13 @@ async function applyImport(
   const variantsByFingerprint = variants ?? await groupParsedVariants(renamed)
   const seen = new Set(variantsByFingerprint.keys())
   const byFingerprint = new Map(next.nodes
-    .filter((node) => node.sourceIds.includes(sourceId) || node.fingerprint.startsWith(`${sourceId}:`))
+    .filter((node) => !cleanup.ids.has(node.id)
+      && (node.sourceIds.includes(sourceId)
+        || (node.sourceIds.length === 0 && node.fingerprint.startsWith(`${sourceId}:`))))
     .map((node) => [node.sourceFingerprint ?? node.fingerprint, node]))
+  const storedFingerprints = new Set(next.nodes
+    .filter((node) => !cleanup.ids.has(node.id) || node.sourceIds.some((id) => id !== sourceId))
+    .map((node) => node.fingerprint))
   const remote = sourceById(snapshot, sourceId).type === 'remote'
   let maxOrder = next.nodes.reduce((maximum, node) => Math.max(maximum, node.order), 0)
   for (const [fingerprint, parsedVariants] of variantsByFingerprint) {
@@ -339,8 +369,12 @@ async function applyImport(
 
     maxOrder += 1
     const regionLabel = regionLabelForName(parsed.originalName) ?? regionLabelForName(parsed.displayName)
+    const id = `node_${next.nextNodeId}` as const
+    const sourceKey = `${sourceId}:${fingerprint}`
+    // A shared node may keep this storage key after the current source detaches.
+    const storageKey = storedFingerprints.has(sourceKey) ? `${sourceKey}:${id}` : sourceKey
     const node = {
-      id: `node_${next.nextNodeId}` as const,
+      id,
       protocol: parsed.protocol,
       displayName: parsed.displayName,
       originalName: parsed.originalName,
@@ -353,9 +387,9 @@ async function applyImport(
       transport: parsed.transport,
       plugin: parsed.plugin,
       extensions: parsed.extensions,
-      fingerprint: `${sourceId}:${fingerprint}`,
+      fingerprint: storageKey,
       sourceFingerprint: fingerprint,
-      originNodeId: originNodeId ?? `node_${next.nextNodeId}` as const,
+      originNodeId: originNodeId ?? id,
       lastSeenAt: now,
       sourceIds: [sourceId],
       rawVariants,
@@ -387,8 +421,9 @@ async function applyImport(
 
   const deletedIds = new Set<string>()
   next.nodes = next.nodes.filter((node) => {
-    if (seen.has(node.sourceFingerprint ?? node.fingerprint) || !node.sourceIds.includes(sourceId)) return true
-    if (remote && node.sourceIds.length === 1) {
+    const isFiltered = cleanup.ids.has(node.id)
+    if (!isFiltered && (seen.has(node.sourceFingerprint ?? node.fingerprint) || !node.sourceIds.includes(sourceId))) return true
+    if (!isFiltered && remote && node.sourceIds.length === 1) {
       node.missingSince ??= now
       if (Date.parse(now) - Date.parse(node.missingSince) < 24 * 60 * 60_000) return true
     }
@@ -396,7 +431,7 @@ async function applyImport(
     node.missingSince = undefined
     node.rawVariants = node.rawVariants.filter((variant) => variant.sourceId !== sourceId)
     node.updatedAt = now
-    if (node.sourceIds.length > 0 || node.retained) return true
+    if (node.sourceIds.length > 0 || (node.retained && !isFiltered)) return true
     deletedIds.add(node.id)
     return false
   })
@@ -714,16 +749,18 @@ export async function previewImportDiff(
   variants?: Map<string, RenamedParsedNode[]>,
 ): Promise<SyncDiff> {
   const source = sourceId ? snapshot.sources.find(candidate => candidate.id === sourceId) : undefined
-  const { kept, filtered } = partitionFilteredNodes(parsed.nodes, source?.inboundFilter ?? defaultInboundFilter())
+  const filter = source?.inboundFilter ?? defaultInboundFilter()
+  const { kept, filtered } = partitionFilteredNodes(parsed.nodes, filter)
+  const cleanup = await collectFilteredNodes(filtered, filter, snapshot.nodes, sourceId)
   const renamed = kept.map(node => ({
     ...node,
     originalName: node.displayName,
     displayName: applyRenameRule(node.displayName, source?.inboundRename, { source: source?.name }),
   }))
   const groups = variants ?? await groupParsedVariants(renamed)
-  const existing = new Map(snapshot.nodes.filter((node) => sourceId && node.sourceIds.includes(sourceId))
+  const existing = new Map(snapshot.nodes.filter((node) => sourceId && node.sourceIds.includes(sourceId) && !cleanup.ids.has(node.id))
     .map((node) => [node.sourceFingerprint ?? node.fingerprint, node]))
-  const diff: SyncDiff = { added: 0, updated: 0, missing: 0, duplicates: kept.length - groups.size, skipped: 0, parseFailed: 0, filtered: filtered.length }
+  const diff: SyncDiff = { added: 0, updated: 0, missing: 0, duplicates: kept.length - groups.size, skipped: 0, parseFailed: 0, filtered: cleanup.names.length }
   for (const [fingerprint, imported] of groups) {
     const previous = existing.get(fingerprint)
     const raw = previous?.rawVariants.filter((variant) => variant.sourceId === sourceId)

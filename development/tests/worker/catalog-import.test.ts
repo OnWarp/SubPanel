@@ -206,6 +206,77 @@ describe('catalog import service', () => {
     })
   }
 
+  it('immediately cleans filtered remote nodes, including retained and legacy nodes', async () => {
+    const real = ssLine('日本东京 01', 'real')
+    const information = ssLine('剩余流量：97.31 GB', 'traffic')
+    const { source } = await createSource(env, {
+      type: 'remote', name: 'Remote source', url: 'https://feed.example.com/source',
+      refreshIntervalMinutes: 15, deferSync: true,
+    }, { now: NOW })
+    const before = await readCatalog(env)
+    before.sources[0].inboundFilter = { enabled: false, keywords: [] }
+    const fetcher = async () => new Response([
+      real, information, ssLine('续费说明', 'renewal'), ssLine('美国洛杉矶 02', 'legacy'),
+      ssLine('香港 IEPL 03', 'missing'),
+    ].join('\n'))
+    await writeCatalog(env, before, NOW)
+    expect((await refreshSource(env, source.id, { now: NOW, fetcher })).success).toBe(true)
+
+    const seeded = await readCatalog(env)
+    delete seeded.sources[0].inboundFilter
+    seeded.nodes.find(({ originalName }) => originalName === '剩余流量：97.31 GB')!.retained = true
+    delete seeded.nodes.find(({ originalName }) => originalName === '美国洛杉矶 02')!.sourceFingerprint
+    await writeCatalog(env, seeded, NOW)
+
+    const syncOptions = {
+      now: REFRESH_AT,
+      fetcher: async () => new Response([real, information, ssLine('Telegram', 'legacy')].join('\n')),
+    }
+    const preview = await previewSourceSync(env, source.id, syncOptions)
+    expect(preview.diff).toMatchObject({ added: 0, updated: 0, missing: 1, filtered: 4 })
+    await expect(refreshSource(env, source.id, { now: REFRESH_AT, previewId: preview.id })).resolves.toMatchObject({
+      success: true,
+      source: {
+        lastFilteredCount: 4,
+        lastFilteredNames: ['剩余流量：97.31 GB', 'Telegram', '续费说明', '美国洛杉矶 02'],
+      },
+    })
+    const after = await readCatalog(env)
+    expect(after.nodes.map(({ id, missingSince }) => ({ id, missingSince }))).toEqual([
+      { id: seeded.nodes.find(({ originalName }) => originalName === '日本东京 01')!.id, missingSince: undefined },
+      { id: seeded.nodes.find(({ originalName }) => originalName === '香港 IEPL 03')!.id, missingSince: REFRESH_AT },
+    ])
+  })
+
+  it('removes only the filtered source from a shared node', async () => {
+    const real = ssLine('日本东京 01')
+    const { source } = await createRemoteSource(true, real)
+    const other = await createSource(env, { type: 'manual', name: 'Other source', content: real }, { now: NOW })
+    const seeded = await readCatalog(env)
+    const [shared, duplicate] = seeded.nodes
+    shared.sourceIds.push(other.source.id)
+    shared.rawVariants.push(...duplicate.rawVariants)
+    seeded.nodes = [shared]
+    await writeCatalog(env, seeded, NOW)
+
+    const filteredName = 'https://example.com'
+    await expect(refreshSource(env, source.id, {
+      now: REFRESH_AT, fetcher: async () => new Response(ssLine(filteredName)),
+    })).resolves.toMatchObject({ success: true, source: { lastFilteredNames: [filteredName, '日本东京 01'] } })
+    const after = await readCatalog(env)
+    expect(after.nodes).toEqual([{
+      ...shared, sourceIds: [other.source.id], rawVariants: duplicate.rawVariants, updatedAt: REFRESH_AT,
+    }])
+
+    // A valid name at the same endpoint must still be importable for the first source.
+    await expect(refreshSource(env, source.id, {
+      fetcher: async () => new Response([ssLine(filteredName), real].join('\n')),
+    })).resolves.toMatchObject({ success: true })
+    const resynced = await readCatalog(env)
+    expect(resynced.nodes.map(({ sourceIds }) => sourceIds)).toEqual([[other.source.id], [source.id]])
+    expect(new Set(resynced.nodes.map(({ fingerprint }) => fingerprint)).size).toBe(2)
+  })
+
   it('keeps nodes when a remote refresh fails with keepOnFailure enabled', async () => {
     const { source } = await createRemoteSource(true)
     const before = await readCatalog(env)
