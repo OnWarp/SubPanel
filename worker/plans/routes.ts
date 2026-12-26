@@ -17,7 +17,6 @@ import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLin
 import { assignmentPage, assignmentPreview, assignmentSubmit, runAssignments } from './assignments.js'
 import { createInput, definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, pagination, versionInput } from './admin-input.js'
 import { limitPlanRequest } from './redeem-limits.js'
-import { requireRedeemAllowed } from '../system/user-settings.js'
 import { readUserMailView, saveUserMailOptOut } from '../notifications/user-mail.js'
 import { userMailItemOptions } from '../../shared/user-settings-registry.js'
 import { activateInstance } from './activation.js'
@@ -405,7 +404,6 @@ async function redeemPayload(c: Context<AppEnv>, grant: RedeemedGrant) {
 }
 
 async function redeemHandler(c: Context<AppEnv>) {
-  await requireRedeemAllowed(c.env.DB)
   const body = await readJson(c, redeemBody, 422, { includeValidationDetails: false })
   const principal = c.get('principal')
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
@@ -422,7 +420,6 @@ async function redeemHandler(c: Context<AppEnv>) {
 userPhase3Routes.post('/redeem', redeemHandler)
 userPhase3Routes.post('/plans/redeem', redeemHandler)
 userPhase3Routes.post('/plans/redeem/preview', async c => {
-  await requireRedeemAllowed(c.env.DB)
   const body = await readJson(c, redeemPreviewBody)
   const principal = c.get('principal')
   return c.json(await previewPlanRedeem(c.env, principal.id, body.code,

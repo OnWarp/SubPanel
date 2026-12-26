@@ -377,17 +377,13 @@ export function MyNodesPage() {
   const { user } = useSession()
   const { settings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
   const defaultView = settings?.nodes.defaultView === 'subscriptions' ? 'subscriptions' : 'all'
-  const allowSwitch = settings?.nodes.allowViewSwitch !== false
   const [params, setParams] = useSearchParams()
   const viewParam = params.get('view')
-  // Without the switch permission the configured default view always wins.
-  const view = !allowSwitch ? defaultView
-    : viewParam === 'subscriptions' || viewParam === 'all' ? viewParam
-      : defaultView
+  const view = viewParam === 'subscriptions' || viewParam === 'all' ? viewParam : defaultView
   const query = params.get('q') ?? ''
   const protocol = params.get('protocol') ?? ''
   const selected = params.get('instance')
-  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected} allowSwitch={allowSwitch}
+  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected} allowSwitch
     onChange={(changes, replace) => {
       const next = new URLSearchParams(params)
       for (const [name, value] of Object.entries(changes)) {

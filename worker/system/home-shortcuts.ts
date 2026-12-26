@@ -6,9 +6,7 @@ import {
 import { hasEffectivePermission } from '../accounts/permissions.js'
 import { auditStatement } from '../admin/audit.js'
 import type { AppEnv } from '../app-env.js'
-import { getShowAppDownloads } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
-import { readUserPageEnabled } from './user-settings.js'
 import type { ActionContext } from '../admin/actions/registry.js'
 import { activePlanGuard, planAudit } from '../plans/admin-runtime.js'
 
@@ -52,14 +50,11 @@ async function readConfiguration(db: D1Database) {
 }
 
 async function adminView(db: D1Database, config: Awaited<ReturnType<typeof readConfiguration>>) {
-  const [nodes, subscriptions] = await Promise.all([
-    readUserPageEnabled(db, 'user_settings.nodes.page_enabled'),
-    readUserPageEnabled(db, 'user_settings.subscriptions.page_enabled'),
-  ])
+  void db
   return {
     ...config,
     defaultItems: [...defaultHomeShortcuts],
-    modules: { downloads: await getShowAppDownloads(db), knowledge: true, nodes, subscriptions },
+    modules: { downloads: true, knowledge: true, nodes: true, subscriptions: true },
   }
 }
 
@@ -71,16 +66,13 @@ export async function getUserHomeShortcuts(c: Context<AppEnv>) {
   const config = await readConfiguration(c.env.DB)
   const items = config.items
   const { id, role } = c.get('principal')
-  const [knowledge, showDownloads, downloadPermission, nodes, subscriptions] = await Promise.all([
+  const [knowledge, downloadPermission] = await Promise.all([
     role === 'admin' || hasEffectivePermission(c.env.DB, id, 'knowledge.read'),
-    getShowAppDownloads(c.env.DB),
     role === 'admin' || hasEffectivePermission(c.env.DB, id, 'app.download'),
-    readUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled'),
-    readUserPageEnabled(c.env.DB, 'user_settings.subscriptions.page_enabled'),
   ])
   c.header('Cache-Control', 'private, no-store')
   const visible = config.schemaVersion === schemaVersion && validateHomeShortcutItems(items)
-    ? filterVisibleShortcuts(items, { downloads: showDownloads && downloadPermission, knowledge, nodes, subscriptions })
+    ? filterVisibleShortcuts(items, { downloads: downloadPermission, knowledge, nodes: true, subscriptions: true })
     : []
   return c.json({ schemaVersion: config.schemaVersion, revision: config.revision, items: visible })
 }

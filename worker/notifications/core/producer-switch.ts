@@ -112,10 +112,10 @@ export async function computeUnifiedAdminsDecision(
   const event = getNotificationEvent(eventKey)
   if (!event) return { decision: 'skip', reason: 'unknown_event' }
   const channel = await readChannel(env.DB, channelId)
-  if (!channel || !channel.enabled) return { decision: 'skip', reason: 'channel_disabled' }
+  if (channelId !== 'inapp' && (!channel || !channel.enabled)) return { decision: 'skip', reason: 'channel_disabled' }
   const provider = getChannelProvider(channelId)
   if (!provider) return { decision: 'skip', reason: 'no_provider' }
-  const config: unknown = (() => { try { return JSON.parse(channel.config || '{}') } catch { return {} } })()
+  const config: unknown = (() => { try { return JSON.parse(channel?.config || '{}') } catch { return {} } })()
   const { results } = await env.DB.prepare(`SELECT id FROM users
     WHERE role='admin' AND enabled=1 AND deleted_at IS NULL ORDER BY id`).all<{ id: string }>()
   for (const admin of results) {

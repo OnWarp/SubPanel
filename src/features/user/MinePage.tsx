@@ -15,7 +15,6 @@ import { SwitchRow } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
-import { useUserEffectiveSettings } from '../../app/user-effective-settings'
 import { NotificationInbox, NotificationPreferences } from './notification-preferences'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
@@ -233,19 +232,11 @@ export function MinePage() {
 function MineContent() {
   const directory = useUserDirectory()
   const { state, reload } = usePlanOverview()
-  const { user } = useSession()
-  const { settings } = useUserEffectiveSettings(user?.id)
-  // Effective mine settings (plan §2): a missing or failed fetch keeps the
-  // default-on presentation; an explicit admin close only hides the entry.
-  const showSummary = settings?.mine.showSubscriptionSummary !== false
-  const showRedeem = settings?.mine.showRedeemEntry !== false
-  const showDownloadsEntry = settings?.mine.showAppDownloadEntry !== false
-  const showNotificationEntry = settings?.mine.showNotificationPrefsEntry !== false
-  const entries = directory.filter(({ id }) => showDownloadsEntry || id !== 'downloads')
-  const settingsNav = mineSettings.filter(({ path }) => showNotificationEntry || path !== 'notifications')
+  const entries = directory
+  const settingsNav = mineSettings
   return <MineFrame title="个人中心">
     {state.kind !== 'loading' && <ProfileHeader overview={state.kind === 'ready' ? state.data : undefined} />}
-    {showSummary ? (state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} showRedeem={showRedeem} />
+    {state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} showRedeem />
       : state.kind === 'error' ? (
         <section className="upd-mine-overview" aria-label="套餐概览">
           <div className="upd-mine-overview-top">
@@ -253,7 +244,7 @@ function MineContent() {
           </div>
           <MyPlansRow />
         </section>
-      ) : <OverviewSkeleton />) : null}
+      ) : <OverviewSkeleton />}
     <section aria-labelledby="mine-directory-title">
       <h2 id="mine-directory-title">常用功能</h2>
       <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">

@@ -24,8 +24,6 @@ import { CLIENT_LABELS } from './platforms'
 import { PackageSubscriptions } from './PackageSubscriptions'
 import { SubscriptionImports } from './SubscriptionImports'
 import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnifiedSubscription, useSubscriptionPresentation, type UnifiedSubscription } from './unified-subscription'
-import { useSession } from '../../app/session'
-import { useUserEffectiveSettings, useRedeemAllowed } from '../../app/user-effective-settings'
 
 const PAGE_SIZE = 20
 
@@ -81,8 +79,6 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
   const link = summary.subscriptionUrl === retiredLink ? null : summary.subscriptionUrl
   const close = () => setDialog(null)
   const open = setDialog
-  const { user } = useSession()
-  const redeemAllowed = useRedeemAllowed(user?.id)
 
   // Plans can be several instances; `?subscription=` names the one the user
   // opened from the detail page. The aggregate link stays the copy target.
@@ -147,7 +143,7 @@ function UnifiedDetails({ summary, reload, onRedeemed, showLink }: { summary: Un
       {pageCount > 1 && <Pagination compact={false} page={currentPage} pageCount={pageCount} onPageChange={page => setPagination({ page, focusedId, focusedPage })} />}
     </section> : null}
     <div className="upd-import-actions">
-      {redeemAllowed ? <Button variant={entries.length > 0 && summary.hasAvailableNodes ? 'secondary' : 'primary'} onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button> : null}
+      <Button variant={entries.length > 0 && summary.hasAvailableNodes ? 'secondary' : 'primary'} onClick={() => open('redeem')}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
     </div>
     <Dialog open={dialog === 'import'} appearance="content" className="subscription-import-dialog" title="导入客户端" onClose={close}>
       {dialog === 'import' && <SubscriptionImports entries={entries} />}
@@ -167,17 +163,12 @@ function PreviousSubscriptionsPage({ onRedeemed, showLink }: { onRedeemed: () =>
 }
 
 export function MySubscriptionsPage() {
-  const { user } = useSession()
-  const { settings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
-  // At least one link display stays enabled while the page is open (registry validation).
-  const showAggregate = settings?.subscriptions.showAggregate !== false
-  const showPerPlan = settings?.subscriptions.showPerPlan !== false
   const { state, reload } = useSubscriptionPresentation()
   if (state.kind === 'legacy') return <PageContainer width="list"><LegacySubscriptionsPage /></PageContainer>
   if (state.kind === 'ready') {
     const { presentation } = state
-    if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} showLink={showAggregate || showPerPlan} />
-    return <PackageSubscriptions presentation={presentation} showAggregate={showAggregate} showPerPlan={showPerPlan}
+    if (!presentation.ownsInstances) return <PreviousSubscriptionsPage onRedeemed={reload} showLink />
+    return <PackageSubscriptions presentation={presentation}
       management={(refresh, issued, available) => <SubscriptionManagement inline canReset={issued}
         shareEnabled={presentation.shareEnabled} available={available} onReset={refresh} />} />
   }

@@ -124,12 +124,8 @@ export function useUserNavigation(userId: string | undefined, path: string, isMo
   const capabilities: Required<UserNavigationCapabilities> = {
     knowledge: access ? 'categories' in access : cached?.capabilities.knowledge ?? false,
     downloads: downloadsState.known ? downloadsState.enabled : cached?.capabilities.downloads ?? false,
-    nodes: effective || effectiveFailed
-      ? effective?.nodes.pageEnabled !== false
-      : cached?.capabilities.nodes ?? true,
-    subscriptions: effective || effectiveFailed
-      ? effective?.subscriptions.pageEnabled !== false
-      : cached?.capabilities.subscriptions ?? true,
+    nodes: true,
+    subscriptions: true,
   }
 
   useEffect(() => {

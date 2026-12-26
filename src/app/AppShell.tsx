@@ -12,7 +12,6 @@ import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
-import { useUserEffectiveSettings, userPageEnabled } from './user-effective-settings'
 import { UserMobileDock } from './UserMobileDock'
 
 const adminLayoutOptions = [
@@ -164,12 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
   const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
-  const { settings: effectiveSettings } = useUserEffectiveSettings(user?.role === 'user' ? user.id : undefined)
-  // A closed user page loses its desktop sidebar entry too (§6: navigation disappears together).
-  const visibleUserSidebar = userSidebar.filter(({ to }) =>
-    to === '/nodes' ? userPageEnabled(effectiveSettings, 'nodes')
-      : to === '/subscriptions' ? userPageEnabled(effectiveSettings, 'subscriptions')
-        : true)
+  const visibleUserSidebar = userSidebar
   // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
   // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to

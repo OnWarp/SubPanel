@@ -14,8 +14,6 @@ import {
 } from '../plans/my-plan-model'
 import { usePlanOverview, usePlanResource } from '../plans/use-plan-overview'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
-import { useSession } from '../../app/session'
-import { useRedeemAllowed } from '../../app/user-effective-settings'
 
 const filters: Array<{ value: PlanFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -114,11 +112,7 @@ export function MyPlansPage() {
   const now = Date.now()
   const stats = summary ?? (overview.state.kind === 'ready' ? overview.state.data.plans : undefined)
   const tabs = visibleFilters(stats)
-  const { user } = useSession()
-  const redeemAllowed = useRedeemAllowed(user?.id)
-  const redeemAction = redeemAllowed
-    ? <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
-    : null
+  const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
 
   return <PlansFrame actions={redeemAction} navigation={
     <nav className="upd-plan-filters" aria-label="套餐筛选">
@@ -134,7 +128,7 @@ export function MyPlansPage() {
             <Button variant="secondary" onClick={() => changeStatus('all')}>返回全部</Button>
           </EmptyState>
           : <EmptyState title="暂无套餐" description="兑换套餐后可在这里查看有效期和节点">
-            {redeemAllowed ? <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button> : null}
+            <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button>
           </EmptyState>)
           : <>
             <div className="upd-plan-list">

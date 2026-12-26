@@ -1,12 +1,14 @@
 import type { NotificationEventDefinition, PolicyPriority } from './registry.js'
 
-// Policy resolver (priority model, Roye 2026-12-07 23:44). Effective delivery
-// for one (event, channel, user) requires all of: the channel is globally
-// enabled, the administrator priority for the combination allows it, the
-// recipient is inside the event audience, the user preference allows it
-// (only `optional` consults preferences; no preference row means off), and the
-// channel has a usable recipient address. An administrator `disabled` row
-// also makes the user API refuse changes and stops queued deliveries.
+// Policy resolver (priority model, Roye 2026-12-07 23:44). The in-app
+// channel is a necessary feature: it is always on (Roye 2026-12-27) and
+// consults no channel switch, administrator priority or user preference.
+// External channels require all of: the channel is globally enabled, the
+// administrator priority for the combination allows it, the recipient is
+// inside the event audience, the user preference allows it (only `optional`
+// consults preferences; no preference row means off), and the channel has a
+// usable recipient address. An administrator `disabled` row also makes the
+// user API refuse changes and stops queued deliveries.
 //
 // notification_policies keeps a mirrored legacy `mode` column as the rollback
 // backup (0064); the code reads and writes `priority` only.
@@ -61,6 +63,7 @@ export async function resolvePolicy(
   channelId: string,
   userId: string,
 ): Promise<PolicyDecision> {
+  if (channelId === 'inapp') return allow('required')
   const channel = await readChannel(db, channelId)
   if (!channel || !channel.enabled) return deny('disabled', 'channel_disabled')
   const priority = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyPriority(event)
@@ -95,6 +98,10 @@ export async function setAdminPolicy(
   priority: PolicyPriority,
   now = new Date().toISOString(),
 ): Promise<void> {
+  // In-app is always on; only the required mirror may be seeded.
+  if (channelId === 'inapp' && priority !== 'required') {
+    throw new Error('INAPP_POLICY_NOT_EDITABLE')
+  }
   await db.prepare(`INSERT INTO notification_policies (event_id, channel_id, mode, priority, updated_at)
     VALUES (?,?,?,?,?)
     ON CONFLICT(event_id, channel_id) DO UPDATE SET mode=excluded.mode, priority=excluded.priority, updated_at=excluded.updated_at`)

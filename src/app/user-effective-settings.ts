@@ -10,6 +10,7 @@ export type EffectiveSettingsState = {
   failed: boolean
 }
 
+<<<<<<< HEAD
 // The effective settings live in D1 (system_settings), but every hook mount
 // used to start empty and refetch: the shell, the router gate and the page
 // each fired their own request, and gated pages showed a loading screen on
@@ -86,6 +87,9 @@ function fetchSettings(userId: string): Promise<UserEffectiveSettings> {
 }
 
 // Effective user-side page settings (plan §4.3: render-only fields).
+=======
+// Effective user-side optional settings (render-only fields).
+>>>>>>> 35174ac (Default features always on: in-app notifications and user-end entries lose their switches)
 export function useUserEffectiveSettings(userId: string | undefined): EffectiveSettingsState {
   const [state, setState] = useState<{ userId: string | undefined } & EffectiveSettingsState>(
     () => ({ userId, settings: readCache(userId), failed: false }),
@@ -110,15 +114,4 @@ export function useUserEffectiveSettings(userId: string | undefined): EffectiveS
     return () => { cancelled = true }
   }, [userId])
   return state.userId === userId ? state : { settings: readCache(userId), failed: false }
-}
-
-export function userPageEnabled(settings: UserEffectiveSettings | undefined, page: 'subscriptions' | 'nodes'): boolean {
-  return settings?.[page].pageEnabled !== false
-}
-
-// Site-wide redemption policy (plan §2 public features). Missing settings keep
-// the entry visible; the server still rejects the request when disabled.
-export function useRedeemAllowed(userId: string | undefined): boolean {
-  const { settings } = useUserEffectiveSettings(userId)
-  return settings?.mine.redeemAllowed !== false
 }

@@ -3,7 +3,6 @@ import type { AppEnv } from '../app-env.js'
 import type { RegionLabel } from '../catalog/node-rules.js'
 import { EntitlementResolver, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
 import { requireUnifiedSubscription, subscriptionNotFound } from './user-access.js'
-import { requireUserPageEnabled } from '../system/user-settings.js'
 import { subscriptionDisplayName } from './subscription-naming.js'
 
 export type UserNodeRef = {
@@ -112,7 +111,6 @@ const hasUserNodeParams = (query: Record<string, string | undefined>): boolean =
 export const userNodeRoutes = new Hono<AppEnv>()
 
 userNodeRoutes.get('/', async (c) => {
-  await requireUserPageEnabled(c.env.DB, 'user_settings.nodes.page_enabled')
   await requireUnifiedSubscription(c.env.DB, true)
   const user = await readPlanUser(c.env.DB, c.get('principal').id)
   if (!planUserEnabled(user)) throw subscriptionNotFound()

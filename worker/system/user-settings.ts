@@ -306,60 +306,6 @@ export async function getUserEffectiveSettings(c: Context<AppEnv>) {
   return c.json(await readUserEffectiveSettings(c.env.DB))
 }
 
-const pageEnabledLabels: Record<string, string> = {
-  'user_settings.subscriptions.page_enabled': '订阅页',
-  'user_settings.nodes.page_enabled': '节点页',
-}
-
-/** Cheap single-key read for request gates; a missing table, row or invalid value means enabled (the default). */
-export async function readUserPageEnabled(db: D1Database, key: string): Promise<boolean> {
-  try {
-    const raw = await db.prepare('SELECT value FROM system_settings WHERE key = ?').bind(key)
-      .first<{ value: string }>()
-    if (!raw) return true
-    try {
-      return decodeSettingJson(raw.value) !== false
-    } catch {
-      return true
-    }
-  } catch {
-    return true
-  }
-}
-
-/** §6: a closed user page refuses authenticated reads while public subscription links keep working. */
-export async function requireUserPageEnabled(db: D1Database, key: string): Promise<void> {
-  if (!await readUserPageEnabled(db, key)) {
-    throw apiError(403, 'USER_PAGE_DISABLED', `${pageEnabledLabels[key] ?? '该页面'}已被管理员关闭`)
-  }
-}
-
-/** Site-wide redemption switch; a missing table, row or invalid value means allowed (the default). */
-export async function readRedeemAllowed(db: D1Database): Promise<boolean> {
-  try {
-    const raw = await db.prepare('SELECT value FROM system_settings WHERE key = ?')
-      .bind('user_settings.redeem_allowed').first<{ value: string }>()
-    if (!raw) return true
-    try {
-      return decodeSettingJson(raw.value) !== false
-    } catch {
-      return true
-    }
-  } catch {
-    return true
-  }
-}
-
-/**
- * Site-wide redemption gate (plan §2 public features). Callers run it before
- * the redemption rate limiter so a disabled period consumes no attempt counts.
- */
-export async function requireRedeemAllowed(db: D1Database): Promise<void> {
-  if (!await readRedeemAllowed(db)) {
-    throw apiError(403, 'REDEEM_DISABLED', '套餐兑换已被管理员关闭，请稍后再试')
-  }
-}
-
 function revisionStatement(db: D1Database, next: number, expected: number, token: string) {
   const nextJson = JSON.stringify(next)
   const expectedJson = JSON.stringify(expected)

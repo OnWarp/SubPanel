@@ -12,8 +12,6 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { Pagination } from '../../ui/Pagination'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
-import { useSession } from '../../app/session'
-import { useRedeemAllowed } from '../../app/user-effective-settings'
 import { TrafficLedger } from '../plans/TrafficLedger'
 import { formatPlanDate, planStatusLabel, type MyPlanStatus, type PlanSummary } from '../plans/my-plan-model'
 import { subscriptionFormatLink } from '../user/client-import'
@@ -146,11 +144,9 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
   </li>
 }
 
-export function PackageSubscriptions({ presentation, management, showAggregate = true, showPerPlan = true }: {
+export function PackageSubscriptions({ presentation, management }: {
   presentation: SubscriptionPresentation
   management: (refresh: () => void, issued: boolean, available: boolean) => ReactNode
-  showAggregate?: boolean
-  showPerPlan?: boolean
 }) {
   const [params] = useSearchParams()
   const [result, setResult] = useState<PackagesResponse>()
@@ -169,8 +165,6 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
   })
   const [redeem, setRedeem] = useState(false)
   const [pagination, setPagination] = useState<{ focus: string | null; page: number }>()
-  const { user } = useSession()
-  const redeemAllowed = useRedeemAllowed(user?.id)
   const reload = () => { setError(false); setRevision(value => value + 1) }
   useEffect(() => {
     const controller = new AbortController()
@@ -193,12 +187,12 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
   const expired = packages.filter(item => item.status === 'expired')
   const aggregate = result?.aggregate
   const row = (item: Package) => <PackageRow key={item.instanceId} item={item} duplicate={(names.get(item.name) ?? 0) > 1}
-    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} showLink={showPerPlan} />
+    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} showLink />
 
   return <ListPage title="我的订阅">
     <div className="page-stack upd-page upd-subs stage2-subscriptions">
       {error ? <ErrorState message="加载订阅失败" onRetry={reload} /> : !result || !aggregate ? <LoadingState label="正在加载订阅" /> : <>
-        {showAggregate && <section className="content-section" aria-labelledby="aggregate-subscription">
+        <section className="content-section" aria-labelledby="aggregate-subscription">
           <div className="subscription-aggregate-heading">
             <h2 id="aggregate-subscription">聚合订阅</h2>
             <HintTip text="包含当前账号所有可用订阅的节点" />
@@ -215,7 +209,7 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
             disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} {...feedback(null)}>
             {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
           </LinkActions>
-        </section>}
+        </section>
         <section className="content-section upd-sub-packages" aria-labelledby="my-subscription-packages">
           <h2 id="my-subscription-packages">我的套餐</h2>
           {packages.length === 0 && <p>暂无套餐订阅</p>}
@@ -227,7 +221,7 @@ export function PackageSubscriptions({ presentation, management, showAggregate =
           </details>}
         </section>
       </>}
-      {redeemAllowed ? <Button onClick={() => setRedeem(true)}>兑换套餐</Button> : null}
+      <Button onClick={() => setRedeem(true)}>兑换套餐</Button>
       <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)} onRedeemed={reload} />
     </div>
   </ListPage>

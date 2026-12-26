@@ -285,7 +285,7 @@ const writeFamilies: Array<[string[], string[]]> = [
   [['/api/me/redeem', '/api/me/plans/redeem'], ['/api/me/overview', '/api/me/plans', '/api/me/subscriptions', ...subscriptionFamilies]],
   [[...subscriptionRoutes, ...shareRoutes, subscriptionTemplatesPath], subscriptionFamilies],
   [['/api/admin/share-settings'], ['/api/admin/share-settings', ...subscriptionFamilies]],
-  [['/api/admin/apps', '/api/admin/system/app-downloads'], ['/api/admin/apps', '/api/apps', '/api/admin/system/app-downloads']],
+  [['/api/admin/apps'], ['/api/admin/apps', '/api/apps']],
   [['/api/admin/tickets', '/api/tickets'], ['/api/admin/tickets', '/api/tickets']],
   [['/api/admin/notices'], ['/api/admin/notices', '/api/notices']],
   [['/api/admin/kb'], ['/api/admin/kb', '/api/kb']],

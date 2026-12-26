@@ -13,8 +13,6 @@ import { Switch } from '../../ui/Switch'
 import {
   dependencyBlock,
   sameSettingValue,
-  subscriptionLinkMessage,
-  subscriptionLinksMissing,
   userMailItemOptions,
   userSettingDefinitions,
   userSettingsSections,
@@ -277,7 +275,9 @@ export function UserSettingsSection() {
         <Button type="button" onClick={() => adopt(conflict, '已载入最新版本')}>载入最新</Button>
       </SettingsActionBar>
     </section> : null}
-    {userSettingsSections.map(section => (
+    {userSettingsSections.filter(section => section.id === 'navigation' || section.id === 'home'
+      || userSettingDefinitions.some(definition => definition.section === section.id
+        && (definition.group === 'primary' || definition.group === 'shared') && !editorKeys.has(definition.key))).map(section => (
       <SectionAnchor key={section.id} id={section.anchor} className="user-settings-partition">
       <SettingsSection title={section.label}>
         {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
@@ -310,12 +310,8 @@ export function UserSettingsSection() {
   </div>
 }
 
-function fieldErrorText(key: string, fieldErrors: Record<string, string[]>, draft: Record<string, unknown>): string {
-  if (fieldErrors[key]?.[0]) return fieldErrors[key][0]
-  if ((key === 'user_settings.subscriptions.show_aggregate' || key === 'user_settings.subscriptions.show_per_plan') && subscriptionLinksMissing(draft)) {
-    return subscriptionLinkMessage
-  }
-  return ''
+function fieldErrorText(key: string, fieldErrors: Record<string, string[]>): string {
+  return fieldErrors[key]?.[0] ?? ''
 }
 
 function SettingRow({ definition, field, draft, disabled, errorText, onChange }: {

@@ -10916,67 +10916,6 @@
     }
   },
   {
-    "id": "system_app_downloads_list",
-    "title": "查看应用下载入口",
-    "description": "读取应用下载模块是否在站点显示",
-    "permission": "content.app_downloads.read",
-    "risk": "read",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "enabled"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "id": "system_app_downloads_update",
-    "title": "设置应用下载入口",
-    "description": "设置应用下载模块是否对拥有下载权限的用户可见",
-    "permission": "content.app_downloads.write",
-    "risk": "write",
-    "retry": "safe",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "enabled"
-      ],
-      "additionalProperties": false
-    },
-    "outputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "enabled"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
     "id": "system_domain_restriction_update",
     "title": "设置访问域名限制",
     "description": "设置是否仅允许配置的面板和订阅域名访问",
