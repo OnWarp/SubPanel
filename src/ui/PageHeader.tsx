@@ -12,24 +12,18 @@ type PageHeaderProps = {
   status?: ReactNode
   description?: ReactNode
   showDescription?: boolean
-  placement?: 'workspace' | 'inline'
-  hideTitle?: boolean
 }
 
-export function PageHeader({ title, id, actions, navigation, leading, status, description, showDescription = false, placement = 'workspace', hideTitle = false }: PageHeaderProps) {
+export function PageHeader({ title, id, actions, navigation, leading, status, description, showDescription = false }: PageHeaderProps) {
   const slots = useContext(PageHeaderSlots)
-  const duplicateTitle = hideTitle
-  const heading = duplicateTitle
-    ? (status || (showDescription && description) ? <div className="topbar-page-title">{status}{showDescription && description ? <p>{description}</p> : null}</div> : null)
-    : (
-      <div className="topbar-page-title">
-        <h1 id={id}>{title}</h1>
-        {status}
-        {showDescription && description ? <p>{description}</p> : null}
-      </div>
-    )
-  if (placement === 'inline' || !slots) {
-    if (!leading && !heading && !navigation && !actions) return null
+  const heading = (
+    <div className="topbar-page-title">
+      <h1 id={id}>{title}</h1>
+      {status}
+      {showDescription && description ? <p>{description}</p> : null}
+    </div>
+  )
+  if (!slots) {
     return (
       <header className="page-header">
         {leading && <div className="page-header-leading">{leading}</div>}
@@ -41,5 +35,15 @@ export function PageHeader({ title, id, actions, navigation, leading, status, de
   }
 
   if (!slots.title || !slots.actions) return null
-  return <>{createPortal(<>{leading}{heading}</>, slots.title)}{actions ? createPortal(actions, slots.actions) : null}</>
+  return <>
+    {createPortal(<>
+      {!navigation && leading}
+      {heading}
+      {navigation && <div className="page-header-navigation">{navigation}</div>}
+    </>, slots.title)}
+    {(actions || (navigation && leading)) && createPortal(<>
+      {navigation && leading}
+      {actions}
+    </>, slots.actions)}
+  </>
 }

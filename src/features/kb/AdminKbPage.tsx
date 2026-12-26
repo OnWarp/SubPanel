@@ -13,7 +13,7 @@ import { Button } from '../../ui/Button'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
 import { Section } from '../../ui/Section'
-import { SecondaryPanels } from '../../ui/SecondaryPanels'
+import { SectionAnchor } from '../../ui/SectionAnchor'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
@@ -318,14 +318,10 @@ export function AdminKbPage() {
     <ListPage title="知识库" className="kb-admin-page"
       navigation={opsNav && <ModuleTabs {...opsNav} />}
       header={{
-        placement: 'inline',
         actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建文章</Button>,
       }}>
-      <SecondaryPanels label="知识库分区" storage={{ kind: 'query', param: 'kbTab' }} panels={[
-        {
-          value: 'articles',
-          label: '文章',
-          content: <section className="content-section" aria-label="文章">
+      <SectionAnchor query="kbTab=articles">
+        <Section title="文章">
         <FilterBar>
           <label className="filter-field">
             <span>分类</span>
@@ -360,12 +356,10 @@ export function AdminKbPage() {
             )}
           />
         ) : null}
-      </section>,
-        },
-        {
-          value: 'categories',
-          label: '分类',
-          content: <Section
+      </Section>
+      </SectionAnchor>
+      <SectionAnchor query="kbTab=categories">
+        <Section
         title="分类"
         actions={(
           <button className="button secondary" type="button" disabled={categoriesLoading} onClick={() => { loadCategories().catch(() => undefined) }}>
@@ -435,9 +429,8 @@ export function AdminKbPage() {
             </form>
           </div>
         ) : null}
-      </Section>,
-        },
-      ]} />
+      </Section>
+      </SectionAnchor>
 
       <Dialog
         open={editorOpen}

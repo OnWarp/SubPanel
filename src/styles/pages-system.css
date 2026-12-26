@@ -522,15 +522,9 @@
 }
 
 .sys-invite-fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.sys-invite-fields .sp-form-field {
-  flex: 1;
-  min-width: 140px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
 .sys-invite-main {
@@ -607,7 +601,7 @@
   padding-block: 0;
 }
 
-.system-settings-page .sys-grid { gap: 0; }
+.system-settings-page :is(.sys-grid, .sys-toggles) { gap: var(--space-3); }
 
 .system-settings-page .sys-share-settings {
   display: grid;
@@ -658,14 +652,11 @@
   align-items: center;
 }
 
-.system-settings-page :is(.sys-form .sp-form-field, .sys-body > .sp-form-field, .sys-domain-form, .notification-settings fieldset > label, .audit-filters .filter-field) {
+.system-settings-page :is(.notification-settings fieldset > label, .audit-filters .filter-field) {
   width: 100%;
   max-width: 460px;
 }
 
-.system-settings-page .sys-form .sp-form-field-wide {
-  max-width: none;
-}
 
 .system-settings-page .sys-mail-templates {
   margin: 0;
@@ -681,7 +672,7 @@
   padding-inline: 0;
 }
 
-.system-settings-page .sys-domain-add {
+.field-with-action {
   --domain-control-height: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -689,15 +680,16 @@
   gap: var(--space-2);
 }
 
-.system-settings-page .sys-domain-add > :is(input, button) {
+.system-settings-page .field-with-action > :is(input, button) {
+  height: var(--domain-control-height);
   min-height: var(--domain-control-height);
 }
 
-.system-settings-page .sys-domain-add > .sp-form-field-error {
+.field-with-action > .sp-form-field-error {
   grid-row: 2;
 }
 
-.system-settings-page .sys-domain-add > button {
+.field-with-action > button {
   grid-area: 1 / 2;
 }
 
@@ -706,8 +698,8 @@
 }
 
 @media (width <= 760px) {
+  .field-with-action { --domain-control-height: 44px; }
   .system-settings-page .sys-domain-add {
-    --domain-control-height: 44px;
     grid-template-columns: minmax(0, 1fr) var(--domain-control-height);
   }
 

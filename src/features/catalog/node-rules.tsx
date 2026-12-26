@@ -1,8 +1,8 @@
 import { Plus, Trash2 } from 'lucide-react'
 import type { RegionLabel, RenameRule } from '../../app/api'
 import { Input } from '../../ui/Controls'
-import { HintTip } from '../../ui/HintTip'
-import { Switch } from '../../ui/Switch'
+import { FormRow } from '../../ui/FormField'
+import { SwitchRow } from '../../ui/Switch'
 
 export const REGION_OPTIONS: Array<{ value: RegionLabel; label: string }> = [
   { value: 'jp', label: '日本' },
@@ -76,13 +76,12 @@ export function RenameRuleEditor({ rule, onChange, previewNames, context, prefix
   const preview = previewNames.slice(0, 5)
   return (
     <div className="form-stack node-rule-editor">
-      <label className="field">
-        <span>去前缀</span>
-        <Input aria-label={`${label}去前缀`} value={rule.stripPrefix ?? ''} maxLength={128}
-          placeholder="名称以此开头时去掉" onChange={(event) => onChange({ ...rule, stripPrefix: event.currentTarget.value })} />
-      </label>
-      <div className="field">
-        <span>关键词替换</span>
+      <FormRow label="去前缀">
+        {control => <Input {...control} aria-label={`${label}去前缀`} value={rule.stripPrefix ?? ''} maxLength={128}
+          placeholder="名称以此开头时去掉" onChange={(event) => onChange({ ...rule, stripPrefix: event.currentTarget.value })} />}
+      </FormRow>
+      <FormRow label="关键词替换">
+        <div>
         {rule.replacements.map((item, index) => (
           <div key={index} className="node-rule-row">
             <Input aria-label={`${label}替换原文 ${index + 1}`} value={item.from} maxLength={128} placeholder="原文"
@@ -100,15 +99,12 @@ export function RenameRuleEditor({ rule, onChange, previewNames, context, prefix
           onClick={() => onChange({ ...rule, replacements: [...rule.replacements, { from: '', to: '' }] })}>
           <Plus aria-hidden="true" size={15} />添加替换
         </button>
-      </div>
-      <label className="field">
-        <span>加前缀</span>
-        <span className="sp-hint-row">
-          <Input aria-label={`${label}加前缀`} value={rule.prefix ?? ''} maxLength={64}
-            placeholder={prefixHint} onChange={(event) => onChange({ ...rule, prefix: event.currentTarget.value })} />
-          <HintTip text={prefixHint} />
-        </span>
-      </label>
+        </div>
+      </FormRow>
+      <FormRow label="加前缀" hintTip={prefixHint}>
+        {control => <Input {...control} aria-label={`${label}加前缀`} value={rule.prefix ?? ''} maxLength={64}
+            placeholder={prefixHint} onChange={(event) => onChange({ ...rule, prefix: event.currentTarget.value })} />}
+      </FormRow>
       {preview.length ? (
         <div className="node-rule-preview" aria-label={`${label}预览`}>
           <span>预览</span>
@@ -174,5 +170,5 @@ function KeywordAdd({ disabled, onAdd }: { disabled: boolean; onAdd: (value: str
 }
 
 export function FilterSwitch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return <Switch label="过滤信息节点" checked={checked} onChange={onChange} />
+  return <SwitchRow label="过滤信息节点" checked={checked} onChange={onChange} />
 }

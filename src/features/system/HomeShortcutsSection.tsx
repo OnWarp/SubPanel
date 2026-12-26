@@ -1,3 +1,4 @@
+import { FormRow } from '../../ui/FormField'
 import { ArrowDown, ArrowUp, X, ExternalLink } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { api, ApiClientError, jsonBody } from '../../app/api'
@@ -197,8 +198,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
                   onChange={e => updateItem(index, { enabled: e.currentTarget.checked })} />
                 启用
               </label>
-              <div className="home-shortcut-field home-shortcut-type">
-                <label htmlFor={`shortcut-type-${item.id}`}>类型</label>
+              <FormRow label="类型" htmlFor={`shortcut-type-${item.id}`}>
                 <FormSelect id={`shortcut-type-${item.id}`} value={item.type} disabled={!canEdit} onChange={e => {
                   const { id, enabled } = item
                   const next: HomeShortcutItem = e.currentTarget.value === 'internal'
@@ -209,7 +209,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
                   <option value="internal" disabled={item.type === 'external' && !availableInternal.length}>站内入口</option>
                   <option value="external">外部链接</option>
                 </FormSelect>
-              </div>
+              </FormRow>
               <SettingsActionBar>
                 <SettingsIconButton aria-label={`上移${label}`} disabled={!canEdit || index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={16} /></SettingsIconButton>
                 <SettingsIconButton aria-label={`下移${label}`} disabled={!canEdit || index >= draft.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={16} /></SettingsIconButton>
@@ -217,34 +217,30 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
               </SettingsActionBar>
               {item.type === 'internal' ? (
                 <div className="home-shortcut-internal-meta">
-                  <div className="home-shortcut-field">
-                    <label htmlFor={`shortcut-destination-${item.id}`}>目的地</label>
+                  <FormRow label="目的地" htmlFor={`shortcut-destination-${item.id}`}>
                     <FormSelect id={`shortcut-destination-${item.id}`} value={item.target} disabled={!canEdit} onChange={e => updateItem(index, { target: e.currentTarget.value })}>
                       {homeShortcutDestinationIds.filter(id => id === item.target || availableInternal.includes(id))
                         .map(id => <option key={id} value={id}>{destinationInfo(id).label}</option>)}
                     </FormSelect>
-                  </div>
+                  </FormRow>
                   {item.label && <small>自定义标题：{item.label}</small>}
                 </div>
               ) : (
                 <div className="home-shortcut-external-fields">
-                  <div className="home-shortcut-field">
-                    <label htmlFor={`shortcut-target-${item.id}`}>链接</label>
+                  <FormRow label="链接" htmlFor={`shortcut-target-${item.id}`}>
                     <Input id={`shortcut-target-${item.id}`} type="url" placeholder="https://example.com" value={item.target} disabled={!canEdit}
                       onChange={e => updateItem(index, { target: e.currentTarget.value })} />
-                  </div>
-                  <div className="home-shortcut-field">
-                    <label htmlFor={`shortcut-label-${item.id}`}>标题 <span className="required">*</span></label>
+                  </FormRow>
+                  <FormRow label="标题 *" htmlFor={`shortcut-label-${item.id}`}>
                     <Input id={`shortcut-label-${item.id}`} type="text" maxLength={32} placeholder="入口名称" value={item.label ?? ''} disabled={!canEdit}
                       onChange={e => updateItem(index, { label: e.currentTarget.value })} />
-                  </div>
-                  <div className="home-shortcut-field">
-                    <label htmlFor={`shortcut-icon-${item.id}`}>图标</label>
+                  </FormRow>
+                  <FormRow label="图标" htmlFor={`shortcut-icon-${item.id}`}>
                     <FormSelect id={`shortcut-icon-${item.id}`} value={item.icon ?? 'external-link'} disabled={!canEdit}
                       onChange={e => updateItem(index, { icon: e.currentTarget.value as HomeShortcutIconName })}>
                       {homeShortcutIconNames.map(name => <option key={name} value={name}>{name}</option>)}
                     </FormSelect>
-                  </div>
+                  </FormRow>
                 </div>
               )}
             </li>

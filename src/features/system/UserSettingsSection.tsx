@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useBeforeUnload, useBlocker, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Controls'
@@ -7,7 +7,7 @@ import { FormField } from '../../ui/FormField'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { Select } from '../../ui/Select'
 import { SettingsActionBar, SettingsConfirmation, SettingsSection } from '../../ui/SettingsActionBar'
-import { SecondaryPanels } from '../../ui/SecondaryPanels'
+import { SectionAnchor } from '../../ui/SectionAnchor'
 import { Switch } from '../../ui/Switch'
 import {
   dependencyBlock,
@@ -129,7 +129,6 @@ export function UserSettingsSection() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>()
-  const location = useLocation()
 
   const loadSnapshots = useCallback(() => {
     void api<{ snapshots: SnapshotRow[] }>(`${path}/snapshots`).then(result => {
@@ -150,19 +149,6 @@ export function UserSettingsSection() {
     loadSnapshots()
     return () => controller.abort()
   }, [attempt, loadSnapshots])
-
-  // Legacy entries redirect here with a section hash; the target partition
-  // only renders after the document loads, so reveal it once then.
-  const revealedAnchor = useRef(false)
-  useEffect(() => {
-    if (!snapshot || revealedAnchor.current) return
-    const target = document.getElementById(location.hash.slice(1))
-    if (!target) return
-    revealedAnchor.current = true
-    const reveal = () => target.scrollIntoView({ block: 'start' })
-    reveal()
-    requestAnimationFrame(reveal)
-  }, [snapshot, location.hash])
 
   const dirty = snapshot ? changedKeys(snapshot, draft) : []
   // React Router only consults one blocker per router, so the unified page
@@ -312,12 +298,9 @@ export function UserSettingsSection() {
         <Button type="button" onClick={() => adopt(conflict, '已载入最新版本')}>载入最新</Button>
       </SettingsActionBar>
     </section> : null}
-    <SecondaryPanels label="用户端设置分区" storage={{ kind: 'hash' }} panels={[
-      ...userSettingsSections.map(section => ({
-        value: section.anchor,
-        label: section.label,
-        content: <div id={section.anchor} className="user-settings-partition">
-      <SettingsSection>
+    {userSettingsSections.map(section => (
+      <SectionAnchor key={section.id} id={section.anchor} className="user-settings-partition">
+      <SettingsSection title={section.label}>
         {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
         {groups.map(group => {
           const definitions = userSettingDefinitions.filter(definition => definition.section === section.id && definition.group === group && !editorKeys.has(definition.key))
@@ -335,13 +318,10 @@ export function UserSettingsSection() {
         })}
         {section.id === 'home' ? <HomeShortcutsEditor onGuardChange={homeGuard} /> : null}
       </SettingsSection>
-    </div>,
-      })),
-      {
-        value: 'user-settings-snapshots',
-        label: '版本快照',
-        content: <section className="user-settings-snapshots" aria-label="版本快照">
-      <h2>版本快照</h2>
+      </SectionAnchor>
+    ))}
+    <SectionAnchor id="user-settings-snapshots">
+    <SettingsSection title="版本快照">
       <p className="user-settings-meta">每次保存保留快照，回滚恢复为一个新版本</p>
       {snapshots === undefined ? <p className="user-settings-meta">正在加载快照…</p> : null}
       {snapshots && snapshots.length === 0 ? <p className="user-settings-meta">暂无快照</p> : null}
@@ -353,9 +333,8 @@ export function UserSettingsSection() {
           </li>
         ))}
       </ul> : null}
-    </section>,
-      },
-    ]} />
+    </SettingsSection>
+    </SectionAnchor>
     {dirty.length > 0 ? <SettingsActionBar sticky>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>

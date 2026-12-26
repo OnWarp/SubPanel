@@ -5,7 +5,7 @@ import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHero } from '../../ui/PageHero'
+import { PageHeader } from '../../ui/PageHeader'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 
 type PlatformName = 'windows' | 'macos' | 'android' | 'ios' | 'linux'
@@ -84,7 +84,7 @@ export function AppsPage() {
 
   return (
     <div className="page-stack appu-page">
-      <PageHero title="客户端下载" actions={platform && response?.downloadsEnabled
+      <PageHeader title="客户端下载" actions={platform && response?.downloadsEnabled
         ? <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} /> : undefined} />
       {loading ? <LoadingState label="正在加载 APP" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}

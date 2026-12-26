@@ -8,11 +8,11 @@ import { Section } from '../../ui/Section'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { ErrorState } from '../../ui/ErrorState'
 import { Button } from '../../ui/Button'
+import { SectionAnchor } from '../../ui/SectionAnchor'
 type Template={key:string;subject:string;body:string}
 type Broadcast={id:string;subject:string;status:string;total:number;sent:number;failed:number;created_at:string}
-/** Templates, broadcast and expiry reminders are independent cards;
- * `part` lets the mail page show them as secondary panels. */
-export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' | 'all' }) {
+
+export function AdminMailSection() {
  const [templates, setTemplates] = useState(() => peekApi<{ templates: Template[] }>('/api/admin/mail-templates')?.templates ?? [])
  const [ready, setReady] = useState(() => peekApi('/api/admin/mail-templates') !== undefined)
  const editTrigger = useRef<HTMLButtonElement>(null)
@@ -43,7 +43,8 @@ export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' 
  useEffect(()=>{void load()},[load])
  async function run(action:()=>Promise<unknown>, onSuccess?: () => void) {if (busy) return;setBusy(true);setError('');setResult('');try{const value=await action();const counts=value as {total?:number;processed?:number;sent?:number;failed?:number;skipped?:number}|null;setResult(counts && typeof counts.sent==='number' ? `处理 ${counts.processed ?? counts.total ?? 0}，发送 ${counts.sent}，失败 ${counts.failed ?? 0}，跳过 ${counts.skipped ?? 0}` : '已保存');await load();onSuccess?.()}catch(e){setError(e instanceof Error?e.message:'操作失败')}finally{setBusy(false)}}
  return <>
- {part !== 'reminder' ? <>
+ <div className="mail-tools">
+ <SectionAnchor query="mailTab=templates">
  <Section title="邮件模板">
  {error && !draft?<ErrorState message={error} onRetry={()=>void load()}/>:null}
  {!ready && !error ? <p role="status">正在加载邮件模板</p> : null}
@@ -96,6 +97,16 @@ export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' 
  </ConfirmDialog>
  </> : null}
  </Section>
+ </SectionAnchor>
+ <SectionAnchor query="mailTab=reminder">
+ {ready ? <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/system/reminders',{method:'PUT',body:jsonBody({reminder_days:days})}))}}>
+ <Section title="到期提醒" actions={<Button type="submit" disabled={busy}>保存天数</Button>}>
+ <FormField label="提前天数" hintTip="同一到期日仅提醒一次，失败可重试"><Input type="number" min={1} max={365} required value={days} onChange={e=>setDays(Number(e.target.value))}/></FormField>
+ <FormActions><button className="button" type="button" disabled={busy} onClick={()=>void run(()=>api('/api/admin/jobs/expiry-reminders',{method:'POST'}))}>手动发送到期提醒</button></FormActions>
+ </Section>
+ </form> : null}
+ </SectionAnchor>
+ </div>
  <Section title="群发邮件">
  {ready ? <>
  <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/mail-broadcasts',{method:'POST',body:jsonBody({subject,body,target})}))}}>
@@ -108,12 +119,5 @@ export function AdminMailSection({ part = 'all' }: { part?: 'main' | 'reminder' 
  <AdvancedFields label="发送历史（最近 100 条）"><ul>{history.map(h=><li key={h.id}>{h.created_at} · {h.subject} · {h.status} · 总数 {h.total} / 成功 {h.sent} / 失败 {h.failed}</li>)}</ul></AdvancedFields>
  </> : !error ? <p role="status">正在加载群发邮件</p> : null}
  </Section>
- </> : null}
- {part !== 'main' && ready ? <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/system/reminders',{method:'PUT',body:jsonBody({reminder_days:days})}))}}>
- <Section title={part === 'reminder' ? undefined : '到期提醒'} actions={<Button type="submit" disabled={busy}>保存天数</Button>}>
- <FormField label="提前天数" hintTip="同一到期日仅提醒一次，失败可重试"><Input type="number" min={1} max={365} required value={days} onChange={e=>setDays(Number(e.target.value))}/></FormField>
- <FormActions><button className="button" type="button" disabled={busy} onClick={()=>void run(()=>api('/api/admin/jobs/expiry-reminders',{method:'POST'}))}>手动发送到期提醒</button></FormActions>
- </Section>
- </form> : null}
  </>
 }

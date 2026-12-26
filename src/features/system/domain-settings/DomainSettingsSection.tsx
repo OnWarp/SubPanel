@@ -49,9 +49,9 @@ import {
   withKind,
 } from './utils'
 
-/** `part` selects which independent card renders: site links (domains)
- * and subscription platform display are separate cards, never mixed. */
-export function DomainSettingsSection({ showPlatforms = true, hideTitle = false, part = 'all' }: { showPlatforms?: boolean; hideTitle?: boolean; part?: 'domains' | 'platforms' | 'all' }) {
+import { SectionAnchor } from '../../../ui/SectionAnchor'
+
+export function DomainSettingsSection({ showPlatforms = true, hideTitle = false }: { showPlatforms?: boolean; hideTitle?: boolean }) {
   const { search, pathname } = useLocation()
   const kind: DomainKind = new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel'
   const [domainQuery, setDomainQuery] = useState('')
@@ -339,7 +339,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   }
 
   return (<>
-    {part !== 'platforms' ? (
+    <SectionAnchor query="distributionTab=domains">
     <Section title={hideTitle ? undefined : '域名管理'} actions={
       <SectionTabs label="域名用途" variant="detail" activeTo={domainTabTo(kind, search, pathname)} tabs={[
         { to: domainTabTo('panel', search, pathname), label: '面板域名' },
@@ -434,9 +434,10 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         {domains ? <OperationsFooter total={rows.length} unit="个域名" /> : null}
       </section>
     </Section>
-    ) : null}
-      {part !== 'domains' && showPlatforms ? (
-        <Section title={hideTitle ? undefined : '订阅平台展示'} actions={<HintTip text="关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式" />}>
+    </SectionAnchor>
+      {showPlatforms ? (
+        <SectionAnchor query="distributionTab=platforms">
+        <Section title="订阅平台展示" actions={<HintTip text="关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式" />}>
           {platforms ? (
             <>
               <ul className="dom-platform-list">
@@ -469,6 +470,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
             <StatusMessage tone="error">{loadError}</StatusMessage>
           ) : <Skeleton />}
         </Section>
+        </SectionAnchor>
       ) : null}
 
       <AddDomainDialog open={addOpen} kind={kind} onClose={() => setAddOpen(false)} onAdd={addDomain} />

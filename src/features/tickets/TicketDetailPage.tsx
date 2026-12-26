@@ -79,7 +79,6 @@ export function TicketDetailPage() {
   return (
     <PageContainer width="detail">
       <PageHeader
-        placement="inline"
         title={ticket?.title ?? '工单详情'}
         leading={<Link to="/tickets">返回工单</Link>}
         actions={ticket && !closed ? (

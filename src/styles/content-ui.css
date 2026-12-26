@@ -75,13 +75,6 @@
   }
 }
 
-/* Secondary panels inside a page (distribution / mail / agent /
-   user-settings / notification-advanced): one panel visible at a
-   time, the rest stay mounted so drafts survive tab switches. */
-.content-page .secondary-panel[hidden] { display: none; }
-.page-secondary-tabs { display: flex; align-items: center; gap: var(--space-2); }
-.page-secondary-tabs .section-tabs { margin-bottom: 0; }
-
 .content-page .page-header h1 {
   color: var(--content-text-primary);
   font-size: var(--font-page-title);
@@ -293,12 +286,6 @@
   text-align: end;
 }
 
-/* Settings sections (system, notifications, audit) switch with the same
-   top capsule row as every other page; there is no nested left sidebar. */
-.admin-layout .content-page > .section-tabs[data-variant='settings'] {
-  justify-self: start;
-}
-
 @media (width < 768px) {
   .admin-layout .workspace-content {
     scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
@@ -325,18 +312,80 @@
   padding-top: var(--space-3);
 }
 
-@media (width >= 1024px) {
-  .admin-layout .system-settings-page :is(.sys-grid, .sys-body) > .sp-form-field,
-  .admin-layout .system-settings-page .sys-field-wide > .sp-form-field {
-    display: grid;
-    grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
-    align-items: center;
-    max-width: none;
-    padding-block: var(--space-2);
-  }
-
-  .admin-layout .system-settings-page :is(.sys-grid, .sys-body) > .sp-form-field > :is(.sp-form-field-error, .sp-form-hint),
-  .admin-layout .system-settings-page .sys-field-wide > .sp-form-field > :is(.sp-form-field-error, .sp-form-hint) {
-    grid-column: 2;
-  }
+/* Title and navigation share the workspace divider. Only the capsule
+   track scrolls when the page has more destinations than fit. */
+.workspace .workspace-topbar {
+  height: auto;
+  min-height: var(--size-topbar);
+  padding-block: var(--space-2);
+  flex-wrap: wrap;
 }
+.workspace-topbar .topbar-context {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 240px;
+}
+.topbar-context .topbar-page-title { flex: 0 1 auto; }
+.topbar-context h1 { font-size: var(--font-page-title); }
+.topbar-context .page-header-navigation {
+  display: flex;
+  justify-content: flex-end;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.topbar-context .page-header-navigation > * { min-width: 0; max-width: 100%; margin: 0; }
+.workspace-topbar .topbar-page-actions { flex-wrap: wrap; max-width: 100%; }
+@media (width < 768px) {
+  .workspace-topbar .admin-workspace-brand strong { display: none; }
+  .workspace-topbar .topbar-context { flex-basis: 180px; gap: var(--space-2); }
+  .topbar-context h1 { font-size: var(--font-lg); }
+  .topbar-context:has(.page-header-navigation) .topbar-page-title { max-width: 40vw; }
+  .topbar-context .topbar-page-title { max-width: 58vw; }
+  .workspace-topbar .topbar-page-actions { margin-left: auto; }
+  .workspace-topbar .topbar-page-actions:has(> a:first-child) { width: 100%; }
+  .workspace-topbar .topbar-page-actions > a:first-child { margin-right: auto; }
+}
+
+.mail-layout, .mail-tools {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (width >= 940px) {
+  .mail-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .mail-layout > .content-section { grid-column: 1 / -1; }
+  .mail-tools .content-stack { align-content: stretch; }
+  .mail-tools .content-section { height: 100%; align-content: start; }
+}
+
+/* One shared row geometry for page forms and dialogs. A field's actual
+   available width determines whether its label fits alongside its control. */
+:is(.content-page, .sp-dialog-panel) .sp-form-field {
+  display: grid;
+  container: form-row / inline-size;
+  min-width: 0;
+  width: 100%;
+  max-width: 560px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px var(--space-3);
+}
+.sp-form-field > * { min-width: 0; grid-column: 1 / -1; }
+.sp-form-field > :is(.sp-input:not([type='checkbox'], [type='radio']), .sp-textarea, .sp-select) {
+  width: 100%;
+  max-width: none;
+}
+@container form-row (width >= 420px) {
+  .sp-form-field > :is(.sp-form-field-label, .sp-form-field-label-row) {
+    grid-column: 1;
+    width: 156px;
+  }
+  .sp-form-field > :not(.sp-form-field-label, .sp-form-field-label-row) { grid-column: 2; }
+}
+.system-settings-page [data-setting-key] + [data-setting-key] { margin-top: var(--space-3); }
+
+.user-settings { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.content-page .sys-test-row:has(.sp-form-field) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.content-page .sys-test-row:has(.sp-form-field) > button { justify-self: start; }

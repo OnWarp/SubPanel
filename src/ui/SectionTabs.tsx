@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { matchesSectionTab, type SectionTab } from '../app/navigation'
 
@@ -10,8 +11,17 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo }: 
   activeTo?: string
 }) {
   const { pathname, search } = useLocation()
+  const track = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nav = track.current
+    const current = nav?.querySelector('a[aria-current]')
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return
+    const item = current.getBoundingClientRect()
+    const frame = nav.getBoundingClientRect()
+    nav.scrollLeft += item.left - frame.left - (frame.width - item.width) / 2
+  }, [pathname, activeTo])
   return (
-    <nav className="section-tabs" data-variant={variant} aria-label={label}>
+    <nav ref={track} className="section-tabs" data-variant={variant} aria-label={label}>
       {tabs.map(tab => {
         const active = activeTo === undefined ? matchesSectionTab(tab, pathname) : activeTo === tab.to
         return (

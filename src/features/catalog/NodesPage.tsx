@@ -1,3 +1,4 @@
+import { FormRow } from '../../ui/FormField'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { useSearchParams } from 'react-router-dom'
@@ -12,7 +13,7 @@ import { errorMessage, api, peekApi, watchApi, jsonBody, type CatalogNode, type 
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { Switch } from '../../ui/Switch'
+import { SwitchRow } from '../../ui/Switch'
 import { ErrorState } from '../../ui/ErrorState'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
@@ -390,7 +391,7 @@ export function NodesPage() {
   ]
 
   return (
-    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title', placement: 'inline' }}>
+    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
         <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}
@@ -441,12 +442,11 @@ export function NodesPage() {
           { id: 'retained', label: '无来源时保留', value: detail.retained ? '是' : '否' },
         ]} />
         <div className="form-stack node-region-fix">
-          <label className="field"><span>修正地区标注</span>
-            <FormSelect aria-label="修正地区标注" value={regionDraft} onChange={(event) => setRegionDraft(event.currentTarget.value)}>
+          <FormRow label="修正地区标注">{control => <FormSelect id={control.id} aria-label="修正地区标注" value={regionDraft} onChange={(event) => setRegionDraft(event.currentTarget.value)}>
               <option value="auto">自动判定</option>
               {REGION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </FormSelect>
-          </label>
+          }</FormRow>
           <div className="dialog-inline-actions">
             <button className="button primary" type="button" disabled={busy} onClick={() => void saveRegion()}>
               {busy ? '保存中' : '保存地区标注'}
@@ -466,55 +466,51 @@ export function NodesPage() {
       >
         {(editing || adding) && <form id="node-editor-form" className="form-stack" onSubmit={saveNode}>
           <fieldset className="choice-section catalog-node-fields"><legend>基础信息</legend>
-            <label className="field"><span>节点名称</span><Input aria-label="节点名称" value={nodeForm.displayName} maxLength={256} onChange={(event) => { const displayName = event.currentTarget.value; setNodeForm((current) => ({ ...current, displayName })) }} required /></label>
-            <label className="field"><span>标签（逗号分隔）</span><Input value={nodeForm.tags} onChange={(event) => setNodeForm({ ...nodeForm, tags: event.currentTarget.value })} /></label>
-            <Switch label="启用节点" checked={nodeForm.enabled} onChange={(enabled) => setNodeForm((current) => ({ ...current, enabled }))} />
-            <Switch label="无来源时保留" checked={nodeForm.retained} onChange={(retained) => setNodeForm((current) => ({ ...current, retained }))} />
+            <FormRow label="节点名称">{control => <Input id={control.id} aria-label="节点名称" value={nodeForm.displayName} maxLength={256} onChange={(event) => { const displayName = event.currentTarget.value; setNodeForm((current) => ({ ...current, displayName })) }} required />}</FormRow>
+            <FormRow label="标签（逗号分隔）">{control => <Input id={control.id} value={nodeForm.tags} onChange={(event) => setNodeForm({ ...nodeForm, tags: event.currentTarget.value })} />}</FormRow>
+            <SwitchRow label="启用节点" checked={nodeForm.enabled} onChange={(enabled) => setNodeForm((current) => ({ ...current, enabled }))} />
+            <SwitchRow label="无来源时保留" checked={nodeForm.retained} onChange={(retained) => setNodeForm((current) => ({ ...current, retained }))} />
           </fieldset>
           <fieldset className="choice-section catalog-node-fields"><legend>连接参数</legend>
-            <label className="field"><span>协议</span><FormSelect aria-label="协议" value={nodeForm.protocol} onChange={(event) => {
+            <FormRow label="协议">{control => <FormSelect id={control.id} aria-label="协议" value={nodeForm.protocol} onChange={(event) => {
               setNodeForm({ ...nodeForm, protocol: event.currentTarget.value })
               setConnection((current) => current && { ...current, credentials: {} })
               setConnectionDirty(true)
-            }} required disabled={!connection}><option value="">请选择协议</option>{protocolsSupported.map((item) => <option key={item}>{item}</option>)}</FormSelect></label>
+            }} required disabled={!connection}><option value="">请选择协议</option>{protocolsSupported.map((item) => <option key={item}>{item}</option>)}</FormSelect>}</FormRow>
             {nodeForm.protocol && <>
-              <label className="field"><span>服务器</span><Input value={nodeForm.server} onChange={(event) => {
+              <FormRow label="服务器">{control => <Input id={control.id} value={nodeForm.server} onChange={(event) => {
                 setNodeForm({ ...nodeForm, server: event.currentTarget.value }); setConnectionDirty(true)
-              }} required disabled={!connection} /></label>
-              <label className="field"><span>端口</span><Input type="number" min={1} max={65535} value={nodeForm.port} onChange={(event) => {
+              }} required disabled={!connection} />}</FormRow>
+              <FormRow label="端口">{control => <Input id={control.id} type="number" min={1} max={65535} value={nodeForm.port} onChange={(event) => {
                 setNodeForm({ ...nodeForm, port: event.currentTarget.value }); setConnectionDirty(true)
-              }} required disabled={!connection} /></label>
+              }} required disabled={!connection} />}</FormRow>
               {connection && credentialKeys[nodeForm.protocol]?.map((key) => {
                 const CredentialInput = /^(password|privateKey|psk|auth|uuid)$/u.test(key) ? PasswordInput : Input
-                return <div key={key} className="field"><label htmlFor={`credential-${key}`}>{key}</label>
+                return <FormRow key={key} label={key} htmlFor={`credential-${key}`}>
                 <CredentialInput id={`credential-${key}`} autoComplete="off" value={String(connection.credentials[key] ?? '')}
                   required={!['http', 'https', 'socks5'].includes(nodeForm.protocol)} onChange={(event) => {
                     setConnection({ ...connection, credentials: { ...connection.credentials, [key]: event.currentTarget.value } })
                     setConnectionDirty(true)
-                  }} /></div>
+                  }} /></FormRow>
               })}
             </>}
           </fieldset>
           {connection && nodeForm.protocol && <details><summary>TLS / 传输</summary>
-            {(['tls', 'transport'] as const).map((key) => <label key={key} className="field"><span>{key}（JSON）</span>
-              <Textarea aria-invalid={invalidFields.includes(key)} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
+            {(['tls', 'transport'] as const).map((key) => <FormRow key={key} error={invalidFields.includes(key) ? "请输入有效的 JSON 对象" : undefined} label={`${key}（JSON）`}>{control => <Textarea {...control} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
                 onChange={(event) => updateJsonField(key, event.currentTarget)} />
-              {invalidFields.includes(key) && <span>请输入有效的 JSON 对象</span>}
-            </label>)}
+            }</FormRow>)}
           </details>}
           <details><summary>高级原始字段</summary>
-            {connection && (['extensions', 'plugin'] as const).map((key) => <label key={key} className="field"><span>{key}（JSON）</span>
-              <Textarea aria-invalid={invalidFields.includes(key)} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
+            {connection && (['extensions', 'plugin'] as const).map((key) => <FormRow key={key} error={invalidFields.includes(key) ? "请输入有效的 JSON 对象" : undefined} label={`${key}（JSON）`}>{control => <Textarea {...control} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
                 onChange={(event) => updateJsonField(key, event.currentTarget)} />
-              {invalidFields.includes(key) && <span>请输入有效的 JSON 对象</span>}
-            </label>)}
+            }</FormRow>)}
             {connection?.rawVariants.length ? <pre className="source-preview catalog-node-raw">{JSON.stringify(connection.rawVariants, null, 2)}</pre> : <p>暂无原始导入记录</p>}
           </details>
           {editing && <div className="form-stack">
             <button className="button secondary" type="button" disabled={busy} onClick={copyNode}>以此节点复制</button>
-            <label className="field"><span>转换目标</span><FormSelect value={testClient} onChange={(event) => { setTestClient(event.currentTarget.value); setTestResult(null) }}>
+            <FormRow label="转换目标">{control => <FormSelect id={control.id} value={testClient} onChange={(event) => { setTestClient(event.currentTarget.value); setTestResult(null) }}>
               {['mihomo', 'singbox', 'surge', 'loon', 'quantumultx', 'v2rayn', 'nekobox', 'shadowrocket', 'generic'].map((client) => <option key={client}>{client}</option>)}
-            </FormSelect></label>
+            </FormSelect>}</FormRow>
             <div className="sp-hint-row">
               <button className="button secondary" type="button" onClick={testOutput}>测试转换输出</button>
               {connectionDirty ? <HintTip text="转换测试使用已保存的连接参数" /> : null}

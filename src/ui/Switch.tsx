@@ -1,3 +1,4 @@
+import { FormRow } from './FormField'
 import { Checkbox } from './Controls'
 type SwitchProps = {
   id?: string
@@ -31,4 +32,10 @@ export function Switch({ id, label, checked, onChange, disabled = false, ariaLab
       {label ? <span className="sp-switch-label">{label}</span> : null}
     </label>
   )
+}
+
+export function SwitchRow({ label, ...props }: SwitchProps & { label: string }) {
+  return <FormRow label={label}>
+    {control => <Switch ariaLabel={label} {...control} {...props} />}
+  </FormRow>
 }

@@ -255,16 +255,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="admin-desktop-topbar">
           <div className="admin-topbar-brand"><SiteLogo /><strong>{brand.siteName}</strong></div>
           <AdminNavigation activeDomain={adminDomain} layout="topbar" />
+          <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
-      )}
-      {hasAdminTopbar && (
-        <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
       )}
       <MobileBarContext value={mobileBar}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
           mainRef={isAdmin ? main : undefined}
-          inlineHeaders
           leadingTools={isAdmin && isMobile && <Link className="admin-workspace-brand" to="/dashboard">
             <SiteLogo /><strong>{narrowBrand}</strong>
           </Link>}

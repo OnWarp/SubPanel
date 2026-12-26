@@ -529,8 +529,6 @@
 .upd-pager button:disabled { cursor: not-allowed; color: var(--color-text-faint); }
 
 @media (width < 768px) {
-  .upd-page .sp-page-hero-actions { width: 100%; }
-  .upd-page .sp-page-hero-actions .button,
   .upd-pager button,
   .upd-more-filters > summary,
   .upd-subs .upd-import-actions .button,

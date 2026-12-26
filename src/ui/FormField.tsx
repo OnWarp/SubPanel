@@ -8,11 +8,11 @@ type FormFieldProps = {
   hintTip?: string
   children: ReactNode | ((control: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode)
   htmlFor?: string
-  /** Content editors opt out of the 460px field cap. */
+  /** Content editors opt out of the short field cap. */
   wide?: boolean
 }
 
-export function FormField({ label, error, hint, hintTip, children, htmlFor, wide = false }: FormFieldProps) {
+export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide = false }: FormFieldProps) {
   const id = useId()
   const controlId = htmlFor ?? id
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
@@ -71,3 +71,5 @@ export function AdvancedFields({ label = '高级选项', children }: { label?: s
 }
 
 
+
+export { FormRow as FormField }

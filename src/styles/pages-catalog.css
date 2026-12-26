@@ -74,7 +74,7 @@
   margin-bottom: var(--space-3);
 }
 
-.sources-advanced > .field + .field, .sources-advanced > .field + .sp-switch {
+.sources-advanced > .sp-form-field + .sp-form-field {
   margin-top: var(--space-3);
 }
 
@@ -128,7 +128,6 @@
 .plan-node-picker .choice-row { flex: 1 1 260px; }
 .plan-region-chips { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex-basis: 100%; }
 .plan-region-chips .choice-row { min-height: 28px; }
-.node-rule-editor .field, .node-rule-editor .sp-hint-row { min-width: 0; }
 .node-rule-row { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .node-rule-row .sp-input { flex: 1 1 0; min-width: 0; }
 .node-rule-preview { color: var(--color-text-muted); font-size: var(--font-xs); }

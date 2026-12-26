@@ -18,7 +18,7 @@ import { LoadingState } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { Section } from '../../ui/Section'
-import { SecondaryPanels } from '../../ui/SecondaryPanels'
+import { SectionAnchor } from '../../ui/SectionAnchor'
 import { SettingsTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -189,7 +189,7 @@ function EmailDomains() {
           {domains.length === 0 ? <p className="sys-hint">暂无白名单域名</p> : null}
           <form className="sys-domain-form" onSubmit={add}>
             <FormField label="添加域名" htmlFor="sys-domain-input">
-              <div className="sys-domain-add">
+              <div className="sys-domain-add field-with-action">
                 <Input
                   id="sys-domain-input"
                   type="text"
@@ -224,7 +224,7 @@ function EmailDomains() {
   )
 }
 
-function MailSection({ hideTitle = false }: { hideTitle?: boolean }) {
+function MailSection() {
   const [settings, setSettings] = useState(() => peekApi<{ settings: SystemMailSettings }>('/api/admin/system/mail')?.settings ?? null)
   const [form, setForm] = useState<MailSettingsForm | null>(() => {
     const initial = peekApi<{ settings: SystemMailSettings }>('/api/admin/system/mail')
@@ -313,7 +313,7 @@ function MailSection({ hideTitle = false }: { hideTitle?: boolean }) {
   }
 
   return (
-    <Section title={hideTitle ? undefined : '邮件服务'}>
+    <Section title="邮件服务">
       {loading ? <LoadingState label="正在加载邮件设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && form && settings ? (
@@ -363,14 +363,14 @@ function MailSection({ hideTitle = false }: { hideTitle?: boolean }) {
             </div>
           </div>
           <FormGroup id="sys-mail-test-title" title="测试邮件">
-            <div className="sys-test-row">
-              <FormField label="收件邮箱" htmlFor="sys-mail-test-to">
+            <FormField label="收件邮箱" htmlFor="sys-mail-test-to">
+              <div className="field-with-action">
                 <Input id="sys-mail-test-to" type="email" placeholder="you@example.com" value={testTo} disabled={testSending} onChange={(event) => setTestTo(event.currentTarget.value)} />
-              </FormField>
-              <button className="button" type="button" disabled={testSending || testTo.trim() === ''} onClick={() => { sendTest().catch(() => undefined) }}>
-                {testSending ? '发送中' : '发送测试邮件'}
-              </button>
-            </div>
+                <button className="button" type="button" disabled={testSending || testTo.trim() === ''} onClick={() => { sendTest().catch(() => undefined) }}>
+                  {testSending ? '发送中' : '发送测试邮件'}
+                </button>
+              </div>
+            </FormField>
             {testNotReady ? (
               <div className="sys-not-ready">
                 <Info aria-hidden="true" />
@@ -509,6 +509,8 @@ export function SystemPage() {
   const aliasedTarget = section === 'user-settings' && legacy ? aliases[legacy] : undefined
   if (aliasedTarget?.startsWith('/system/user-settings#')) return <Navigate replace to={aliasedTarget} />
   if (!section || active !== requested || !SECTIONS.includes(active)) {
+    if (requested === 'share') query.set('distributionTab', 'share')
+    if (requested === 'notifications') query.set('advancedTab', 'legacy')
     query.delete('section'); query.delete('tab')
     const search = query.size ? `?${query}` : ''
     return <Navigate replace to={(active.startsWith('/') ? active : `/system/${SECTIONS.includes(active) ? active : 'registration'}`) + search} />
@@ -521,27 +523,19 @@ export function SystemPage() {
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
         {active === 'site' ? <SiteSettingsSection /> : null}
-        {active === 'mail' ? (
-          <SecondaryPanels label="邮件设置分区" storage={{ kind: 'query', param: 'mailTab' }} panels={[
-            { value: 'service', label: '邮件服务', content: <MailSection hideTitle /> },
-            { value: 'templates', label: '模板与群发', content: <AdminMailSection part="main" /> },
-            { value: 'reminder', label: '到期提醒', content: <AdminMailSection part="reminder" /> },
-          ]} />
-        ) : null}
-        {active === 'distribution' ? (
-          <SecondaryPanels label="订阅分发分区" storage={{ kind: 'query', param: 'distributionTab' }} panels={[
-            { value: 'domains', label: '域名管理', content: <DomainSettingsSection part="domains" hideTitle /> },
-            { value: 'platforms', label: '订阅平台展示', content: <DomainSettingsSection part="platforms" hideTitle /> },
-            { value: 'share', label: '分享设置', content: <ShareSettingsSection /> },
-          ]} />
-        ) : null}
-        {active === 'user-settings' ? <UserSettingsSection /> : null}
-        {active === 'agent' ? (
-          <SecondaryPanels label="MCP 分区" storage={{ kind: 'query', param: 'agentTab' }} panels={[
-            { value: 'connections', label: '连接与授权', content: <AgentAccessSection /> },
-            { value: 'password', label: '一次性密码', content: <PasswordEntrySection /> },
-          ]} />
-        ) : null}
+        {active === 'mail' && <div className="mail-layout">
+          <SectionAnchor query="mailTab=service"><MailSection /></SectionAnchor>
+          <AdminMailSection />
+        </div>}
+        {active === 'distribution' && <>
+          <DomainSettingsSection />
+          <SectionAnchor query="distributionTab=share"><ShareSettingsSection /></SectionAnchor>
+        </>}
+        {active === 'user-settings' && <UserSettingsSection />}
+        {active === 'agent' && <>
+          <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
+          <SectionAnchor query="agentTab=password"><PasswordEntrySection /></SectionAnchor>
+        </>}
         {active === 'status' ? <><HealthSection /><StatusSection /></> : null}
       </div>
     </SettingsPage>

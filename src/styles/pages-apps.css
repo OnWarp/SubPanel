@@ -181,13 +181,8 @@
 
 .app-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-}
-
-.app-span-2 {
-  grid-column: 1 / -1;
-  min-width: 0;
 }
 
 .app-form input:not([type='checkbox']),
@@ -264,7 +259,7 @@
 
 .app-platform-card {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: var(--space-3);
   min-width: 0;
@@ -345,15 +340,6 @@
   .app-versions {
     width: 100%;
     max-width: none;
-  }
-
-  .app-platform-fields { grid-template-columns: minmax(0, 1fr); }
-  .app-form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .app-span-2 {
-    grid-column: auto;
   }
 }
 

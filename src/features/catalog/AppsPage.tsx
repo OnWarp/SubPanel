@@ -17,7 +17,7 @@ import { FormField } from '../../ui/FormField'
 import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
 import { Button } from '../../ui/Button'
-import { Switch } from '../../ui/Switch'
+import { SwitchRow } from '../../ui/Switch'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
@@ -407,9 +407,9 @@ export function AppsPage() {
               <Input id="app-sort" inputMode="numeric" value={form.sortOrder} disabled={busy} onChange={(event) => setForm({ ...form, sortOrder: event.currentTarget.value })} />
             </FormField>
             <FormField label="简介" htmlFor="app-description">
-              <Textarea id="app-description" className="app-span-2" rows={3} maxLength={8000} value={form.description} disabled={busy} onChange={(event) => setForm({ ...form, description: event.currentTarget.value })} />
+              <Textarea id="app-description" rows={3} maxLength={8000} value={form.description} disabled={busy} onChange={(event) => setForm({ ...form, description: event.currentTarget.value })} />
             </FormField>
-            <Switch label="启用" checked={form.enabled} disabled={busy} onChange={(checked) => setForm({ ...form, enabled: checked })} />
+            <SwitchRow label="启用" checked={form.enabled} disabled={busy} onChange={(checked) => setForm({ ...form, enabled: checked })} />
           </div>
 
           <div className="app-platforms">

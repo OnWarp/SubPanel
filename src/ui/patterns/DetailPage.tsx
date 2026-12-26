@@ -14,7 +14,7 @@ export function DetailPage({ title, back, status, actions, navigation, children,
 }) {
   return <PageContainer width="detail">
     <div className={['page-stack', 'detail-page', className].filter(Boolean).join(' ')}>
-      <PageHeader title={title} leading={back} status={status} actions={actions} navigation={navigation} placement="inline" />
+      <PageHeader title={title} leading={back} status={status} actions={actions} navigation={navigation} />
       {children}
     </div>
   </PageContainer>

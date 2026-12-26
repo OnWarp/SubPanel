@@ -35,7 +35,6 @@ export function KbArticlePage() {
   return (
     <PageContainer width="detail">
       <PageHeader
-        placement="inline"
         id="kb-article-title"
         title={article?.title ?? '文章'}
         leading={<Link to="/kb">返回知识库</Link>}

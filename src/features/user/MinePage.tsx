@@ -12,7 +12,7 @@ import { Skeleton } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
-import { Switch } from '../../ui/Switch'
+import { SwitchRow } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
@@ -52,7 +52,7 @@ function NotificationSettings() {
     <NotificationPreferences />
     <NotificationInbox />
     <h3>本地到期提醒</h3>
-    <Switch label="到期提醒" checked={reminder} onChange={updateReminder} />
+    <SwitchRow label="到期提醒" checked={reminder} onChange={updateReminder} />
     <p className="profile-hint">到期前 7 天提醒</p>
     {preferenceError ? <p role="alert">{preferenceError}</p> : null}
   </section>

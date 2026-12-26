@@ -12,7 +12,7 @@ import { CopyButton } from '../../ui/CopyButton'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
-import { PageHero } from '../../ui/PageHero'
+import { PageHeader } from '../../ui/PageHeader'
 import { Select } from '../../ui/Select'
 import { InlineMessage } from '../../ui/InlineMessage'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -180,7 +180,7 @@ export function LegacySubscriptionsPage() {
 
   return (
     <div className="page-stack del-user-page upd-page upd-subs">
-      <PageHero title="我的订阅" actions={<Select
+      <PageHeader title="我的订阅" actions={<Select
           label="选择订阅"
           value={selectedId}
           options={subscriptions.map((subscription) => ({ value: subscription.id, label: subscription.name }))}

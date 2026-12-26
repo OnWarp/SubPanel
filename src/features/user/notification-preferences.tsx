@@ -6,7 +6,7 @@ import { FormField } from '../../ui/FormField'
 import { FormSelect } from '../../ui/Controls'
 import { LoadingState } from '../../ui/LoadingState'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { Switch } from '../../ui/Switch'
+import { SwitchRow } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 
 // User notification preferences: channel binding status on top, the
@@ -208,7 +208,7 @@ export function NotificationPreferences() {
       const key = `${item.eventId}:${item.channelId}`
       const serverChecked = item.effective === 'on' || item.effective === 'required'
       return (
-        <Switch
+        <SwitchRow
           key={key}
           label={`${item.title} · ${channelLabels[item.channelId] ?? item.channelId}`}
           checked={key in drafts ? drafts[key] : serverChecked}

@@ -314,29 +314,20 @@
     background: var(--color-primary);
   }
 
-  /* Topbar layout has no sidebar: the account row docks bottom-left,
-     menu opening upward, same as the sidebar-bottom placement. */
+  /* Topbar layout: the account row lives in the topbar right column,
+     in the same bar as the navigation; its menu opens downward. */
   .admin-layout .admin-account-topbar {
-    position: fixed;
-    left: calc(var(--space-shell) + var(--space-2));
-    bottom: calc(var(--space-shell) + var(--space-2));
-    z-index: calc(var(--z-sidebar) + 1);
-    width: calc(var(--size-sidebar) - var(--space-6));
+    justify-self: end;
     margin: 0;
-    padding: var(--space-2);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-shell);
-    background: var(--color-surface-raised);
+    padding: 0;
   }
 
   .admin-account-topbar nav[aria-label='管理员账号菜单'] {
-    left: 0;
+    top: calc(100% + var(--space-2));
     right: 0;
-    bottom: calc(100% + var(--space-2));
-  }
-
-  .admin-topbar-layout .workspace-content {
-    padding-bottom: calc(var(--space-7) + var(--space-6));
+    bottom: auto;
+    left: auto;
+    width: 240px;
   }
 
   .admin-topbar-layout .admin-desktop-topbar:has(details[open]) {

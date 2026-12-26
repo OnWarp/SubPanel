@@ -1,3 +1,4 @@
+import { FormRow } from '../../ui/FormField'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
@@ -11,7 +12,7 @@ import { api, peekApi, watchApi, ApiClientError, jsonBody, type CatalogNode, typ
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { Switch } from '../../ui/Switch'
+import { SwitchRow } from '../../ui/Switch'
 import { ErrorState } from '../../ui/ErrorState'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
@@ -507,7 +508,7 @@ export function SourcesPage() {
   ]
 
   return (
-    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title', placement: 'inline' }}>
+    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title' }}>
       <div className="page-stack resource-pages phase3-catalog sources-page">
       <section className="catalog-data-section" aria-labelledby="sources-title">
         <FilterBar actions={<Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
@@ -537,31 +538,31 @@ export function SourcesPage() {
         </>}
       >
         {editor && <form id="source-editor-form" className="form-stack" onSubmit={saveSource}>
-          <label className="field"><span>来源名称</span><Input aria-label="来源名称" value={form.name} maxLength={128} onChange={(event) => updateForm('name', event.currentTarget.value)} required /></label>
-          {editor === 'create' ? <label className="field"><span>来源类型</span><FormSelect aria-label="来源类型" value={form.type} onChange={(event) => updateForm('type', event.currentTarget.value as CatalogSource['type'])}><option value="manual">手动文本</option><option value="file">文件导入</option><option value="remote">远程订阅</option></FormSelect></label> : <p className="dialog-note">类型：{sourceTypeLabel(form.type)}</p>}
+          <FormRow label="来源名称">{control => <Input id={control.id} aria-label="来源名称" value={form.name} maxLength={128} onChange={(event) => updateForm('name', event.currentTarget.value)} required />}</FormRow>
+          {editor === 'create' ? <FormRow label="来源类型">{control => <FormSelect id={control.id} aria-label="来源类型" value={form.type} onChange={(event) => updateForm('type', event.currentTarget.value as CatalogSource['type'])}><option value="manual">手动文本</option><option value="file">文件导入</option><option value="remote">远程订阅</option></FormSelect>}</FormRow> : <p className="dialog-note">类型：{sourceTypeLabel(form.type)}</p>}
           {form.type === 'remote' ? <>
-            <div className="field"><label htmlFor="source-url">远程 URL</label><PasswordInput id="source-url" autoComplete="off" value={form.url} onChange={(event) => updateForm('url', event.currentTarget.value)} placeholder={editor === 'create' ? 'https://example.com/source' : '留空保持当前 URL'} required={editor === 'create'} /></div>
+            <FormRow label="远程 URL" htmlFor="source-url"><PasswordInput id="source-url" autoComplete="off" value={form.url} onChange={(event) => updateForm('url', event.currentTarget.value)} placeholder={editor === 'create' ? 'https://example.com/source' : '留空保持当前 URL'} required={editor === 'create'} /></FormRow>
             <details className="sources-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
               <summary>高级设置</summary>
-              <label className="field"><span>导入格式</span><FormSelect value={form.formatOverride} onChange={(event) => updateForm('formatOverride', event.currentTarget.value)}><option value="">自动识别</option>{syncFormats.map((format) => <option key={format} value={format}>{formatLabel(format)}</option>)}</FormSelect></label>
-              <label className="field"><span>请求 Headers（JSON）</span><Textarea aria-label="请求 Headers" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder={editor === 'create' ? '{"User-Agent":"SubPanel"}' : '留空保持当前 Headers；填写 {} 可清空'} rows={3} /></label>
-              <label className="field"><span>刷新周期（分钟）</span><Input aria-label="刷新周期" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required /></label>
+              <FormRow label="导入格式">{control => <FormSelect id={control.id} value={form.formatOverride} onChange={(event) => updateForm('formatOverride', event.currentTarget.value)}><option value="">自动识别</option>{syncFormats.map((format) => <option key={format} value={format}>{formatLabel(format)}</option>)}</FormSelect>}</FormRow>
+              <FormRow label="请求 Headers（JSON）">{control => <Textarea id={control.id} aria-label="请求 Headers" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder={editor === 'create' ? '{"User-Agent":"SubPanel"}' : '留空保持当前 Headers；填写 {} 可清空'} rows={3} />}</FormRow>
+              <FormRow label="刷新周期（分钟）">{control => <Input id={control.id} aria-label="刷新周期" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required />}</FormRow>
               {editor !== 'create' && <>
-                <label className="field"><span>抓取出口</span><FormSelect aria-label="抓取出口" value={egress?.mode ?? 'direct'} onChange={(event) => {
+                <FormRow label="抓取出口">{control => <FormSelect id={control.id} aria-label="抓取出口" value={egress?.mode ?? 'direct'} onChange={(event) => {
                   const mode = event.currentTarget.value as SourceEgress['mode']
                   setEgress(mode === 'direct' ? null : mode === 'node' ? { mode, nodeId: egress?.nodeId } : { mode })
-                }}>{EGRESS_MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
-                {egress?.mode === 'node' && <label className="field"><span>出口节点</span><FormSelect aria-label="出口节点" value={egress.nodeId ?? ''} onChange={(event) => setEgress({ mode: 'node', nodeId: event.currentTarget.value || undefined })}>
+                }}>{EGRESS_MODES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect>}</FormRow>
+                {egress?.mode === 'node' && <FormRow label="出口节点">{control => <FormSelect id={control.id} aria-label="出口节点" value={egress.nodeId ?? ''} onChange={(event) => setEgress({ mode: 'node', nodeId: event.currentTarget.value || undefined })}>
                   <option value="">选择节点</option>
                   {nodes.filter((node) => EGRESS_NODE_PROTOCOLS.includes(node.protocol)).map((node) => <option key={node.id} value={node.id}>{node.displayName}</option>)}
-                </FormSelect></label>}
+                </FormSelect>}</FormRow>}
                 <HintTip text="经节点抓取时目标地址仍只来自来源配置，仅支持 http、https、socks5 节点" />
               </>}
               <HintTip text="同步失败时保留上次成功导入的节点" />
             </details>
           </> : <>
-            {form.type === 'file' ? <label className="field"><span>来源文件</span><FileInput aria-label="来源文件" type="file" accept=".txt,.conf,.json,.yaml,.yml,text/plain,application/json,application/yaml,text/yaml" onChange={(event) => { loadFile(event).catch(() => setEditorError('读取文件失败')) }} /></label> : null}
-            <label className="field"><span>来源内容</span><Textarea aria-label="来源内容" value={form.content} onChange={(event) => updateForm('content', event.currentTarget.value)} rows={8} placeholder="粘贴订阅或节点内容" required={editor === 'create'} /></label>
+            {form.type === 'file' ? <FormRow label="来源文件">{control => <FileInput id={control.id} aria-label="来源文件" type="file" accept=".txt,.conf,.json,.yaml,.yml,text/plain,application/json,application/yaml,text/yaml" onChange={(event) => { loadFile(event).catch(() => setEditorError('读取文件失败')) }} />}</FormRow> : null}
+            <FormRow label="来源内容">{control => <Textarea id={control.id} aria-label="来源内容" value={form.content} onChange={(event) => updateForm('content', event.currentTarget.value)} rows={8} placeholder="粘贴订阅或节点内容" required={editor === 'create'} />}</FormRow>
             <div className="dialog-inline-actions"><button className="button secondary" type="button" onClick={previewSource} disabled={previewBusy || busy}><FileUp aria-hidden="true" size={16} />{previewBusy ? '检测中' : '预览'}</button></div>
           </>}
           {editor !== 'create' && <details className="sources-advanced">
@@ -608,7 +609,7 @@ export function SourcesPage() {
               </div>
             </div>
           </details>}
-          <Switch label="启用来源" checked={form.enabled} onChange={(checked) => updateForm('enabled', checked)} />
+          <SwitchRow label="启用来源" checked={form.enabled} onChange={(checked) => updateForm('enabled', checked)} />
           {preview && <section className="form-stack" aria-label="来源预览">
             <strong>{formatLabel(preview.format)} · 已解析 {preview.nodes.length} 个节点</strong>
             {preview.diff && <DiffCounts diff={preview.diff} />}

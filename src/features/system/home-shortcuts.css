@@ -37,11 +37,10 @@
 .home-shortcut-external-fields {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
-.home-shortcut-type { grid-column: 1 / -1; order: 5; max-width: 320px; }
-.home-shortcut-internal-meta .home-shortcut-field { max-width: 320px; }
+.home-shortcuts-items li > .sp-form-field { grid-column: 1 / -1; order: 5; }
 .home-shortcuts-items li > label { order: 2; }
 .home-shortcuts-items li > .settings-action-bar { order: 3; }
 .home-shortcuts-items li > small { grid-column: 1 / -1; order: 4; color: var(--color-text-muted); }
@@ -49,23 +48,6 @@
 
 .home-shortcut-internal-meta small {
   color: var(--color-text-muted);
-}
-
-.home-shortcut-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.home-shortcut-field label {
-  color: var(--color-text-muted);
-  font-size: var(--font-sm);
-  font-weight: var(--weight-semibold);
-  line-height: 1.2;
-}
-
-.required {
-  color: var(--color-danger-text);
 }
 
 .home-shortcuts-preview {

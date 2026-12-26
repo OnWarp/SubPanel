@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DetailList } from '../../ui/DetailList'
 import { Dialog } from '../../ui/Dialog'
 import { RowActions } from '../../ui/RowActions'
+import { FormRow } from '../../ui/FormField'
 import { Section } from '../../ui/Section'
 import { Switch } from '../../ui/Switch'
 
@@ -232,9 +233,9 @@ export function AgentAccessSection() {
       <DetailList items={connectionDetails(detail)} />
       <RowActions actions={actions(detail).slice(1)} />
     </Section> : <>
-      <Section>
-        <Switch label="启用 MCP" checked={state?.enabled ?? false} disabled={busy || !state}
-          onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} />
+      <Section title="连接与授权">
+        <FormRow label="启用 MCP"><Switch ariaLabel="启用 MCP" checked={state?.enabled ?? false} disabled={busy || !state}
+          onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} /></FormRow>
         <p>服务地址 <code>{state?.address ?? '等待配置'}</code></p>
         <Button type="button" disabled={!state?.address} onClick={() => {
           if (state?.address) void copyToClipboard(state.address).then(() => setNotice('地址已复制'), () => setNotice('无法复制地址'))

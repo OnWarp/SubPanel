@@ -66,7 +66,6 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
 function PlansFrame({ children, actions, navigation }: { children: ReactNode; actions?: ReactNode; navigation?: ReactNode }) {
   return <ListPage title="我的套餐" navigation={navigation}
     header={{
-      placement: 'inline',
       leading: <Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>,
       actions,
     }}>

@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { SectionHeading } from './DataHeader'
 
-export function Section({ title, actions, children }: {
+export function SectionCard({ title, actions, children }: {
   title?: string
   actions?: ReactNode
   children: ReactNode
@@ -14,3 +14,5 @@ export function Section({ title, actions, children }: {
     </section>
   )
 }
+
+export { SectionCard as Section }
