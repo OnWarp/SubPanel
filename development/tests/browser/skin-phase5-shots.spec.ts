@@ -69,6 +69,8 @@ const fixtures: Record<string, unknown> = {
     target_type: 'user', target_id: 'skin-user', created_at: stamp, detail: '' }], pagination: { total: 1, pageCount: 1 } },
   '/api/admin/activity-events': { events: [{ id: 'event-1', type: 'subscription.fetch', outcome: 'returned', occurred_at: Date.parse(stamp),
     trace_id: 'trace-example', subject_username: 'user', details: { subscriptionType: 'aggregate' } }], nextCursor: null },
+  '/api/admin/system/status': { status: { databaseName: 'subpanel-d1', modules: [], migrations: [] } },
+  '/api/admin/operations/status': { ok: true, cron: null, tasks: [] },
   '/api/admin/system/registration': { mode: 'closed' },
   '/api/admin/system/user-settings': { schemaVersion: 1, revision: 0, fields: {} },
   '/api/admin/system/user-navigation': { schemaVersion: 1, revision: 0, items: ['home', 'subscriptions', 'nodes', 'me'],

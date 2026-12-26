@@ -142,7 +142,7 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           await expect(history.getByRole('button', { name: '来源结果' })).toHaveAttribute('aria-expanded', 'false')
           await expect(history.getByRole('button', { name: '历史任务' })).toHaveAttribute('aria-expanded', 'false')
           if (size.width === 390) {
-            const status = adminPage.getByRole('region', { name: '系统状态' })
+            const status = adminPage.getByRole('region', { name: '运行状态' })
             await expect(status.getByText('最近结果：')).toBeVisible()
             await expect(status.locator('.admin-overview-recent')).toHaveCSS('overflow-wrap', 'anywhere')
           }

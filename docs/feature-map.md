@@ -46,10 +46,10 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | 系统 | `/system/distribution` | `system/domain-settings/*` + `ShareSettingsSection` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms`、`/api/admin/share-settings` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*`、`share_settings_*` |
 | 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`（含 `…/snapshots`、`…/rollback`），`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_settings_snapshots`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
 | 系统 | `/system/agent` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
-| 系统 | `/system/status` | `SystemPage`（`HealthSection` + `StatusSection`） | `GET /api/admin/system/status`、`GET /api/admin/operations/status` | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
+| 系统 | `/system/status` | 重定向到 `/dashboard`（运行状态已融合到概览） | `GET /api/admin/system/status`、`GET /api/admin/operations/status`（概览消费） | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
 | 系统 | `/audit-logs` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
 
-`/system/:section` 里只有 7 个 `SECTIONS` 成员，历史 `?section=` / `#` 值经 `aliases` 或默认注册设置跳转。`/delivery/templates` 是到 `/plans` 的旧书签重定向，`/notifications` 重定向到策略页。
+`/system/:section` 里只有 6 个 `SECTIONS` 成员，历史 `?section=` / `#` 值经 `aliases` 或默认注册设置跳转。`/delivery/templates` 是到 `/plans` 的旧书签重定向，`/notifications` 重定向到策略页。
 
 ## 2. 用户端入口（`src/app/router.tsx` → 页面 → API → 表）
 
@@ -95,7 +95,7 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | MCP / Agent 连接与审批 | `/system/agent` | 同页 | `mcp_*` | `agent_*` |
 | 到期提醒天数 | `/system/mail`（`system_reminders_*` 区块） | 同页 | `system_settings` | `system_reminders_*` |
 | 审计日志 | `/audit-logs` | 同页 | `audit_logs` | `audit_logs_list` |
-| 运行状态 | `/system/status` | 同页 | `migration_runs`、`cron_runs`、`cron_task_status` | 无 |
+| 运行状态 | `/dashboard`（旧 `/system/status` 重定向至此） | 概览运行状态卡 | `migration_runs`、`cron_runs`、`cron_task_status` | 无 |
 
 ## 4. 客户端下载边界
 

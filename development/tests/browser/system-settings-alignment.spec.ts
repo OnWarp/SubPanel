@@ -5,7 +5,6 @@ const tabs = [
   { name: '注册设置', file: 'registration', ready: '#sys-domain-input' },
   { name: '邮件设置', file: 'mail', ready: '#sys-mail-from' },
   { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
-  { name: '运行状态', file: 'status', ready: '#sys-migrations-title' },
   { name: '审计日志', file: 'audit-logs', ready: '.audit-filters' },
 ]
 
@@ -25,10 +24,7 @@ const settingsFields = [
   '.dom-platform-name',
   '.sys-domain-identity',
   '.user-navigation-name',
-  '.sys-status-db > .sp-hint-row',
-  '.sys-status-label',
   '.key-value-rows dt',
-  '.sys-migration-item > span:first-child',
 ].join(', ')
 
 async function expectLeftEdge(content: Locator) {

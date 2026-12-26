@@ -140,52 +140,6 @@
   min-width: 0;
 }
 
-.sys-status-db {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-sm);
-  color: var(--color-text-muted);
-}
-
-.sys-status-db strong {
-  color: var(--color-text);
-}
-
-.sys-status-list,
-.sys-migration-list {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sys-status-item,
-.sys-migration-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-2) 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--font-sm);
-}
-
-.sys-status-label {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.sys-status-meta {
-  color: var(--color-text-muted);
-  font-size: var(--font-xs);
-  text-align: right;
-}
-
 /* Shared Switch component styles are in components.css - no private switch styles needed */
 
 @media (max-width: 720px) {
@@ -194,14 +148,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sys-status-item {
-    flex-wrap: wrap;
-  }
-
-  .sys-status-meta {
-    width: 100%;
-    text-align: left;
-  }
 }
 
 /* Domain stage: domain management + subscription platform display. */

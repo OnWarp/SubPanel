@@ -47,8 +47,8 @@ async function mockShell(page: Page) {
       case '/api/admin/system/registration': return route.fulfill({ json: { mode: 'closed' } })
       case '/api/admin/email-domains': return route.fulfill({ json: { domains: [] } })
       case '/api/admin/system/mail': return route.fulfill({ json: { configured: false, provider: null } })
-      case '/api/admin/system/status': return route.fulfill({ json: { status: 'ok' } })
-      case '/api/admin/operations/status': return route.fulfill({ json: { status: 'ok' } })
+      case '/api/admin/system/status': return route.fulfill({ json: { status: { databaseName: 'subpanel-d1', modules: [], migrations: [] } } })
+      case '/api/admin/operations/status': return route.fulfill({ json: { ok: true, cron: null, tasks: [] } })
       default: return route.fulfill({ status: 404, json: {} })
     }
   })
