@@ -276,18 +276,7 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
 // user-side view needs one query — not the full admin document with its
 // navigation/shortcuts/platforms/domain/share/count reads.
 const effectiveSettingKeys = new Set([
-  'user_settings.subscriptions.page_enabled',
-  'user_settings.subscriptions.show_aggregate',
-  'user_settings.subscriptions.show_per_plan',
-  'user_settings.nodes.page_enabled',
   'user_settings.nodes.default_view',
-  'user_settings.nodes.allow_view_switch',
-  'user_settings.mine.show_subscription_summary',
-  'user_settings.mine.show_redeem_entry',
-  'user_settings.mine.show_app_download_entry',
-  'user_settings.mine.show_notification_prefs_entry',
-  'user_settings.redeem_allowed',
-  'show_app_downloads',
   'user_settings.user_mail_enabled',
   'user_settings.user_mail_items',
 ])

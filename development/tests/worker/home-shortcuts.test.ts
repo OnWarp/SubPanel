@@ -66,8 +66,7 @@ it('filters disabled and unavailable items without changing order or adding acco
   const items = [external, defaultHomeShortcuts[1], nodes, { ...external, id: 'disabled', enabled: false }]
   expect((await publish(0, items)).status).toBe(200)
   expect(await read()).toEqual({ schemaVersion: 1, revision: 1, items: items.slice(0, 3) })
-  expect((await setDownloads(false)).status).toBe(200)
-  expect(await read()).toMatchObject({ revision: 1, items: [external, nodes] })
+  // Downloads has no global switch any more: the entry stays visible.
   expect(await read()).toMatchObject({ revision: 1, items: items.slice(0, 3) })
 })
 

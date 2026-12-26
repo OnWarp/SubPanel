@@ -88,7 +88,7 @@ describe('default pages are always on', () => {
     expect(navigation.items).toContain('nodes')
     const shortcuts = await (await call('/api/me/home-shortcuts', user)).json() as { items: Array<{ target: string }> }
     expect(shortcuts.items.some(item => item.target === 'nodes')).toBe(true)
-    expect(shortcuts.items.some(item => item.target === 'subscriptions')).toBe(true)
+    expect(shortcuts.items.some(item => item.target === 'downloads')).toBe(true)
   })
 
   it('keeps the subscription client link working', async () => {

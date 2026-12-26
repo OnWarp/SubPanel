@@ -185,10 +185,14 @@ describe('unified notification center P2 producer switch', () => {
     expect(await env.DB.prepare('SELECT count(*) AS n FROM user_mail_outbox').first<number>('n')).toBe(0)
     const deliveries = await env.DB.prepare(`SELECT d.id, d.channel_id, d.status, e.event_key FROM notification_deliveries d
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id`).all()
-    expect(deliveries.results).toHaveLength(1)
-    expect(deliveries.results[0]).toMatchObject({ channel_id: 'email', status: 'queued', event_key: 'user_plan.assigned' })
+    // In-app is always on: the unified emit queues email plus in-app.
+    expect(deliveries.results).toHaveLength(2)
+    expect(deliveries.results).toEqual(expect.arrayContaining([
+      expect.objectContaining({ channel_id: 'email', status: 'queued', event_key: 'user_plan.assigned' }),
+      expect.objectContaining({ channel_id: 'inapp', status: 'queued', event_key: 'user_plan.assigned' }),
+    ]))
     const inbox = await (await asMember.inbox()).json<{ total: number }>()
-    expect(inbox.total).toBe(0)
+    expect(inbox.total).toBe(1)
     await processNotificationDeliveries(env)
     expect(resendCalls).toEqual([{ to: 'member@example.com', subject: '已发放套餐：测试套餐' }])
     // Replay of the same occurrence is idempotent: no second mail.
@@ -226,7 +230,8 @@ describe('unified notification center P2 producer switch', () => {
     const deliveries = await env.DB.prepare(`SELECT d.status FROM notification_deliveries d
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id
       WHERE e.event_key='subscription.expiring'`).all()
-    expect(deliveries.results).toHaveLength(1)
+    // Email plus always-on in-app.
+    expect(deliveries.results).toHaveLength(2)
     // Same expiry: the reminder dedupe row suppresses a second emit.
     const second = await expiryReminders(env, sender as never)
     expect(second.sent).toBe(0)
