@@ -215,10 +215,10 @@ test.describe('Administrator mobile navigation', () => {
       const main = page.locator('main.workspace-content')
       await expect(page.locator('.nav-dock')).toHaveCount(0)
       await expect(page.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
-      await expect(main).toHaveCSS('padding-bottom', '88px')
+      await expect(main).toHaveCSS('padding-bottom', '72px')
       await expect.poll(() => main.evaluate(element => innerHeight - element.getBoundingClientRect().bottom))
-        .toBe(9)
-      await expect(trigger(page)).toHaveCSS('height', '52px')
+        .toBe(0)
+      await expect(trigger(page)).toHaveCSS('height', '44px')
       expect((await trigger(page).boundingBox())!.width).toBeGreaterThanOrEqual(44)
 
       await openDrawer(page)
@@ -262,22 +262,23 @@ async function expectRounded(element: Locator, label: string, radiusPx: number) 
   }
 }
 
-async function expectFloatingDock(dock: Locator) {
+async function expectFlushDock(dock: Locator) {
   await expect(dock).toBeVisible()
   const layout = await dock.evaluate((node) => {
-    const { left, right, bottom } = node.getBoundingClientRect()
+    const { left, right, bottom, height } = node.getBoundingClientRect()
     const links = Array.from(node.querySelectorAll('a'), (link) => link.getBoundingClientRect())
     return {
-      left, right: innerWidth - right, bottom: innerHeight - bottom,
+      left, right: innerWidth - right, bottom: innerHeight - bottom, height,
       verticalOverlap: Math.min(...links.map((link) => link.bottom)) - Math.max(...links.map((link) => link.top)),
     }
   })
-  expect.soft(layout.left, 'left viewport gap').toBeGreaterThan(0)
-  expect.soft(layout.right, 'right viewport gap').toBeGreaterThan(0)
-  expect.soft(layout.bottom, 'bottom viewport gap').toBeGreaterThan(0)
+  expect.soft(layout.left, 'dock flush left').toBe(0)
+  expect.soft(layout.right, 'dock flush right').toBe(0)
+  expect.soft(layout.bottom, 'dock flush bottom').toBe(0)
+  expect.soft(layout.height, 'dock height 56').toBe(56)
   expect.soft(layout.verticalOverlap, 'navigation links share one row').toBeGreaterThan(0)
   await expect(dock).toHaveCSS('position', 'fixed')
-  await expectRounded(dock, 'dock', 999)
+  await expectRounded(dock, 'dock', 0)
 }
 
 async function expectActiveItem(dock: Locator, label: string) {
@@ -299,7 +300,7 @@ async function expectActiveItem(dock: Locator, label: string) {
   await expectRounded(active, 'selected item', 999)
 }
 
-test('ordinary user has four floating links and a subtle selected item', async ({ page, browser, baseURL }) => {
+test('ordinary user has four flush-bar links and a subtle selected item', async ({ page, browser, baseURL }) => {
   await loginAdmin(page)
   const headers = { Origin: new URL(baseURL!).origin }
   // Invite registration still requires an email verification code.
@@ -337,7 +338,7 @@ test('ordinary user has four floating links and a subtle selected item', async (
     await expect(userPage).toHaveURL(/\/home$/)
     const dock = userPage.getByRole('navigation', { name: '快捷导航', exact: true })
     await expect.soft(dock.getByRole('link')).toHaveText(['首页', '订阅', '节点', '我的'])
-    await expectFloatingDock(dock)
+    await expectFlushDock(dock)
     await linkByName(dock, '订阅').click()
     await expect(userPage).toHaveURL(/\/subscriptions$/)
     await expectActiveItem(dock, '订阅')

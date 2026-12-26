@@ -7,7 +7,7 @@ import { Button } from '../ui/Button'
 import { PageFrame } from '../ui/PageFrame'
 import { ThemeMenu } from '../theme/ThemeMenu'
 import { useSession } from './session'
-import { MobileBarContext, useMobileBarPreference } from './mobile-bar'
+import { useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
 import { Dialog } from '../ui/Dialog'
 import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from './navigation'
@@ -83,7 +83,6 @@ function UserCenter({ signOut, showIdentity }: { signOut: () => Promise<void>; s
       <Link to="/me"><span className="account-menu-icon" aria-hidden="true"><UserRound size={16} /></span>个人中心</Link>
       <Link to="/subscriptions"><span className="account-menu-icon" aria-hidden="true"><Rss size={16} /></span>我的订阅</Link>
       <Link to="/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>安全与通知设置</Link>
-      <ThemeMenu id="user-account-theme" label="外观" />
       <button type="button" onClick={() => { signOut().catch(() => setError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
     </nav>
     </details>{error ? <p role="alert">{error}</p> : null}</div>
@@ -132,7 +131,6 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
               </div>
             </div>
           )}
-          <ThemeMenu id={placement === 'sidebar' ? 'admin-theme-menu' : placement === 'drawer' ? 'admin-theme-menu-drawer' : 'admin-theme-menu-topbar'} label="外观" />
           <button type="button" onClick={() => { signOut().catch(() => onError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
         </nav>
       </details>
@@ -179,8 +177,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
   const isUserHome = Boolean(matchPath('/home', location.pathname))
-  // 移动端首页顶栏展示品牌而非标题（mobile-home-topbar 标记供 CSS 使用）。
-  const mobileHomeTopbar = !isAdmin && isMobile && isUserHome
 
   const hasAdminDrawer = isAdmin && isMobile
   const drawerId = useId()
@@ -230,7 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${mobileHomeTopbar ? ' mobile-home-topbar' : ''}`}>
+    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
       {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
@@ -258,17 +254,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
       )}
-      <MobileBarContext value={mobileBar}>
         <PageFrame
           path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
           mainRef={isAdmin ? main : undefined}
-          leadingTools={isAdmin && isMobile && <Link className="admin-workspace-brand" to="/dashboard">
-            <SiteLogo /><strong>{narrowBrand}</strong>
-          </Link>}
-          tools={!isAdmin && <>
-            {isMobile && <span className="brand site-mobile-brand" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></span>}
-            <ThemeMenu />
-          </>}
+          leadingTools={isMobile && (isAdmin
+            ? <Link className="admin-workspace-brand site-mobile-brand" to="/dashboard" title={brand.siteName}>
+                <SiteLogo /><strong>{narrowBrand}</strong>
+              </Link>
+            : <Link className="brand site-mobile-brand" to="/home" title={brand.siteName}><SiteLogo /><span>{narrowBrand}</span></Link>)}
+          tools={<ThemeMenu />}
           titleSearch={isAdmin && pageSearch ? pageSearch : undefined}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
@@ -296,7 +290,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Dialog>
           </>
         )}
-      </MobileBarContext>
     </div>
   )
 }

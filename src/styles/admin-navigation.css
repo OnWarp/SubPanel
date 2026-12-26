@@ -99,17 +99,8 @@
   display: none;
 }
 
-.admin-account .admin-layout-options,
-.mobile-bar-options {
+.admin-account .admin-layout-options {
   display: grid;
-}
-
-.mobile-bar-settings .mobile-bar-options {
-  gap: var(--space-2);
-}
-
-.mobile-bar-options .account-menu-choices button {
-  cursor: pointer;
 }
 
 /* Two equal columns fill the menu. Capsule radius and item height come
@@ -121,7 +112,7 @@
   background: var(--color-surface-sunken);
 }
 
-:is(.admin-account nav, .mobile-bar-options) .account-menu-choices button {
+.admin-account nav .account-menu-choices button {
   border: 0;
   background: transparent;
   color: var(--color-text-muted);
@@ -131,20 +122,20 @@
     color var(--duration-ui) var(--ease-out);
 }
 
-:is(.admin-account nav, .mobile-bar-options) .account-menu-choices button[aria-pressed='true'] {
+.admin-account nav .account-menu-choices button[aria-pressed='true'] {
   background: var(--color-surface-raised);
   color: var(--color-text);
   font-weight: var(--weight-display);
 }
 
 @media (hover: hover) {
-  :is(.admin-account nav, .mobile-bar-options) .account-menu-choices button:hover {
+  .admin-account nav .account-menu-choices button:hover {
     color: var(--color-text);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.admin-account nav, .mobile-bar-options) .account-menu-choices button {
+  .admin-account nav .account-menu-choices button {
     transition: none;
   }
 }
@@ -193,8 +184,6 @@
 }
 
 @media (width >= 768px) {
-  .user-account-card.mobile-bar-settings { display: none; }
-
   .admin-layout .workspace {
     align-self: stretch;
     height: auto;
@@ -230,7 +219,7 @@
 
   .admin-layout .workspace-content > .page-stack:not(:has(> :is(.ops-card, .ops-system, .data-section, .usr-card))) {
     align-content: start;
-    padding: var(--space-page-module) var(--space-page-inline) var(--space-7);
+    padding: var(--space-3) var(--space-page-inline) var(--space-7);
   }
 
   .admin-layout .workspace-content > .page-stack > .data-section > .section-heading,
@@ -384,44 +373,50 @@
 @media (width < 768px) {
   .admin-layout .admin-workspace-brand .brand-mark { width: 30px; height: 30px; }
   .admin-layout .workspace-content {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 
   .admin-layout .tk-composer {
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Same floating capsule as the user dock; items are the shared
+  /* Same flush full-width bar as the user dock; items are the shared
      expanding capsules in components.css. */
   .admin-mobile-dock {
     position: fixed;
-    inset: auto calc(16px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    inset: auto 0 0 0;
     z-index: var(--z-sidebar);
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 66px;
-    max-width: 400px;
-    margin-inline: auto;
-    padding: 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-pill);
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+    margin: 0;
+    padding: 6px calc(8px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+    box-shadow: none;
     background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
     backdrop-filter: blur(12px);
   }
 
   .sp-dialog.admin-directory[data-size] {
-    inset: auto var(--space-2) max(var(--space-2), env(safe-area-inset-bottom, 0px));
-    width: auto;
-    max-width: 420px;
-    margin: 0 auto;
+    inset: 0 auto 0 0;
+    width: min(260px, 80vw);
+    max-width: 80vw;
+    height: 100dvh;
+    margin: 0;
     translate: none;
   }
 
   .admin-directory .sp-dialog-panel {
-    max-height: 78dvh;
-    height: auto;
-    border-radius: var(--radius-overlay);
+    max-height: none;
+    height: 100dvh;
+    border: 0;
+    border-right: 1px solid var(--color-border);
+    border-radius: 0;
     --dialog-padding: 16px;
   }
 

@@ -215,7 +215,7 @@ test.describe.serial('Administrator frontend', () => {
     await page.locator('.sidebar .admin-account summary').click()
     const accountMenu = page.getByRole('navigation', { name: '管理员账号菜单' })
     await expect(accountMenu.getByRole('button', { name: '退出登录' })).toBeVisible()
-    await expect(accountMenu.getByRole('button', { name: '外观' })).toBeVisible()
+    await expect(page.locator('.workspace-topbar').getByRole('button', { name: '主题' })).toBeVisible()
     await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: '添加来源' }).click()

@@ -97,7 +97,7 @@ describe('plan status semantics', () => {
     expect(expiringSoonText(soon, now)).toBe('1 个套餐将在 3 天内到期')
     const distant = { ...emptySummary, total: 1, active: 1, accessStatus: 'active' as const, validUntil: now + 20 * DAY }
     expect(expiringSoonLabel(distant, now)).toBeNull()
-    expect(expiringSoonText(distant, now)).toBe('距全部有效套餐到期还有 20 天')
+    expect(expiringSoonText(distant, now)).toBe('剩余 20 天')
     expect(expiringSoonText({ ...emptySummary, total: 1, active: 1, accessStatus: 'active' as const, hasPermanentActivePlan: true }, now)).toBeNull()
   })
 

@@ -172,7 +172,6 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await expect(settingsNav(userPage).getByRole('link', { name: '通知偏好' })).toHaveCount(0)
       await expect(userPage.getByRole('region', { name: '账户信息' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '安全' })).toBeVisible()
-      await expect(settingsNav(userPage).getByRole('link', { name: '显示设置' })).toBeVisible()
       // The stored overview data is untouched; the summary comes back on re-open.
       await changeSettings(page, headers, { 'user_settings.mine.show_subscription_summary': true })
       await userPage.goto('/me')

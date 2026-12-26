@@ -1,6 +1,6 @@
 // design-system-pr4.spec.ts — PR 4 acceptance: /me/:section migrated
 // onto the SettingsPage template (the template's second real call; the first
-// was the DEV-only example page). Covers all three sections, the back link,
+// was the DEV-only example page). Covers both sections, the back link,
 // the preserved 720px content wrapper, and 390/1440 x light/dark screenshots.
 //
 // Run from the repo root against an external vite dev server, as the other
@@ -15,7 +15,6 @@ const profile = { user, avatar: { url: '' }, session: null }
 const sections = [
   { path: 'security', heading: '安全' },
   { path: 'notifications', heading: '通知偏好' },
-  { path: 'display', heading: '显示设置' },
 ] as const
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -29,7 +28,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     ['/api/apps', { downloadsEnabled: false, apps: [] }],
     // The shell fetches home notices on mount (home-notices.ts) and the
     // unified subscription for the expiry reminder (unified-subscription.ts).
-    // Probe 2026-12-02: these are the only other GETs the three sections issue.
+    // Probe 2026-12-02: these are the only other GETs the sections issue.
     ['/api/notices', { notices: [] }],
     ['/api/user/subscription', { status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true, subscriptionUrl: 'https://example.test/s/subscription-token', supportedFormats: ['mihomo'], importPlatforms: [], shareEnabled: false, hasAvailableNodes: true, nodeCount: 1 }],
     // The user directory on /me checks knowledge access (user-navigation.ts).
