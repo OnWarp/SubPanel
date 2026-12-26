@@ -349,8 +349,8 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
           </span>
         </li>)}</ul>
       </div>}
-      {runtime?.loading && !runtime.health && !runtime.system && <p role="status">正在加载运行状态</p>}
-      {runtime?.error && !runtime.system && <p role="alert">运行状态读取失败{' '}
+      {runtime?.loading && (!runtime.health || !runtime.system) && <p role="status">正在加载运行状态</p>}
+      {runtime?.error && <p role="alert">运行状态读取失败{' '}
         {onRefreshRuntime && <Button variant="secondary" type="button" loading={runtime.loading}
           onClick={onRefreshRuntime}>重试</Button>}</p>}
     </section>
@@ -378,18 +378,15 @@ export function DashboardPage() {
   }))
   const loadRuntime = useCallback(async () => {
     setRuntime(previous => ({ ...previous, loading: true, error: false }))
-    try {
-      await Promise.all([
-        watchApi<ServiceHealth>('/api/admin/operations/status',
-          health => setRuntime(previous => ({ ...previous, health }))),
-        watchApi<{ status: SystemStatus }>('/api/admin/system/status',
-          result => setRuntime(previous => ({ ...previous, system: result.status }))),
-      ])
-    } catch {
-      setRuntime(previous => ({ ...previous, error: true }))
-    } finally {
-      setRuntime(previous => ({ ...previous, loading: false }))
-    }
+    const results = await Promise.allSettled([
+      watchApi<ServiceHealth>('/api/admin/operations/status',
+        health => setRuntime(previous => ({ ...previous, health }))),
+      watchApi<{ status: SystemStatus }>('/api/admin/system/status',
+        result => setRuntime(previous => ({ ...previous, system: result.status }))),
+    ])
+    setRuntime(previous => ({
+      ...previous, loading: false, error: results.some(result => result.status === 'rejected'),
+    }))
   }, [])
   useEffect(() => { void loadRuntime() }, [loadRuntime])
   const requestId = useRef<string | null>(null)
