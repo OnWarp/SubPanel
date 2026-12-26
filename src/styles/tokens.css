@@ -42,6 +42,7 @@
   --color-primary: #111111;
   --color-accent: #3B5BDB;
   --color-accent-text: #2F4CC4;
+  --color-accent-contrast: #FFFFFF;
   --color-primary-hover: #2A2A2A;
   --color-primary-active: #000000;
   --color-primary-soft: #EFEFEF;
@@ -183,6 +184,7 @@
   --color-primary: #F0F0F0;
   --color-accent: #8AA6F2;
   --color-accent-text: #A9BEF5;
+  --color-accent-contrast: #131313;
   --color-primary-hover: #FFFFFF;
   --color-primary-active: #DCDCDC;
   --color-primary-soft: #2E2E2E;
@@ -280,7 +282,9 @@
   .admin-account nav,
   .usr-menu-panel,
   .sp-anchored-menu,
-  .dock
+  .dock,
+  .admin-mobile-dock,
+  .user-navigation-preview
 ) {
   box-shadow: var(--shadow-float);
 }

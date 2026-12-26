@@ -759,6 +759,87 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   }
 }
 
+/* Mobile dock: expanding capsule tabs ---------------------------------------
+   One shape for the administrator dock and the user dock (and its settings
+   preview): unselected items are icon-only, the selected item grows into an
+   accent capsule with its label. Width, label reveal, and colors transition
+   together; the global reduced-motion rule collapses the durations. The
+   label stays in the DOM (collapsed, not display:none) so every item keeps
+   its accessible name. */
+:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-body);
+  font-weight: var(--weight-medium);
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: flex-grow 340ms var(--ease-out),
+    background-color 240ms var(--ease-out),
+    color 240ms var(--ease-out);
+}
+:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) svg {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) span {
+  display: block;
+  max-width: 0;
+  margin-inline-start: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: max-width 340ms var(--ease-out),
+    margin-inline-start 340ms var(--ease-out),
+    opacity 180ms var(--ease-out),
+    transform 340ms var(--ease-out);
+}
+:is(
+  .nav-dock .dock-item.active,
+  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
+) {
+  flex-grow: 1.7;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: var(--weight-semibold);
+}
+:is(
+  .nav-dock .dock-item.active,
+  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
+) span {
+  max-width: 4em;
+  margin-inline-start: 7px;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s, 0s, 70ms, 0s;
+}
+@media (hover: hover) {
+  :is(
+    .nav-dock .dock-item:not(.active),
+    .admin-mobile-dock :is(a:not([aria-current]), button:not([aria-expanded="true"]))
+  ):hover {
+    background: var(--color-surface-subtle);
+    color: var(--color-text);
+  }
+}
+:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)):focus-visible {
+  outline-offset: -3px;
+}
+
 /* SegmentedControl ---------------------------------------------------------- */
 .sp-segmented {
   display: inline-flex;

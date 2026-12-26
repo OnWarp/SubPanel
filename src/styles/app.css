@@ -393,9 +393,9 @@ tbody tr:last-child td { border-bottom: 0; }
   .app-layout.mobile-home-topbar .workspace-topbar .site-mobile-brand { display: inline-flex; }
   .app-layout.mobile-home-topbar .workspace-topbar .topbar-context { display: none; }
   .app-layout[data-mobile-bar] {
-    --mobile-bar-height: 68px;
+    --mobile-bar-height: 66px;
     --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);
-    --mobile-bar-floating-offset: calc(9px + var(--mobile-bar-safe-bottom));
+    --mobile-bar-floating-offset: calc(12px + var(--mobile-bar-safe-bottom));
     --mobile-bar-content-gap: var(--space-4);
     --dialog-bottom-reserve: var(--mobile-bar-height);
   }
@@ -418,23 +418,31 @@ tbody tr:last-child td { border-bottom: 0; }
     padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
     scroll-padding-bottom: calc(var(--mobile-bar-content-gap) + var(--mobile-bar-overlap));
   }
+  /* Floating capsule bar: full pill, margins on every side, one soft
+     shadow. Width caps by item count so few-item docks stay a compact
+     capsule instead of stretching edge to edge. */
   .dock {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 0;
+    gap: 4px;
     height: var(--mobile-bar-height);
-    padding: 6px 14px;
+    padding: 6px;
     position: fixed;
-    left: calc(19px + env(safe-area-inset-left, 0px));
-    right: calc(19px + env(safe-area-inset-right, 0px));
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
     bottom: var(--mobile-bar-floating-offset);
     z-index: var(--z-sidebar);
+    max-width: 440px;
+    margin-inline: auto;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-overlay);
-    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
     backdrop-filter: blur(12px);
   }
+  .dock:has(> :nth-child(2):last-child) { max-width: 280px; }
+  .dock:has(> :nth-child(3):last-child) { max-width: 340px; }
+  .dock:has(> :nth-child(4):last-child) { max-width: 400px; }
   .page-stack { gap: 10px; }
   .split-heading { display: grid; min-height: 0; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: 10px; }
   .split-heading > .button, .split-heading > .invite-form, .split-heading > .compact-field { width: 100%; min-width: 0; }
@@ -508,7 +516,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 @media (width < 768px) {
   .app-layout[data-mobile-bar="inset"] {
-    --mobile-bar-height: 68px;
+    --mobile-bar-height: 66px;
     --mobile-bar-safe-top: env(safe-area-inset-top, 0px);
     --mobile-bar-safe-bottom: env(safe-area-inset-bottom, 0px);
     display: grid;
@@ -525,23 +533,22 @@ tbody tr:last-child td { border-bottom: 0; }
     height: calc(var(--size-topbar) + var(--mobile-bar-safe-top));
     padding-top: var(--mobile-bar-safe-top);
   }
+  /* Inset preference keeps the same capsule, seated in the layout row
+     with margins and the safe area below it instead of floating. */
   .app-layout[data-mobile-bar="inset"] .dock {
     display: flex;
     align-items: center;
     position: static;
-    height: calc(var(--mobile-bar-height) + var(--mobile-bar-safe-bottom));
-    margin-inline: var(--space-2);
-    padding: 6px max(14px, env(safe-area-inset-right, 0px)) calc(6px + var(--mobile-bar-safe-bottom)) max(14px, env(safe-area-inset-left, 0px));
+    width: calc(100% - 32px);
+    height: var(--mobile-bar-height);
+    margin-inline: auto;
+    margin-bottom: calc(10px + var(--mobile-bar-safe-bottom));
+    padding: 6px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-overlay);
-    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
     backdrop-filter: blur(12px);
   }
-  :root .dock-item {
-    -webkit-tap-highlight-color: transparent;
-    transition: none;
-  }
-  .dock .dock-item { cursor: pointer; }
 }
 
 /* Apply the inset shell through 767px while preserving the floating breakpoint. */
