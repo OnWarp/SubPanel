@@ -16,7 +16,6 @@ import {
   APPS_D1_READY_KEY,
   CATALOG_D1_READY_KEY,
   DELIVERY_D1_READY_KEY,
-  SHARES_D1_READY_KEY,
   markModuleReady,
 } from '../../../worker/db/module-switch'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
@@ -42,7 +41,6 @@ export async function enableD1Modules(): Promise<void> {
   await markModuleReady(env.DB, CATALOG_D1_READY_KEY, now)
   await markModuleReady(env.DB, APPS_D1_READY_KEY, now)
   await markModuleReady(env.DB, DELIVERY_D1_READY_KEY, now)
-  await markModuleReady(env.DB, SHARES_D1_READY_KEY, now)
 }
 
 export async function resetData(): Promise<void> {

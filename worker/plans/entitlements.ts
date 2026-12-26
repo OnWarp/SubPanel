@@ -83,8 +83,6 @@ const effectivePaths = `
     AND EXISTS (SELECT 1 FROM users u WHERE u.id=i.user_id AND u.enabled=1 AND u.deleted_at IS NULL)
     AND (? IS NULL OR i.id=?) AND p.enabled=1 AND i.status='active'
     AND ${activationAllowed('i.id')} AND i.starts_at<=? AND (i.expires_at IS NULL OR i.expires_at>?)
-    AND (?=0 OR EXISTS (SELECT 1 FROM p5_instance_activations a WHERE a.instance_id=i.id AND a.activated_at IS NOT NULL))
-    AND (? IS NULL OR i.plan_id=? OR json_extract(s.config_json,'$.templateId')=?)
   )
   SELECT e.id AS instance_id, 'member' AS kind, m.node_id AS id, NULL AS expires_at, e.plan_id
   FROM effective e JOIN plan_node_members m ON m.plan_id=e.plan_id AND m.relation='included'
@@ -108,10 +106,9 @@ export class EntitlementResolver {
   }
 
   private async readPaths(userId: string, instanceId: string | null, now: number,
-    shareScope?: { templateId: string | null }, includePlanSnapshots = false) {
+    includePlanSnapshots = false) {
     const { results } = await this.db.prepare(effectivePaths)
-      .bind(userId, instanceId, instanceId, now, now, Number(shareScope !== undefined),
-        shareScope?.templateId ?? null, shareScope?.templateId ?? null, shareScope?.templateId ?? null, Number(includePlanSnapshots)).all<Path>()
+      .bind(userId, instanceId, instanceId, now, now, Number(includePlanSnapshots)).all<Path>()
     return results
   }
 
@@ -126,14 +123,14 @@ export class EntitlementResolver {
   }
 
   async resolve(user: PlanUser, instanceId: string | null, now: number,
-    shareScope?: { templateId: string | null }, includePlanSnapshots = false) {
+    includePlanSnapshots = false) {
     if (!planUserEnabled(user)) throw new EntitlementNotFound()
     if (instanceId !== null) {
       const instance = await this.db.prepare(`SELECT i.status ${ownedInstances} AND i.id=?`)
         .bind(user.id, instanceId).first<{ status: UserPlanRow['status'] }>()
       if (!instance) throw new EntitlementNotFound()
     }
-    const paths = await this.readPaths(user.id, instanceId, now, shareScope, includePlanSnapshots)
+    const paths = await this.readPaths(user.id, instanceId, now, includePlanSnapshots)
     const catalog = paths.some(path => path.kind !== 'plan') ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
     const enabled = new Map(catalog.nodes.filter(node => node.enabled).map(node => [node.id, node]))
     const byInstance = new Map<string, Set<string>>()

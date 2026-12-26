@@ -89,8 +89,6 @@ export const purgeRecycledUser = defineAdminAction({
       .bind(grantId).first<{ revision: number; resource: string }>()
     if (!grant || grant.revision !== grantRevision) throw apiError(403, 'FORBIDDEN', '连接不可用')
     const digest = await tokenDigest(userId)
-    const retained = await db.prepare('SELECT 1 FROM user_subscription_shares WHERE user_id=? LIMIT 1').bind(userId).first()
-    if (retained) throw apiError(409, 'VERSION_CONFLICT', '订阅历史需要保留')
     if (!approvalId) {
       const id = crypto.randomUUID()
       const expiresAt = now + 600_000
@@ -116,10 +114,9 @@ export const purgeRecycledUser = defineAdminAction({
         requireInBatch(db, `EXISTS (SELECT 1 FROM mcp_approvals WHERE id=? AND approved_by=? AND consumed_at IS NULL AND expires_at>?)
           AND EXISTS (SELECT 1 FROM mcp_grants WHERE id=? AND revision=? AND revoked_at IS NULL AND paused_at IS NULL AND expires_at>?)
           AND EXISTS (SELECT 1 FROM users WHERE id=? AND role='user' AND updated_at=? AND deleted_at IS NOT NULL)
-          AND NOT EXISTS (SELECT 1 FROM user_subscription_shares WHERE user_id=?)
           AND EXISTS (SELECT 1 FROM users WHERE id=? AND enabled=1 AND role='admin' AND deleted_at IS NULL AND session_version=?)
           AND EXISTS (SELECT 1 FROM system_settings WHERE key='mcp_enabled' AND value='true')`,
-        approvalId, principal.id, now, grantId, grant.revision, now, userId, user.updatedAt, userId, principal.id, principal.sessionVersion),
+        approvalId, principal.id, now, grantId, grant.revision, now, userId, user.updatedAt, principal.id, principal.sessionVersion),
         db.prepare('UPDATE mcp_approvals SET consumed_at=? WHERE id=?').bind(now, approvalId),
         ...preparePurgeUserFromD1(db, { id: user.id, username: user.username, emailNormalized: user.emailNormalized }),
         auditStatement(db, principal.id, 'user.purge', 'users', userId, { source: 'mcp', grantId, requestId, approvalId }),

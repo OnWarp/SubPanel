@@ -126,9 +126,6 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
   if (target.role === 'admin' && !await hasOtherActiveAdmin(c.env.DB, target.id)) {
     throw apiError(409, 'LAST_ADMIN', '不能永久删除最后一个管理员')
   }
-  const retained = await c.env.DB.prepare(`SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM user_subscription_shares WHERE user_id=?)`).bind(target.id).first()
-  if (retained) throw apiError(409, 'USER_SUBSCRIPTION_HISTORY_RETAINED', '订阅历史需要保留，用户将留在回收站')
   const now = new Date().toISOString()
   const userId = target.id
   try {

@@ -197,7 +197,7 @@ it('keeps web search and plan assignment compatible with MCP assignment and reco
   for (const id of [webUser, mcpUser]) {
     const user = await readPlanUser(db, id)
     expect(user).not.toBeNull()
-    const { effectivePlans } = await resolver.resolve(user!, null, assignment.startsAt + 1, undefined, true)
+    const { effectivePlans } = await resolver.resolve(user!, null, assignment.startsAt + 1, true)
     expect(effectivePlans).toMatchObject([{ kind: 'plan', id: plan.name, expires_at: assignment.startsAt + 60_000 }])
     const token = await db.prepare("SELECT count(*) AS count FROM subscription_tokens WHERE user_id=? AND scope='package' AND revoked_at IS NULL")
       .bind(id).first('count')

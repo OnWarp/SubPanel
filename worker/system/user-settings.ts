@@ -240,7 +240,7 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
     ...userSettingDefinitions.filter(definition => definition.storage === 'system_settings').map(definition => definition.key),
   ]
   const raw = await readRawSettings(db, systemKeys)
-  // The special fields (navigation, shortcuts, platforms, domain, share,
+  // The special fields (navigation, shortcuts, platforms, domain,
   // notification counts) each query D1; run them concurrently instead of
   // serialising ~8 round-trips into every settings load.
   const entries = await Promise.all(
@@ -252,7 +252,7 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
 
 // Every input effectiveUserSettings reads lives in system_settings, so the
 // user-side view needs one query — not the full admin document with its
-// navigation/shortcuts/platforms/domain/share/count reads.
+// navigation/shortcuts/platforms/domain/count reads.
 const effectiveSettingKeys = new Set([
   'user_settings.nodes.default_view',
   'user_settings.user_mail_enabled',
