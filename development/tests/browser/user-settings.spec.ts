@@ -70,7 +70,7 @@ test('saves the whole page and keeps the value after reload', async ({ page, bas
   test.setTimeout(60_000)
   await signIn(page, baseURL!)
   await openSettings(page)
-  const toggle = page.locator('[data-setting-key="user_settings.home.show_notices"]').getByRole('switch')
+  const toggle = page.locator('[data-setting-key="user_settings.mine.show_notification_prefs_entry"]').getByRole('switch')
   const before = await toggle.isChecked()
   await toggle.click()
   await expect(page.getByText('已修改 1 项')).toBeVisible()
@@ -107,8 +107,8 @@ test('shows a revision conflict and reapplies the pending edit', async ({ page, 
   await openSettings(page)
   const headers = { origin: new URL(baseURL!).origin }
   const before = await (await page.request.get(adminPath)).json()
-  const summaryKey = 'user_settings.home.show_subscription_summary'
-  const noticesKey = 'user_settings.home.show_notices'
+  const summaryKey = 'user_settings.mine.show_subscription_summary'
+  const noticesKey = 'user_settings.mine.show_notification_prefs_entry'
   const notices = page.locator(`[data-setting-key="${noticesKey}"]`).getByRole('switch')
   const noticesBefore = await notices.isChecked()
   await notices.click()

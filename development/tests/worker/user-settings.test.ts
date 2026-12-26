@@ -11,8 +11,8 @@ import { applyMigrations, splitSqlStatements } from './d1'
 import { createFixtureAccount, jsonRequest, login, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 const adminPath = '/api/admin/system/user-settings'
-const notices = 'user_settings.home.show_notices'
-const summary = 'user_settings.home.show_subscription_summary'
+const notices = 'user_settings.mine.show_notification_prefs_entry'
+const summary = 'user_settings.mine.show_subscription_summary'
 const pageEnabled = 'user_settings.subscriptions.page_enabled'
 const aggregate = 'user_settings.subscriptions.show_aggregate'
 const perPlan = 'user_settings.subscriptions.show_per_plan'
@@ -75,7 +75,6 @@ it('keeps new-key defaults equal to current behavior and reuses existing keys', 
   expect(body.fields['user_settings.nodes.allow_view_switch']).toEqual({ value: true, source: 'default' })
   expect(body.fields[notices]).toEqual({ value: true, source: 'default' })
   expect(body.fields[summary]).toEqual({ value: true, source: 'default' })
-  expect(body.fields['user_settings.mine.show_subscription_summary']).toEqual({ value: true, source: 'default' })
   expect(body.fields['user_settings.mine.show_redeem_entry']).toEqual({ value: true, source: 'default' })
   expect(body.fields['user_settings.mine.show_app_download_entry']).toEqual({ value: true, source: 'default' })
   expect(body.fields['user_settings.mine.show_notification_prefs_entry']).toEqual({ value: true, source: 'default' })

@@ -9,8 +9,8 @@ import { createFixtureAccount, jsonRequest, login, setupAdmin, TEST_ORIGIN, with
 const adminPath = '/api/admin/system/user-settings'
 const snapshotsPath = `${adminPath}/snapshots`
 const rollbackPath = `${adminPath}/rollback`
-const notices = 'user_settings.home.show_notices'
-const summary = 'user_settings.home.show_subscription_summary'
+const notices = 'user_settings.mine.show_notification_prefs_entry'
+const summary = 'user_settings.mine.show_subscription_summary'
 const writableKeys = userSettingDefinitions.filter(definition => definition.writable).map(definition => definition.key)
 
 const request = (path: string, cookie = '', init?: RequestInit) => exports.default.fetch(TEST_ORIGIN + path, withCookie(cookie, init))
@@ -110,8 +110,8 @@ it('lists snapshots newest first and diffs a snapshot against current', async ()
   expect(detail.current.revision).toBe(2)
   // 迁移后对比: the diff names exactly the fields that differ between the versions.
   expect(detail.diff).toEqual([
-    { key: notices, label: '显示公告', section: 'home', snapshotValue: false, currentValue: true },
-    { key: summary, label: '显示订阅摘要', section: 'home', snapshotValue: true, currentValue: false },
+    { key: summary, label: '显示订阅摘要', section: 'mine', snapshotValue: true, currentValue: false },
+    { key: notices, label: '显示通知偏好入口', section: 'mine', snapshotValue: false, currentValue: true },
   ])
 })
 

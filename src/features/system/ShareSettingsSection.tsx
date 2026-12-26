@@ -2,7 +2,7 @@ import { Input, FormSelect } from '../../ui/Controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, api, peekApi, watchApi } from '../../app/api'
 import { ErrorState } from '../../ui/ErrorState'
-import { FormField } from '../../ui/FormField'
+import { AdvancedFields, FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
 import { HintTip } from '../../ui/HintTip'
@@ -155,7 +155,7 @@ export function ShareSettingsSection() {
 
   return (
     <form id="ops-share-settings" className="sys-share-settings" onSubmit={save} noValidate>
-      <Section title="分享开关" actions={<>
+      <Section title="分享" actions={<>
         <HintTip text="关闭时所有分享链接暂停访问；仅存量时已有链接可用，普通用户不能新建；开放创建时普通用户可新建分享。管理员始终可分享" />
         {ready ? <button className="button primary" type="submit" disabled={saving}>{saving ? '保存中' : '保存设置'}</button> : null}
       </>}>
@@ -178,10 +178,8 @@ export function ShareSettingsSection() {
             </FormField>
           </div>
         ) : null}
-      </Section>
       {ready ? (
         <>
-          <Section title="默认策略">
             <div className="sys-form">
               <div className="sys-toggles">
                 <FormField label="默认允许原始链接">
@@ -197,13 +195,12 @@ export function ShareSettingsSection() {
                   <option value="password">访问密码</option>
                 </FormSelect>
               </FormField>
+            </div>
+            <AdvancedFields label="限额与公网基址">
+            <div className="sys-form sys-share-limits">
               <FormField label="公网基址" htmlFor="sys-share-public-base" error={errors.publicBaseUrl} hintTip="留空时使用当前访问地址">
                 <Input id="sys-share-public-base" type="url" placeholder="https://share.example.com" value={form.publicBaseUrl} disabled={saving} onChange={(event) => setForm({ ...form, publicBaseUrl: event.currentTarget.value })} />
               </FormField>
-            </div>
-          </Section>
-          <Section title="分享限额">
-            <div className="sys-form sys-share-limits">
               <FormField label="单订阅分享上限" htmlFor="sys-share-max-shares" error={errors.maxSharesPerSubscription}>
                 <Input id="sys-share-max-shares" type="number" inputMode="numeric" min={1} max={100} step={1} value={form.maxSharesPerSubscription} disabled={saving} onChange={(event) => setForm({ ...form, maxSharesPerSubscription: event.currentTarget.value })} />
               </FormField>
@@ -214,9 +211,10 @@ export function ShareSettingsSection() {
                 <Input id="sys-share-max-days" type="number" inputMode="numeric" min={1} max={3650} step={1} value={form.maxValidityDays} disabled={saving} onChange={(event) => setForm({ ...form, maxValidityDays: event.currentTarget.value })} />
               </FormField>
             </div>
-          </Section>
+            </AdvancedFields>
         </>
       ) : null}
+      </Section>
     </form>
   )
 }
