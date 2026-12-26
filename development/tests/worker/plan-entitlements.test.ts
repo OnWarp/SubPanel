@@ -136,11 +136,8 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
   ])
   expect(await nodeNames(await call(`/sub/${oldPackage}/clash`))).toEqual(['Same'])
   expect(await nodeNames(await call(`/sub/${oldAggregate}/clash`))).toEqual(['Same', 'Same (2)', 'Third'])
-  await db.prepare('INSERT INTO user_subscription_shares(id,user_id,token_hash,record_json) VALUES (?,?,?,?)')
-    .bind('rename-share', actor, await hashToken('oldShareFixture'), '{}').run()
   const readTokens = () => db.prepare('SELECT * FROM subscription_tokens WHERE user_id=? ORDER BY id').bind(actor).all()
-  const readShare = () => db.prepare('SELECT * FROM user_subscription_shares WHERE id=?').bind('rename-share').first()
-  const [tokensBefore, shareBefore] = await Promise.all([readTokens(), readShare()])
+  const tokensBefore = await readTokens()
   const permissionsPath = `/api/admin/users/${actor}/permissions`
   const state = await (await call(permissionsPath, withCookie(cookie))).json<{ version: number }>()
   const allowRename = () => call(permissionsPath, withCookie(cookie, jsonRequest({
@@ -153,7 +150,6 @@ it('isolates public scopes and resets, keeps aliases exact and returns parseable
   expect(rename.status).toBe(200)
   expect(await rename.json()).toMatchObject({ user: { id: actor, username: 'renamed-admin' } })
   expect((await readTokens()).results).toEqual(tokensBefore.results)
-  expect(await readShare()).toEqual(shareBefore)
   expect(await nodeNames(await call(`/sub/${oldPackage}/clash`))).toEqual(['Same'])
   expect(await nodeNames(await call(`/sub/${oldAggregate}/clash`))).toEqual(['Same', 'Same (2)', 'Third'])
   expect(await nodeNames(await publicLink(a.token))).toEqual(['Same'])
@@ -462,37 +458,6 @@ it('filters protected nodes from package and aggregate pulls, aliases and condit
   const aggregateAfter = await call(`/s/${aggregate}/clash`, { headers: { 'If-None-Match': staleEtag } })
   expect(aggregateAfter.headers.get('etag')).not.toBe(staleEtag)
   expect(await nodeNames(aggregateAfter)).toEqual(['Same', 'Third'])
-})
-
-it('shares gated plan nodes only after activation and while the instance remains effective', async () => {
-  const { toBase64Url } = await import('../../../worker/platform/crypto')
-  const { generateRedeemCodes, generateRedeemInput, redeemForUser } = await import('../../../worker/plans/redeem')
-  const { activateInstance } = await import('../../../worker/plans/activation')
-  const { createShare } = await import('../../../worker/shares/service')
-  const { SHARES_D1_READY_KEY, markModuleReady } = await import('../../../worker/db/module-switch')
-  await markModuleReady(db, SHARES_D1_READY_KEY)
-  const bindings = { ...env, P5_REDEMPTION_FINGERPRINT_KEY: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
-    REDEMPTION_HMAC_KEYS: JSON.stringify({ active: 'v1', keys: { v1: toBase64Url(crypto.getRandomValues(new Uint8Array(32))) } }) }
-  const plan = await def([nodeIds[0]])
-  const { codes } = await generateRedeemCodes(bindings, actor,
-    generateRedeemInput.parse({ planId: plan.id, activationWindowSeconds: 3600 }))
-  const result = await redeemForUser(bindings, actor, codes[0].code, crypto.randomUUID(), undefined, 0)
-  const create = () => createShare(env, actor, { scope: { type: 'unified' }, showNodeNames: true }, new Date(), 'admin')
-  await expect(create()).rejects.toMatchObject({ code: 'SHARE_NOT_FOUND' })
-  await activateInstance(db, actor, result.instance.id, crypto.randomUUID())
-  const created = await admin('/shares', { userId: actor, scope: { type: 'template', templateId: plan.id }, showNodeNames: true })
-  expect(created.status).toBe(201)
-  const { token: adminToken } = await created.json<{ token: string }>()
-  const adminMeta = await call(`/api/shares/${adminToken}/meta`, withCookie(cookie))
-  expect(adminMeta.status).toBe(200)
-  expect(await adminMeta.json()).toMatchObject({ meta: { nodeCount: 1, nodeNames: ['Same'] } })
-  const { token } = await create()
-  const path = `/api/shares/${token}/meta`
-  const meta = await call(path, withCookie(cookie))
-  expect(meta.status).toBe(200)
-  expect(await meta.json()).toMatchObject({ meta: { nodeCount: 1, nodeNames: ['Same'] } })
-  await mutateInstance(db, result.instance.id, { action: 'pause' }, actor)
-  expect((await call(path, withCookie(cookie))).status).toBe(404)
 })
 
 it('gates sharing on the snapshot and authorizes only the named member and the owner instance', async () => {

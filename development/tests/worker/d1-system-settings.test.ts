@@ -187,7 +187,7 @@ describe('system status', () => {
     expect(response.status).toBe(200)
     const status = body.status as { databaseName: string; modules: Array<{ module: string; backend: string }> }
     expect(status.databaseName).toBe('subpanel-d1')
-    expect(status.modules.map((module) => module.module)).toEqual(['catalog', 'apps', 'delivery', 'shares', 'accounts'])
+    expect(status.modules.map((module) => module.module)).toEqual(['catalog', 'apps', 'delivery', 'accounts'])
     expect(status.modules.every((module) => module.backend === 'kv')).toBe(true)
   })
 
@@ -204,7 +204,6 @@ describe('system status', () => {
     const byModule = new Map(status.modules.map((module) => [module.module, module]))
     expect(byModule.get('catalog')).toMatchObject({ backend: 'd1', schemaVersion: 2 })
     expect(byModule.get('delivery')).toMatchObject({ backend: 'd1', schemaVersion: 1 })
-    expect(byModule.get('shares')).toMatchObject({ backend: 'kv' })
   })
 
   it('assembles module statuses from raw setting values', () => {
@@ -212,11 +211,9 @@ describe('system status', () => {
       ['delivery_d1_ready', true],
       ['delivery_schema_version', 1],
       ['accounts_d1_ready', true],
-      ['shares_d1_ready', false],
     ]))
     const byModule = new Map(modules.map((module) => [module.module, module]))
     expect(byModule.get('delivery')).toMatchObject({ backend: 'd1', schemaVersion: 1 })
     expect(byModule.get('accounts')).toMatchObject({ backend: 'd1' })
-    expect(byModule.get('shares')).toMatchObject({ backend: 'kv', schemaVersion: null })
   })
 })

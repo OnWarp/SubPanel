@@ -31,7 +31,7 @@ The restore verifies SHA-256, key table DDL, SQLite integrity and foreign keys, 
 
 D1 export does not contain Worker secrets. Recover original values through protected hwsg dev-config, the site's secret manager or separately encrypted escrow.
 
-- `DATA_ENCRYPTION_KEY` decrypts protected catalog source URLs and headers, node credentials where encrypted, subscription/share token material and sensitive MCP deliveries. Loss makes existing encrypted data unreadable and requires replacing credentials or reissuing affected links.
+- `DATA_ENCRYPTION_KEY` decrypts protected catalog source URLs and headers, node credentials where encrypted, subscription token material and sensitive MCP deliveries. Loss makes existing encrypted data unreadable and requires replacing credentials or reissuing affected links.
 - `SESSION_KEY` authenticates sessions. Loss invalidates existing sessions. Use the original encryption and session keys as a pair when preserving existing data and sessions. Legacy installations using KV `system:crypto` need that record or its original keys.
 - `REDEMPTION_HMAC_KEYS` includes the active and historical versions needed by outstanding codes and replays. `P5_REDEMPTION_FINGERPRINT_KEY` preserves redemption request fingerprint/replay verification. Loss requires reissue or invalidates replay verification for existing operations.
 - `BOOTSTRAP_SECRET` is for empty-instance bootstrap. An initialized restore uses existing account data.

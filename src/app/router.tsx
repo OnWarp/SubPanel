@@ -22,7 +22,6 @@ import { AppsPage as UserAppsPage } from '../features/apps/AppsPage'
 import { AppsPage } from '../features/catalog/AppsPage'
 import { SourcesPage } from '../features/catalog/SourcesPage'
 import { NodesPage } from '../features/catalog/NodesPage'
-import { AdminSharesPage } from '../features/delivery/AdminSharesPage'
 import { NoticesPage } from '../features/notices/NoticesPage'
 import { AdminKbPage } from '../features/kb/AdminKbPage'
 import { KbAccess } from '../features/kb/KbAccess'
@@ -35,8 +34,6 @@ import { TicketsPage } from '../features/tickets/TicketsPage'
 import { SystemPage } from '../features/system/SystemPage'
 import { NotificationCenterPage } from '../features/notifications/NotificationCenterPage'
 import { MySubscriptionsPage } from '../features/delivery/MySubscriptionsPage'
-import { SharePage } from '../features/shares/SharePage'
-import { readShareReturn } from '../features/shares/share-link'
 import { HomePage } from '../features/user/HomePage'
 import { MinePage, MineSettingsPage } from '../features/user/MinePage'
 import { MyNodesPage } from '../features/user/MyNodesPage'
@@ -47,8 +44,6 @@ const PatternExamples = import.meta.env.DEV ? lazy(() => import('../ui/patterns/
 
 function RootRedirect() {
   const { initialized, user } = useSession()
-  const shareReturn = readShareReturn()
-  if (shareReturn) return <Navigate to={shareReturn} replace />
   const home = user?.role === 'admin' ? '/dashboard' : '/home'
   const signedOut = initialized ? '/login' : '/setup'
   return <Navigate to={user ? home : signedOut} replace />
@@ -58,16 +53,15 @@ export function AppRouter() {
   const location = useLocation()
   const { initialized, loading, user, bootstrapError, retryBootstrap } = useSession()
   const { maintenanceEnabled, maintenanceMessage } = useSiteBrand()
-  const onPublicShare = /^\/s\/[^/]+$/u.test(location.pathname)
-  if (!onPublicShare && loading) return <LoadingScreen />
-  if (!onPublicShare && maintenanceEnabled && user?.role !== 'admin'
+  if (loading) return <LoadingScreen />
+  if (maintenanceEnabled && user?.role !== 'admin'
     && !(location.pathname === '/login' && !user)) {
     return <main className="phase-shell"><section className="auth-panel">
       <div className="auth-heading"><h1>站点维护</h1><p role="status">{maintenanceMessage}</p></div>
       {!user && <a href="/login">管理员登录</a>}
     </section></main>
   }
-  if (!onPublicShare && bootstrapError) {
+  if (bootstrapError) {
     return (
       <main className="phase-shell">
         <section className="auth-panel" aria-labelledby="bootstrap-error-title">
@@ -80,17 +74,15 @@ export function AppRouter() {
 
   const home = user?.role === 'admin' ? '/dashboard' : '/home'
   const signedOut = initialized ? '/login' : '/setup'
-  const returnedShare = readShareReturn()
   const shell = (content: ReactNode) => user ? <AppShell key={user.id}>{content}</AppShell> : <Navigate to={signedOut} replace />
 
   return (
     <Routes>
-      <Route path="/s/:token" element={<SharePage />} />
       <Route path="/" element={<RootRedirect />} />
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/setup" element={initialized ? <Navigate to="/login" replace /> : <SetupPage />} />
       <Route path="/register" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <RegisterPage />} />
-      <Route path="/login" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={returnedShare ?? home} replace /> : <LoginPage />} />
+      <Route path="/login" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <LoginPage />} />
       <Route path="/activity-events/:id?" element={user?.role === 'admin' ? shell(<ActivityPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/audit-logs" element={user?.role === 'admin' ? shell(<AuditLogsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
@@ -99,7 +91,6 @@ export function AppRouter() {
       <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/templates" element={user?.role === 'admin' ? <Navigate to="/plans" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/delivery/shares" element={user?.role === 'admin' ? shell(<AdminSharesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/plans" element={user?.role === 'admin' ? shell(<PlansPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/plans/:id" element={user?.role === 'admin' ? shell(<PlanDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/delivery/tickets" element={user?.role === 'admin' ? shell(<AdminTicketsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />

@@ -26,7 +26,7 @@ import { UserNavigationEditor } from './UserNavigationSection'
 import './user-settings.css'
 
 const path = '/api/admin/system/user-settings'
-// Related readonly rows duplicated other settings pages (share, domains,
+// Related readonly rows duplicated other settings pages (domains,
 // platforms, mail credentials, notification counts); they are not rendered.
 const groups = ['primary', 'shared'] as const
 /** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */

@@ -473,14 +473,14 @@ describe('domain CRUD and verification rules', () => {
   })
 })
 
-describe('delivery links and share links', () => {
+describe('delivery links', () => {
   beforeEach(async () => {
     await setupContractedPlansAdmin()
     await reseedDomains()
     adminCookie = await login()
   })
 
-  it('generates unified subscription and share links on the primary subscription domain', async () => {
+  it('generates unified subscription links on the primary subscription domain', async () => {
     const auth = withCookie(adminCookie)
     const source = await fetchApi('/api/admin/catalog/sources', jsonRequest({
       type: 'manual', name: 'Domain source', content: `ss://${btoa('aes-128-gcm:fixture')}@domain.example:8388#Domain`,
@@ -498,12 +498,169 @@ describe('delivery links and share links', () => {
     const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
     expect(new URL(subscriptionUrl).origin).toBe('https://sub.warp.dpdns.org')
     expect(new URL(subscriptionUrl).pathname).toMatch(/^\/s\//u)
-    const share = await fetchApi('/api/shares', jsonRequest({ scope: { type: 'template', templateId: template.id } }, auth))
-    expect(share.status).toBe(201)
-    const body = await share.json<{ token: string; linkBaseUrl: string }>()
-    expect(body.linkBaseUrl).toBe('https://sub.warp.dpdns.org')
-    expect(await (await fetchApi(`/api/shares/${body.token}/meta`)).json()).toMatchObject({ linkBaseUrl: body.linkBaseUrl })
+    const service = new DomainService(env.DB)
+    await env.DB.prepare("DELETE FROM domain_bindings WHERE id = 'dom_sub_primary'").run()
+    const enable = await adminJson(path, jsonRequest({ enabled: true }, { method: 'PATCH' }))
+    expect(enable.body).toMatchObject({ autoPrimary: true, domain: { isPrimary: true, enabled: true } })
+    expect(await service.buildSubscriptionUrl('fixture', 'clash')).toBe('https://verify.example.com/sub/fixture/clash')
+    expect(await service.buildSubscriptionUrl('fixture')).toBe('https://verify.example.com/sub/fixture')
+    expect(await service.buildPanelUrl('/invite/code')).toBe('https://sub.warp.dpdns.org/invite/code')
+    const audit = await env.DB.prepare("SELECT detail FROM audit_logs WHERE action LIKE 'domain.%'").all<{ detail: string }>()
+    expect(audit.results.some(row => JSON.parse(row.detail).autoPrimary)).toBe(true)
+    expect(audit.results.some(row => JSON.parse(row.detail).challengeId === challenge.challengeId)).toBe(true)
+    expect(JSON.stringify(audit.results)).not.toContain(challenge.nonce)
+    expect(JSON.stringify(audit.results)).not.toContain(proof.signature)
+  })
 
+  it('only allows an exact GET probe on the challenge hostname while the gate is enabled', async () => {
+    const host = 'pending.example.com'
+    const { body } = await createDomain('panel', host)
+    const path = `${domainPath}/panel/${(body.domain as DomainBody).id}`
+    const challenge = await issue(path)
+    await adminJson('/api/admin/system/domain-restriction', jsonRequest({ enabled: true }, { method: 'PUT' }))
+    await getProof(host, challenge)
+    expect(await (await fetchHost(host, '/login')).json()).toMatchObject({ error: { code: 'DOMAIN_NOT_ALLOWED' } })
+    const invalid = [
+      fetchHost('wrong.example.com', probePath(challenge), { headers: { 'X-Forwarded-Host': host } }),
+      fetchHost(host, probePath(challenge), { method: 'POST' }),
+      fetchHost(host, `${DOMAIN_VERIFY_PATH}/?challenge=${challenge.nonce}`, { headers: { Accept: 'text/html' } }),
+      fetchHost(host, `${DOMAIN_VERIFY_PATH}/nested?challenge=${challenge.nonce}`),
+      fetchHost(host, `${probePath(challenge)}&other=1`),
+      fetchHost(host, `${probePath(challenge)}&challenge=${challenge.nonce}`),
+      fetchHost(host, DOMAIN_VERIFY_PATH),
+    ]
+    for (const response of await Promise.all(invalid)) {
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: { code: 'NOT_FOUND', message: '请求的资源不存在' } })
+    }
+    expect((await fetchHost(host, probePath(challenge), { method: 'HEAD' })).status).toBe(404)
+  })
+
+  it('rejects legacy, expired, cross-domain, malformed and forged proofs', async () => {
+    const host = 'sub.warp.dpdns.org'
+    const path = `${domainPath}/panel/dom_panel_primary`
+    const other = await createDomain('panel', 'other.example.com')
+    const otherPath = `${domainPath}/panel/${(other.body.domain as DomainBody).id}`
+    const first = await issue(path)
+    const proof = await getProof(host, first)
+    await failureIs(otherPath, { proof }, 'CHALLENGE_INVALID')
+    await failureIs(path, { proof: { ...proof, signature: 'A'.repeat(43) } }, 'PROOF_INVALID')
+    const binding = await new DomainService(env.DB).get('panel', 'dom_panel_primary')
+    expect(binding).toMatchObject({
+      verificationStatus: 'failed', verifiedAt: SEED_NOW, enabled: true, isPrimary: true,
+      lastCheckAt: expect.any(String), lastCheckError: 'PROOF_INVALID',
+    })
+    const wrongInstance = await getProof(host, await issue(path))
+    await failureIs(path, { proof: { ...wrongInstance, instanceId: 'another-instance' } }, 'INSTANCE_MISMATCH')
+    const expired = await issue(path)
+    const expiredProof = await getProof(host, expired)
+    await env.DB.prepare('UPDATE domain_verification_challenges SET created_at = ?, expires_at = ? WHERE id = ?')
+      .bind('2025-01-01T00:00:00.000Z', '2025-01-01T00:02:00.000Z', expired.challengeId).run()
+    expect((await fetchHost(host, probePath(expired))).status).toBe(404)
+    await failureIs(path, { proof: expiredProof }, 'CHALLENGE_EXPIRED')
+    const legacy = await issue(path)
+    await env.DB.prepare('UPDATE domain_verification_challenges SET created_at = ? WHERE id = ?')
+      .bind('2025-01-01T00:00:00.000Z', legacy.challengeId).run()
+    expect((await fetchHost(host, probePath(legacy))).status).toBe(404)
+    await failureIs(path, { proof: { ...proof, challengeId: legacy.challengeId } }, 'CHALLENGE_INVALID')
+    const malformed = await issue(path)
+    await failureIs(path, { proof: { challengeId: malformed.challengeId } }, 'PROOF_INVALID')
+    const failedProbe = await issue(path)
+    await failureIs(path, { challengeId: failedProbe.challengeId, reason: 'PROBE_FAILED' }, 'PROBE_FAILED')
+    const unavailable = await issue(path)
+    const unavailableProof = await getProof(host, unavailable)
+    const missingKey = { get: async () => null } as unknown as KVNamespace
+    expect(await verifyDomain({ ...env, DATA: missingKey }, 'panel', 'dom_panel_primary', { proof: unavailableProof }))
+      .toMatchObject({ failure: 'TIMEOUT', domain: { lastCheckError: 'TIMEOUT' } })
+    expect(VERIFY_FAILURES).toEqual([
+      'CHALLENGE_EXPIRED', 'CHALLENGE_INVALID', 'PROOF_INVALID', 'INSTANCE_MISMATCH', 'PROBE_FAILED', 'TIMEOUT',
+      'DNS_MISMATCH', 'PLATFORM_DENIED',
+    ])
+    expect(await new DomainService(env.DB).buildPanelUrl('/login')).toBe(`https://${host}/login`)
+    await adminJson('/api/admin/system/domain-restriction', jsonRequest({ enabled: true }, { method: 'PUT' }))
+    expect((await fetchHost(host, '/api/account/subscription-platforms', withCookie(adminCookie))).status).toBe(200)
+  })
+
+  it('limits admin verification separately from the public probe', async () => {
+    const host = 'limited.example.com'
+    const { body } = await createDomain('panel', host)
+    const path = `${domainPath}/panel/${(body.domain as DomainBody).id}`
+    const challenge = await issue(path)
+    const limitedIp = '192.0.2.42'
+    const windowStart = Math.floor(Date.now() / 60_000) * 60
+    // Keep the rejection deterministic even if the request crosses a minute boundary.
+    await env.DB.batch([windowStart, windowStart + 60].map(start => env.DB.prepare(
+      "INSERT INTO rate_limits (bucket, subject, window_start, count, expires_at) VALUES ('domain_probe', ?, ?, 60, ?)",
+    ).bind(limitedIp, start, start + 60)))
+    const limited = await fetchHost(host, probePath(challenge), { headers: { 'CF-Connecting-IP': limitedIp } })
+    expect(limited.status).toBe(404)
+    const freshProbe = await fetchHost(host, probePath(challenge), { headers: { 'CF-Connecting-IP': '192.0.2.43' } })
+    expect(freshProbe.status).toBe(200)
+    const proof = await freshProbe.json<DomainProof>()
+    expect((await verify(path, { proof })).response.status).toBe(200)
+    const attempts = await Promise.all(Array.from({ length: 10 }, () => verify(path, { proof })))
+    expect(attempts.map(({ response }) => response.status).sort()).toEqual([...Array(9).fill(422), 429])
+  })
+
+  it('keeps one primary when enabled bindings are concurrently promoted', async () => {
+    const service = new DomainService(env.DB)
+    const bindings = await Promise.all(['one.example.com', 'two.example.com'].map(hostname => service.create('panel', { hostname })))
+    await env.DB.prepare("UPDATE domains SET verification_status = 'verified'").run()
+    await expect(service.update('panel', bindings[0].id, { enabled: true })).rejects.toMatchObject({ code: 'NOT_VERIFIED' })
+    await expect(service.setPrimary('panel', bindings[0].id)).rejects.toMatchObject({ code: 'NOT_VERIFIED' })
+    await env.DB.prepare('UPDATE domains SET verified_at = ?').bind(SEED_NOW).run()
+    await expect(service.setPrimary('panel', bindings[0].id)).rejects.toMatchObject({ code: 'DOMAIN_DISABLED' })
+    await Promise.all(bindings.map(binding => service.update('panel', binding.id, { enabled: true })))
+    const [results, snapshots] = await Promise.all([
+      Promise.allSettled(bindings.map(binding => service.setPrimary('panel', binding.id))),
+      Promise.all(Array.from({ length: 12 }, () => service.list('panel'))),
+    ])
+    expect(snapshots.every(snapshot => snapshot.filter(binding => binding.isPrimary).length === 1)).toBe(true)
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: 'VERSION_CONFLICT' } })
+    expect((await service.list('panel')).filter(binding => binding.isPrimary)).toHaveLength(1)
+  })
+
+  it('protects the primary domain from deletion and disabling', async () => {
+    const del = await fetchApi('/api/admin/system/domains/panel/dom_panel_primary', withCookie(adminCookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }))
+    expect(del.status).toBe(409)
+    const disable = await adminJson('/api/admin/system/domains/panel/dom_panel_primary', jsonRequest({ enabled: false }, { method: 'PATCH' }))
+    expect(disable.response.status).toBe(409)
+
+    const created = await createDomain('panel', 'spare.example.com')
+    const id = (created.body.domain as DomainBody).id
+    const removed = await fetchApi(`/api/admin/system/domains/panel/${id}`, withCookie(adminCookie, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }))
+    expect(removed.status).toBe(204)
+    const missing = await fetchApi(`/api/admin/system/domains/panel/${id}/verify`, withCookie(adminCookie, jsonRequest({})))
+    expect(missing.status).toBe(404)
+  })
+})
+
+describe('delivery links', () => {
+  beforeEach(async () => {
+    await setupContractedPlansAdmin()
+    await reseedDomains()
+    adminCookie = await login()
+  })
+
+  it('generates unified subscription links on the primary subscription domain', async () => {
+    const auth = withCookie(adminCookie)
+    const source = await fetchApi('/api/admin/catalog/sources', jsonRequest({
+      type: 'manual', name: 'Domain source', content: `ss://${btoa('aes-128-gcm:fixture')}@domain.example:8388#Domain`,
+    }, auth))
+    expect(source.status).toBe(201)
+    const { nodes } = await (await fetchApi('/api/admin/catalog', auth)).json<{ nodes: { id: string }[] }>()
+    const template = await bindFixtureTemplate('usr_1', { name: 'Domain template', nodeIds: [nodes[0].id] })
+    const plan = await createDefinition(env.DB, {
+      name: 'Domain plan', description: '', enabled: true, remark: null, durationSeconds: null,
+    }, 'usr_1')
+    await addPlanMembers(plan.id, [nodes[0].id])
+    await assignPlan(env, 'usr_1', plan.id, { durationMode: 'permanent' }, 'usr_1')
+    const summary = await fetchApi('/api/user/subscription', auth)
+    expect(summary.status).toBe(200)
+    const { subscriptionUrl } = await summary.json<{ subscriptionUrl: string }>()
+    expect(new URL(subscriptionUrl).origin).toBe('https://sub.warp.dpdns.org')
+    expect(new URL(subscriptionUrl).pathname).toMatch(/^\/s\//u)
     const service = new DomainService(env.DB)
     const backupHost = 'backup.example.com'
     const backup = await service.create('subscription', { hostname: backupHost })

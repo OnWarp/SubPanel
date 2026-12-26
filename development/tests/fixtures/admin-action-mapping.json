@@ -310,16 +310,6 @@
       "action": "redeem_codes_redemptions_list"
     },
     {
-      "endpoint": "GET /api/admin/share-settings",
-      "module": "系统管理",
-      "action": "share_settings_list"
-    },
-    {
-      "endpoint": "GET /api/admin/shares",
-      "module": "系统管理",
-      "action": "shares_list"
-    },
-    {
       "endpoint": "GET /api/admin/site/settings",
       "module": "系统管理",
       "action": "site_settings_list"
@@ -767,21 +757,6 @@
       "action": "redeem_codes_create"
     },
     {
-      "endpoint": "POST /api/admin/shares",
-      "module": "系统管理",
-      "action": "shares_create"
-    },
-    {
-      "endpoint": "POST /api/admin/shares/:id/disable",
-      "module": "系统管理",
-      "action": "shares_disable"
-    },
-    {
-      "endpoint": "POST /api/admin/shares/:id/revoke",
-      "module": "系统管理",
-      "action": "shares_revoke"
-    },
-    {
       "endpoint": "POST /api/admin/site/assets",
       "module": "系统管理",
       "action": "site_assets_upload"
@@ -989,11 +964,6 @@
       "endpoint": "PUT /api/admin/notices/:id",
       "module": "内容与导航",
       "action": "notices_update"
-    },
-    {
-      "endpoint": "PUT /api/admin/share-settings",
-      "module": "系统管理",
-      "action": "share_settings_update"
     },
     {
       "endpoint": "PUT /api/admin/system/agent",

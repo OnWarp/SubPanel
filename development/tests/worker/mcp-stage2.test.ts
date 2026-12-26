@@ -339,7 +339,7 @@ it('preserves user account web responses and records one source-specific audit',
   expect(Object.keys(permissionsBody).sort()).toEqual(['permissions', 'user_id', 'version'])
   expect(permissionsBody).toMatchObject({ user_id: userId, version: 1 })
   expect(permissionsBody.permissions.map(row => row.permission_key)).toEqual([
-    'share.create', 'knowledge.read', 'app.download', 'profile.change_username',
+    'knowledge.read', 'app.download', 'profile.change_username',
     'subscription.access', 'subscription.redeem', 'subscription.reset_token',
   ])
   const permissionKeys = permissionsBody.permissions.map(row => Object.keys(row).sort())

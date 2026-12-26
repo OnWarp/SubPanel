@@ -602,7 +602,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         },
         purge: {
           title: '永久删除',
-          description: `将永久删除 ${confirmAction.user.username} 及其全部订阅、分享与邀请消费记录，用户名与邮箱随即释放，此操作不可恢复`,
+          description: `将永久删除 ${confirmAction.user.username} 及其全部订阅与邀请消费记录，用户名与邮箱随即释放，此操作不可恢复`,
           confirmLabel: '永久删除',
         },
       }[confirmAction.kind]

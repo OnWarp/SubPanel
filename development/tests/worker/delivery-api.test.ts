@@ -68,17 +68,14 @@ it('uses built-in formats, rejects the retired public path, and serves the resto
   expect(await adminSubscriptions.json()).toEqual({ subscriptions: [] })
 })
 
-it('renders the share page for an unknown token document and keeps the JSON 404', async () => {
+it('returns the JSON 404 for an unknown token document', async () => {
   const unknown = 'unknowntoken0001'
   const html = await exports.default.fetch(TEST_ORIGIN + '/s/' + unknown, { headers: { accept: 'text/html' } })
-  expect(html.status).toBe(200)
-  expect(html.headers.get('content-type')).toContain('text/html')
-  expect(html.headers.get('cache-control')).toContain('private, no-store')
-  expect(await html.text()).toContain('spa-shell-test-fixture')
+  expect(html.status).toBe(404)
+  expect(await html.json()).toMatchObject({ error: { code: 'SUBSCRIPTION_NOT_FOUND' } })
 
   const malformed = await exports.default.fetch(TEST_ORIGIN + '/s/doesnotexist1234567890', { headers: { accept: 'text/html' } })
-  expect(malformed.status).toBe(200)
-  expect(malformed.headers.get('content-type')).toContain('text/html')
+  expect(malformed.status).toBe(404)
 
   const json = await exports.default.fetch(TEST_ORIGIN + '/s/' + unknown, { headers: { accept: 'application/json' } })
   expect(json.status).toBe(404)

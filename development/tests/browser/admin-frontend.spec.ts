@@ -527,33 +527,6 @@ test.describe.serial('Administrator frontend', () => {
     await confirm.getByRole('button', { name: '取消' }).click()
   })
 
-  test('keeps share filters, actions and confirmation usable at narrow widths', async ({ page }) => {
-    await loginAdmin(page)
-    await page.setViewportSize({ width: 390, height: 844 })
-    const share = {
-      id: 'share_demo', ownerUserId: 'owner_demo', subscriptionId: 'sub_demo',
-      tokenPrefix: 'example', remark: 'Example share', status: 'active',
-      expiresAt: '2099-01-01T00:00:00Z', accessCount: 0, maxAccessCount: null,
-      createdAt: '2025-01-01T00:00:00Z', updatedAt: '2025-01-01T00:00:00Z',
-    }
-    await page.route('**/api/admin/shares', (route) => route.fulfill({ json: { shares: [share] } }))
-    await page.goto('/delivery/shares')
-
-    const card = page.locator('section[aria-label="分享列表"]')
-    await expect(card.getByRole('combobox', { name: '分享状态' })).toBeVisible()
-    await expect(card.locator('.sp-table-summary')).toContainText('共 1 个分享')
-    const row = card.locator('tbody tr').filter({ hasText: 'Example share' })
-    const more = row.getByRole('button', { name: '更多操作' })
-    await more.press('Enter')
-    await expect(row.getByRole('button', { name: '禁用分享 Example share' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(row.getByRole('button', { name: '禁用分享 Example share' })).toBeHidden()
-    await more.click()
-    await row.getByRole('button', { name: '撤销分享 Example share' }).click()
-    await expect(page.getByRole('dialog', { name: '撤销分享' })).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  })
-
   test('adds invite-code batch controls while keeping the administrator from being disabled', async ({ page }) => {
     await loginAdmin(page)
     await sidebar(page).getByRole('link', { name: '用户管理', exact: true }).click()

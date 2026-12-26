@@ -48,7 +48,7 @@ async function mockUserPages(page: Page, initialActive = 2) {
       case '/api/user/navigation': return route.fulfill({ json: { items: ['home', 'subscriptions', 'nodes', 'me'] } })
       case '/api/apps': return route.fulfill({ json: { downloadsEnabled: false, apps: [] } })
       case '/api/user/subscription/presentation': return route.fulfill({ json: {
-        ownsInstances: true, importPlatforms: [], shareEnabled: false,
+        ownsInstances: true, importPlatforms: [], 
       } })
       case '/api/me/subscriptions': return route.fulfill({ json: {
         plans, packages: packages.slice(0, active), aggregate: {
@@ -194,7 +194,7 @@ test('groups subscription actions, hides the definition, and clears the latest c
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await mockUserPages(page)
   await page.route('**/api/user/subscription/presentation', route => route.fulfill({ json: {
-    ownsInstances: true, importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }], shareEnabled: true,
+    ownsInstances: true, importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }], 
   } }))
   await page.goto('/subscriptions')
   const aggregate = page.getByRole('region', { name: '聚合订阅' })

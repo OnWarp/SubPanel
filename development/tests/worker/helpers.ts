@@ -19,7 +19,6 @@ import {
   SHARES_D1_READY_KEY,
   markModuleReady,
 } from '../../../worker/db/module-switch'
-import { clearSharesStorage } from '../../../worker/shares/d1-repository'
 import { clearTicketsStorage } from '../../../worker/tickets/repository'
 import { clearKnowledgeBaseStorage } from '../../../worker/kb/repository'
 import { applyContraction, applyDeliveryMetadataFixture, applyMigrations, emptyDatabase, installP5Schema, planFixtureReset, splitSqlStatements } from './d1'
@@ -34,7 +33,6 @@ export const ADMIN_PASSWORD = 'correct horse battery staple'
 export async function enableD1Modules(): Promise<void> {
   await applyMigrations()
   await applyDeliveryMetadataFixture()
-  await clearSharesStorage(env.DB)
   await clearDeliveryStorage(env.DB)
   await clearCatalogStorage(env.DB)
   await clearAppsStorage(env.DB)

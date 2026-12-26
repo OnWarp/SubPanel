@@ -1,7 +1,7 @@
 import type { User } from '../accounts/schema.js'
 import type { AppDatabase } from './db.js'
 
-// Subscriptions and shares reference users. Accounts stay in KV, so a missing
+// Subscriptions reference users. Accounts stay in KV, so a missing
 // D1 row is inserted from that snapshot and never updated.
 export function userAnchorStatement(db: AppDatabase, user: User): D1PreparedStatement {
   return db.prepare(

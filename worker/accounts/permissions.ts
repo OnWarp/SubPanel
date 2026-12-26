@@ -4,7 +4,7 @@ import { apiError } from '../platform/api-error.js'
 
 export const changeUsernameKey = 'profile.change_username'
 export const permissionKeys = [
-  'share.create', 'knowledge.read', 'app.download', changeUsernameKey,
+  'knowledge.read', 'app.download', changeUsernameKey,
   'subscription.access', 'subscription.redeem', 'subscription.reset_token',
 ] as const
 const effectSchema = z.enum(['inherit', 'allow', 'deny'])

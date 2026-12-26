@@ -14,7 +14,6 @@ import { changeToken, readOwnedInstance } from '../plans/service.js'
 import { planStorageAvailable, readAliasTarget, readPlanToken } from '../plans/tokens.js'
 import { ownsPlanInstances, readPlanSubscriptionSummary } from '../plans/subscription-summary.js'
 import { tokenPattern } from './subscription-token.js'
-import { readShare, readShareSettings } from '../shares/repository.js'
 import { noteSubscriptionFetch, stageSubscriptionFetch } from './fetch-stats.js'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
@@ -23,7 +22,7 @@ import { requireAuth } from '../accounts/auth.js'
 import { listEnabledPlatforms, resolveSubscriptionClient } from '../domains/service.js'
 import { apiError, ApiError } from '../platform/api-error.js'
 import { hashToken } from '../platform/crypto.js'
-import { readJson, shellContentSecurityPolicy } from '../platform/http.js'
+import { readJson } from '../platform/http.js'
 import { clientAliases, clientFromUserAgent } from './public-client.js'
 import { bindingInput, replaceInput } from './bindings.js'
 import { renderResolvedSubscription } from './compiler.js'
@@ -57,8 +56,8 @@ unifiedUserRoutes.use('*', requireAuth, (c, next) => privateResponse(c, next, tr
 
 unifiedUserRoutes.get('/', async c => {
   const userId = c.get('principal').id
-  const [summary, enabledFormats, shareSettings] = await Promise.all([
-    readPlanSubscriptionSummary(c.env, userId), listEnabledPlatforms(c.env.DB), readShareSettings(c.env),
+  const [summary, enabledFormats] = await Promise.all([
+    readPlanSubscriptionSummary(c.env, userId), listEnabledPlatforms(c.env.DB),
   ])
   return c.json({
     source: 'plans',
@@ -66,7 +65,6 @@ unifiedUserRoutes.get('/', async c => {
     supportedFormats: [...new Set(enabledFormats.flatMap(({ platform }) =>
       platform === 'auto' ? [] : [clientAliases[platform] ?? platform]))],
     importPlatforms: enabledFormats.filter(({ platform }) => platform !== 'auto'),
-    shareEnabled: shareSettings.enabled && shareSettings.createAllowed,
     latestExpiresAt: summary.expiresAt,
   })
 })
@@ -74,14 +72,13 @@ unifiedUserRoutes.get('/', async c => {
 unifiedUserRoutes.get('/presentation', async c => {
   const { DB } = c.env
   const userId = c.get('principal').id
-  const [ownsInstances, platforms, shares] = await Promise.all([
-    ownsPlanInstances(DB, userId), listEnabledPlatforms(DB), readShareSettings(c.env),
+  const [ownsInstances, platforms] = await Promise.all([
+    ownsPlanInstances(DB, userId), listEnabledPlatforms(DB),
   ])
   return c.json({
     ownsInstances,
     importPlatforms: platforms.filter(({ platform }) => platform !== 'auto')
       .map(({ platform, displayName }) => ({ platform, displayName })),
-    shareEnabled: shares.enabled && shares.createAllowed,
   })
 })
 
@@ -203,26 +200,6 @@ unifiedPublicRoutes.all('/s', c => {
 function publicRateLimited(c: Context<AppEnv>) {
   c.header('Retry-After', '60')
   return apiError(429, 'SUBSCRIPTION_RATE_LIMITED', '请求过于频繁')
-}
-
-// A browser document asks for text/html and has no client segment. Those
-// navigations render the share page. Other clients keep the JSON contract.
-function shareDocument(c: Context<AppEnv>): boolean {
-  return !c.req.param('client') && (c.req.header('Accept') ?? '').includes('text/html')
-}
-
-async function shareShell(c: Context<AppEnv>): Promise<Response> {
-  const shell = await c.env.ASSETS.fetch(new URL('/', c.req.url))
-  const headers = new Headers(shell.headers)
-  headers.set('Cache-Control', 'private, no-store')
-  headers.set('Referrer-Policy', 'no-referrer')
-  const html = await shell.text()
-  // Vite's dev shell has one inline refresh preamble; the shared helper (F14)
-  // allows that exact script by hash so the share page renders during local
-  // dev, and keeps the strict policy for the production build.
-  headers.set('Content-Security-Policy', await shellContentSecurityPolicy(html))
-  headers.delete('content-length')
-  return new Response(html, { status: shell.status, headers })
 }
 
 function publicFetchGlobalLimit(env: Env): number {
@@ -394,14 +371,7 @@ unifiedPublicRoutes.get('/sub/:token/:client?', async c => {
 
 unifiedPublicRoutes.get('/s/:token/:client?', async c => {
   const raw = c.req.param('token')
-  const document = shareDocument(c)
-  // Legacy browser navigations still reach the share UI for short or malformed
-  // links. Phase 3 credentials have a fixed 43-character shape.
-  const legacyDocument = document && raw.length !== 43
-  if (!tokenPattern.test(raw)) {
-    if (legacyDocument) return shareShell(c)
-    throw subscriptionNotFound()
-  }
+  if (!tokenPattern.test(raw)) throw subscriptionNotFound()
   const tokenHash = await hashToken(raw)
   // One round trip for the token rate-limit write plus the token lookup reads;
   // D1 serializes writes, so separate calls queued this hot path behind them.
@@ -435,8 +405,6 @@ unifiedPublicRoutes.get('/s/:token/:client?', async c => {
     })
   }
   if (!tokenAllowed) throw publicRateLimited(c)
-  if (document && await readShare(c.env, tokenHash)) return shareShell(c)
-  if (legacyDocument || document && !planStorage) return shareShell(c)
   // N02: invalid credentials are billed to their own window, never to the
   // global download quota shared with valid clients.
   await chargeInvalidSubscriptionCredential(c.env.DB, publicFetchGlobalLimit(c.env))

@@ -6,17 +6,15 @@ import { defaultHomeShortcuts } from '../../../shared/home-shortcuts'
 const outDir = join(process.cwd(), 'development', 'screenshots', process.env.SKIN_SHOTS_DIR || 'skin-phase5')
 mkdirSync(outDir, { recursive: true })
 
-const shareToken = 'v'.repeat(43)
 test.use({ baseURL: process.env.SKIN_SHOTS_URL || 'http://127.0.0.1:4173' })
 test.setTimeout(75_000)
 
 const routes = {
   user: ['/home', '/subscriptions', '/nodes', '/me', '/me/plans', '/me/security', '/notices', '/kb', '/kb/1', '/tickets', '/tickets/1', '/apps'],
-  admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/plans', '/delivery/shares',
-    '/delivery/redemptions', '/users', '/users/recycle-bin', '/invites', '/delivery/tickets', '/delivery/tickets/1', '/operations/notices',
+  admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/plans', '/delivery/redemptions', '/users', '/users/recycle-bin', '/invites', '/delivery/tickets', '/delivery/tickets/1', '/operations/notices',
     '/kb/manage', '/catalog/apps', '/system/registration', '/system/mail', '/notifications/policies',
     '/system/distribution', '/system/user-settings', '/system/status', '/activity-events', '/audit-logs', '/account'],
-  public: ['/login', '/register', '/setup', '/invite/example', `/s/${shareToken}`],
+  public: ['/login', '/register', '/setup', '/invite/example'],
 } as const
 
 const stamp = '2026-12-01T00:00:00.000Z'
@@ -28,7 +26,7 @@ const thread = { ticket, replies: [
   { id: 2, ticketId: 1, authorRole: 'admin', body: '可在订阅页面选择导入客户端。', createdAt: stamp },
 ] }
 const subscription = { source: 'plans', status: 'active', permanent: true, subscriptionUrl: 'https://subscription.example/s/example',
-  importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }], hasAvailableNodes: true, nodeCount: 3, shareEnabled: true }
+  importPlatforms: [{ platform: 'mihomo', displayName: 'Mihomo' }], hasAvailableNodes: true, nodeCount: 3 }
 const article = { id: 1, categoryId: 1, categoryName: '使用指南', title: '配置客户端', published: true, sort: 0,
   createdAt: stamp, updatedAt: stamp, content: '选择对应平台后导入订阅。\n\n```text\nprofile: example\n```' }
 const packageLink = { subscriptionUrl: 'https://subscription.example/s/••••••••', issued: true, copyable: true, nodeCount: 3 }
@@ -51,7 +49,6 @@ const fixtures: Record<string, unknown> = {
   '/api/apps': { downloadsEnabled: true, apps: [{ id: 'example', name: '示例客户端', description: '桌面订阅客户端', sortOrder: 0,
     platforms: [{ id: 'windows', platform: 'windows', downloadUrl: 'https://download.example/client', documentationUrl: null, sortOrder: 0 }] }] },
   '/api/register/config': { mode: 'open' },
-  [`/api/shares/${shareToken}/meta`]: { meta: { subscriptionName: '示例分享', nodeCount: 2, nodeNames: ['示例节点'] } },
   '/api/tickets': { tickets: [ticket] },
   '/api/tickets/1': thread,
   '/api/admin/tickets/1': thread,
@@ -108,13 +105,6 @@ for (const [role, paths] of Object.entries(routes)) {
           const match = new URL(route.request().url()).pathname.match(/@fontsource-variable\/(geist|inter|jetbrains-mono)\/files\/([\w-]+\.woff2)$/u)
           return match ? route.fulfill({ path: join(process.cwd(), 'node_modules', '@fontsource-variable', match[1], 'files', match[2]) }) : route.continue()
         })
-        if (path.startsWith('/s/')) {
-          // The public document goes through the domain gate before React starts.
-          // Serve the local SPA shell so the share UI uses the mocked share API.
-          await page.route(url => url.pathname === path, async route => {
-            await route.fulfill({ response: await route.fetch({ url: new URL('/', route.request().url()).href }) })
-          })
-        }
         await page.goto(path, { waitUntil: 'domcontentloaded' })
         await expect(page).toHaveURL(url => path.startsWith('/invite/')
           ? url.pathname === '/register' && url.searchParams.get('inviteCode') === 'example'
@@ -124,7 +114,7 @@ for (const [role, paths] of Object.entries(routes)) {
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
         await page.mouse.move(width - 1, 0)
         await page.screenshot({
-          path: join(outDir, `${role}-${(path.startsWith('/s/') ? 'share' : path.slice(1).replaceAll('/', '-'))}-${width}.png`),
+          path: join(outDir, `${role}-${path.slice(1).replaceAll('/', '-')}-${width}.png`),
           animations: 'disabled', caret: 'hide', scale: 'css',
         })
         expect(errors).toEqual([])

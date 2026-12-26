@@ -1,4 +1,4 @@
-// Every subscription URL is built here. Pages and share exports must not
+// Every subscription URL is built here. Pages must not
 // assemble /sub paths, aliases, or tokens on their own.
 export function subscriptionPath(token: string, platform: string): string {
   return platform === 'auto' ? `/sub/${token}` : `/sub/${token}/${platform}`

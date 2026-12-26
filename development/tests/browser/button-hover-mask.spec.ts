@@ -59,7 +59,7 @@ test.describe('desktop hover audit', () => {
     await loginAdmin(page)
     const routes = [
       '/dashboard', '/catalog/nodes', '/catalog/sources',
-      '/delivery/templates', '/delivery/shares', '/plans', '/users',
+      '/delivery/templates', '/plans', '/users',
       '/system/registration', '/system/distribution', '/audit-logs', '/tickets', '/kb/manage',
     ]
     const findings: Record<string, unknown>[] = []

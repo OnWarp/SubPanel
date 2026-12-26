@@ -561,11 +561,6 @@
 
 .system-settings-page :is(.sys-grid, .sys-toggles) { gap: var(--space-3); }
 
-.system-settings-page .sys-share-settings {
-  display: grid;
-  gap: var(--space-3);
-}
-
 .system-settings-page .section-heading {
   padding: 0 0 var(--space-2);
   align-items: center;

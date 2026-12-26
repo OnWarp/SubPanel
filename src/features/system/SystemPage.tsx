@@ -393,7 +393,6 @@ export function SystemPage() {
     // center; the old URL keeps working through this redirect.
     notifications: '/notifications/policies',
     'admin-mail': 'mail',
-    share: '/operations/distribution',
     domain: '/operations/distribution',
     distribution: '/operations/distribution',
     'app-downloads': '/catalog/apps',
@@ -410,7 +409,6 @@ export function SystemPage() {
   const aliasedTarget = section === 'user-settings' && legacy ? aliases[legacy] : undefined
   if (aliasedTarget?.startsWith('/system/user-settings#')) return <Navigate replace to={aliasedTarget} />
   if (!section || active !== requested || !SECTIONS.includes(active)) {
-    if (requested === 'share') query.set('distributionTab', 'share')
     if (requested === 'notifications') query.set('advancedTab', 'legacy')
     query.delete('section'); query.delete('tab')
     const search = query.size ? `?${query}` : ''

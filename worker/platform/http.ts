@@ -16,8 +16,7 @@ const SECURITY_HEADERS = {
 // F14: the SPA shell gets a strict CSP in production (the built document has
 // no inline scripts). Only when the served HTML actually contains the Vite
 // dev preamble (an inline module script, development mode) is that exact
-// script allowed via its SHA-256 hash — the same implementation the share
-// fallback page already uses. 'unsafe-inline' is never emitted.
+// script allowed via its SHA-256 hash. 'unsafe-inline' is never emitted.
 const DEV_PREAMBLE_PATTERN = /<script type="module">([\s\S]*?injectIntoGlobalHook[\s\S]*?)<\/script>/u
 
 export async function shellContentSecurityPolicy(html: string): Promise<string> {

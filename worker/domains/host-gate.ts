@@ -8,11 +8,9 @@ import { DomainService, normalizeHostname } from './domain-service.js'
 
 // Path-based request classes for the domain gate (plan §7.5):
 // subscription-class paths serve subscription content to arbitrary
-// clients; everything else is panel-class. Keep in sync with the public
-// share API paths in worker/shares/routes.ts.
+// clients; everything else is panel-class.
 export function isSubscriptionClassPath(pathname: string): boolean {
-  if (pathname === '/sub' || pathname.startsWith('/sub/') || pathname === '/s' || pathname.startsWith('/s/')) return true
-  return /^\/api\/shares\/(?:[^/?#]+)\/(?:meta|verify|export)$/.test(pathname)
+  return pathname === '/sub' || pathname.startsWith('/sub/') || pathname === '/s' || pathname.startsWith('/s/')
 }
 
 // Paths that must stay reachable from any host: health checks, and the

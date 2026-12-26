@@ -16,15 +16,6 @@ export const nodeViewOptions = [
   { value: 'subscriptions', label: '按订阅' },
 ] as const
 
-/** Code default when `share_settings` is absent. Not a redeem switch. */
-export const defaultShareSettingsSummary = {
-  enabled: true,
-  createAllowed: true,
-  maxSharesPerSubscription: 5,
-  maxActiveSharesPerUser: 20,
-  maxValidityDays: 90,
-} as const
-
 export const mailCredentialKeys = [
   'mail_provider',
   'mail_from',
@@ -170,22 +161,6 @@ export const userSettingDefinitions: readonly UserSettingDefinition[] = [
     added: false,
     legacy: true,
     scope: 'site',
-  },
-  {
-    key: 'share_settings',
-    section: 'subscriptions',
-    group: 'related',
-    label: '分享设置',
-    description: '分享策略，非套餐兑换',
-    control: { type: 'readonly_status' },
-    defaultValue: { ...defaultShareSettingsSummary },
-    storage: 'system_settings',
-    writable: false,
-    added: false,
-    scope: 'site',
-    manageHref: '/operations/distribution',
-    manageLabel: '管理分享',
-    linkPlacement: 'inline',
   },
   {
     key: 'user_settings.nodes.default_view',

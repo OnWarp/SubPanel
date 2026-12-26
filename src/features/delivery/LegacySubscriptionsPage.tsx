@@ -1,10 +1,8 @@
 import { Input } from '../../ui/Controls'
-import { KeyRound, RefreshCw, Share2 } from 'lucide-react'
+import { KeyRound, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { subscriptionPlanLabels } from './plan-types'
 import { errorMessage, api, jsonBody, type AdminSubscription } from '../../app/api'
-import { ShareDialog } from '../shares/ShareDialog'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Dialog } from '../../ui/Dialog'
@@ -32,12 +30,6 @@ function nodeSummary(subscription: AdminSubscription): string {
 }
 
 export function LegacySubscriptionsPage() {
-  const [params, setParams] = useSearchParams()
-  const [shareEnabled, setShareEnabled] = useState(false)
-  const legacyShareEnabled = shareEnabled
-  const shareParam = legacyShareEnabled ? params.get('share') ?? '' : ''
-  const shareButtonRef = useRef<HTMLButtonElement>(null)
-  const appliedShare = useRef('')
   const [subscriptions, setSubscriptions] = useState<AdminSubscription[]>(EMPTY_SUBSCRIPTIONS)
   const [selectedId, setSelectedId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -56,13 +48,12 @@ export function LegacySubscriptionsPage() {
     setLoadError('')
     setError('')
     try {
-      const result = await api<{ subscriptions: AdminSubscription[], shareEnabled: boolean }>('/api/account/subscriptions')
+      const result = await api<{ subscriptions: AdminSubscription[] }>('/api/account/subscriptions')
       setSubscriptions(result.subscriptions)
-      setShareEnabled(result.shareEnabled)
       setSelectedId((current) => {
         if (result.subscriptions.some((subscription) => subscription.id === current)) return current
         const search = new URLSearchParams(window.location.search)
-        const requested = (result.shareEnabled && search.get('share')) || search.get('subscription')
+        const requested = search.get('subscription')
         if (requested && result.subscriptions.some((subscription) => subscription.id === requested)) return requested
         return result.subscriptions[0]?.id ?? ''
       })
@@ -74,39 +65,6 @@ export function LegacySubscriptionsPage() {
   }, [])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
-
-  useEffect(() => {
-    if (loading || loadError || !shareParam) return
-    if (!subscriptions.some((subscription) => subscription.id === shareParam)) {
-      setParams((current) => {
-        const next = new URLSearchParams(current)
-        next.delete('share')
-        return next
-      }, { replace: true })
-      setMessage('')
-      setError('未找到要分享的订阅')
-      return
-    }
-    if (appliedShare.current === shareParam) return
-    appliedShare.current = shareParam
-    setSelectedId(shareParam)
-  }, [loadError, loading, setParams, shareParam, subscriptions])
-
-  const openShare = (subscriptionId: string) => {
-    setParams((current) => {
-      const next = new URLSearchParams(current)
-      next.set('share', subscriptionId)
-      return next
-    }, { replace: true })
-  }
-
-  const closeShare = () => {
-    setParams((current) => {
-      const next = new URLSearchParams(current)
-      next.delete('share')
-      return next
-    }, { replace: true })
-  }
 
   useEffect(() => {
     if (!selectedId) return
@@ -189,7 +147,6 @@ export function LegacySubscriptionsPage() {
             setSelectedId(nextId)
             setTokenNotice(null)
             setMessage('')
-            if (shareParam) openShare(nextId)
           }}
         />} />
 
@@ -214,7 +171,6 @@ export function LegacySubscriptionsPage() {
                 <StatusBadge tone={selected.status ? (selected.status === 'active' ? 'success' : 'muted') : selected.planState === 'active' || (selected.planState === undefined && selected.enabled) ? 'success' : 'muted'}>{selected.statusLabel ?? (selected.planState ? subscriptionPlanLabels[selected.planState] : selected.enabled ? '正常' : '已停用')}</StatusBadge>
                 <StatusBadge tone={expiryBadge.tone}>{expiryBadge.label}</StatusBadge>
               </span>
-              {legacyShareEnabled ? <button ref={shareButtonRef} className="button secondary" type="button" onClick={() => openShare(selected.id)}><Share2 aria-hidden="true" size={16} />分享</button> : null}
             </div>
             <dl className="exp-status-meta">
               <div><dt>到期时间</dt><dd>{expiry.expiresAt === null ? '永久有效' : formatExpiryTime(expiry.expiresAt)}</dd></div>
@@ -284,11 +240,6 @@ export function LegacySubscriptionsPage() {
       <ConfirmDialog open={resetOpen} title="重置订阅令牌" description="重置后旧链接会立即失效，请重新添加到客户端" confirmLabel="确认重置" danger busy={busy} returnFocusRef={resetButtonRef} onClose={() => { setError(''); setResetOpen(false) }} onConfirm={() => resetToken()}>
         {resetOpen && error && <StatusMessage tone="error">{error}</StatusMessage>}
       </ConfirmDialog>
-      <ShareDialog
-        subscription={subscriptions.find((subscription) => subscription.id === shareParam) ?? null}
-        onClose={closeShare}
-        returnFocusRef={shareButtonRef}
-      />
     </div>
   )
 }

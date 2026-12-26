@@ -60,10 +60,6 @@
 | 生成兑换码 | `POST /api/admin/redeem-codes` | `redeem_codes_create` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。网页与 MCP 响应、重试或脱敏已对照 |
 | 停用或删除兑换码 | `DELETE /api/admin/redeem-codes/:id` | `redeem_codes_delete` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：已用码网页 200 与 MCP 同归档结果，未用码网页 204 与 MCP `{archived:false}`，`plan.redeem_code.archive`／`delete` 来源审计 web/mcp 各一条。 |
 | 更新兑换码 | `PATCH /api/admin/redeem-codes/:id` | `redeem_codes_update` | [plan-admin-stage3.test.ts](../worker/plan-admin-stage3.test.ts) | 通过。plan-admin-stage3：网页 PATCH 200 与 MCP 同结构且不含明文码，`plan.redeem_code.update` 来源审计 web/mcp 各一条。 |
-| 保存分享设置 | `PUT /api/admin/share-settings` | `share_settings_update` | [remaining-admin-stage3.test.ts](../worker/remaining-admin-stage3.test.ts) | 通过。网页 200、MCP 结果及两入口各一条审计 |
-| 创建分享 | `POST /api/admin/shares` | `shares_create` | [remaining-admin-stage3.test.ts](../worker/remaining-admin-stage3.test.ts) | 通过。网页 201 或 200、MCP 投影与重放、每次变更仅一条审计 |
-| 停用分享 | `POST /api/admin/shares/:id/disable` | `shares_disable` | [remaining-admin-stage3.test.ts](../worker/remaining-admin-stage3.test.ts) | 通过。网页 201 或 200、MCP 投影与重放、每次变更仅一条审计 |
-| 撤销分享 | `POST /api/admin/shares/:id/revoke` | `shares_revoke` | [remaining-admin-stage3.test.ts](../worker/remaining-admin-stage3.test.ts) | 通过。网页 201 或 200、MCP 投影与重放、每次变更仅一条审计 |
 | 更新站点设置 | `PATCH /api/admin/site/settings` | `site_settings_update` | [site-settings.test.ts](../worker/site-settings.test.ts) | 通过。site-settings：网页 PATCH 200 与 MCP 同版本结果；`site.settings.update` 来源审计 web/mcp 各一条。 |
 | 设置应用下载入口 | `PUT /api/admin/system/app-downloads` | `system_app_downloads_update` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。网页状态、MCP 结果及来源审计 |
 | 设置访问域名限制 | `PUT /api/admin/system/domain-restriction` | `system_domain_restriction_update` | [d1-registration.test.ts](../worker/d1-registration.test.ts) | 通过。网页状态、MCP 结果及来源审计 |

@@ -20,7 +20,7 @@ import {
   passwordInputSchema,
   roleSchema,
 } from './schema.js'
-import { scrubKvDelivery, scrubKvShares } from './purge-cleanup.js'
+import { scrubKvDelivery } from './purge-cleanup.js'
 import { permissionUpdateSchema } from './permissions.js'
 
 const resetPasswordSchema = z.object({ newPassword: passwordInputSchema })
@@ -150,10 +150,7 @@ adminAccountRoutes.post('/users/:id/purge', async (c) => {
     }
     throw error
   }
-  const removedKv = await scrubKvDelivery(c.env.DATA, userId, now)
-  await scrubKvShares(c.env.DATA, userId, new Set([
-    ...removedKv.map((subscription) => subscription.id),
-  ]))
+  await scrubKvDelivery(c.env.DATA, userId, now)
   return c.json({ purged: true, userId })
 })
 

@@ -211,14 +211,11 @@ for (const width of [1440, 1024, 390]) {
     })
 
     for (const theme of ['light', 'dark'] as const) {
-      test(`unified subscription manages imports and shares in ${theme}`, async ({ page, context }) => {
+      test(`unified subscription manages imports in ${theme}`, async ({ page, context }) => {
         test.setTimeout(60_000)
         await page.emulateMedia({ colorScheme: theme })
         await page.addInitScript(() => localStorage.setItem('subpanel.theme', 'system'))
         await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-        const shareToken = randomUUID()
-        let revoked = false
-        let shareEnabled = true
         let platformCount = 2
         const platforms = [
           ['mihomo', 'Mihomo'], ['clash-meta', 'Clash Meta'], ['shadowrocket', 'Shadowrocket'],
@@ -230,36 +227,21 @@ for (const width of [1440, 1024, 390]) {
         }
         await mock(page, {
           '/api/user/subscription/presentation': (route: Route) => route.fulfill({ json: {
-            ownsInstances: false, importPlatforms: platforms.slice(0, platformCount), shareEnabled,
+            ownsInstances: false, importPlatforms: platforms.slice(0, platformCount),
           } }),
           '/api/user/subscription': (route: Route) => route.fulfill({ json: {
             status: 'active', expiresAt: null, lastExpiredAt: null, permanent: true,
             subscriptionUrl: 'https://example.test/s/subscription-token',
             supportedFormats: ['mihomo'], importPlatforms: platforms.slice(0, platformCount),
-            shareEnabled, hasAvailableNodes: true, nodeCount: 1,
+            hasAvailableNodes: true, nodeCount: 1,
           } }),
           '/api/apps': { apps: [], downloadsEnabled: true },
-          '/api/shares': async (route: Route) => {
-            expect(route.request().method()).toBe('POST')
-            expect(route.request().postDataJSON()).toMatchObject({ scope: { type: 'unified' }, remark: '分享测试' })
-            await route.fulfill({ status: 201, json: {
-              share: { id: 'share', scope: { type: 'unified' }, status: 'active' },
-              token: shareToken,
-              linkBaseUrl: 'https://example.test',
-            } })
-          },
-          '/api/shares/revoke-all': async (route: Route) => {
-            expect(route.request().method()).toBe('POST')
-            revoked = true
-            await route.fulfill({ status: 204 })
-          },
         }, 'user')
         await page.goto('/subscriptions')
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-        const manage = page.getByRole('button', { name: '分享管理' })
         const importButton = page.getByRole('button', { name: '导入客户端' })
-        await expect(manage).toBeVisible()
-        await screenshot('subscription-share-on')
+        await expect(page.getByRole('button', { name: '重置链接' })).toBeVisible()
+        await screenshot('subscription-actions')
         await importButton.click()
         const imports = page.getByRole('dialog', { name: '导入客户端' })
         await verify(imports, 'm', width)
@@ -279,39 +261,11 @@ for (const width of [1440, 1024, 390]) {
         await screenshot('client-import')
         await page.keyboard.press('Escape')
 
-        await manage.click()
-        const share = page.getByRole('dialog', { name: '分享管理' })
-        await verify(share, 'm', width)
-        await screenshot('share-management')
-        await share.getByLabel('备注').fill('分享测试')
-        await share.getByRole('button', { name: '创建', exact: true }).click()
-        await share.getByRole('button', { name: '复制分享链接' }).click()
-        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://example.test/s/${shareToken}`)
-        await page.keyboard.press('Escape')
-
-        await manage.click()
-        await share.getByRole('button', { name: '撤销全部分享' }).click()
-        const confirm = page.getByRole('dialog', { name: '撤销全部分享' })
-        await verify(confirm, 's', width)
-        await confirm.getByRole('button', { name: '撤销', exact: true }).click()
-        await expect(confirm).toBeHidden()
-        await expect(page.getByRole('status')).toHaveText('已撤销全部分享')
-        expect(revoked).toBe(true)
-
-        shareEnabled = false
-        await page.reload()
-        await expect(page.getByRole('button', { name: '重置链接' })).toBeVisible()
-        await expect(manage).toHaveCount(0)
-        await expect(page.getByRole('button', { name: '撤销全部分享' })).toHaveCount(0)
-        await screenshot('subscription-share-off')
-
         await page.goto('/me')
         const directory = page.getByRole('navigation', { name: '常用功能' })
         const downloads = directory.getByRole('link', { name: '下载', exact: true })
         await expect(downloads).toHaveAttribute('href', '/apps')
         await screenshot('mine-download')
-        await downloads.click()
-        await expect(page.getByRole('heading', { name: '客户端下载' })).toBeVisible()
       })
     }
 

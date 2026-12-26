@@ -12,7 +12,6 @@ import * as kbActions from '../../kb/admin-actions.js'
 import * as noticeActions from '../../tickets/admin-actions.js'
 import * as domainActions from '../../domains/admin-actions.js'
 import * as siteActions from '../../site/admin-actions.js'
-import * as shareActions from '../../shares/admin-actions.js'
 import * as accountActions from '../../accounts/admin-actions.js'
 import * as catalogActions from '../../catalog/admin-actions.js'
 import * as planActions from '../../plans/admin-actions.js'
@@ -23,7 +22,6 @@ export const adminActionRegistry = buildAdminActionRegistry([
   ...Object.values(accountActions),
   ...Object.values(domainConfigurationActions),
   ...Object.values(siteSettingsActions),
-  ...Object.values(shareActions),
   ...Object.values(catalogActions),
   ...Object.values(planActions),
   ...Object.values(planNodeActions),

@@ -270,10 +270,9 @@ export function errorMessage(cause: unknown, fallback: string) {
 const subscriptionRoutes = [
   '/api/admin/subscriptions', '/api/account/subscriptions',
 ]
-const shareRoutes = ['/api/admin/shares', '/api/shares']
 const subscriptionTemplatesPath = '/api/admin/system/subscription-templates'
 const subscriptionFamilies = [
-  ...subscriptionRoutes, ...shareRoutes, subscriptionTemplatesPath,
+  ...subscriptionRoutes, subscriptionTemplatesPath,
   '/api/user/nodes', '/api/admin/users',
 ]
 const writeFamilies: Array<[string[], string[]]> = [
@@ -283,8 +282,7 @@ const writeFamilies: Array<[string[], string[]]> = [
   // the overview counts, the plan list, each plan detail, the subscription
   // page and the node list.
   [['/api/me/redeem', '/api/me/plans/redeem'], ['/api/me/overview', '/api/me/plans', '/api/me/subscriptions', ...subscriptionFamilies]],
-  [[...subscriptionRoutes, ...shareRoutes, subscriptionTemplatesPath], subscriptionFamilies],
-  [['/api/admin/share-settings'], ['/api/admin/share-settings', ...subscriptionFamilies]],
+  [[...subscriptionRoutes, subscriptionTemplatesPath], subscriptionFamilies],
   [['/api/admin/apps'], ['/api/admin/apps', '/api/apps']],
   [['/api/admin/tickets', '/api/tickets'], ['/api/admin/tickets', '/api/tickets']],
   [['/api/admin/notices'], ['/api/admin/notices', '/api/notices']],
