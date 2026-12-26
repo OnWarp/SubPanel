@@ -709,30 +709,71 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .sp-toast, .content-skeleton, .sp-table-placeholder { animation: none; }
 }
 
+/* Capsule segmented tracks ---------------------------------------------------
+   One shape for every switcher: SegmentedControl, page tabs, account-menu
+   choices, plan filters, and user-settings anchors. Item height is fixed
+   so padding cannot stretch the pill. Each control keeps its own layout,
+   background token, scrolling, and selected/hover/disabled states.
+   Account-menu choices are omitted from fit-content: their two columns
+   fill the menu. */
+:is(.sp-segmented, .section-tabs, .account-menu-choices, .upd-plan-filters, .user-settings-anchors) {
+  padding: 3px;
+  gap: 2px;
+  max-width: 100%;
+  border-radius: var(--radius-pill);
+}
+:is(.sp-segmented, .section-tabs, .upd-plan-filters, .user-settings-anchors) {
+  width: fit-content;
+}
+:is(
+  .sp-segmented button,
+  .section-tabs a,
+  .account-menu-choices button,
+  .upd-plan-filters button,
+  .user-settings-anchors a
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-tab);
+}
+/* The global ring is 3px outside the item. Pull it 2px inward so it stays
+   inside the 3px track padding and is not clipped by overflow or the pill. */
+:is(.sp-segmented button, .section-tabs a, .upd-plan-filters button, .user-settings-anchors a):focus-visible {
+  outline-offset: -2px;
+}
+@media (width < 768px) {
+  :is(
+    .sp-segmented button,
+    .section-tabs a,
+    .account-menu-choices button,
+    .upd-plan-filters button,
+    .user-settings-anchors a
+  ) {
+    height: 34px;
+    min-height: 34px;
+  }
+}
+
 /* SegmentedControl ---------------------------------------------------------- */
 .sp-segmented {
   display: inline-flex;
-  width: fit-content;
-  max-width: 100%;
-  padding: 4px;
-  gap: 2px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  border-radius: var(--radius-xl);
   background: var(--color-canvas-sunken);
   scrollbar-width: none;
 }
 .sp-segmented::-webkit-scrollbar { display: none; }
 .sp-segmented button {
   flex: none;
-  height: 32px;
-  padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-menu);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
-  font-size: var(--font-tab);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   transition: background-color var(--duration-ui) var(--ease-out),
@@ -800,7 +841,6 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .sp-switch { min-height: 44px; }
   .sp-dialog-close { width: 44px; height: 44px; }
   .sp-chip { height: auto; min-height: var(--size-touch-target); }
-  .sp-segmented button { height: auto; min-height: var(--size-touch-target); }
   .sp-search, .sp-select-trigger, .sp-select-option { min-height: var(--size-touch-target); }
   .menu button { min-height: var(--size-touch-target); }
 }
