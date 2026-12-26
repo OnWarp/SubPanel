@@ -1,7 +1,9 @@
 import { FormRow } from '../../ui/FormField'
 import { ArrowDown, ArrowUp, X, ExternalLink } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiClientError, jsonBody } from '../../app/api'
+import { useSession } from '../../app/session'
+import { isEditorConfiguration, readSettingsCache, writeSettingsCache } from './settings-cache'
 import { homeShortcutDestinationIds, type HomeShortcutDestinationId, type HomeShortcutItem, type HomeShortcutIconName, homeShortcutIconNames, defaultHomeShortcuts, getHomeShortcutIcon, validateHomeShortcutItems } from '../../../shared/home-shortcuts'
 import { Button } from '../../ui/Button'
 import { FormSelect, Input } from '../../ui/Controls'
@@ -60,28 +62,62 @@ function displayItem(item: HomeShortcutItem, modules: { knowledge: boolean; down
 export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty: boolean) => void } = {}) {
   const addHeadingId = useId()
   const validationId = useId()
-  const [base, setBase] = useState<Configuration>()
-  const [draft, setDraft] = useState<HomeShortcutItem[]>([])
+  const { user } = useSession()
+  const userId = user?.id
+  // First frame renders this account's cached configuration
+  // (settings-cache.ts); the fetch below corrects it in place.
+  const [ownerId, setOwnerId] = useState(userId)
+  const [base, setBase] = useState<Configuration | undefined>(
+    () => readSettingsCache('admin-home-shortcuts', userId, isEditorConfiguration) as Configuration | undefined,
+  )
+  const [draft, setDraft] = useState<HomeShortcutItem[]>(() => base && supported(base) ? base.items : [])
   const [latest, setLatest] = useState<Configuration>()
   const [pending, setPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const adopt = (config: Configuration) => {
+  const adopt = useCallback((config: Configuration) => {
+    writeSettingsCache('admin-home-shortcuts', userId, config)
     setBase(config)
     setDraft(supported(config) ? config.items : [])
     setLatest(undefined)
+  }, [userId])
+
+  if (ownerId !== userId) {
+    const cached = readSettingsCache('admin-home-shortcuts', userId, isEditorConfiguration) as Configuration | undefined
+    setOwnerId(userId)
+    setBase(cached)
+    setDraft(cached && supported(cached) ? cached.items : [])
+    setLatest(undefined)
+    setError('')
+    setStatus('')
   }
+
+  // Revalidation must not clobber edits made against the cached
+  // configuration while it was in flight.
+  const latestState = useRef({ base, draft, pending })
+  useEffect(() => { latestState.current = { base, draft, pending } })
 
   useEffect(() => {
     const controller = new AbortController()
     void api<Configuration>(path, { signal: controller.signal }).then(config => {
-      if (!controller.signal.aborted) adopt(config)
+      if (controller.signal.aborted) return
+      writeSettingsCache('admin-home-shortcuts', userId, config)
+      const current = latestState.current
+      const edited = !!current.base && supported(current.base) && !sameItems(current.base.items, current.draft)
+      if (!current.base || (!edited && !current.pending)) {
+        adopt(config)
+      } else if (config.revision !== current.base.revision || config.schemaVersion !== current.base.schemaVersion) {
+        setLatest(config)
+        setError('配置已更新，请载入最新顺序')
+      } else {
+        setBase(config)
+      }
     }).catch(() => {
-      if (!controller.signal.aborted) setError('加载失败，请重试')
+      if (!controller.signal.aborted) setError(latestState.current.base ? '加载失败，当前显示上次的配置' : '加载失败，请重试')
     })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, userId, adopt])
 
   const canRestore = base?.schemaVersion === 1
   const dirty = canRestore && !sameItems(base.items, draft)
@@ -115,6 +151,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
         setStatus('已保存')
       } else if (current && (conflict || current.revision !== base.revision ||
         current.schemaVersion !== base.schemaVersion || (supported(base) && !supported(current)))) {
+        writeSettingsCache('admin-home-shortcuts', userId, current)
         setLatest(current)
         setError('配置已更新，请载入最新顺序')
       } else {

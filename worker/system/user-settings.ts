@@ -269,16 +269,44 @@ export async function readUserSettingsDocument(db: D1Database): Promise<UserSett
     ...userSettingDefinitions.filter(definition => definition.storage === 'system_settings').map(definition => definition.key),
   ]
   const raw = await readRawSettings(db, systemKeys)
-  const fields: Record<string, UserSettingFieldState> = {}
-  for (const definition of userSettingDefinitions) fields[definition.key] = await readField(db, definition, raw)
+  // The special fields (navigation, shortcuts, platforms, domain, share,
+  // notification counts) each query D1; run them concurrently instead of
+  // serialising ~8 round-trips into every settings load.
+  const entries = await Promise.all(
+    userSettingDefinitions.map(async definition => [definition.key, await readField(db, definition, raw)] as const),
+  )
+  const fields: Record<string, UserSettingFieldState> = Object.fromEntries(entries)
   return { schemaVersion: 1, revision: readRevision(raw.get(USER_SETTINGS_REVISION_KEY) ?? null), fields }
 }
 
+// Every input effectiveUserSettings reads lives in system_settings, so the
+// user-side view needs one query — not the full admin document with its
+// navigation/shortcuts/platforms/domain/share/count reads.
+const effectiveSettingKeys = new Set([
+  'user_settings.subscriptions.page_enabled',
+  'user_settings.subscriptions.show_aggregate',
+  'user_settings.subscriptions.show_per_plan',
+  'user_settings.nodes.page_enabled',
+  'user_settings.nodes.default_view',
+  'user_settings.nodes.allow_view_switch',
+  'user_settings.mine.show_subscription_summary',
+  'user_settings.mine.show_redeem_entry',
+  'user_settings.mine.show_app_download_entry',
+  'user_settings.mine.show_notification_prefs_entry',
+  'user_settings.redeem_allowed',
+  'show_app_downloads',
+  'user_settings.user_mail_enabled',
+  'user_settings.user_mail_items',
+])
+
 /** Public, render-only view of the user-side settings (plan §4.3). Signed-in users only. */
 export async function readUserEffectiveSettings(db: D1Database): Promise<UserEffectiveSettings> {
-  const document = await readUserSettingsDocument(db)
-  const values = Object.fromEntries(Object.entries(document.fields).map(([key, field]) => [key, field.value]))
-  return effectiveUserSettings(values, document.revision)
+  const definitions = userSettingDefinitions.filter(definition => effectiveSettingKeys.has(definition.key))
+  const raw = await readRawSettings(db, [USER_SETTINGS_REVISION_KEY, ...definitions.map(definition => definition.key)])
+  const entries = await Promise.all(
+    definitions.map(async definition => [definition.key, (await readField(db, definition, raw)).value] as const),
+  )
+  return effectiveUserSettings(Object.fromEntries(entries), readRevision(raw.get(USER_SETTINGS_REVISION_KEY) ?? null))
 }
 
 export async function getUserEffectiveSettings(c: Context<AppEnv>) {
