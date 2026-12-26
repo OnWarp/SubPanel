@@ -130,6 +130,30 @@ function orderExactly<T extends { id: string }>(rows: T[], order: string[]): T[]
   return order.map((id) => byId.get(id)!)
 }
 
+// External maintenance scripts have written catalog meta values with an extra
+// JSON encoding layer (a JSON string containing JSON). Unwrap that layer for
+// the scalar meta keys instead of failing the whole catalog read; genuinely
+// invalid values still fall through to the corrupt checks below.
+function unwrapMetaValue(value: unknown): unknown {
+  let current = value
+  for (let depth = 0; depth < 3 && typeof current === 'string'; depth += 1) {
+    try {
+      const parsed: unknown = JSON.parse(current)
+      if (typeof parsed !== 'string' && typeof parsed !== 'number'
+        && (parsed === null || typeof parsed !== 'object')) return current
+      current = parsed
+    } catch {
+      return current
+    }
+  }
+  return current
+}
+
+function metaNumber(value: unknown): unknown {
+  const unwrapped = unwrapMetaValue(value)
+  return typeof unwrapped === 'string' && /^\d+$/u.test(unwrapped) ? Number(unwrapped) : unwrapped
+}
+
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) corrupt()
   return value
@@ -215,13 +239,13 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
     const sourceRows = sources.results
     const nodeRows = nodes.results
     const hasRows = sourceRows.length + nodeRows.length > 0
-    const revision = settings.get(CATALOG_SETTING_KEYS.revision)
+    const revision = metaNumber(settings.get(CATALOG_SETTING_KEYS.revision))
     if (revision === undefined && !hasRows) return emptyCatalogSnapshot()
 
-    const updatedAt = settings.get(CATALOG_SETTING_KEYS.updatedAt)
-    const nextSourceId = settings.get(CATALOG_SETTING_KEYS.nextSourceId)
-    const nextNodeId = settings.get(CATALOG_SETTING_KEYS.nextNodeId)
-    const storedOrder = settings.get(CATALOG_SETTING_KEYS.entityOrder)
+    const updatedAt = unwrapMetaValue(settings.get(CATALOG_SETTING_KEYS.updatedAt))
+    const nextSourceId = metaNumber(settings.get(CATALOG_SETTING_KEYS.nextSourceId))
+    const nextNodeId = metaNumber(settings.get(CATALOG_SETTING_KEYS.nextNodeId))
+    const storedOrder = unwrapMetaValue(settings.get(CATALOG_SETTING_KEYS.entityOrder))
     if (
       typeof revision !== 'number' ||
       typeof updatedAt !== 'string' ||
