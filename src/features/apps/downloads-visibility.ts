@@ -5,7 +5,7 @@ type AppsVisibilityResponse = {
   downloadsEnabled: boolean
 }
 
-export function useDownloadsEnabled(sessionKey: string | null = 'page'): boolean {
+export function useDownloadsEnabledState(sessionKey: string | null = 'page'): { enabled: boolean; known: boolean } {
   const [enabled, setEnabled] = useState<{ sessionKey: string; enabled: boolean } | null>(null)
 
   useEffect(() => {
@@ -17,5 +17,10 @@ export function useDownloadsEnabled(sessionKey: string | null = 'page'): boolean
     return () => controller.abort()
   }, [sessionKey])
 
-  return enabled?.sessionKey === sessionKey && enabled.enabled
+  const known = enabled?.sessionKey === sessionKey
+  return { enabled: known && enabled.enabled, known }
+}
+
+export function useDownloadsEnabled(sessionKey: string | null = 'page'): boolean {
+  return useDownloadsEnabledState(sessionKey).enabled
 }

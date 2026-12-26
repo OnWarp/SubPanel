@@ -440,6 +440,7 @@ tbody tr:last-child td { border-bottom: 0; }
     background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
     backdrop-filter: blur(12px);
   }
+  .dock-skeleton > span { flex: 1; height: 52px; border-radius: 999px; background: var(--color-surface-subtle); }
   .dock:has(> :nth-child(2):last-child) { max-width: 280px; }
   .dock:has(> :nth-child(3):last-child) { max-width: 340px; }
   .dock:has(> :nth-child(4):last-child) { max-width: 400px; }

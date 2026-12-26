@@ -5,15 +5,23 @@ export type MobileBarStyle = 'floating' | 'inset'
 
 export const MobileBarContext = createContext<ReturnType<typeof useMobileBarPreference> | null>(null)
 
-export function useMobileBarPreference() {
-  const [style, setStyle] = useState<MobileBarStyle>(() => {
-    try { return localStorage.getItem(mobileBarKey) === 'inset' ? 'inset' : 'floating' }
-    catch { return 'floating' }
-  })
+function readStyle(key: string): MobileBarStyle {
+  try {
+    const saved = localStorage.getItem(key) ?? (key === mobileBarKey ? null : localStorage.getItem(mobileBarKey))
+    return saved === 'inset' ? 'inset' : 'floating'
+  } catch { return 'floating' }
+}
+
+// Per account so switching accounts does not inherit the previous dock
+// style; the legacy global key seeds the first read for existing users.
+export function useMobileBarPreference(userId?: string) {
+  const key = userId ? `${mobileBarKey}:${encodeURIComponent(userId)}` : mobileBarKey
+  const [state, setState] = useState(() => ({ key, style: readStyle(key) }))
+  const style = state.key === key ? state.style : readStyle(key)
 
   const changeStyle = (next: MobileBarStyle) => {
-    try { localStorage.setItem(mobileBarKey, next) } catch { /* storage unavailable */ }
-    setStyle(next)
+    try { localStorage.setItem(key, next) } catch { /* storage unavailable */ }
+    setState({ key, style: next })
   }
 
   return { style, changeStyle }
