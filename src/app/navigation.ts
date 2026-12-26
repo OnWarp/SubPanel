@@ -48,6 +48,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/kb/manage', label: '知识库' },
       { to: '/catalog/apps', label: '客户端下载' },
       { to: '/system/user-settings', label: '用户端设置' },
+      { to: '/operations/distribution', label: '订阅分发' },
     ] },
   },
   {
@@ -56,7 +57,6 @@ export const adminDomains: AdminDomain[] = [
       { to: '/system/registration', label: '注册设置' },
       { to: '/system/mail', label: '邮件设置' },
       { to: '/system/site', label: '站点设置' },
-      { to: '/system/distribution', label: '订阅分发' },
       { to: '/system/agent', label: 'MCP' },
       { to: '/audit-logs', label: '审计日志' },
     ] },

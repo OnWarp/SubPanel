@@ -236,7 +236,7 @@ export function AdminSharesPage() {
   ], [busy, subscriptionNames, userNames])
 
   return (
-    <ListPage title="分享" navigation={<AdminModuleTabs />} header={{ actions: <Button as="link" variant="secondary" to="/system/distribution">分享策略</Button> }}>
+    <ListPage title="分享" navigation={<AdminModuleTabs />} header={{ actions: <Button as="link" variant="secondary" to="/operations/distribution?distributionTab=share">分享策略</Button> }}>
       <div className="page-stack">
       <section className="page-stack" aria-label="分享列表">
         <FilterBar className="resource-card-filters">

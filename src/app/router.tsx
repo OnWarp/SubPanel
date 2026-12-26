@@ -16,6 +16,7 @@ import { RegisterPage } from '../features/accounts/RegisterPage'
 import { SetupPage } from '../features/accounts/SetupPage'
 import { UserManagementPage } from '../features/accounts/UserManagementPage'
 import { AdminNoticesPage } from '../features/system/AdminNoticesPage'
+import { DistributionPage } from '../features/system/DistributionPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { AppsPage as UserAppsPage } from '../features/apps/AppsPage'
 import { AppsPage } from '../features/catalog/AppsPage'
@@ -128,6 +129,7 @@ export function AppRouter() {
       <Route path="/notifications" element={user?.role === 'admin' ? <Navigate to="/notifications/policies" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/notifications/:tab" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/operations/distribution" element={user?.role === 'admin' ? shell(<DistributionPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/account" element={user?.role === 'user' ? <Navigate to="/me" replace /> : shell(<AccountPage />)} />
       {PatternExamples && <Route path="/__examples/patterns/:pattern" element={shell(
         <Suspense fallback={null}><PatternExamples /></Suspense>,

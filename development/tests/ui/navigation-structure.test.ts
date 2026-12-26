@@ -66,8 +66,8 @@ describe('navigation ownership and route compatibility', () => {
     ['节点管理导航', '/catalog/nodes', ['/catalog/nodes', '/catalog/sources']],
     ['套餐管理导航', '/plans', ['/plans', '/delivery/shares', '/delivery/redemptions']],
     ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin']],
-    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps', '/system/user-settings']],
-    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/site', '/system/distribution', '/system/agent', '/system/status', '/audit-logs']],
+    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps', '/system/user-settings', '/operations/distribution']],
+    ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/site', '/system/agent', '/system/status', '/audit-logs']],
   ] as const)('keeps %s visible across its routes and highlights the current page and domain', (label, owner, routes) => {
     for (const path of routes) {
       const html = render(path)
@@ -120,7 +120,7 @@ describe('navigation ownership and route compatibility', () => {
   })
   it.each([
     ['registration', '正在加载注册设置'], ['mail', '邮件模板与群发'],
-    ['distribution', '域名管理'], ['status', '服务健康与定时任务'],
+    ['site', '面板域名'], ['status', '服务健康与定时任务'],
   ])('renders only the %s settings subpage on direct entry', (section, marker) => {
     const html = render(`/system/${section}`)
     expect(html).toContain(marker)
@@ -130,15 +130,15 @@ describe('navigation ownership and route compatibility', () => {
     ['/system', '/system/registration'],
     ['/delivery/templates', '/plans'],
     ['/system?section=admin-mail&keep=1', '/system/mail?keep=1'],
-    ['/system?tab=domain&subscription=sub_1', '/system/distribution?subscription=sub_1'],
-    ['/system#share', '/system/distribution'],
+    ['/system?tab=domain&subscription=sub_1', '/operations/distribution?subscription=sub_1'],
+    ['/system#share', '/operations/distribution?distributionTab=share'],
     ['/system?section=app-downloads&keep=1', '/catalog/apps?keep=1'],
     ['/system/notices?keep=1', '/operations/notices?keep=1'],
     ['/system/app-downloads', '/catalog/apps'],
     ['/system?section=notices', '/operations/notices'],
-    ['/system/share?keep=1', '/system/distribution?keep=1'],
+    ['/system/share?keep=1', '/operations/distribution?keep=1&distributionTab=share'],
   ])('maps legacy location %s to %s and preserves other query parameters', (path, target) => {
-    expect(render(path)).toContain(`data-redirect="${target}"`)
+    expect(render(path)).toContain(`data-redirect="${target.replaceAll('&', '&amp;')}"`)
   })
   it('renders the overview title and loading state before metrics arrive', () => {
     const html = render('/dashboard', 'admin', true)
