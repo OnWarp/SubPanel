@@ -138,7 +138,7 @@ describe('navigation ownership and route compatibility', () => {
     ['/system?section=notices', '/operations/notices'],
     ['/system/share?keep=1', '/operations/distribution?keep=1&distributionTab=share'],
   ])('maps legacy location %s to %s and preserves other query parameters', (path, target) => {
-    expect(render(path)).toContain(`data-redirect="${target}"`)
+    expect(render(path)).toContain(`data-redirect="${target.replaceAll('&', '&amp;')}"`)
   })
   it('renders the overview title and loading state before metrics arrive', () => {
     const html = render('/dashboard', 'admin', true)
