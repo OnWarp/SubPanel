@@ -187,6 +187,8 @@ describe('unified notification center P2 producer switch', () => {
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id`).all()
     expect(deliveries.results).toHaveLength(1)
     expect(deliveries.results[0]).toMatchObject({ channel_id: 'email', status: 'queued', event_key: 'user_plan.assigned' })
+    const inbox = await (await asMember.inbox()).json<{ total: number }>()
+    expect(inbox.total).toBe(0)
     await processNotificationDeliveries(env)
     expect(resendCalls).toEqual([{ to: 'member@example.com', subject: '已发放套餐：测试套餐' }])
     // Replay of the same occurrence is idempotent: no second mail.
@@ -253,36 +255,30 @@ describe('unified notification center P2 producer switch', () => {
 })
 
 describe('unified notification center P2 inbox and preferences', () => {
-  it('shows only in-app delivered notifications in the inbox', async () => {
-    await setChannelEnabled('inapp', true)
-    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_in' })
-    await emitNotification(env, {
-      eventKey: 'user_plan.assigned', idempotencyKey: 'inbox-1',
+  it.each([
+    { priority: 'optional', mode: 'opt_out' },
+    { priority: 'disabled', mode: 'disabled' },
+  ])('delivers to the inbox with channel off, legacy $priority policy and opt-out', async ({ priority, mode }) => {
+    await setChannelEnabled('inapp', false)
+    const saved = await env.DB.prepare(`UPDATE notification_policies SET mode=?, priority=?
+      WHERE event_id='user_plan.assigned' AND channel_id='inapp'`).bind(mode, priority).run()
+    expect(saved.meta.changes).toBe(1)
+    await env.DB.prepare(`INSERT INTO notification_preferences (user_id, event_id, channel_id, mode, updated_at)
+      VALUES (?, 'user_plan.assigned', 'inapp', 'opt_out', ?)`).bind(memberId, NOW).run()
+
+    const emitted = await emitNotification(env, {
+      eventKey: 'user_plan.assigned', idempotencyKey: 'inbox-legacy',
       payload: { userId: memberId, planName: '套餐甲' },
       recipients: [{ type: 'user', userId: memberId }],
     })
-    let inbox = await (await asMember.inbox()).json<{ items: unknown[]; unreadCount: number; total: number }>()
-    expect(inbox.items).toHaveLength(1)
-    expect(inbox.unreadCount).toBe(1)
-    // Email-only (in-app channel off) never enters the inbox.
-    await setChannelEnabled('inapp', false)
-    await emitNotification(env, {
-      eventKey: 'user_plan.assigned', idempotencyKey: 'inbox-2',
-      payload: { userId: memberId, planName: '套餐乙' },
-      recipients: [{ type: 'user', userId: memberId }],
-    })
-    inbox = await (await asMember.inbox()).json<{ items: unknown[]; total: number }>()
+    expect(emitted.deliveryIds).toHaveLength(1)
+    expect(await processNotificationDeliveries(env)).toMatchObject({ sent: 1 })
+    expect(await env.DB.prepare('SELECT channel_id, status FROM notification_deliveries WHERE id=?')
+      .bind(emitted.deliveryIds[0]).first()).toEqual({ channel_id: 'inapp', status: 'sent' })
+    const inbox = await (await asMember.inbox()).json<{ items: Array<{ event_key: string }>; unreadCount: number; total: number }>()
     expect(inbox.total).toBe(1)
-    // An administrator disable cancels the queued in-app row and hides it.
-    await setChannelEnabled('inapp', true)
-    await emitNotification(env, {
-      eventKey: 'user_plan.assigned', idempotencyKey: 'inbox-3',
-      payload: { userId: memberId, planName: '套餐丙' },
-      recipients: [{ type: 'user', userId: memberId }],
-    })
-    await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'disabled' })
-    inbox = await (await asMember.inbox()).json<{ items: unknown[]; total: number }>()
-    expect(inbox.total).toBe(0)
+    expect(inbox.unreadCount).toBe(1)
+    expect(inbox.items).toMatchObject([{ event_key: 'user_plan.assigned' }])
   })
 
   it('migrates the legacy preference endpoint onto notification_preferences', async () => {
@@ -322,8 +318,6 @@ describe('unified notification center P2 inbox and preferences', () => {
     expect((await asMember.setLocale({ locale: 'en-US' })).status).toBe(200)
     expect(await (await asMember.locale()).json<{ locale: string; options: string[] }>()).toEqual({ locale: 'en-US', options: ['zh-CN', 'en-US'] })
     // The stored locale pins template resolution for the recipient.
-    await setChannelEnabled('inapp', true)
-    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_in' })
     await emitNotification(env, {
       eventKey: 'user_plan.assigned', idempotencyKey: 'locale-1',
       payload: { userId: memberId, planName: 'Plan A' },
@@ -331,9 +325,10 @@ describe('unified notification center P2 inbox and preferences', () => {
     })
     const delivery = await env.DB.prepare('SELECT locale FROM notification_deliveries WHERE channel_id=?').bind('inapp').first<{ locale: string }>()
     expect(delivery?.locale).toBe('en-US')
-    // Matrix hides admin-disabled combos only.
+    // Preferences expose the external channels.
     const prefs = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string }> }>()
-    expect(prefs.items.some(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')).toBe(true)
+    expect(prefs.items.map(item => item.channelId)).not.toContain('inapp')
+    expect(prefs.items).toContainEqual(expect.objectContaining({ eventId: 'user_plan.assigned', channelId: 'email' }))
   })
 })
 

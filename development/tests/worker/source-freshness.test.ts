@@ -224,7 +224,7 @@ describe('source freshness alerts', () => {
     await clearAccountsStorage(env.DB)
     await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY, '1970-01-01T00:00:00.000Z')
     await setupAdmin()
-    await env.DB.prepare('UPDATE notification_channels SET enabled=1 WHERE id=?').bind('inapp').run()
+    await env.DB.prepare('UPDATE notification_channels SET enabled=0 WHERE id=?').bind('inapp').run()
     setSourceAlertNotifier(null)
     const stale = remote({ lastSuccessAt: plus(T0, -5 * 60 * 60_000) })
     await evaluateSourceStaleness(env, [stale], T0)

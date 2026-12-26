@@ -179,13 +179,17 @@ describe('unified notification center P1 core', () => {
     expect(response.status).toBe(200)
     const { events } = await response.json<{ events: Array<{ id: string; kind: string; policies: Array<{ channelId: string; priority: string; source: string }> }> }>()
     const ping = events.find(event => event.id === 'test.ping')!
-    expect(ping.policies.map(p => p.channelId).sort()).toEqual(['email', 'inapp', 'telegram', 'test'])
+    expect(ping.policies.map(p => p.channelId).sort()).toEqual(['email', 'telegram', 'test'])
+    expect(events.flatMap(event => event.policies.map(policy => policy.channelId))).not.toContain('inapp')
+    const { policies } = await (await admin.policies()).json<{ policies: Array<{ channelId: string }> }>()
+    expect(policies.map(policy => policy.channelId)).not.toContain('inapp')
+    const { channels } = await (await admin.channels()).json<{ channels: Array<{ id: string }> }>()
+    expect(channels.map(channel => channel.id).sort()).toEqual(['email', 'telegram', 'test'])
     // No administrator row: business events default to `optional`, so the
     // four-mode matrix is gone from the API surface.
     expect(ping.policies.every(p => p.priority === 'optional' && p.source === 'default')).toBe(true)
     const assigned = events.find(event => event.id === 'user_plan.assigned')!
     expect(assigned.policies).toEqual(expect.arrayContaining([
-      { channelId: 'inapp', priority: 'optional', source: 'custom' },
       { channelId: 'email', priority: 'optional', source: 'custom' },
     ]))
     const verification = events.find(event => event.id === 'account.verification')!
@@ -195,10 +199,8 @@ describe('unified notification center P1 core', () => {
   })
 
   it('emits idempotently and fans out one notification into per-channel deliveries', async () => {
-    await setChannelEnabled('inapp', true)
     await setChannelEnabled('email', true)
     // Optional combinations deliver only once the user opts in (default off).
-    expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_in' })).status).toBe(200)
     expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })).status).toBe(200)
     const first = await emitNotification(env, {
       eventKey: 'user_plan.assigned', idempotencyKey: 'assign-1', payload: planPayload,
@@ -233,9 +235,7 @@ describe('unified notification center P1 core', () => {
     expect((await asMember.read(crypto.randomUUID())).status).toBe(404)
   })
 
-  it('allows enabling only one of inapp/email for the same event', async () => {
-    await setChannelEnabled('inapp', true)
-    await asMember.setPreference({ eventId: 'user_plan.redeemed', channelId: 'inapp', mode: 'opt_in' })
+  it('adds optional email delivery alongside automatic in-app delivery', async () => {
     await emitNotification(env, { eventKey: 'user_plan.redeemed', idempotencyKey: 'redeem-1', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     expect((await deliveries()).map(d => d.channel_id)).toEqual(['inapp'])
     await setChannelEnabled('email', true)
@@ -244,51 +244,60 @@ describe('unified notification center P1 core', () => {
     expect((await deliveries()).map(d => d.channel_id).sort()).toEqual(['email', 'inapp', 'inapp'])
   })
 
-  it('resolves priorities: optional default-off, user opt-in, required lock, admin disabled', async () => {
-    await setChannelEnabled('inapp', true)
+  it('rejects in-app channel, policy and preference writes', async () => {
+    expect((await admin.setChannel('inapp', { enabled: false })).status).toBe(422)
+    for (const priority of ['optional', 'disabled', 'required']) {
+      expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', priority })).status).toBe(422)
+    }
+    for (const mode of ['opt_in', 'opt_out']) {
+      expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode })).status).toBe(409)
+    }
+  })
+
+  it('resolves email priorities: optional default-off, user opt-in, required lock, admin disabled', async () => {
+    await setChannelEnabled('email', true)
     const event = getNotificationEvent('user_plan.revoked')!
-    // optional: nothing is delivered by default; the user must opt in.
+    // Optional email delivery starts after the user opts in.
     await emitNotification(env, { eventKey: 'user_plan.revoked', idempotencyKey: 'rev-0', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect(await deliveries()).toHaveLength(0)
-    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_in' })).status).toBe(200)
+    expect(await deliveries("WHERE d.channel_id='email'")).toHaveLength(0)
+    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_in' })).status).toBe(200)
     await emitNotification(env, { eventKey: 'user_plan.revoked', idempotencyKey: 'rev-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect((await deliveries()).map(d => d.status)).toEqual(['queued'])
+    expect((await deliveries("WHERE d.channel_id='email'")).map(d => d.status)).toEqual(['queued'])
     // required: delivered even when the user opted out.
-    await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_out' })
-    await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', priority: 'required' })
-    expect((await resolvePolicy(env.DB, event, 'inapp', memberId)).deliver).toBe(true)
+    await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_out' })
+    await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'email', priority: 'required' })
+    expect((await resolvePolicy(env.DB, event, 'email', memberId)).deliver).toBe(true)
     await emitNotification(env, { eventKey: 'user_plan.revoked', idempotencyKey: 'rev-3', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect((await deliveries('WHERE d.status="queued"'))).toHaveLength(2)
+    expect((await deliveries("WHERE d.channel_id='email' AND d.status='queued'"))).toHaveLength(2)
     // A locked required combination refuses user writes.
-    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_in' })).status).toBe(409)
+    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_in' })).status).toBe(409)
     // Old four-mode values are rejected with 400.
-    expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_in' })).status).toBe(400)
-    expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_out' })).status).toBe(400)
+    expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_in' })).status).toBe(400)
+    expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_out' })).status).toBe(400)
     // channel global switch off: nothing is delivered.
-    await setChannelEnabled('inapp', false)
-    expect((await resolvePolicy(env.DB, event, 'inapp', memberId)).reason).toBe('channel_disabled')
-    await setChannelEnabled('inapp', true)
+    await setChannelEnabled('email', false)
+    expect((await resolvePolicy(env.DB, event, 'email', memberId)).reason).toBe('channel_disabled')
+    await setChannelEnabled('email', true)
     // admin disabled: user API refuses changes and pending tasks are cancelled.
-    const queued = await deliveries('WHERE d.status="queued"')
+    const queued = await deliveries("WHERE d.channel_id='email' AND d.status='queued'")
     expect(queued.length).toBeGreaterThan(0)
-    const patch = await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', priority: 'disabled' })
+    const patch = await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'email', priority: 'disabled' })
     expect(patch.status).toBe(200)
-    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode: 'opt_in' })).status).toBe(409)
-    expect((await deliveries('WHERE d.status="queued"')).length).toBe(0)
-    expect((await deliveries('WHERE d.status="cancelled"')).length).toBe(queued.length)
-    const before = (await deliveries('WHERE e.event_key="user_plan.revoked"')).length
+    expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'email', mode: 'opt_in' })).status).toBe(409)
+    expect((await deliveries("WHERE d.channel_id='email' AND d.status='queued'")).length).toBe(0)
+    expect((await deliveries("WHERE d.channel_id='email' AND d.status='cancelled'")).length).toBe(queued.length)
+    const before = (await deliveries("WHERE d.channel_id='email' AND e.event_key='user_plan.revoked'")).length
     await emitNotification(env, { eventKey: 'user_plan.revoked', idempotencyKey: 'rev-4', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect((await deliveries('WHERE e.event_key="user_plan.revoked"')).length).toBe(before)
+    expect((await deliveries("WHERE d.channel_id='email' AND e.event_key='user_plan.revoked'")).length).toBe(before)
     // transactional policy is not editable through the matrix.
     expect((await admin.setPolicy({ eventId: 'account.verification', channelId: 'email', priority: 'disabled' })).status).toBe(422)
   })
 
   it('isolates channels: email failure never blocks inapp, with backoff, Retry-After, lease recovery and max attempts', async () => {
-    await setChannelEnabled('inapp', true)
     await setChannelEnabled('email', true)
     await setChannelEnabled('test', true, '{"maxAttempts":3}')
     await admin.setPolicy({ eventId: 'test.ping', channelId: 'test', priority: 'optional' })
-    for (const channelId of ['inapp', 'email', 'test']) {
+    for (const channelId of ['email', 'test']) {
       expect((await asMember.setPreference({ eventId: 'test.ping', channelId, mode: 'opt_in' })).status).toBe(200)
     }
     resendFails = true
@@ -346,9 +355,7 @@ describe('unified notification center P1 core', () => {
   })
 
   it('pins template versions per delivery and inherits main-template edits only where no override exists', async () => {
-    await setChannelEnabled('inapp', true)
     await setChannelEnabled('email', true)
-    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_in' })
     await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })
     const first = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tpl-1', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     const pinnedV1 = (await deliveries()).map(d => d.template_version)
@@ -395,15 +402,16 @@ describe('unified notification center P1 core', () => {
     expect(resolved!.subject).toBe('已发放套餐：{{planName}}')
   })
 
-  it('keeps transactional mail working when ordinary notifications are off', async () => {
+  it('keeps transactional mail working when optional email notifications are off', async () => {
     await setChannelEnabled('email', true)
     // Optional combinations are off by default without any preference row.
     const delivered = await emitNotification(env, { eventKey: 'account.verification', idempotencyKey: 'ver-1', payload: { userId: memberId, username: 'member', code: '123456', purpose: 'register' }, recipients: [{ type: 'user', userId: memberId }] })
     expect(delivered.deliveryIds).toHaveLength(1)
-    const suppressed = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'ver-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect(suppressed.deliveryIds).toHaveLength(0)
+    const ordinary = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'ver-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
+    expect(ordinary.deliveryIds).toHaveLength(1)
+    expect((await deliveries('WHERE e.event_key="user_plan.assigned"')).map(row => row.channel_id)).toEqual(['inapp'])
     const summary = await processNotificationDeliveries(env, { baseBackoffMs: 1 })
-    expect(summary.sent).toBe(1)
+    expect(summary.sent).toBe(2)
     expect(resendCalls.at(-1)!.to).toBe('member@example.com')
     // The legacy verification-code flow is untouched and still delivers.
     const captured: string[] = []
@@ -413,11 +421,10 @@ describe('unified notification center P1 core', () => {
   })
 
   it('paginates and filters the admin deliveries list and user preferences view', async () => {
-    await setChannelEnabled('inapp', true)
     await setChannelEnabled('email', true)
     await setChannelEnabled('test', true)
     await admin.setPolicy({ eventId: 'test.ping', channelId: 'test', priority: 'optional' })
-    for (const channelId of ['inapp', 'email', 'test']) {
+    for (const channelId of ['email', 'test']) {
       await asMember.setPreference({ eventId: 'test.ping', channelId, mode: 'opt_in' })
     }
     for (let index = 0; index < 3; index += 1) {
@@ -439,18 +446,19 @@ describe('unified notification center P1 core', () => {
     expect(prefs.items.length).toBeGreaterThan(0)
     expect(prefs.items.every(item => typeof item.canEdit === 'boolean')).toBe(true)
     // Optional combos default to off until the user opts in.
-    const assignedInapp = prefs.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')!
-    expect(assignedInapp.effective).toBe('off')
-    expect(assignedInapp.priority).toBe('optional')
-    expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'inapp', mode: 'opt_in' })).status).toBe(200)
+    expect(prefs.items.map(item => item.channelId)).not.toContain('inapp')
+    const assignedEmail = prefs.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'email')!
+    expect(assignedEmail.effective).toBe('off')
+    expect(assignedEmail.priority).toBe('optional')
+    expect((await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })).status).toBe(200)
     const optedIn = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string; effective: string }> }>()
-    expect(optedIn.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')!.effective).toBe('on')
+    expect(optedIn.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'email')!.effective).toBe('on')
     // A disabled combo is hidden from the user matrix and the write path
     // refuses it as well.
-    await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'inapp', priority: 'disabled' })
+    await admin.setPolicy({ eventId: 'user_plan.assigned', channelId: 'email', priority: 'disabled' })
     const prefsAfter = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string; canEdit: boolean; effective: string }> }>()
-    expect(prefsAfter.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'inapp')).toBeUndefined()
-    expect((await readAdminPolicy(env.DB, 'user_plan.assigned', 'inapp')).valueOf()).toBe('disabled')
+    expect(prefsAfter.items.find(item => item.eventId === 'user_plan.assigned' && item.channelId === 'email')).toBeUndefined()
+    expect((await readAdminPolicy(env.DB, 'user_plan.assigned', 'email')).valueOf()).toBe('disabled')
   })
 
   it('computes exponential backoff with jitter', () => {

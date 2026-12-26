@@ -8,7 +8,6 @@ async function openAppEditor(page: Page, scrolled = false) {
     const path = new URL(route.request().url()).pathname
     const fixtures: Record<string, unknown> = {
       '/api/bootstrap': { initialized: true, user: { id: 'fixture', username: 'fixture', role: 'admin', enabled: true } },
-      '/api/admin/system/app-downloads': { enabled: true },
       '/api/admin/apps': { apps: [], schemaVersion: 1, revision: 1, updatedAt: null },
     }
     return route.fulfill({ status: path in fixtures ? 200 : 404, json: fixtures[path] ?? {} })

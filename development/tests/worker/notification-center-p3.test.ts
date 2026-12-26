@@ -149,6 +149,7 @@ describe('notification center P3: telegram channel', () => {
     expect(provider.capabilities).toMatchObject({ text: true, retryAfter: true, test: true })
     const response = await admin.channels()
     const { channels } = await response.json<{ channels: Array<{ id: string; enabled: boolean; config: Record<string, unknown> }> }>()
+    expect(channels.map(channel => channel.id).sort()).toEqual(['email', 'telegram'])
     const telegram = channels.find(c => c.id === 'telegram')!
     expect(telegram.enabled).toBe(false)
     // Config holds reference names only; the secret values never appear.
@@ -269,7 +270,7 @@ describe('notification center P3: telegram channel', () => {
     // Successful send.
     const now = Date.now()
     const summary = await processNotificationDeliveries(env, { now, baseBackoffMs: 1000 })
-    expect(summary.sent).toBe(1)
+    expect(summary.sent).toBe(2)
     const sent = (await tgDeliveries())[0]
     expect(sent.status).toBe('sent')
     const texts = telegramCalls.filter(c => c.method === 'sendMessage' && c.body.chat_id === '4242').map(c => String(c.body.text))
@@ -307,7 +308,9 @@ describe('notification center P3: telegram channel', () => {
       recipients: [{ type: 'user', userId: memberId }],
     })
     expect(await tgDeliveries()).toHaveLength(0)
-    expect(emitted.deliveryIds).toHaveLength(0)
+    expect(emitted.deliveryIds).toHaveLength(1)
+    expect(await env.DB.prepare('SELECT channel_id FROM notification_deliveries WHERE id=?')
+      .bind(emitted.deliveryIds[0]).first('channel_id')).toBe('inapp')
 
     // Bind, emit (queued), then unbind -> pending cancelled.
     const issue = await (await asMember.bindToken()).json<{ token: string }>()

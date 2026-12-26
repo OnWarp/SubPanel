@@ -1,12 +1,10 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 
-// Stage 3 before/after screenshots: STAGE3_SHOT_SUFFIX=before|after (default after).
-// Pages affected by the subscription + nodes wiring: the unified admin page's
-// 订阅/节点 sections, the user subscription page, the user nodes page, and (after
-// only) the closed-nodes-page gate.
+// Capture the current admin settings and user pages at desktop and mobile widths.
 const suffix = process.env.STAGE3_SHOT_SUFFIX || 'after'
 const password = 'correct horse battery staple'
 const userPassword = 'stage3 shots user password'
@@ -54,7 +52,7 @@ async function registerPlanUser(page: Page, browser: import('@playwright/test').
   let user: { id: string }
   try {
     const registered = await regPage.request.post('/api/register', {
-      headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+      headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
     })
     expect(registered.status()).toBe(201)
     user = (await registered.json<{ user: { id: string } }>()).user
@@ -72,29 +70,21 @@ async function registerPlanUser(page: Page, browser: import('@playwright/test').
   return username
 }
 
-async function changeSettings(page: Page, baseURL: string, changes: Record<string, unknown>) {
-  const headers = { origin: new URL(baseURL).origin }
-  const current = await (await page.request.get('/api/admin/system/user-settings')).json() as { revision: number }
-  const response = await page.request.put('/api/admin/system/user-settings', {
-    headers, data: { expectedRevision: current.revision, changes },
-  })
-  expect(response.status()).toBe(200)
-}
-
-test('captures the admin unified page subscription and nodes sections', async ({ page, baseURL }) => {
+test('captures the admin unified page nodes section', async ({ page, baseURL }) => {
   test.setTimeout(120_000)
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
   await expect(page).toHaveURL(/\/dashboard$/)
   for (const [name, hash] of [
-    ['stage3-admin-subscriptions', '#user-settings-subscriptions'],
     ['stage3-admin-nodes', '#user-settings-nodes'],
   ] as const) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/system/user-settings${hash}`)
     await page.waitForLoadState('networkidle')
     await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
+    await expect(page.locator('[data-setting-key="user_settings.nodes.page_enabled"]')).toHaveCount(0)
+    await expect(page.locator('[data-setting-key="user_settings.nodes.default_view"]')).toBeVisible()
     await page.locator(hash).scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, `${name}-${suffix}-1440.png`), fullPage: true })
 
@@ -106,7 +96,7 @@ test('captures the admin unified page subscription and nodes sections', async ({
   }
 })
 
-test('captures the user subscription and nodes pages, plus the closed-nodes gate', async ({ page, browser, baseURL }) => {
+test('captures the user subscription and nodes pages', async ({ page, browser, baseURL }) => {
   test.setTimeout(180_000)
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
@@ -134,15 +124,6 @@ test('captures the user subscription and nodes pages, plus the closed-nodes gate
       await userPage.screenshot({ path: join(shots, `${name}-${suffix}-390.png`), fullPage: true })
     }
 
-    if (suffix === 'after') {
-      await changeSettings(page, baseURL!, { 'user_settings.nodes.page_enabled': false })
-      for (const width of [1440, 390] as const) {
-        await userPage.setViewportSize({ width, height: width === 390 ? 844 : 900 })
-        await userPage.goto('/nodes')
-        await expect(userPage.getByText('该页面已被管理员关闭')).toBeVisible()
-        await userPage.screenshot({ path: join(shots, `stage3-user-nodes-gate-after-${width}.png`), fullPage: true })
-      }
-    }
   } finally {
     await userPage.close()
   }

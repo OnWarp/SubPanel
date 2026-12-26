@@ -5,7 +5,7 @@ import type { UserEffectiveSettings } from '../../shared/user-settings-registry'
 export const userEffectiveSettingsPath = '/api/user/settings'
 
 export type EffectiveSettingsState = {
-  /** Undefined while loading or after a failed fetch; callers fail open (pages stay enabled). */
+  /** Undefined while loading or after a failed fetch; callers fail open. */
   settings: UserEffectiveSettings | undefined
   failed: boolean
 }
@@ -32,14 +32,10 @@ function booleans(record: Record<string, unknown>, keys: readonly string[]) {
 
 function isEffectiveSettings(value: unknown): value is UserEffectiveSettings {
   if (!isRecord(value) || typeof value.revision !== 'number') return false
-  const { subscriptions, nodes, mine } = value
-  return isRecord(subscriptions) && booleans(subscriptions, ['pageEnabled', 'showAggregate', 'showPerPlan'])
-    && isRecord(nodes) && booleans(nodes, ['pageEnabled', 'allowViewSwitch'])
+  const { nodes, mine } = value
+  return isRecord(nodes)
     && (nodes.defaultView === 'all' || nodes.defaultView === 'subscriptions')
-    && isRecord(mine) && booleans(mine, [
-      'showSubscriptionSummary', 'showRedeemEntry', 'showAppDownloadEntry',
-      'showNotificationPrefsEntry', 'redeemAllowed', 'appDownloadsEnabled', 'userMailEnabled',
-    ])
+    && isRecord(mine) && booleans(mine, ['userMailEnabled'])
     && Array.isArray(mine.userMailItems)
     && mine.userMailItems.every(item => typeof item === 'string')
 }
