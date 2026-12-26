@@ -1,9 +1,9 @@
 import { ArrowUpRight, Layers3, Network, Rss, Users } from 'lucide-react'
 import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { api, jsonBody, ApiClientError } from '../../app/api'
+import { api, jsonBody, peekApi, watchApi, ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -11,6 +11,8 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { Skeleton } from '../../ui/LoadingState'
 import { Timeline, type TimelineStep } from '../../ui/Timeline'
 import { formatDate } from '../catalog/catalog-utils'
+import { HintTip } from '../../ui/HintTip'
+import type { SystemStatus } from '../system/api'
 import './overview.css'
 
 const overviewPath = '/api/admin/overview'
@@ -26,7 +28,7 @@ const notificationLabels: Record<NotificationOverviewState, string> = {
   unconfigured: '未配置', awaiting_delivery: '已配置尚无投递', sent: '最近成功', failed: '存在失败', unavailable: '读取失败',
 }
 const systemLinks: Partial<Record<keyof typeof systemLabels, string>> = {
-  sources: '/catalog/sources', scheduler: '/system/status', notifications: '/notifications/deliveries',
+  sources: '/catalog/sources', notifications: '/notifications/deliveries',
 }
 const itemLabels = { success: '成功', failed: '失败', skipped: '跳过' }
 const dataLabels = { updated: '节点已提交', retained: '保留旧节点', no_data: '无旧节点' }
@@ -69,6 +71,17 @@ type Attempt = {
 
 const isActive = (job: Job) => job.status === 'queued' || job.status === 'running'
 const date = (value: string | null | undefined) => formatDate(value ?? undefined)
+
+type ServiceHealth = {
+  ok: boolean
+  cron: {
+    status: 'idle' | 'success' | 'failed'; ranAt: string; finishedAt: string
+    sourceId?: string; errorCode?: string
+  } | null
+}
+export type RuntimeStatus = {
+  health: ServiceHealth | null; system: SystemStatus | null; error: boolean; loading: boolean
+}
 
 type HistoryAttempt = Attempt | (Omit<Attempt, 'status' | 'finishedAt'> & {
   status: 'pending' | 'interrupted'
@@ -275,9 +288,10 @@ function OverviewAttention({ items, refreshing, onRetry }: {
   </section>
 }
 
-export function OverviewSummary({ overview, refreshing, onRetry, active = false, refreshSummary }: {
+export function OverviewSummary({ overview, refreshing, onRetry, active = false, refreshSummary, runtime, onRefreshRuntime }: {
   overview: AdminOverview; refreshing: boolean; onRetry: () => void
   active?: boolean; refreshSummary?: ReactNode
+  runtime?: RuntimeStatus; onRefreshRuntime?: () => void
 }) {
   const attention = <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
   return <>
@@ -294,18 +308,51 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
     {!active && attention}
     <div className="admin-overview-operations">
     <section aria-labelledby="overview-system-title">
-      <h2 id="overview-system-title">系统状态</h2>
+      <div className="admin-overview-runtime-head">
+        <h2 id="overview-system-title">运行状态</h2>
+        {runtime?.health && <StatusBadge tone={runtime.health.ok ? 'success' : 'danger'}>
+          服务健康{runtime.health.ok ? '正常' : '异常'}
+        </StatusBadge>}
+        {onRefreshRuntime && <Button variant="secondary" type="button" loading={runtime?.loading}
+          onClick={onRefreshRuntime}>刷新</Button>}
+      </div>
       <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
-        <tbody role="rowgroup">{overview.systemStatuses.map(item => <tr key={item.id} role="row">
-          <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}</th>
+        <tbody role="rowgroup">{overview.systemStatuses.map(item => {
+          const cron = item.id === 'scheduler' ? runtime?.health?.cron : undefined
+          const system = item.id === 'database' ? runtime?.system : undefined
+          return <tr key={item.id} role="row">
+          <th scope="row">{systemLinks[item.id] ? <Link to={systemLinks[item.id]!}>{systemLabels[item.id]}</Link> : systemLabels[item.id]}
+            {item.id === 'scheduler' && <HintTip text="每 15 分钟检查需要刷新的来源" />}</th>
           <td><StatusBadge tone={item.readAvailability === 'unavailable' || item.state === 'error' ? 'danger'
             : item.state === 'normal' ? 'success' : item.state === 'stale' ? 'warning' : 'muted'}>
             {item.notificationState ? notificationLabels[item.notificationState]
               : item.readAvailability === 'unavailable' ? '读取失败' : stateLabels[item.state]}
           </StatusBadge></td>
-          <td className="admin-overview-recent" role="cell"><span className="admin-overview-recent-label">最近结果：</span>{item.reason ?? '—'}{item.sourceId && ` · ${item.sourceId}`}{item.observedAt && <div>{date(item.observedAt)}</div>}</td>
-        </tr>)}</tbody>
+          <td className="admin-overview-recent" role="cell"><span className="admin-overview-recent-label">最近结果：</span>
+            {system ? `${system.databaseName} · 已应用迁移 ${system.migrations.length} 条`
+              : item.reason ?? (item.id === 'scheduler' && runtime?.health && !cron ? '暂无任务运行记录' : '—')}
+            {item.sourceId && ` · ${item.sourceId}`}
+            {cron?.ranAt && <div>开始 {date(cron.ranAt)}</div>}
+            {item.observedAt && <div>{item.id === 'scheduler' ? '完成 ' : ''}{date(item.observedAt)}</div>}
+            {cron?.errorCode && <div><code>{cron.errorCode}</code></div>}
+          </td>
+        </tr>})}</tbody>
       </table>
+      {runtime?.system && <div className="admin-overview-modules">
+        <p className="admin-overview-modules-title"><span className="sp-hint-row">存储模块<HintTip text="存储后端由迁移流程统一切换，此处仅供查看" /></span></p>
+        <ul>{runtime.system.modules.map(module => <li key={module.module}>
+          <span className="admin-overview-module-label">{module.label}</span>
+          <StatusBadge tone={module.backend === 'd1' ? 'success' : 'muted'}>{module.backend === 'd1' ? 'D1' : 'KV'}</StatusBadge>
+          <span className="admin-overview-module-meta">
+            {module.schemaVersion !== null ? `结构版本 ${module.schemaVersion}` : '暂无版本记录'}
+            {module.updatedAt ? ` · 更新于 ${date(module.updatedAt)}` : ''}
+          </span>
+        </li>)}</ul>
+      </div>}
+      {runtime?.loading && !runtime.health && !runtime.system && <p role="status">正在加载运行状态</p>}
+      {runtime?.error && !runtime.system && <p role="alert">运行状态读取失败{' '}
+        {onRefreshRuntime && <Button variant="secondary" type="button" loading={runtime.loading}
+          onClick={onRefreshRuntime}>重试</Button>}</p>}
     </section>
     {refreshSummary}
     </div>
@@ -324,6 +371,27 @@ export function DashboardPage() {
   const [settledRevision, setSettledRevision] = useState(-1)
   const refreshing = settledRevision !== revision
   const [visible, setVisible] = useState(() => !document.hidden)
+  const [runtime, setRuntime] = useState<RuntimeStatus>(() => ({
+    health: peekApi<ServiceHealth>('/api/admin/operations/status') ?? null,
+    system: peekApi<{ status: SystemStatus }>('/api/admin/system/status')?.status ?? null,
+    error: false, loading: false,
+  }))
+  const loadRuntime = useCallback(async () => {
+    setRuntime(previous => ({ ...previous, loading: true, error: false }))
+    try {
+      await Promise.all([
+        watchApi<ServiceHealth>('/api/admin/operations/status',
+          health => setRuntime(previous => ({ ...previous, health }))),
+        watchApi<{ status: SystemStatus }>('/api/admin/system/status',
+          result => setRuntime(previous => ({ ...previous, system: result.status }))),
+      ])
+    } catch {
+      setRuntime(previous => ({ ...previous, error: true }))
+    } finally {
+      setRuntime(previous => ({ ...previous, loading: false }))
+    }
+  }, [])
+  useEffect(() => { void loadRuntime() }, [loadRuntime])
   const requestId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -426,7 +494,8 @@ export function DashboardPage() {
       {actionError && <p role="alert">{actionError}{activeId && <Button variant="secondary" type="button"
         loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
       {!overview && !loadError && <Skeleton />}
-      {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId} refreshSummary={
+      {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId}
+        runtime={runtime} onRefreshRuntime={() => { void loadRuntime() }} refreshSummary={
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
           <h2 id="overview-refresh-title">上次全局节点拉取</h2>
           {!last && <p><strong>{refresh ? '尚未执行' : '状态服务暂不可用'}</strong></p>}

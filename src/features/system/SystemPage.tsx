@@ -1,6 +1,5 @@
 import { SiteSettingsSection } from './SiteSettingsSection'
 import { AgentAccessSection } from './AgentAccessSection'
-import { Timeline } from '../../ui/Timeline'
 import { UserSettingsSection } from './UserSettingsSection'
 import { Input } from '../../ui/Controls'
 import { Button } from '../../ui/Button'
@@ -21,16 +20,13 @@ import { Section } from '../../ui/Section'
 import { SectionAnchor } from '../../ui/SectionAnchor'
 import { ModuleTabs, SettingsTabs } from '../../ui/SectionTabs'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { StatusBadge } from '../../ui/StatusBadge'
 import { useToast } from '../../ui/Toast'
-import { formatDate } from '../catalog/catalog-utils'
 import {
   toMailSettingsForm,
   type EmailDomainEntry,
   type MailSettingsForm,
   type RegistrationMode,
   type SystemMailSettings,
-  type SystemStatus,
 } from './api'
 import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 import { ShareSettingsSection } from './ShareSettingsSection'
@@ -384,89 +380,7 @@ function MailSection() {
   )
 }
 
-type ServiceHealth = { ok: boolean; cron: { status: 'idle' | 'success' | 'failed'; ranAt: string; finishedAt: string; errorCode?: string } | null }
-
-function HealthSection() {
-  const [health, setHealth] = useState<ServiceHealth | null>(() => peekApi<ServiceHealth>('/api/admin/operations/status') ?? null)
-  const [error, setError] = useState('')
-  const load = useCallback(async () => {
-    setError('')
-    try { await watchApi<ServiceHealth>('/api/admin/operations/status', setHealth) }
-    catch (cause) { setError(errorMessage(cause, '加载服务健康失败')) }
-  }, [])
-  useEffect(() => { void load() }, [load])
-  return (
-    <Section title="运行状态" actions={<button className="button secondary" onClick={() => { void load() }}>刷新</button>}>
-      <div className="sys-body">{error ? <ErrorState message={error} onRetry={() => { void load() }} /> : !health ? <LoadingState label="正在加载服务健康" /> : <>
-        <p>服务健康：{health.ok ? '正常' : '异常'}</p>
-        <FormGroup id="sys-health-cron-title" title="来源刷新定时任务" hintTip="每 15 分钟检查需要刷新的来源">
-          {health.cron ? <>
-            <Timeline aria-label="来源刷新定时任务" steps={[
-              ...(health.cron.ranAt ? [{ key: 'start', label: '开始', meta: formatDate(health.cron.ranAt), kind: 'read', state: 'done' } as const] : []),
-              { key: 'result', label: { idle: '无待刷新来源', success: '成功', failed: '失败' }[health.cron.status],
-                meta: health.cron.finishedAt ? formatDate(health.cron.finishedAt) : undefined,
-                kind: health.cron.status === 'failed' ? 'danger' : health.cron.status === 'idle' ? 'skipped' : 'done', state: 'done' },
-            ]} />
-            {health.cron.errorCode && <code>{health.cron.errorCode}</code>}
-          </> : <p className="sys-hint">暂无任务运行记录</p>}
-        </FormGroup>
-      </>}</div>
-      <StatusSection />
-    </Section>
-  )
-}
-
-function StatusSection() {
-  const [status, setStatus] = useState<SystemStatus | null>(() => peekApi<{ status: SystemStatus }>('/api/admin/system/status')?.status ?? null)
-  const [loading, setLoading] = useState(() => peekApi<{ status: SystemStatus }>('/api/admin/system/status') === undefined)
-  const [loadError, setLoadError] = useState('')
-
-  const load = useCallback(async () => {
-    setLoading(peekApi<{ status: SystemStatus }>('/api/admin/system/status') === undefined)
-    setLoadError('')
-    try {
-      await watchApi<{ status: SystemStatus }>('/api/admin/system/status', (result) => {
-        setStatus(result.status)
-      })
-    } catch (cause) {
-      setLoadError(errorMessage(cause, '加载系统状态失败'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load().catch(() => undefined) }, [load])
-
-  return (
-    <div>
-      {loading && !status ? <LoadingState label="正在加载系统状态" /> : null}
-      {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
-      {status ? (
-        <div className="sys-body">
-          <div className="sys-status-db">
-            <span className="sp-hint-row">D1 数据库<HintTip text="存储后端由迁移流程统一切换，此页仅供查看" /></span>
-            <strong>{status.databaseName}</strong>
-          </div>
-          <ul className="sys-status-list">
-            {status.modules.map((module) => (
-              <li key={module.module} className="sys-status-item">
-                <span className="sys-status-label">{module.label}</span>
-                <StatusBadge tone={module.backend === 'd1' ? 'success' : 'muted'}>{module.backend === 'd1' ? 'D1' : 'KV'}</StatusBadge>
-                <span className="sys-status-meta">
-                  {module.schemaVersion !== null ? `结构版本 ${module.schemaVersion}` : '暂无版本记录'}
-                  {module.updatedAt ? ` · 更新于 ${formatDate(module.updatedAt)}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="sys-hint">已应用迁移 {status.migrations.length} 条</p>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'status', 'user-settings', 'agent']
+const SECTIONS = ['site', 'registration', 'mail', 'distribution', 'user-settings', 'agent']
 
 export function SystemPage() {
   const { section } = useParams()
@@ -474,6 +388,8 @@ export function SystemPage() {
   const query = new URLSearchParams(location.search)
   const legacy = query.get('section') ?? query.get('tab') ?? location.hash.slice(1)
   const aliases: Record<string, string> = {
+    // Runtime status moved into the overview; old deep links land there.
+    status: '/dashboard',
     // P2: the legacy Telegram notification section moved to the notification
     // center; the old URL keeps working through this redirect.
     notifications: '/notifications/policies',
@@ -522,7 +438,6 @@ export function SystemPage() {
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
         </>}
-        {active === 'status' ? <HealthSection /> : null}
       </div>
     </SettingsPage>
   )
