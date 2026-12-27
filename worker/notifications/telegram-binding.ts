@@ -1,4 +1,4 @@
-import { resolveTelegramBotToken, sendTelegramText, parseTelegramConfig } from './core/telegram-provider.js'
+import { normalizeBotUsername, resolveTelegramBotToken, resolveTelegramWebhookSecret, sendTelegramText, parseTelegramConfig } from './core/telegram-provider.js'
 
 // Telegram binding (P3, plan §10): a user binds their Telegram identity to
 // their site account through a short-lived, one-time, unguessable token sent
@@ -109,17 +109,13 @@ export async function unbindTelegram(db: D1Database, userId: string, now = Date.
   return removed.meta.changes ? cancelled.meta.changes : 0
 }
 
-/** Build the `/start` deep link for a freshly issued token when the Bot
- *  username is configured; null otherwise (the raw token still works). */
-export async function buildBindUrl(db: D1Database, env: Env, token: string): Promise<string | null> {
+export async function readTelegramBindingConfig(db: D1Database, env: Env) {
   const channel = await db.prepare(`SELECT config FROM notification_channels WHERE id='telegram'`)
     .first<{ config: string }>()
-  let config: Record<string, unknown> = {}
-  try { config = JSON.parse(channel?.config || '{}') } catch { config = {} }
-  void env
-  const username = typeof config.botUsername === 'string' ? config.botUsername.trim().replace(/^@/u, '') : ''
-  if (!username) return null
-  return `https://t.me/${username}?start=${token}`
+  let config: ReturnType<typeof parseTelegramConfig> = {}
+  try { config = parseTelegramConfig(JSON.parse(channel?.config || '{}')) } catch { /* no config */ }
+  if (!resolveTelegramBotToken(env, config) || !resolveTelegramWebhookSecret(env, config)) return null
+  return { username: normalizeBotUsername(config.botUsername) }
 }
 
 /** Convenience for the webhook: reply to a chat when a Bot Token is

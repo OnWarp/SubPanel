@@ -6,13 +6,14 @@ import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
 import { apiError, ApiError } from '../platform/api-error.js'
 import { safeRedirectTarget } from '../site/redirect.js'
-import { hashToken, readCryptoMaterial, signHmac, verifyHmac } from '../platform/crypto.js'
+import { hashToken, readCryptoMaterial } from '../platform/crypto.js'
 import { userAnchorStatement } from '../db/ensure-users.js'
 import { ACCOUNTS_D1_READY_KEY } from '../db/module-switch.js'
 import { readJson } from '../platform/http.js'
 import { resolveSessionUser } from './auth.js'
 import { findUserByEmailNormalized, findUserById } from './d1-repository.js'
 import { consumeVerificationStatement, issueVerificationCode, verifyPendingVerification } from './email-verification.js'
+import { resolveMailConfig } from './email.js'
 import { hashPassword, verifyPassword } from './password.js'
 import {
   clearLoginFailures,
@@ -26,7 +27,7 @@ import {
   reserveWindowHit,
   windowStartFor,
 } from './rate-limit.js'
-import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccounts } from './repository.js'
+import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccountsKv } from './repository.js'
 import { batch } from '../db/db.js'
 import { resetPasswordWithVerificationStatement } from './user-mutations.js'
 import {
@@ -37,7 +38,7 @@ import {
 } from './schema.js'
 import { createSessionToken, setSessionCookie } from './session.js'
 
-const setupInputSchema = z.object({
+const setupInputSchema = z.strictObject({
   setupSecret: z.string().max(512),
   username: usernameInputSchema,
   password: passwordInputSchema,
@@ -68,18 +69,23 @@ publicAccountRoutes.get('/bootstrap', async (c) => {
   return c.json({
     initialized,
     user: user ? toPublicUser(user) : null,
+    ...(initialized ? { mailConfigured: (await resolveMailConfig()) !== null } : {}),
   })
 })
 
 publicAccountRoutes.post('/setup', async (c) => {
-  const current = await readAccounts(c.env)
-  if (current.users.length > 0) throw apiError(409, 'ALREADY_INITIALIZED', '系统已经完成初始化')
+  const { DB: db, DATA: data, BOOTSTRAP_SECRET: secret } = c.env
+  const alreadyInitialized = () => apiError(409, 'ALREADY_INITIALIZED', '系统已经完成初始化')
+  if (await accountsUseD1(c.env) || await db.prepare('SELECT 1 FROM users LIMIT 1').first()
+    || (await readAccountsKv(data)).users.length > 0) throw alreadyInitialized()
 
-  const input = await readJson(c, setupInputSchema)
-  const secret = c.env.BOOTSTRAP_SECRET
-  if (!secret || secret.length < 32 || !await verifyHmac('subpanel:setup', await signHmac('subpanel:setup', await hashToken(input.setupSecret)), await hashToken(secret))) {
-    throw apiError(403, 'SETUP_FORBIDDEN', '初始化密钥无效')
-  }
+  const input = await readJson(c, setupInputSchema, 422, { includeValidationDetails: false })
+  const forbidden = () => apiError(403, 'SETUP_FORBIDDEN', '初始化密钥无效')
+  if (!secret || secret.length < 32) throw forbidden()
+  const encoder = new TextEncoder()
+  const [provided, expected] = await Promise.all([input.setupSecret, secret].map(value =>
+    crypto.subtle.digest('SHA-256', encoder.encode(value))))
+  if (!crypto.subtle.timingSafeEqual(provided, expected)) throw forbidden()
   await readCryptoMaterial(c.env.DATA)
   const now = new Date().toISOString()
   const admin = {
@@ -93,21 +99,21 @@ publicAccountRoutes.post('/setup', async (c) => {
     createdAt: now,
     updatedAt: now,
   }
-  const db = c.env.DB
   const results = await db.batch([
     db.prepare(`INSERT INTO users (
       id, username, role, enabled, password_algorithm, password_iterations,
       password_salt, password_hash, session_version, created_at, updated_at
     ) SELECT ?, ?, 'admin', 1, ?, ?, ?, ?, 0, ?, ?
-      WHERE NOT EXISTS (SELECT 1 FROM users)`)
+      WHERE NOT EXISTS (SELECT 1 FROM users)
+        AND NOT EXISTS (SELECT 1 FROM system_settings WHERE key=?)`)
       .bind(admin.id, admin.username, admin.password.algorithm, admin.password.iterations,
-        admin.password.salt, admin.password.hash, now, now),
+        admin.password.salt, admin.password.hash, now, now, ACCOUNTS_D1_READY_KEY),
     db.prepare(`INSERT INTO system_settings(key,value,updated_at)
       SELECT ?, 'true', ? WHERE changes()=1
       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`)
       .bind(ACCOUNTS_D1_READY_KEY, now),
   ])
-  if (!results[0].meta.changes) throw apiError(409, 'ALREADY_INITIALIZED', '系统已经完成初始化')
+  if (!results[0].meta.changes) throw alreadyInitialized()
   return c.json({ user: toPublicUser(admin) }, 201)
 })
 

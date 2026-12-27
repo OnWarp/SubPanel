@@ -18,7 +18,7 @@ test('aligns five local account fixtures with the actual subscription output', a
   // Same seven flags as development/test-e2e.mjs.
   execFileSync(process.execPath, ['./node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', 'subpanel-d1',
     '--local', '--command',
-    `INSERT INTO system_settings (key,value,updated_at) VALUES ('accounts_d1_ready','true','1970-01-01T00:00:00.000Z'),('catalog_d1_ready','true','1970-01-01T00:00:00.000Z'),('apps_d1_ready','true','1970-01-01T00:00:00.000Z'),('delivery_d1_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_public_ready','true','1970-01-01T00:00:00.000Z') ON CONFLICT (key) DO NOTHING`],
+    `INSERT INTO system_settings (key,value,updated_at) VALUES ('catalog_d1_ready','true','1970-01-01T00:00:00.000Z'),('apps_d1_ready','true','1970-01-01T00:00:00.000Z'),('delivery_d1_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_ready','true','1970-01-01T00:00:00.000Z'),('unified_subscription_public_ready','true','1970-01-01T00:00:00.000Z') ON CONFLICT (key) DO NOTHING`],
     { stdio: ['ignore', 'ignore', 'ignore'] })
   const write = (request: APIRequestContext, path: string, data: object, method = 'POST') =>
     request.fetch(path, { method, data, headers: { origin } })

@@ -7,11 +7,12 @@ import { api, ApiClientError } from '../../app/api'
 import { useSession } from '../../app/session'
 import { Button } from '../../ui/Button'
 import { FormField } from '../../ui/FormField'
+import { PasswordRecovery } from './PasswordRecovery'
 import { AuthLayout } from './AuthLayout'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { login } = useSession()
+  const { login, mailConfigured } = useSession()
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [registrationOpen, setRegistrationOpen] = useState(false)
@@ -40,7 +41,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout className="upd-auth" title="登录">
+    <AuthLayout className="upd-auth login-page" title="登录">
       <form className="form-stack content-scope" onSubmit={submit}>
         <FormField label="用户名" htmlFor="login-username">
           <Input id="login-username" name="username" autoComplete="username" autoFocus required />
@@ -54,6 +55,7 @@ export function LoginPage() {
         </Button>
         {registrationOpen ? <p className="form-message">没有账号？<Link to="/register">注册</Link></p> : null}
       </form>
+      <PasswordRecovery mailConfigured={mailConfigured} />
     </AuthLayout>
   )
 }

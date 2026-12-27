@@ -31,14 +31,14 @@ type InboxItem = { id: string; title: string; body: string; created_at: number; 
 
 const channelLabels: Record<string, string> = { email: '邮件', telegram: 'Telegram' }
 
-type TelegramBinding = { bound: boolean; chatId: string | null; username: string | null; boundAt: string | null }
+type TelegramBinding = { configured: boolean; bound: boolean; chatId: string | null; username: string | null; boundAt: string | null }
 
 // Telegram channel binding (P3, plan §10): the user generates a short-lived
 // one-time bind link, sends it to the site Bot (/start <token>), and the
 // webhook binds the chat. Unbind cancels all pending Telegram deliveries.
 function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChanged: () => void }) {
   const [detail, setDetail] = useState<TelegramBinding>()
-  const [link, setLink] = useState<{ url: string | null; expiresAt: number }>()
+  const [link, setLink] = useState<{ token: string; url: string | null; expiresAt: number }>()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const toast = useToast()
@@ -59,8 +59,8 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
       const result = await api<{ token: string; expiresAt: number; url: string | null }>(`${root}/telegram/bind-token`, {
         method: 'POST', body: jsonBody({}),
       })
-      setLink({ url: result.url, expiresAt: result.expiresAt })
-      toast.notify('绑定链接已生成，10 分钟内有效且只能使用一次')
+      setLink(result)
+      toast.notify('绑定凭证已生成，10 分钟内有效')
     } catch (cause) {
       setError(failure(cause, '生成绑定链接失败'))
     } finally {
@@ -92,15 +92,16 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
         : '未绑定'}
       {!binding.enabled ? '（管理员未启用该渠道）' : ''}
     </p>
-    {link ? (
+    {detail?.configured === false && <StatusMessage tone="warning">未配置 Telegram Bot</StatusMessage>}
+    {detail?.configured && link ? (
       <p role="status">
-        绑定链接（10 分钟内有效、一次性）：
-        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">{link.url}</a> : '请将 /start 后的令牌发送给站点 Bot'}
+        绑定凭证（一次性）：
+        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">{link.url}</a> : <>请向站点 Bot 发送 <code>/start {link.token}</code></>}
         <br />过期时间：{new Date(link.expiresAt).toLocaleString()}
       </p>
     ) : null}
     <div className="sys-test-row">
-      <Button variant="secondary" loading={busy === 'bind'} disabled={busy !== ''} onClick={() => { void generate() }}>生成绑定链接</Button>
+      <Button variant="secondary" loading={busy === 'bind'} disabled={!detail?.configured || busy !== ''} onClick={() => { void generate() }}>生成绑定链接</Button>
       {bound ? <Button variant="secondary" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
     </div>
     {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}

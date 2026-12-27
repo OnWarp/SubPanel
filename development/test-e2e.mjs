@@ -94,9 +94,9 @@ async function runSuite(files, outputArgs = []) {
   rmSync(join(root, '.wrangler', 'state'), { recursive: true, force: true })
   await runLocalD1('migration', ['migrations', 'apply', 'subpanel-d1', '--local'])
 
-  // Plans and activity read D1 directly. Keep browser fixture writes in D1 too.
+  // Plans and activity read D1 directly. Account setup writes its own ready marker.
   const readyFlags = [
-    'accounts_d1_ready', 'catalog_d1_ready', 'apps_d1_ready', 'delivery_d1_ready', 'shares_d1_ready',
+    'catalog_d1_ready', 'apps_d1_ready', 'delivery_d1_ready', 'shares_d1_ready',
     'unified_subscription_ready', 'unified_subscription_public_ready',
   ]
   const values = readyFlags.map(key => `('${key}','true','1970-01-01T00:00:00.000Z')`).join(',')

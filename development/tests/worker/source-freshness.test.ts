@@ -122,7 +122,7 @@ describe('source freshness alerts', () => {
     expect(notices).toHaveLength(0)
     await observeSourceSync(env, { source: failing(FAILURE_ALERT_THRESHOLD), outcome: 'failure', now: T0 })
     expect(notices).toEqual([expect.objectContaining({ problem: 'consecutive_failures', phase: 'alert' })])
-    expect(notices[0].detail).toContain('8 次')
+    expect(notices[0].detail).toBe(`连续失败 ${FAILURE_ALERT_THRESHOLD} 次，请手动重试`)
     await observeSourceSync(env, { source: failing(FAILURE_ALERT_THRESHOLD + 1), outcome: 'failure', now: plus(T0, 60_000) })
     expect(notices).toHaveLength(1)
     await observeSourceSync(env, {

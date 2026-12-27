@@ -375,7 +375,7 @@ export function SourcesPage() {
           if (form.headers.trim()) payload.headers = parseHeaders(form.headers)
           const refreshIntervalMinutes = Number(form.refreshIntervalMinutes)
           if (!Number.isInteger(refreshIntervalMinutes) || refreshIntervalMinutes < 15 || refreshIntervalMinutes % 15 !== 0) {
-            throw new Error('刷新周期必须是 15 分钟的正整数倍')
+            throw new Error('同步超期基准必须是 15 分钟的正整数倍')
           }
           payload.refreshIntervalMinutes = refreshIntervalMinutes
           if (form.formatOverride || editor.sync?.formatOverride) payload.formatOverride = form.formatOverride || null
@@ -545,7 +545,7 @@ export function SourcesPage() {
               <summary>高级设置</summary>
               <FormRow label="导入格式">{control => <FormSelect id={control.id} value={form.formatOverride} onChange={(event) => updateForm('formatOverride', event.currentTarget.value)}><option value="">自动识别</option>{syncFormats.map((format) => <option key={format} value={format}>{formatLabel(format)}</option>)}</FormSelect>}</FormRow>
               <FormRow label="请求 Headers（JSON）">{control => <Textarea id={control.id} aria-label="请求 Headers" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder={editor === 'create' ? '{"User-Agent":"SubPanel"}' : '留空保持当前 Headers；填写 {} 可清空'} rows={3} />}</FormRow>
-              <FormRow label="刷新周期（分钟）" hintTip="同步失败时保留上次成功导入的节点">{control => <Input id={control.id} aria-label="刷新周期" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required />}</FormRow>
+              <FormRow label="同步超期基准（分钟）" hintTip="同步失败时保留上次成功导入的节点">{control => <Input id={control.id} aria-label="同步超期基准" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required />}</FormRow>
               {editor !== 'create' && <>
                 <FormRow label="抓取出口" hintTip="经节点抓取时目标地址仍只来自来源配置，仅支持 http、https、socks5 节点">{control => <FormSelect id={control.id} aria-label="抓取出口" value={egress?.mode ?? 'direct'} onChange={(event) => {
                   const mode = event.currentTarget.value as SourceEgress['mode']
@@ -702,7 +702,7 @@ export function SourcesPage() {
       await load()
       toast.notify(`来源「${syncSource.name}」已刷新`)
     } catch (cause) {
-      const message = errorMessage(cause, '同步失败，请重新预览')
+      const message = errorMessage(cause, '同步失败，请手动重新预览')
       setSyncError(message)
       toast.notifyError(message)
     } finally {

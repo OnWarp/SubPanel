@@ -26,6 +26,7 @@ export default defineConfig({
             'development/tests/ui/hint-tip-position.test.ts',
             'development/tests/ui/page-patterns.test.tsx',
             'development/tests/ui/pagination.test.ts',
+            'development/tests/ui/password-recovery.test.tsx',
             'development/tests/ui/review-pr4.test.tsx',
             'development/tests/ui/users-page.test.tsx',
             'development/tests/ui/plan-nodes-ui.test.tsx',

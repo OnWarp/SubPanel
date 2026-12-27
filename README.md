@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 来源：手动录入、本地文件、HTTPS 远程订阅和定时刷新。
+- 来源：手动录入、本地文件、HTTPS 远程订阅和手动同步。
 - 导入：URI、Base64、v2rayN/v2rayNG、Mihomo/Clash、sing-box、SIP008、Surge、Loon、Quantumult X。
 - 管理：节点搜索与筛选、启停、保留、分组包含/排除和节点排序。
 - 分发：Mihomo、sing-box、Surge、Loon、Quantumult X、v2rayN、NekoBox、Shadowrocket 和通用 URI。
