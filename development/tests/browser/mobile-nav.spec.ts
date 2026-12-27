@@ -12,7 +12,7 @@ const adminEntries = [
   ['套餐管理', '/plans', 'location'],
   ['用户管理', '/users', 'location'],
   ['操作记录', '/activity-events', 'page'],
-  ['通知中心', '/notifications/policies', 'location'],
+  ['通知中心', '/notifications', 'page'],
   ['运营管理', '/delivery/tickets', 'location'],
   ['系统设置', '/system/registration', 'location'],
 ] as const
@@ -124,7 +124,6 @@ test.describe('Administrator mobile navigation', () => {
   for (const [path, label, section, tab] of [
     ['/invites', '用户管理', '用户管理子页', '邀请'],
     ['/users/recycle-bin', '用户管理', '用户管理子页', '回收站'],
-    ['/notifications/deliveries', '通知中心', '通知中心导航', '投递记录'],
   ] as const) {
     test(`highlights the owning domain on direct entry to ${path}`, async ({ page }) => {
       await page.goto(path)
@@ -139,6 +138,17 @@ test.describe('Administrator mobile navigation', () => {
       await expectCurrentDomain(page, label, 'location')
     })
   }
+
+  test('highlights the notification domain after closing a settings deep link', async ({ page }) => {
+    await page.goto('/notifications/templates')
+    const settings = page.getByRole('dialog', { name: '通知设置' })
+    await expect(settings.getByRole('link', { name: '模板' })).toHaveAttribute('aria-current', 'page')
+    await settings.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
+    await openDrawer(page)
+    await expectCurrentDomain(page, '通知中心', 'page')
+  })
 
   test('redirects the legacy user-navigation entry to the unified settings section', async ({ page }) => {
     await page.goto('/system/user-navigation')

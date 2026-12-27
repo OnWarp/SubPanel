@@ -162,6 +162,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isAdmin = user?.role === 'admin'
   const hasAdminTopbar = isAdmin && !isMobile && adminLayout === 'topbar'
   const adminDomain = isAdmin ? adminDomainForPath(location.pathname) : undefined
+  // Notification settings URLs keep the delivery list mounted behind the drawer.
+  const workspacePath = adminDomain?.to === '/notifications' || (!isMobile && adminDomain?.to === '/activity-events')
+    ? adminDomain.to : location.pathname
   const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
   const visibleUserSidebar = userSidebar
   // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
@@ -237,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
       )}
         <PageFrame
-          path={!isMobile && adminDomain?.to === '/activity-events' ? adminDomain.to : location.pathname}
+          path={workspacePath}
           mainRef={isAdmin ? main : undefined}
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
           leadingTools={isMobile && (

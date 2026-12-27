@@ -1,8 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { seedRegisterVerification } from './verification-fixture'
-
-// P2: the unified notification center admin page (five tabs) and the user
-// notification preference page, both against the local Worker.
 
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'member password 123'
@@ -17,20 +16,95 @@ async function ensureAdmin(page: import('@playwright/test').APIRequestContext, b
   expect((await page.post('/api/login', { headers, data: { username: 'admin', password: adminPassword } })).status()).toBe(200)
 }
 
-test('notification center exposes the four tabs, the policy matrix, template validation and the producer switch', async ({ page, baseURL }) => {
+const settingsButton = (page: Page) => page.getByRole('button', { name: '通知设置', exact: true })
+const settingsPanel = (page: Page) => page.getByRole('dialog', { name: '通知设置', exact: true })
+
+for (const width of [1440, 390]) {
+  test(`notification list and settings deep links at ${width}px`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    await ensureAdmin(page.request, baseURL!)
+    const shots = process.env.NOTIFICATION_SETTINGS_SHOTS
+    if (shots) await mkdir(shots, { recursive: true })
+    const capture = async (name: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      if (shots) await page.screenshot({ path: join(shots, `${width}-${name}.png`), animations: 'disabled' })
+    }
+
+    await page.goto('/system/notifications')
+    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(settingsPanel(page)).toBeHidden()
+    await page.goto('/notifications')
+    await expect(page).toHaveURL('/notifications')
+    await expect(page.getByRole('heading', { name: '通知中心', exact: true })).toBeVisible()
+    await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
+    await expect(page.getByLabel('发放套餐 邮件 优先级')).toHaveCount(0)
+
+    const header = page.locator('.workspace-topbar')
+    const trigger = settingsButton(page)
+    await expect(header.locator('.topbar-trailing-slot').getByRole('button', { name: '通知设置' })).toBeVisible()
+    const button = (await trigger.boundingBox())!
+    const theme = (await header.getByRole('button', { name: '主题', exact: true }).boundingBox())!
+    const frame = (await header.boundingBox())!
+    expect(frame.x + frame.width - button.x - button.width).toBeLessThan(40)
+    if (width === 390) {
+      expect(button.y).toBeGreaterThanOrEqual(theme.y + theme.height)
+    } else {
+      expect(button.x).toBeGreaterThanOrEqual(theme.x + theme.width)
+      expect(Math.abs(button.y + button.height / 2 - theme.y - theme.height / 2)).toBeLessThan(2)
+    }
+    await capture('list')
+
+    const status = page.getByLabel('状态', { exact: true })
+    await status.click()
+    await page.getByRole('option', { name: '失败', exact: true }).click()
+    const historyLength = await page.evaluate(() => history.length)
+    await trigger.click()
+    const panel = settingsPanel(page)
+    await expect(panel).toHaveAttribute('data-placement', 'end')
+    const segments = panel.getByRole('navigation', { name: '通知设置分区' })
+    await expect(segments.getByRole('link')).toHaveText(['策略', '渠道', '模板'])
+    for (const [path, label, ready] of [
+      ['policies', '策略', panel.getByLabel('发放套餐 邮件 优先级')],
+      ['channels', '渠道', panel.getByRole('switch', { name: '启用Telegram渠道' })],
+      ['templates', '模板', panel.getByRole('heading', { name: '版本记录' })],
+    ] as const) {
+      const link = segments.getByRole('link', { name: label })
+      await link.click()
+      await expect(page).toHaveURL(`/notifications/${path}`)
+      await expect(link).toHaveAttribute('aria-current', 'page')
+      await expect(ready).toBeVisible()
+      const bounds = (await panel.boundingBox())!
+      expect(bounds.x + bounds.width).toBeCloseTo(width, 0)
+      if (width === 390) expect(bounds.width).toBeGreaterThanOrEqual(380)
+      expect(await panel.locator('.sp-dialog-body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(bounds.width)
+      await capture(path)
+    }
+
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(trigger).toBeFocused()
+    await expect(status).toHaveText('失败')
+    expect(await page.evaluate(() => history.length)).toBe(historyLength)
+
+    await page.goto('/notifications/policies')
+    await expect(panel.getByLabel('发放套餐 邮件 优先级')).toBeVisible()
+    await page.reload()
+    await expect(segments.getByRole('link', { name: '策略' })).toHaveAttribute('aria-current', 'page')
+    await capture('legacy-policies')
+    await panel.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(panel).toBeHidden()
+    await capture('closed')
+  })
+}
+
+test('notification settings edits policies, channels and template versions', async ({ page, baseURL }) => {
   await ensureAdmin(page.request, baseURL!)
-
-  // The legacy /system/notifications URL keeps working as a redirect (plan
-  // §14: necessary legacy routes stay, duplicate menus are gone).
-  await page.goto('/system/notifications')
-  await expect(page).toHaveURL(/\/notifications\/policies$/)
-
-  await page.goto('/notifications')
-  await expect(page).toHaveURL(/\/notifications\/policies$/)
-  await expect(page.getByRole('heading', { name: '通知中心' })).toBeVisible()
-  for (const label of ['通知策略', '通知渠道', '通知模板', '投递记录']) {
-    await expect(page.getByRole('link', { name: label, exact: true })).toBeVisible()
-  }
+  await page.goto('/notifications/deliveries')
+  await settingsButton(page).click()
+  const panel = settingsPanel(page)
 
   // Policy matrix: three priorities per cell. Transactional events are fixed
   // must-deliver and never appear; no English event keys or kind column.
@@ -62,18 +136,20 @@ test('notification center exposes the four tabs, the policy matrix, template val
 
   // Channels: the email channel starts disabled with a config problem; the
   // test button waits for both an enabled channel and an address.
-  await page.getByRole('link', { name: '通知渠道', exact: true }).click()
+  await panel.getByRole('link', { name: '渠道', exact: true }).click()
   await expect(page.getByRole('region', { name: /站内/ })).toHaveCount(0)
-  const emailGroup = page.getByRole('region', { name: /邮件（email）/ })
+  const emailGroup = page.getByRole('region', { name: '邮件', exact: true })
   await expect(emailGroup.getByText('邮件服务未配置', { exact: false })).toBeVisible()
-  await emailGroup.getByRole('switch').setChecked(true)
+  await emailGroup.getByRole('switch').click()
+  await expect(emailGroup.getByRole('switch')).toBeChecked()
   await expect(emailGroup.getByRole('button', { name: '发送测试' })).toBeDisabled()
 
   // Templates: unknown variables are rejected, valid drafts save as a new version.
-  await page.getByRole('link', { name: '通知模板', exact: true }).click()
+  await panel.getByRole('link', { name: '模板', exact: true }).click()
   await page.getByLabel('事件', { exact: true }).click()
-  await page.getByRole('option', { name: '发放套餐（user_plan.assigned）' }).click()
+  await page.getByRole('option', { name: '发放套餐', exact: true }).click()
   const body = page.getByLabel(/正文（受限 Markdown/)
+  await expect(body).toHaveValue(/已发放套餐/)
   await body.fill('管理员已向你发放套餐「{{planName}}」。验证码 {{oops}}')
   await page.getByRole('button', { name: '预览' }).click()
   await expect(page.getByText(/unknown variable/)).toBeVisible()
@@ -81,10 +157,9 @@ test('notification center exposes the four tabs, the policy matrix, template val
   await page.getByRole('button', { name: '保存新版本' }).click()
   await expect(page.getByText('模板已保存为新版本', { exact: true })).toBeVisible()
 
-  // Delivery records list renders with the unified filters.
-  await page.getByRole('link', { name: '投递记录', exact: true }).click()
-  await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
-
+  await expect(panel.getByRole('heading', { name: '版本记录' })).toBeVisible()
+  await panel.getByRole('button', { name: '恢复初始版本' }).click()
+  await expect(panel.getByText('模板已恢复为初始版本', { exact: true })).toBeVisible()
 })
 
 test('user notification preferences show bindings, the allowed matrix, language and the inbox', async ({ page, baseURL }) => {
@@ -96,11 +171,13 @@ test('user notification preferences show bindings, the allowed matrix, language 
       method, data: data === undefined ? undefined : JSON.stringify(data),
     })
   await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
-  const invite = await (await adminApi('/invites', {})).json() as { invite: { code: string } }
+  const issued = await adminApi('/invitations', { type: 'batch', count: 1 })
+  expect(issued.status(), await issued.text()).toBe(201)
+  const { invitations: [invite] } = await issued.json() as { invitations: [{ code: string }] }
   const code = await seedRegisterVerification(userEmail)
   const registered = await page.request.post('/api/register', {
     headers,
-    data: { username: 'member', password: userPassword, email: userEmail, inviteCode: invite.invite.code, code },
+    data: { username: 'member', password: userPassword, email: userEmail, inviteCode: invite.code, code },
   })
   expect(registered.ok()).toBe(true)
   // Registration signs the member in; land on the preference page directly.
@@ -155,18 +232,19 @@ test('telegram channel: admin config form, bind-link flow through the webhook an
 
   // The channels tab shows the Telegram form and the webhook register button.
   await page.goto('/notifications/channels')
-  const tgGroup = page.getByRole('region', { name: /Telegram（telegram）/ })
-  await expect(tgGroup.getByLabel('Bot Token 的 secret 引用名')).toHaveValue('TELEGRAM_BOT_TOKEN')
-  await expect(tgGroup.getByLabel('Webhook Secret 的 secret 引用名')).toHaveValue('TELEGRAM_WEBHOOK_SECRET')
-  await expect(tgGroup.getByRole('button', { name: '注册 Webhook（setWebhook）' })).toBeVisible()
+  const tgGroup = settingsPanel(page).getByRole('region', { name: 'Telegram', exact: true })
+  await expect(tgGroup.getByLabel('Bot 用户名（可选）')).toHaveValue('site_bot')
+  await expect(tgGroup.getByRole('button', { name: '注册 Webhook' })).toBeVisible()
 
   // Register a member and open the preference page.
   await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
-  const invite = await (await adminApi('/invites', {})).json() as { invite: { code: string } }
+  const issued = await adminApi('/invitations', { type: 'batch', count: 1 })
+  expect(issued.status(), await issued.text()).toBe(201)
+  const { invitations: [invite] } = await issued.json() as { invitations: [{ code: string }] }
   const code = await seedRegisterVerification('tgmember@example.com')
   const registered = await page.request.post('/api/register', {
     headers,
-    data: { username: 'tgmember', password: userPassword, email: 'tgmember@example.com', inviteCode: invite.invite.code, code },
+    data: { username: 'tgmember', password: userPassword, email: 'tgmember@example.com', inviteCode: invite.code, code },
   })
   expect(registered.ok()).toBe(true)
   await page.goto('/me/notifications')

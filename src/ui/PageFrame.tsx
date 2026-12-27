@@ -14,9 +14,10 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileT
 }) {
   const [title, setTitle] = useState<HTMLDivElement | null>(null)
   const [search, setSearch] = useState<HTMLDivElement | null>(null)
+  const [trailing, setTrailing] = useState<HTMLDivElement | null>(null)
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
-  const slots = useMemo(() => ({ title, search, navigation, actions }), [title, search, navigation, actions])
+  const slots = useMemo(() => ({ title, search, trailing, navigation, actions }), [title, search, trailing, navigation, actions])
 
   return (
     <PageHeaderSlots value={slots}>
@@ -32,7 +33,10 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileT
           </div>
           {tools}
           {account}
-          <div ref={setNavigation} id="page-navigation-slot" className="topbar-navigation-slot" />
+          <div className="topbar-right-group">
+            <div ref={setTrailing} className="topbar-trailing-slot" />
+            <div ref={setNavigation} id="page-navigation-slot" className="topbar-navigation-slot" />
+          </div>
         </header>
         <main key={path} ref={mainRef} tabIndex={mainRef ? -1 : undefined} className="workspace-content content-scope">
           {children}

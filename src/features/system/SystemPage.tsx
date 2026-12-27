@@ -391,7 +391,7 @@ export function SystemPage() {
     status: '/dashboard',
     // P2: the legacy Telegram notification section moved to the notification
     // center; the old URL keeps working through this redirect.
-    notifications: '/notifications/policies',
+    notifications: '/notifications/deliveries',
     'admin-mail': 'mail',
     domain: '/operations/distribution',
     distribution: '/operations/distribution',
@@ -409,7 +409,6 @@ export function SystemPage() {
   const aliasedTarget = section === 'user-settings' && legacy ? aliases[legacy] : undefined
   if (aliasedTarget?.startsWith('/system/user-settings#')) return <Navigate replace to={aliasedTarget} />
   if (!section || active !== requested || !SECTIONS.includes(active)) {
-    if (requested === 'notifications') query.set('advancedTab', 'legacy')
     query.delete('section'); query.delete('tab')
     const search = query.size ? `?${query}` : ''
     return <Navigate replace to={(active.startsWith('/') ? active : `/system/${SECTIONS.includes(active) ? active : 'registration'}`) + search} />

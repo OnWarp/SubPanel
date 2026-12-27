@@ -117,8 +117,7 @@ export function AppRouter() {
       <Route path="/tickets/:id" element={user?.role === 'user' ? shell(<TicketDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/system" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/system/:section" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/notifications" element={user?.role === 'admin' ? <Navigate to="/notifications/policies" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/notifications/:tab" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/notifications/:tab?" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/operations/distribution" element={user?.role === 'admin' ? shell(<DistributionPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/account" element={user?.role === 'user' ? <Navigate to="/me" replace /> : shell(<AccountPage />)} />

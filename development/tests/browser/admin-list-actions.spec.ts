@@ -33,7 +33,7 @@ const pages: Array<{
   { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
   ...[
-    ['registration', undefined], ['mail', undefined], ['notifications', undefined], ['distribution', undefined],
+    ['registration', undefined], ['mail', undefined], ['distribution', undefined],
     ['status', undefined],
   ].map(([section, destination]) => ({ path: '/system/' + section, destination, title: '系统设置', tabs: '系统设置导航' })),
   // Stage 2: the legacy entries redirect into the unified user-settings page,

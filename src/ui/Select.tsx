@@ -118,7 +118,10 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
             event.preventDefault()
             if (options[active] && !options[active].disabled) onChange(options[active].value)
             setOpen(false)
-          } else if (event.key === 'Tab' || event.key === 'Escape') setOpen(false)
+          } else if (open && event.key === 'Escape') {
+            event.preventDefault()
+            setOpen(false)
+          } else if (event.key === 'Tab') setOpen(false)
           else if (event.key.length === 1 && event.key !== ' ') {
             const index = options.findIndex((option) => option.label.toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()))
             if (index >= 0) { event.preventDefault(); setActive(index); setOpen(true) }
