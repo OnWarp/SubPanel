@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react'
+
 export type SegmentedOption<T extends string = string> = {
   value: T
   label: string
+  icon?: ReactNode
 }
 
 type SegmentedControlProps<T extends string = string> = {
@@ -26,6 +29,7 @@ export function SegmentedControl<T extends string = string>({ label, value, opti
           disabled={disabled}
           onClick={() => onChange(option.value)}
         >
+          {option.icon}
           {option.label}
         </button>
       ))}

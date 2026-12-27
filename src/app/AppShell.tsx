@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNo
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { PageFrame } from '../ui/PageFrame'
-import { ThemeMenu } from '../theme/ThemeMenu'
+import { AccountThemeControl } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
@@ -68,20 +68,23 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
   )
 }
 
-function UserCenter({ signOut, showIdentity }: { signOut: () => Promise<void>; showIdentity: boolean }) {
+function UserCenter({ signOut, showIdentity, mobile }: { signOut: () => Promise<void>; showIdentity: boolean; mobile?: boolean }) {
   const { user } = useSession()
   const { profile } = useAccountProfile()
   const [error, setError] = useState('')
-  return <div className="user-center"><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心">
+  return <div className={mobile ? 'user-center mobile-user-center' : 'user-center'}><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心" aria-label={mobile ? '用户中心' : undefined}>
     {showIdentity && profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
-    <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span><ChevronDown className="account-chevron" size={16} aria-hidden="true" />
+    {!mobile && <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span>}
+    <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
     </summary><nav aria-label="账号菜单">
       <Link to="/me"><span className="account-menu-icon" aria-hidden="true"><UserRound size={16} /></span>个人中心</Link>
       <Link to="/subscriptions"><span className="account-menu-icon" aria-hidden="true"><Rss size={16} /></span>我的订阅</Link>
       <Link to="/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>安全与通知设置</Link>
+      <AccountThemeControl />
       <button type="button" onClick={() => { signOut().catch(() => setError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
+      {error && <p role="alert">{error}</p>}
     </nav>
-    </details>{error ? <p role="alert">{error}</p> : null}</div>
+    </details></div>
 }
 
 function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
@@ -127,6 +130,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
               </div>
             </div>
           )}
+          <AccountThemeControl />
           <button type="button" onClick={() => { signOut().catch(() => onError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
         </nav>
       </details>
@@ -230,7 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         {isAdmin
           ? <AdminAccount placement="sidebar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
-          : <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
+          : !isMobile && <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
@@ -249,7 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
             </Link>
           )}
-          tools={<ThemeMenu />}
+          account={!isAdmin && isMobile && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>

@@ -133,8 +133,6 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
 }
 .workspace { display: grid; min-width: 0; min-height: 0; height: calc(100svh - 2 * var(--space-shell)); margin: var(--space-shell) var(--space-shell) var(--space-shell) 0; align-self: start; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-surface); background-image: none; }
 .workspace-topbar { display: flex; height: var(--size-topbar); padding: 0 clamp(24px,4vw,64px); position: relative; z-index: var(--z-topbar); align-items: center; gap: 8px; border-bottom: 1px solid var(--color-border); background: transparent; }
-.workspace-topbar > .theme-control { flex: none; margin-left: auto; }
-.workspace-topbar > .theme-control .icon-button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 .admin-layout .workspace-topbar { padding-inline: var(--space-page-inline); }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .page-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }

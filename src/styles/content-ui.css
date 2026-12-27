@@ -389,15 +389,12 @@
     gap: var(--space-2);
     min-width: 0;
   }
-  /* First row is always 44px tall, so the title text, logo and theme
-     share one vertical centre however search/actions wrap below. */
+  /* Keep the title and logo aligned when search and actions wrap. */
   .workspace-topbar .topbar-title-slot { min-height: 44px; align-items: center; }
-  .workspace-topbar > .theme-control {
+  .workspace-topbar > .mobile-user-center {
     grid-column: 3;
     grid-row: 1;
-    margin-left: 0;
     align-self: start;
-    margin-top: 2px;
   }
   /* Detail back links sit after the title on mobile so the title text
      keeps the same left coordinate as every other page. */

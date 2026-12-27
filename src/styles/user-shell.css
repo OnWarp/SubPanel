@@ -17,8 +17,7 @@
 .user-center summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .user-center nav { position: absolute; bottom: 100%; left: 8px; right: 8px; padding: 6px; display: grid; gap: 4px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-menu); background: var(--color-surface-raised); z-index: 20; }
 .user-center nav > a,
-.user-center nav > button,
-.user-center nav .theme-control > button {
+.user-center nav > button {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -40,27 +39,38 @@
   align-items: center;
   justify-content: center;
 }
-.user-center nav .account-menu-icon > svg,
-.user-center nav .theme-control > button > svg { flex: 0 0 16px; width: 16px; height: 16px; stroke-width: 2; }
-.user-center nav .theme-control > button { height: auto; }
+.user-center nav .account-menu-icon > svg { flex: 0 0 16px; width: 16px; height: 16px; stroke-width: 2; }
 .user-center summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 @media (hover: hover) {
   .user-center nav > a:hover,
-  .user-center nav > button:hover,
-  .user-center nav .theme-control > button:hover { background: var(--color-surface-subtle); }
+  .user-center nav > button:hover { background: var(--color-surface-subtle); }
+}
+.account-theme .sp-segmented { display: flex; width: 100%; }
+.account-theme .sp-segmented button {
+  flex: 1 0 auto;
+  gap: 2px;
+  padding-inline: 2px;
+  font-size: var(--font-xs);
+}
+.account-theme .sp-segmented button[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  color: var(--color-accent-text);
+}
+.mobile-user-center { margin: 0; padding: 0; }
+.mobile-user-center summary { min-height: 44px; }
+.mobile-user-center nav {
+  inset: calc(100% + var(--space-2)) 0 auto auto;
+  width: min(240px, calc(100vw - 24px));
 }
 .password-input { display: flex; align-items: center; position: relative; }
 .password-input input { width: 100%; padding-right: 44px; }
 .password-input button { position: absolute; right: 6px; }
 @media (max-width: 767px) {
   .user-center nav > a,
-  .user-center nav > button,
-  .user-center nav .theme-control > button { min-height: var(--size-touch-target); }
+  .user-center nav > button { min-height: var(--size-touch-target); }
   .user-stat-grid, .user-account-grid { grid-template-columns: 1fr; }
   .user-subscription-content { flex-direction: column; align-items: stretch; }
   .user-qr { flex-basis: auto; align-self: center; }
   .user-link-actions { grid-template-columns: 1fr; }
   .user-subscription-card, .user-account-card { padding: 20px; }
 }
-
-/* Labelled appearance action in the existing account menu */
