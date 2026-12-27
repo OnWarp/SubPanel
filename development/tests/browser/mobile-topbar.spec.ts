@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // 移动端顶栏只有一个标题文字：首页展示网站名，其他页展示页面标题，
-// 同一位置、同一字号字重；颜色切换固定第一行右上角，胶囊选择器独立行靠右。
+// 同一位置、同一字号字重；普通用户头像固定第一行右上角，胶囊选择器独立行靠右。
 // 桌面端品牌在侧边栏，标题照常展示。
 
 const user = { id: 'topbar-user', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
@@ -47,7 +47,8 @@ async function measureTopbar(page: Page) {
       heading: headingVisible ? rect(heading) : null,
       headingText: heading?.textContent?.trim() ?? null,
       logo: rect(document.querySelector('.site-mobile-brand .brand-mark')),
-      theme: rect(document.querySelector('.workspace-topbar > .theme-control .icon-button')),
+      account: rect(document.querySelector('.workspace-topbar .mobile-user-center summary')),
+      themeButtons: topbar?.querySelectorAll('.theme-control').length,
       capsule: rect(document.querySelector('.topbar-navigation-slot .section-tabs, .topbar-navigation-slot .sp-segmented')),
       search: rect(document.querySelector('.topbar-search-slot .sp-search')),
       overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -91,9 +92,10 @@ test('mobile user topbar shows the site name only on home and the page title els
     expect(title.fontSize).toBe('21px')
     expect(title.fontWeight).toBe('650')
     expect(m.logo?.width).toBe(30)
-    // Theme stays on the first row, at the right corner.
-    expect(m.theme!.y).toBeLessThan(m.topbar!.y + 16)
-    expect(Math.abs(m.theme!.right - (m.topbar!.right - 12))).toBeLessThanOrEqual(1)
+    // The user account stays in the first row at the right edge.
+    expect(m.account!.y).toBeLessThan(m.topbar!.y + 16)
+    expect(Math.abs(m.account!.right - (m.topbar!.right - 12))).toBeLessThanOrEqual(1)
+    expect(m.themeButtons).toBe(0)
     expect(m.overflowX).toBeLessThanOrEqual(1)
   }
 })
@@ -109,7 +111,7 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(dashboard.mode).toBe('brand')
   expect(dashboard.heading).toBeNull()
   expect(dashboard.headingText).toBe('管理员总览')
-  expect(dashboard.theme!.y).toBeLessThan(dashboard.topbar!.y + 16)
+  expect(dashboard.themeButtons).toBe(0)
   await page.screenshot({ path: testInfo.outputPath('mobile-dashboard-390.png'), animations: 'disabled' })
 
   await page.goto('/users')
@@ -120,14 +122,12 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(Math.abs(users.heading!.x - dashboard.brandText!.x)).toBeLessThanOrEqual(1)
   expect(users.heading!.fontSize).toBe(dashboard.brandText!.fontSize)
   expect(users.heading!.fontWeight).toBe(dashboard.brandText!.fontWeight)
-  // Search beside the title on row one; theme still top-right on row one;
-  // capsule selector on its own row, right edge aligned.
+  // Search sits beside the title and the capsule has its own row.
   expect(users.search).not.toBeNull()
   expect(users.search!.y).toBeLessThan(users.topbar!.y + 20)
-  expect(users.theme!.y).toBeLessThan(users.topbar!.y + 16)
-  expect(Math.abs(users.theme!.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(1)
+  expect(users.themeButtons).toBe(0)
   if (users.capsule) {
-    expect(users.capsule.y).toBeGreaterThan(users.theme!.bottom - 4)
+    expect(users.capsule.y).toBeGreaterThan(users.heading!.bottom)
     expect(Math.abs(users.capsule.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(2)
   }
   expect(users.overflowX).toBeLessThanOrEqual(1)

@@ -44,14 +44,15 @@ for (const width of [1440, 390]) {
     const trigger = settingsButton(page)
     await expect(header.locator('.topbar-trailing-slot').getByRole('button', { name: '通知设置' })).toBeVisible()
     const button = (await trigger.boundingBox())!
-    const theme = (await header.getByRole('button', { name: '主题', exact: true }).boundingBox())!
+    await expect(header.locator('.theme-control')).toHaveCount(0)
+    const title = (await header.locator('.topbar-title-slot').boundingBox())!
     const frame = (await header.boundingBox())!
     expect(frame.x + frame.width - button.x - button.width).toBeLessThan(40)
     if (width === 390) {
-      expect(button.y).toBeGreaterThanOrEqual(theme.y + theme.height)
+      expect(button.y).toBeGreaterThanOrEqual(title.y + title.height)
     } else {
-      expect(button.x).toBeGreaterThanOrEqual(theme.x + theme.width)
-      expect(Math.abs(button.y + button.height / 2 - theme.y - theme.height / 2)).toBeLessThan(2)
+      expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
+      expect(Math.abs(button.y + button.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
     }
     await capture('list')
 

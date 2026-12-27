@@ -1,11 +1,26 @@
 import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { useTheme, type ThemePreference } from './ThemeProvider'
 
-const choices: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
-  { value: 'system', label: '跟随系统', icon: Monitor },
+const systemChoice = { value: 'system', label: '跟随系统', icon: Monitor } as const
+const manualChoices = [
   { value: 'light', label: '浅色', icon: Sun },
   { value: 'dark', label: '深色', icon: Moon },
-]
+] as const
+const accountOptions = [...manualChoices, systemChoice].map(({ value, label, icon: Icon }) => ({
+  value,
+  label,
+  icon: <Icon size={14} aria-hidden="true" />,
+}))
+
+export function AccountThemeControl() {
+  const { preference, setPreference } = useTheme()
+  return (
+    <div className="account-theme">
+      <SegmentedControl label="主题" options={accountOptions} value={preference} onChange={setPreference} />
+    </div>
+  )
+}
 
 export function ThemeMenu({ id = 'theme-menu', label }: { id?: string; label?: string }) {
   const { mode, preference, setPreference } = useTheme()
@@ -28,7 +43,7 @@ export function ThemeMenu({ id = 'theme-menu', label }: { id?: string; label?: s
         <CurrentIcon aria-hidden="true" size={18} />{label ? <span>{label}</span> : null}
       </button>
       <div className="menu" id={id} popover="auto" role="menu" aria-label="主题偏好">
-        {choices.map(({ value, label, icon: Icon }) => (
+        {[systemChoice, ...manualChoices].map(({ value, label, icon: Icon }) => (
           <button key={value} type="button" role="menuitem" onClick={() => select(value)}>
             <Icon aria-hidden="true" size={17} />
             <span>{label}</span>

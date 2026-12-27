@@ -190,24 +190,17 @@ test.describe('mobile tap residue', () => {
 
 test.describe('touch tap on icon button', () => {
   // Desktop viewport but a touch device: the theme menu icon button in the
-  // user topbar is visible here and tapping it does not navigate, so sticky
+  // login topbar is visible here and tapping it does not navigate, so sticky
   // :hover (if any) stays observable.
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' } })
 
   test('tap on theme menu button leaves no sticky hover', async ({ page }) => {
     test.setTimeout(120_000)
     mkdirSync(outDir, { recursive: true })
-    await page.route('**/api/**', route => {
-      if (new URL(route.request().url()).pathname === '/api/bootstrap') {
-        return route.fulfill({
-          json: { initialized: true, user: { id: 'fixture', username: 'fixture', role: 'user', enabled: true } },
-        })
-      }
-      return route.fulfill({ status: 404, json: {} })
-    })
-    await page.goto('/home')
+    await page.route('**/api/bootstrap', route => route.fulfill({ json: { initialized: true, user: null } }))
+    await page.goto('/login')
     await page.waitForTimeout(600)
-    const button = page.locator('.workspace-topbar .theme-control > button.icon-button').first()
+    const button = page.locator('.auth-topbar .theme-control > button.icon-button').first()
     await expect(button).toBeVisible()
     const box = await button.boundingBox()
     expect(box).not.toBeNull()

@@ -1,7 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { join } from 'node:path'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { seedRegisterVerification } from './verification-fixture'
 
 const adminPassword = 'correct horse battery staple'
+
+async function verifyAccountTheme(page: Page, menu: Locator, placement: string) {
+  const group = menu.getByRole('group', { name: '主题' })
+  const buttons = group.getByRole('button')
+  await expect(buttons).toHaveText(['浅色', '深色', '跟随系统'])
+  await expect(group.locator('button > svg[aria-hidden="true"]')).toHaveCount(3)
+  await expect(page.locator('.workspace-topbar .theme-control, .admin-desktop-topbar .theme-control')).toHaveCount(0)
+
+  for (const [name, mode] of [['深色', 'dark'], ['浅色', 'light'], ['跟随系统', 'dark']] as const) {
+    await group.getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode)
+    await expect(group.locator('button[aria-pressed=true]')).toHaveText(name)
+    expect(await group.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+    const shotDir = process.env.SUBPANEL_COLOR_MENU_SHOTS
+    if (shotDir) {
+      await page.screenshot({ path: join(shotDir, `${placement}-${name === '跟随系统' ? 'system' : mode}.png`), animations: 'disabled' })
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+}
 
 test.describe.serial('SubPanel account shell', () => {
   test.beforeAll(async ({ request, baseURL }) => {
@@ -55,7 +79,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
-    await expect(page.locator('.workspace-topbar')).toHaveCSS('height', '48px')
+    await expect(page.locator('.workspace-topbar')).toHaveCSS('min-height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
     await page.getByRole('link', { name: '账户安全' }).click()
     await expect(page).toHaveURL(/\/account$/)
@@ -112,6 +136,20 @@ test.describe.serial('SubPanel account shell', () => {
     await expect(page).toHaveURL(/\/home$/)
     await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
 
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    const userMenu = page.getByRole('navigation', { name: '账号菜单', exact: true })
+    await page.locator('.sidebar .user-center summary').click()
+    await verifyAccountTheme(page, userMenu, 'user-sidebar-1440')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.mobile-user-center summary').click()
+    await verifyAccountTheme(page, userMenu, 'user-avatar-390')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.locator('.mobile-user-center summary').click()
+    await expect(userMenu.getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
+    await page.setViewportSize({ width: 1440, height: 1000 })
+
     expect((await api('/api/login', { username: 'admin', password: adminPassword })).ok()).toBe(true)
     await page.goto('/users')
     const row = page.getByRole('row', { name: /invited-browser-user/u })
@@ -130,6 +168,44 @@ test.describe.serial('SubPanel account shell', () => {
     await expect(page.getByRole('button', { name: '打开管理菜单' })).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('dialog', { name: '管理菜单', exact: true })).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test('switches and remembers the theme in all administrator avatar menus', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await page.goto('/login')
+    await page.getByLabel('用户名', { exact: true }).fill('admin')
+    await page.getByLabel('密码', { exact: true }).fill(adminPassword)
+    await page.getByRole('button', { name: '登录' }).click()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    const menu = page.getByRole('navigation', { name: '管理员账号菜单' })
+
+    await page.locator('.admin-account-sidebar summary').click()
+    await verifyAccountTheme(page, menu, 'sidebar-1440')
+
+    await menu.getByRole('button', { name: '顶部导航' }).click()
+    const topbarAvatar = page.locator('.admin-account-topbar summary')
+    await topbarAvatar.click()
+    await verifyAccountTheme(page, menu, 'topbar-1440')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const openDrawer = async () => {
+      await page.getByRole('button', { name: '打开管理菜单' }).click()
+      await page.locator('.admin-account-drawer summary').click()
+    }
+    await openDrawer()
+    await verifyAccountTheme(page, menu, 'drawer-390')
+
+    await menu.getByRole('button', { name: '浅色', exact: true }).click()
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await openDrawer()
+    await expect(menu.getByRole('button', { name: '浅色', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await menu.getByRole('button', { name: '跟随系统' }).click()
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await openDrawer()
+    await expect(menu.getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('keeps both theme palettes readable and uses the near-black CTA', async ({ page }) => {
