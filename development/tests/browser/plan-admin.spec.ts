@@ -29,7 +29,7 @@ async function fits(page: Page) {
 
 test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await loginAdmin(page)
-  await page.goto('/delivery/templates')
+  await page.goto('/plans')
   await expect(page).toHaveURL(/\/plans$/)
   await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
   const create = page.getByRole('button', { name: '新建套餐', exact: true })
@@ -42,7 +42,7 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await fits(page)
   await page.keyboard.press('Escape')
 
-  await page.goto('/redeem-codes')
+  await page.goto('/delivery/redemptions')
   await expect(page).toHaveURL(/\/delivery\/redemptions$/)
   await expect(page.getByRole('heading', { name: '兑换码', exact: true })).toBeVisible()
   const generate = page.getByRole('button', { name: '生成兑换码', exact: true })
@@ -120,7 +120,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         await fits(page)
         await page.screenshot({ path: testInfo.outputPath('delete-confirmation.png') })
         await confirm.getByRole('button', { name: '删除套餐' }).click()
-        await expect(page.getByText('套餐已删除', { exact: true })).toBeVisible()
+        await expect(page.getByText(`套餐「${createName}」已删除`, { exact: true })).toBeVisible()
         await expect(created).toHaveCount(0)
         expect((await page.request.get(`/api/admin${href}`)).status()).toBe(404)
 

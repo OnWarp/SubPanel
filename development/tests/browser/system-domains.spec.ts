@@ -440,7 +440,7 @@ async function chooseRenderer(page: Page, label: string) {
 test('adds, edits and deletes a platform with a full replace payload', async ({ page }) => {
   const state = fixture()
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/operations/distribution')
 
   const list = page.locator('.dom-platform-list')
   await expect(list.locator('.dom-platform-row')).toHaveCount(3)
@@ -506,7 +506,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
 test('validates platform keys, duplicates and the auto renderer inline', async ({ page }) => {
   const state = fixture()
   await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/operations/distribution')
   await page.getByRole('button', { name: '添加平台' }).click()
   const dialog = page.getByRole('dialog', { name: '添加平台' })
 
@@ -541,19 +541,19 @@ test('rolls platform changes back when the save fails', async ({ page }) => {
   state.platformStatus = 400
   state.platformMessage = '平台 io 缺少字段：renderer'
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/operations/distribution')
   const list = page.locator('.dom-platform-list')
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash'])
 
   await page.getByRole('switch', { name: 'Mihomo 展示' }).click()
-  await expect(page.getByRole('alert')).toHaveText('平台 io 缺少字段：renderer')
+  await expect(page.getByRole('alert').filter({ hasText: '平台 io 缺少字段：renderer' })).toBeVisible()
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash'])
   await expect(page.getByRole('switch', { name: 'Mihomo 展示' })).toBeChecked()
 
   state.platformStatus = 422
   state.platformMessage = '请求体格式错误'
   await page.getByRole('button', { name: '下移 Mihomo' }).click()
-  await expect(page.getByRole('alert')).toHaveText('请求格式无效：请求体格式错误')
+  await expect(page.getByRole('alert').filter({ hasText: '请求格式无效：请求体格式错误' })).toBeVisible()
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash'])
   expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(2)
 })
@@ -594,7 +594,7 @@ test('selects a verified primary with the radio and restores a rejected switch',
   state.primaryStatus = 409
   const rejected = group.getByRole('radio', { name: 'old.example.com 主链接' })
   await rejected.click()
-  await expect(page.getByRole('alert')).toHaveText('该域名不能设为主链接')
+  await expect(panel(page).getByRole('alert')).toHaveText('该域名不能设为主链接')
   await expect(backup).toBeChecked()
   await expect(rejected).not.toBeChecked()
   await expect(rejected).toBeFocused()
@@ -628,8 +628,9 @@ test('toggles enablement and keeps unverified or primary switches locked', async
     return track ? getComputedStyle(track).backgroundColor : ''
   })
   expect(locked?.cursor).toBe('not-allowed')
-  expect(locked?.track).toBeTruthy()
-  expect(locked?.track).not.toBe(openTrack)
+  // 锁定但已启用的开关保持主色与不透明（pages-system.css），靠 cursor 区分。
+  expect(locked?.opacity).toBe('1')
+  expect(locked?.track).toBe(openTrack)
 
   const oldSwitch = page.getByRole('switch', { name: 'old.example.com 启用' })
   await expect(oldSwitch).toBeChecked()
@@ -638,17 +639,16 @@ test('toggles enablement and keeps unverified or primary switches locked', async
   await expect(oldSwitch).not.toBeChecked()
   gate.release()
   state.holdPatch = null
-  await expect(page.getByRole('alert')).toHaveText('域名当前不可停用')
+  await expect(panel(page).getByRole('alert')).toHaveText('域名当前不可停用')
   await expect(oldSwitch).toBeChecked()
   await expect(oldSwitch).toBeEnabled()
   await expect(oldSwitch).toBeFocused()
   expect(calls.find((call) => call.method === 'PATCH' && call.path.endsWith('/panel-old'))?.body).toEqual({ enabled: false })
 
-  state.patchStatus = 200
+  // 验证失败但已启用的域名开关同样锁定，不能在此停用。
   const failedSwitch = page.getByRole('switch', { name: 'failed.example.com 启用' })
-  await failedSwitch.click()
-  await expect(failedSwitch).not.toBeChecked()
-  await expect(page.getByRole('switch', { name: 'failed.example.com 启用，请先验证' })).toBeDisabled()
+  await expect(failedSwitch).toBeChecked()
+  await expect(failedSwitch).toBeDisabled()
 })
 
 test('protects the primary domain and confirms deletion', async ({ page }) => {
@@ -691,7 +691,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
   const challengeGate = deferred()
   state.holdChallenge = challengeGate.promise
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/operations/distribution')
 
   await subscription(page).getByRole('button', { name: '添加域名' }).click()
   const dialog = page.getByRole('dialog', { name: '添加域名' })
@@ -893,13 +893,13 @@ test('covers loading, network, and permission states', async ({ page }) => {
   const offline = fixture()
   offline.abortList = true
   await install(page, offline)
-  await page.goto('/system/site')
+  await page.reload()
   await expect(panel(page).getByRole('alert')).toContainText('无法连接服务，请稍后重试')
 
   const denied = fixture()
   denied.listStatus = 403
   await install(page, denied)
-  await page.goto('/system/site')
+  await page.reload()
   const deniedAlert = panel(page).getByRole('alert')
   await expect(deniedAlert).toBeVisible()
   if ((await deniedAlert.textContent())?.includes('无法连接服务')) await deniedAlert.getByRole('button', { name: '重试' }).click()

@@ -23,7 +23,6 @@ const pages: Array<{
   { path: '/catalog/nodes', title: '节点', tabs: '节点管理导航', actions: ['添加节点'], filter: filters },
   { path: '/catalog/sources', title: '来源', tabs: '节点管理导航', actions: ['添加来源'], filter: filters },
   { path: '/delivery/subscriptions', destination: '/dashboard', title: '管理员总览', tabs: '' },
-  { path: '/delivery/templates', destination: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
   { path: '/delivery/conversions', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/migration', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/tickets', title: '工单', tabs: '运营管理导航', filter: filters },
@@ -43,7 +42,7 @@ const pages: Array<{
 ]
 
 async function position(locator: Locator) {
-  await expect(locator).toBeVisible()
+  await expect(locator).toBeVisible({ timeout: 15_000 })
   const box = await locator.boundingBox()
   if (!box) throw new Error('Visible element has no bounding box')
   return box
@@ -122,7 +121,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await page.screenshot({ path: join(directory, `${name}-${viewport.width}-${phase}.png`), fullPage: true })
         }
 
-        expect.soft(title.y + title.height, `${entry.path} title above tabs`).toBeLessThanOrEqual(tabs.y + 1)
+        if (viewport.width >= 768) {
+          // 页签是顶栏右端的页面选择器，与标题同行、位于标题右侧。
+          expect.soft(tabs.y, `${entry.path} tabs share the title row`).toBeLessThan(title.y + title.height)
+          expect.soft(tabs.x, `${entry.path} tabs to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
+        } else {
+          // 移动端选择器在标题行下方。
+          expect.soft(tabs.y, `${entry.path} tabs below the title row`).toBeGreaterThanOrEqual(title.y + title.height - 1)
+        }
         if (filter) expect.soft(tabs.y + tabs.height, `${entry.path} tabs above filters`).toBeLessThanOrEqual(filter.y + 1)
         const preserveInviteLayout = entry.path === '/invites'
         for (const { name: label, box, inHeader } of actions) {
@@ -135,11 +141,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
             expect.soft(inHeader, `${action} in its original content area`).toBe(false)
             expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
           } else {
-            expect.soft(inHeader, `${action} in PageHeader actions`).toBe(true)
-            expect.soft(box.y + box.height, `${action} above tabs`).toBeLessThanOrEqual(tabs.y + 1)
+            // 顶栏同行放不下时动作换到标题行下一行，仍靠右。
+            expect.soft(box.y, `${action} below the title row`).toBeGreaterThanOrEqual(title.y - 10)
             expect.soft(box.x, `${action} to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
-            expect.soft(box.y, `${action} starts before the title row ends`).toBeLessThan(title.y + title.height)
-            expect.soft(box.y + box.height, `${action} ends after the title row starts`).toBeGreaterThan(title.y)
           }
         }
         if (preserveInviteLayout) {

@@ -54,9 +54,14 @@ test('edits member and admin profile fields and grants and revokes rename permis
     await expect(page.getByText('阶段一备注', { exact: true })).toBeVisible()
     const effect = page.getByLabel('权限覆盖')
     const save = page.getByRole('button', { name: '保存权限' })
-    await expect(effect).toHaveValue('inherit')
+    const chooseEffect = async (label: string) => {
+      await effect.click()
+      await page.getByRole('option', { name: label, exact: true }).click()
+      await expect(effect).toContainText(label)
+    }
+    await expect(effect).toContainText('继承默认')
     await expect(page.getByText(/有效结果 拒绝.*默认策略/)).toBeVisible()
-    await effect.selectOption('allow')
+    await chooseEffect('允许')
     await save.click()
     await expect(page.getByText(/有效结果 允许.*用户覆盖/)).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('admin-rename-permission.png') })
@@ -68,8 +73,8 @@ test('edits member and admin profile fields and grants and revokes rename permis
     await expect(profile.getByText(`${username}-new`, { exact: true })).toBeVisible()
     await member.screenshot({ path: testInfo.outputPath('me-profile-renamed.png') })
 
-    for (const override of ['deny', 'inherit']) {
-      await effect.selectOption(override)
+    for (const [override, label] of [['deny', '拒绝'], ['inherit', '继承默认']] as const) {
+      await chooseEffect(label)
       await save.click()
       await expect(page.getByText(override === 'deny' ? /有效结果 拒绝.*用户覆盖/ : /有效结果 拒绝.*默认策略/)).toBeVisible()
     }
@@ -84,7 +89,7 @@ test('edits member and admin profile fields and grants and revokes rename permis
 
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`floating workspace at ${width}px in ${colorScheme} mode`, async ({ page, browser, baseURL }, testInfo) => {
+    test(`workspace shell at ${width}px in ${colorScheme} mode`, async ({ page, browser, baseURL }, testInfo) => {
       test.setTimeout(60_000)
       await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme })
@@ -104,10 +109,13 @@ for (const width of [390, 1440]) {
         if (path === '/users' && width < 768) await expect(tab.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
         else await expect(tab.locator('.app-layout')).toHaveAttribute('data-mobile-bar', 'floating')
         const workspace = tab.locator('.app-layout > .workspace')
-        await expect(workspace).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-        await expect(workspace).toHaveCSS('border-top-width', '0px')
-        await expect(workspace).toHaveCSS('border-radius', '0px')
-        await expect(workspace).toHaveCSS('box-shadow', 'none')
+        // 桌面是内嵌面板（表面色、发丝边、16px 圆角、软阴影），
+        // 移动端全出血（表面色、无边框无圆角无阴影）。
+        await expect(workspace).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 28)')
+        await expect(workspace).toHaveCSS('border-top-width', width < 768 ? '0px' : '1px')
+        await expect(workspace).toHaveCSS('border-radius', width < 768 ? '0px' : '16px')
+        if (width < 768) await expect(workspace).toHaveCSS('box-shadow', 'none')
+        else await expect(workspace).not.toHaveCSS('box-shadow', 'none')
         if (path !== '/users') {
           expect(await workspace.evaluate(element => {
             const shell = element.parentElement!
@@ -122,7 +130,7 @@ for (const width of [390, 1440]) {
               right: frame.right - panel.right,
               bottom: frame.bottom - panel.bottom,
             }
-          })).toEqual({ left: 0, top: 0, right: 0, bottom: 0 })
+          })).toEqual(width < 768 ? { left: 0, top: 0, right: 0, bottom: 0 } : { left: 0, top: 12, right: 12, bottom: 12 })
         }
         if (path === '/me') {
           await expect(tab.locator('.upd-mine-overview')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

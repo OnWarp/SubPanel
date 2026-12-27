@@ -88,7 +88,7 @@ test.describe.serial('Phase 6 user plans', () => {
       content: `ss://${btoa('aes-128-gcm:fixture')}@p6.example.com:8388#P6Node`,
     })
     const { nodes } = await adminApi(page, '/catalog', undefined, 'GET') as { nodes: Array<{ id: string }> }
-    const { plan } = await adminApi(page, '/plans', {
+    const { plan } = await adminApi(page, '/plan-definitions', {
       name: planName, description: '阶段六个人中心套餐',
       durationSeconds: 30 * 86400, enabled: true, remark: null,
     }) as { plan: { id: string } }
@@ -181,7 +181,7 @@ test.describe.serial('Phase 6 user plans', () => {
     await page.getByRole('link', { name: '我的', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
     await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('订阅有效期至')
-    await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('1 个套餐')
+    await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('1 个有效')
     await expect(page.getByRole('link', { name: /我的套餐/u })).toBeVisible()
     await page.getByRole('link', { name: /我的套餐/u }).click()
     await expect(page).toHaveURL(/\/me\/plans$/)

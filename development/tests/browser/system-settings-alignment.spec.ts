@@ -47,26 +47,30 @@ async function expectLeftEdge(content: Locator) {
       }))
     return { sectionOffsets, measurements }
   }, settingsFields)
-  for (const offset of sectionOffsets) {
-    expect.soft(Math.abs(offset), '设置卡片的左边缘偏移').toBeLessThanOrEqual(1)
+  // 桌面设置卡片限宽居中：贴左边缘的卡彼此对齐，居中的窄卡左边缘也彼此对齐。
+  const centered = sectionOffsets.filter(offset => offset > 1)
+  for (const offset of centered) {
+    expect.soft(Math.abs(offset - centered[0]), '设置卡片的左边缘偏移').toBeLessThanOrEqual(1)
   }
   expect(measurements.length).toBeGreaterThan(0)
   for (const { name, offset, indent } of measurements) {
-    expect.soft(Math.abs(offset), `${name} 的左边缘偏移`).toBeLessThanOrEqual(1)
+    // 表单行标签左、组件右：组件统一落在 132px 标签列之后，标签贴左边缘。
+    const aligned = Math.abs(offset) <= 1 || Math.abs(offset - 132) <= 1
+    expect.soft(aligned, `${name} 的左边缘偏移 ${offset}`).toBe(true)
     expect.soft(indent, `${name} 的文字缩进`).toBe(0)
   }
 }
 
 async function expectTypography(content: Locator) {
-  for (const [selector, size] of [
-    ['.content-section h2', '16px'],
-    ['.content-section h3', '14px'],
-    ['.sp-form-field-label, .audit-filters .filter-field > span', '12px'],
+  for (const [selector, size, weight] of [
+    ['.content-section h2', '15px', '600'],
+    ['.content-section h3', '14px', '600'],
+    ['.sp-form-field-label, .audit-filters .filter-field > span', '12px', '400'],
   ]) {
     for (const heading of await content.locator(selector).all()) {
       if (!await heading.isVisible()) continue
       expect.soft(await heading.evaluate(node => getComputedStyle(node).fontSize)).toBe(size)
-      expect.soft(await heading.evaluate(node => getComputedStyle(node).fontWeight)).toBe('400')
+      expect.soft(await heading.evaluate(node => getComputedStyle(node).fontWeight)).toBe(weight)
     }
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hintBubblePosition, hintTriggerVisible } from '../../../src/ui/hint-placement'
+import { hintBubblePosition, hintOverlapArea, hintTriggerVisible } from '../../../src/ui/hint-placement'
 
 const viewport = { width: 1280, height: 800 }
 
@@ -62,5 +62,11 @@ describe('hint bubble placement', () => {
     expect(hintTriggerVisible({ left: 40, top: -40, width: 22, height: 22 }, viewport)).toBe(false)
     expect(hintTriggerVisible({ left: 40, top: 10, width: 22, height: 22 }, viewport)).toBe(true)
     expect(hintTriggerVisible({ left: -30, top: 10, width: 22, height: 22 }, viewport)).toBe(false)
+  })
+  it('measures overlap area so placement can pick the least-covering side', () => {
+    const bubble = { left: 0, top: 0, width: 100, height: 40 }
+    expect(hintOverlapArea(bubble, { left: 200, top: 0, width: 50, height: 40 })).toBe(0)
+    expect(hintOverlapArea(bubble, { left: 50, top: 20, width: 100, height: 40 })).toBe(50 * 20)
+    expect(hintOverlapArea(bubble, bubble)).toBe(100 * 40)
   })
 })

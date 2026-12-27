@@ -36,7 +36,7 @@ async function openSeededPlans(page: Page) {
   })
   expect(planResponse.ok(), await planResponse.text()).toBe(true)
   await page.goto('/plans')
-  await expect(page.getByRole('link', { name: `${seed} 套餐`, exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: `${seed} 套餐`, exact: true }).first()).toBeVisible({ timeout: 15_000 })
 }
 
 async function measure(page: Page) {
@@ -55,7 +55,7 @@ async function measure(page: Page) {
       docScrollWidth: document.documentElement.scrollWidth,
       contentPage: pick('.content-page'),
       filterBar: pick('.sp-filter-bar'),
-      search: pick('.plans-filter .sp-search'),
+      search: pick('.workspace-topbar .sp-search'),
       status: pick('.plans-filter .filter-field'),
       searchBorder: cs?.border,
       searchBoxShadow: cs?.boxShadow,
@@ -76,14 +76,14 @@ test.describe('plan page polish', () => {
     const before = await measure(page)
     console.log('DESKTOP BEFORE-FOCUS ' + JSON.stringify(before))
     if (measureBaseline) return
-    expect(before.search!.width).toBeLessThan(before.filterBar!.width * 0.7)
+    // 搜索框在顶栏标题旁，宽度封顶 300px，不再占筛选栏。
+    expect(before.search!.width).toBeLessThanOrEqual(301)
     // Search box must not stick out past the content column / table.
     expect(before.docScrollWidth).toBeLessThanOrEqual(before.viewport)
     if (before.search && before.contentPage) {
       expect(before.search.right).toBeLessThanOrEqual(before.contentPage.right + 1)
       expect(before.search.left).toBeGreaterThanOrEqual(before.contentPage.left - 1)
-      // Page-scoped cap: the search no longer spans the whole column.
-      expect(before.search.width).toBeLessThanOrEqual(361)
+      expect(before.search.width).toBeLessThanOrEqual(301)
     }
     if (before.search && before.table) {
       expect(before.search.right).toBeLessThanOrEqual(before.table.right + 1)
@@ -100,10 +100,10 @@ test.describe('plan page polish', () => {
     // the wrapper draws the focus outline.
     expect(focused.searchOutlineWidth).toBe('0px')
     expect(focused.searchBoxShadow).toBe('none')
-    expect(focused.searchWrapperOutlineWidth).toBe('2px')
+    expect(focused.searchWrapperOutlineWidth).toBe('3px')
     await page.screenshot({ path: 'screenshots/plans-search-desktop-1280.png' })
-    // The sidebar is always expanded on desktop: full width, no toggle button.
-    await expect(page.locator('.sidebar-toggle')).toHaveCount(0)
+    // 桌面侧栏默认展开，折叠开关在侧栏里。
+    await expect(page.locator('.sidebar-toggle')).toBeVisible()
     await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(0)
     const sidebarWidth = await page.locator('aside.sidebar').evaluate(el => el.getBoundingClientRect().width)
     expect(sidebarWidth).toBeGreaterThan(200)
@@ -119,7 +119,7 @@ test.describe('plan page polish', () => {
     expect(expanded.docScrollWidth).toBeLessThanOrEqual(expanded.viewport)
     if (expanded.search && expanded.table) {
       expect(expanded.search.right).toBeLessThanOrEqual(expanded.table.right + 1)
-      expect(expanded.search.width).toBeLessThanOrEqual(361)
+      expect(expanded.search.width).toBeLessThanOrEqual(301)
     }
     await page.screenshot({ path: testInfo.outputPath('plan-polish-wide-1600.png') })
   })
@@ -131,20 +131,20 @@ test.describe('plan page polish', () => {
     const m = await measure(page)
     console.log('MOBILE ' + JSON.stringify(m))
     if (measureBaseline) return
+    // 顶栏搜索在内容区上方，状态筛选在内容区筛选栏里。
     expect(m.status!.y).toBeGreaterThan(m.search!.bottom)
-    expect(Math.abs(m.status!.x - m.search!.x)).toBeLessThan(1)
     expect(m.docScrollWidth).toBeLessThanOrEqual(m.viewport)
     if (m.search && m.contentPage) {
       expect(m.search.right).toBeLessThanOrEqual(m.contentPage.right + 1)
-      // At 390px the 360px cap yields to the column: search is full width.
-      expect(m.search.width).toBeGreaterThanOrEqual(m.contentPage.width - 1)
+      expect(m.search.width).toBeLessThanOrEqual(301)
+      expect(m.search.right).toBeLessThanOrEqual(m.viewport)
     }
     await page.getByLabel('搜索套餐').click()
     await page.waitForTimeout(200)
     const f = await measure(page)
     expect(f.docScrollWidth).toBeLessThanOrEqual(f.viewport)
     expect(f.searchBoxShadow).toBe('none')
-    expect(f.searchWrapperOutlineWidth).toBe('2px')
+    expect(f.searchWrapperOutlineWidth).toBe('3px')
     expect(f.searchOutlineWidth).toBe('0px')
     await page.screenshot({ path: 'screenshots/plans-search-mobile-390.png' })
   })

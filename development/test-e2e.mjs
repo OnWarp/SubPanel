@@ -7,6 +7,8 @@ import { once } from 'node:events'
 const root = process.cwd()
 const env = {
   ...process.env,
+  // 域名验证 spec 以 Host 头探客户域名，vite 须放行这些测试主机名。
+  SUBPANEL_ALLOWED_HOSTS: process.env.SUBPANEL_ALLOWED_HOSTS || '.example.test,sub.warp.dpdns.org',
   BOOTSTRAP_SECRET: process.env.BOOTSTRAP_SECRET || randomBytes(32).toString('base64url'),
   DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY || randomBytes(32).toString('base64url'),
   SESSION_KEY: process.env.SESSION_KEY || randomBytes(32).toString('base64url'),

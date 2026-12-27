@@ -100,7 +100,7 @@ test('home notices retain cached titles during a failed request and clear after 
   }))
   let mode: 'offline' | 'populated' | 'empty' = 'offline'
   await page.route('**/api/notices', route => mode === 'offline' ? route.abort('internetdisconnected')
-    : route.fulfill({ json: { notices: mode === 'populated' ? [{ id: 1, title: '维护公告' }] : [] } }))
+    : route.fulfill({ headers: { 'cache-control': 'no-store' }, json: { notices: mode === 'populated' ? [{ id: 1, title: '维护公告' }] : [] } }))
   await page.goto('/home')
   await expect(page.getByRole('link', { name: '全部公告' })).toHaveAttribute('href', '/notices')
   mode = 'populated'

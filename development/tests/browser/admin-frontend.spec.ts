@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { seedRegisterVerification } from './verification-fixture'
 
 test.describe.serial('Administrator frontend', () => {
   async function loginAdmin(page: Page) {
@@ -64,20 +65,29 @@ test.describe.serial('Administrator frontend', () => {
 
         for (const [path, heading] of [['/dashboard', '管理员总览'], ['/catalog/nodes', '节点']]) {
           await test.step(`${layout} ${path}`, async () => {
-            await page.goto(path)
-            await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+            await page.goto(path, { waitUntil: 'domcontentloaded' })
+            await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 15_000 })
             const shell = page.locator('.app-layout.admin-layout')
             const workspace = shell.locator(':scope > .workspace')
             await expect(workspace).toHaveCSS('margin', '0px')
-            await expect(workspace).toHaveCSS('box-shadow', 'none')
+            // 桌面内嵌面板带软阴影，移动端全出血无阴影。
+            if (layout === 'mobile') await expect(workspace).toHaveCSS('box-shadow', 'none')
+            else await expect(workspace).not.toHaveCSS('box-shadow', 'none')
             const available = await shell.evaluate(element => {
+              const style = getComputedStyle(element)
               const sidebar = element.querySelector(':scope > .sidebar')
               const topbar = element.querySelector(':scope > .admin-desktop-topbar')
-              const x = sidebar
-                ? sidebar.getBoundingClientRect().right + Number.parseFloat(getComputedStyle(element).columnGap)
-                : 0
-              const y = topbar?.getBoundingClientRect().bottom ?? 0
-              return { x, y, width: innerWidth - x, height: innerHeight - y }
+              const x = sidebar && sidebar.getBoundingClientRect().width
+                ? sidebar.getBoundingClientRect().right + Number.parseFloat(style.columnGap)
+                : Number.parseFloat(style.paddingLeft)
+              const y = topbar
+                ? topbar.getBoundingClientRect().bottom + Number.parseFloat(style.rowGap)
+                : Number.parseFloat(style.paddingTop)
+              return {
+                x, y,
+                width: innerWidth - x - Number.parseFloat(style.paddingRight),
+                height: innerHeight - y - Number.parseFloat(style.paddingBottom),
+              }
             })
             expect(await workspace.boundingBox()).toEqual(available)
           })
@@ -124,7 +134,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect.poll(() => reads).toBeGreaterThan(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('progressbar')).toBeVisible()
-    const metric = page.locator('.admin-overview-metrics').getByRole('link', { name: '2', exact: true })
+    const metric = page.locator('.admin-overview-metrics').getByRole('link', { name: '启用来源 2', exact: true })
     await expect(metric).toHaveAttribute('href', '/catalog/sources?status=enabled')
     await metric.click()
     await expect(page.getByLabel('来源状态')).toHaveText('正常')
@@ -198,7 +208,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(page.getByRole('heading', { name: '操作记录详情' })).toBeVisible()
     await expect(drawer).toHaveCount(0)
     await page.goto('/users/usr_1')
-    await page.getByRole('main').getByRole('link', { name: '操作记录', exact: true }).click()
+    await page.getByRole('link', { name: '操作记录', exact: true }).click()
     await expect(page).toHaveURL(/activity-events\?userId=usr_1$/)
     await expect(page.getByLabel('用户 ID', { exact: true })).toHaveValue('usr_1')
   })
@@ -288,7 +298,7 @@ test.describe.serial('Administrator frontend', () => {
     await openNodeSection(page, '来源')
     await expect(page).toHaveURL(/\/catalog\/sources$/)
     const section = page.locator('section[aria-labelledby="sources-title"]')
-    await expect(section.locator('.catalog-filters').getByLabel('搜索来源')).toBeVisible()
+    await expect(page.getByLabel('搜索来源')).toBeVisible()
     await expect(section.locator('.catalog-filters').getByLabel('来源状态')).toBeVisible()
     await expect(page.locator('.workspace-topbar')).not.toContainText('个节点')
     const table = section.locator('table')
@@ -297,7 +307,7 @@ test.describe.serial('Administrator frontend', () => {
     await row.getByRole('checkbox', { name: /选择来源/ }).check()
     const toolbar = section.getByRole('toolbar', { name: '批量操作' })
     await expect(toolbar).toBeVisible()
-    await expect(section.locator('.catalog-filters').getByLabel('搜索来源')).toBeVisible()
+    await expect(page.getByLabel('搜索来源')).toBeVisible()
     await expect(section.locator('.catalog-filters').getByLabel('来源状态')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await expect(section.locator('.sp-table-summary')).toBeVisible()
@@ -417,7 +427,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     const nodeSection = page.locator('section[aria-labelledby="nodes-title"]')
-    await expect(nodeSection.locator('.catalog-filters').getByLabel('搜索节点')).toBeVisible()
+    await expect(page.getByLabel('搜索节点')).toBeVisible()
     await expect(page.locator('.page-toolbar[aria-label="节点筛选"]')).toHaveCount(0)
     await expect(nodeSection.locator('.sp-table-summary')).toBeVisible()
 
@@ -489,7 +499,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(topbar.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '创建邀请', exact: true })).toHaveCount(0)
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
-    expect(await topbar.evaluate((element) => getComputedStyle(element).height)).toBe('48px')
+    expect(await topbar.evaluate((element) => getComputedStyle(element).height)).toBe('53px')
 
     const adminRow = page.getByRole('row', { name: /admin/ })
     await adminRow.getByLabel('admin 的操作').click()
@@ -541,11 +551,12 @@ test.describe.serial('Administrator frontend', () => {
     }
     await api('PUT', '/api/admin/system/registration', { mode: 'invite' })
     const invite = await api('POST', '/api/admin/invitations', { type: 'batch', count: 1 })
+    const code = await seedRegisterVerification('reset-target@example.com')
     const redeemed = await api('POST', '/api/register', {
-      username: 'reset-target',
+      username: 'reset-target', code,
       password: 'reset target password',
       email: 'reset-target@example.com',
-      inviteCode: String(invite.invite.code),
+      inviteCode: String(invite.invitations[0].code),
     })
     expect(redeemed.user?.id).toBeTruthy()
     await api('POST', '/api/login', { username: 'admin', password: 'correct horse battery staple' })

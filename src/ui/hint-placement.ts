@@ -8,6 +8,12 @@ export const HINT_GAP = 6
 export type HintBox = { left: number; top: number; width: number; height: number }
 export type HintPlaceResult = 'placed' | 'unmeasured' | 'hidden'
 
+export function hintOverlapArea(a: HintBox, b: HintBox): number {
+  const width = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)
+  const height = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top)
+  return width > 0 && height > 0 ? width * height : 0
+}
+
 export function hintTriggerVisible(trigger: HintBox, viewport: { width: number; height: number }): boolean {
   const right = trigger.left + trigger.width
   const bottom = trigger.top + trigger.height
@@ -61,27 +67,38 @@ export async function placeHintBubble(trigger: HTMLElement, bubble: HTMLElement)
 
   const dialog = trigger.closest('dialog')
   const controls = dialog?.querySelectorAll('input, textarea, select, button, summary')
-  const placements: Placement[] = dialog ? ['top-start', 'bottom-start', 'right-start', 'left-start'] : ['top-start']
+  // Enumerate every side/alignment instead of flipping: in a dense dialog
+  // every candidate may cover some control, so keep the one covering the
+  // least control area rather than the first that merely overlaps.
+  const placements: Placement[] = dialog
+    ? ['top-start', 'bottom-start', 'top-end', 'bottom-end', 'right-start', 'left-start', 'right-end', 'left-end']
+    : ['top-start']
   const middleware = [
     offset(HINT_GAP),
-    flip({ padding: HINT_VIEWPORT_MARGIN }),
+    ...(dialog ? [] : [flip({ padding: HINT_VIEWPORT_MARGIN })]),
     shift({ padding: HINT_VIEWPORT_MARGIN, crossAxis: true }),
     hide(),
   ]
   let position: { x: number; y: number } | undefined
+  let leastOverlap = Number.POSITIVE_INFINITY
   for (const placement of placements) {
     const { x, y, middlewareData } = await computePosition(trigger, bubble, { strategy: 'fixed', placement, middleware })
     if (middlewareData.hide?.referenceHidden || !bubble.matches(':popover-open')) return 'hidden'
 
-    position ??= { x, y }
-    const overlapsControl = controls && Array.from(controls).some(control => {
-      const rect = control.getBoundingClientRect()
-      return x < rect.right && x + measured.width > rect.left &&
-        y < rect.bottom && y + measured.height > rect.top
-    })
-    if (!overlapsControl) {
+    const overlap = controls
+      ? Array.from(controls).reduce((total, control) => {
+        const rect = control.getBoundingClientRect()
+        const area = hintOverlapArea({ left: x, top: y, width: measured.width, height: measured.height },
+          { left: rect.left, top: rect.top, width: rect.width, height: rect.height })
+        // Covering the trigger itself is never acceptable when a side
+        // placement merely overlays a neighbouring field.
+        return total + (control === trigger ? area * 100 : area)
+      }, 0)
+      : 0
+    if (overlap < leastOverlap) {
+      leastOverlap = overlap
       position = { x, y }
-      break
+      if (overlap === 0) break
     }
   }
 

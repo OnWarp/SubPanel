@@ -43,6 +43,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.route('**/api/kb', route => route.fulfill({ json: { categories: [] } }))
       await page.route('**/api/apps', route => route.fulfill({ json: { downloadsEnabled: false, apps: [] } }))
       await page.route('**/api/me/shared-plans', route => route.fulfill({ json: { items: [] } }))
+      await page.route('**/api/me/notifications/bindings', route => route.fulfill({ json: { items: [] } }))
+      await page.route('**/api/me/notifications/locale', route => route.fulfill({ json: { locale: 'zh-CN', options: ['zh-CN'] } }))
+      await page.route('**/api/me/notifications/preferences', route => route.fulfill({ json: { items: [] } }))
+      await page.route('**/api/me/notifications/inbox?*', route => route.fulfill({ json: { items: [], total: 0, unreadCount: 0 } }))
       await page.route('**/api/me/overview', async route => route.fulfill({
         json: { user: { ...user, avatarUrl }, plans: await overviewResponse, nodeCount: 1, serverTime: '2026-12-01T00:00:00.000Z' },
       }))
@@ -65,7 +69,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await expect(avatar).toHaveCSS('height', '40px')
       await expect(avatar).toHaveCSS('border-radius', '50%')
       await expect(profile.locator('.upd-mine-profile-text .content-skeleton')).toHaveCount(2)
-      await expect(overview.locator('.content-skeleton')).toHaveCount(5)
+      await expect(overview.locator('.content-skeleton')).toHaveCount(4)
       expect(await overview.locator('.content-skeleton').evaluateAll(lines =>
         lines.every(line => line.clientHeight <= 24 && line.clientWidth <= 144))).toBe(true)
       expect((await overview.boundingBox())!.height).toBeLessThan(180)

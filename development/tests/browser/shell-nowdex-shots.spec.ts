@@ -65,18 +65,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
           groups: [...element.querySelectorAll('.sidebar .nav-label')].map(node => node.textContent?.trim()),
         }
       })
-      // 侧栏独立底色 + 右侧 1px 分隔。悬浮工作区背景透明，壳层光带从背后透出。
+      // Edge 式内嵌壳：侧栏与工作区都是浮在壳层画布上的面板，
+      // 工作区为表面色，顶栏是 85% 表面色的半透明层（color-mix）。
       const themes = {
-        light: { sidebar: 'rgb(255, 255, 255)', topbar: 'rgb(255, 255, 255)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(239, 239, 239)' },
-        dark: { sidebar: 'rgb(25, 25, 25)', topbar: 'rgb(28, 28, 28)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(46, 46, 46)' },
+        light: { sidebar: 'rgb(255, 255, 255)', topbar: 'color(srgb 1 1 1 / 0.85)', content: 'rgb(255, 255, 255)', primarySoft: 'rgb(239, 239, 239)' },
+        dark: { sidebar: 'rgb(25, 25, 25)', topbar: 'color(srgb 0.109804 0.109804 0.109804 / 0.85)', content: 'rgb(28, 28, 28)', primarySoft: 'rgb(46, 46, 46)' },
       } as const
       expect(shell.sidebar.background).toBe(themes[colorScheme].sidebar)
       expect(shell.sidebar.borderRight).toBe('1px')
-      expect(shell.sidebar.background).not.toBe(shell.content.background)
-      // 顶栏：表面色分层、48px 高、标题 26px
+      expect(shell.content.background).toBe(themes[colorScheme].content)
+      // 顶栏：半透明表面层、53px 高（36px 内容 + 上下 8px + 发丝边）、标题 26px
       expect(shell.topbar.background).toBe(themes[colorScheme].topbar)
-      expect(shell.topbar.background).not.toBe(shell.content.background)
-      expect(shell.topbar.height).toBe('48px')
+      expect(shell.topbar.height).toBe('53px')
       expect(shell.title.fontSize).toBe('26px')
       // 选中项：保留中性浅底 pill，不再有左侧竖条伪元素
       expect(shell.active.background).toBe(themes[colorScheme].primarySoft)
@@ -92,8 +92,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     ] as const
     for (const { path, name, ready } of routes) {
       await test.step(`${name} ${colorScheme}`, async () => {
-        await page.goto(path)
-        await expect(ready).toBeVisible()
+        if (new URL(page.url()).pathname !== path) await page.goto(path, { waitUntil: 'domcontentloaded' })
+        await expect(ready).toBeVisible({ timeout: 15_000 })
         await page.screenshot({ path: `${shotDir}/${name}-${colorScheme}.png`, animations: 'disabled' })
       })
     }

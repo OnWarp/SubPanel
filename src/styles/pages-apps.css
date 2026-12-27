@@ -198,6 +198,13 @@
   color: var(--color-text);
 }
 
+/* The rule above outranks .sp-input:focus, so restore the focus border here. */
+.app-form input:not([type='checkbox']):focus,
+.app-form select:focus,
+.app-form textarea:focus {
+  border-color: var(--color-focus);
+}
+
 .app-form textarea {
   min-height: 96px;
   resize: vertical;

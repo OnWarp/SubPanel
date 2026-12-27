@@ -12,6 +12,10 @@ import { Section } from '../../ui/Section'
 import { Switch } from '../../ui/Switch'
 
 const path = '/api/admin/system/agent'
+// One-time delivery claims are shared per id: StrictMode double effects and
+// remounts must not POST twice, or the second claim fails after the first
+// already consumed the plaintext.
+const deliveryClaims = new Map<string, Promise<Delivery>>()
 const labels = { active: '有效', paused: '已暂停', revoked: '已撤销', expired: '已过期' }
 const permissions: Record<string, string> = {
   'users.read': '读取用户', 'users.update': '更新用户资料', 'users.email.update': '更新用户邮箱',
@@ -175,13 +179,19 @@ export function AgentAccessSection() {
 
   useEffect(() => {
     if (!deliveryId) return
-    const controller = new AbortController()
+    let cancelled = false
     // N06: claiming a one-time delivery is a POST; the plaintext stays in
     // this component's state only and never enters the generic cache.
-    void api<Delivery>(`/api/admin/plan-deliveries/${encodeURIComponent(deliveryId)}`, { method: 'POST', signal: controller.signal })
-      .then(setDelivery)
-      .catch(() => { if (!controller.signal.aborted) setNotice('无法加载交付') })
-    return () => controller.abort()
+    let claim = deliveryClaims.get(deliveryId)
+    if (!claim) {
+      claim = api<Delivery>(`/api/admin/plan-deliveries/${encodeURIComponent(deliveryId)}`, { method: 'POST' })
+      deliveryClaims.set(deliveryId, claim)
+      claim.catch(() => deliveryClaims.delete(deliveryId))
+    }
+    void claim
+      .then((result) => { if (!cancelled) setDelivery(result) })
+      .catch(() => { if (!cancelled) setNotice('无法加载交付') })
+    return () => { cancelled = true }
   }, [deliveryId])
 
   async function mutate(operation: () => Promise<unknown>) {

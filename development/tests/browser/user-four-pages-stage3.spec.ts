@@ -64,7 +64,7 @@ test('renders all four sections and links reminders and announcements to their d
   }
   const accountMenu = page.getByTitle('用户中心')
   await expect(accountMenu).toHaveAccessibleName('用户中心')
-  await expect(accountMenu.locator('img')).toHaveCount(0)
+  await expect(accountMenu.locator('img')).toHaveCount(1)
   const reminders = page.getByRole('region', { name: '需要处理的事' })
   await expect(reminders.getByText('待激活', { exact: true })).toBeVisible()
   const list = announcement(page).getByRole('list')

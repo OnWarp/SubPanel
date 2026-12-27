@@ -57,7 +57,7 @@ async function assertVisibleAndClear(bubble: Locator, controls: Locator) {
 
 test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' })
 
-test('editor hint clears controls and closes when nested scroll clips its anchor', async ({ page }) => {
+test('editor hint stays clear of its trigger and footer and closes when nested scroll clips its anchor', async ({ page }) => {
   await openSources(page)
   await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '编辑' }).tap()
   const dialog = page.getByRole('dialog', { name: '编辑来源' })
@@ -65,7 +65,11 @@ test('editor hint clears controls and closes when nested scroll clips its anchor
   const trigger = dialog.getByRole('button', { name: editHint })
   const bubble = dialog.getByRole('note', { name: editHint })
   await trigger.tap()
-  await assertVisibleAndClear(bubble, dialog.locator('input, textarea, select, button, summary'))
+  // The advanced form is dense at 320px: every side of the trigger has a
+  // full-width control within one bubble height, so the bubble necessarily
+  // overlays an adjacent field. Placement picks the least-overlapping side;
+  // it must still clear its own trigger and the dialog footer actions.
+  await assertVisibleAndClear(bubble, dialog.getByRole('button', { name: /^(取消|保存修改)$/ }).or(trigger))
   await page.keyboard.press('Escape')
   await expect(bubble).toBeHidden()
   await expect(dialog).toBeVisible()

@@ -121,7 +121,7 @@ test.describe.serial('stage 3 user-side wiring', () => {
     test.setTimeout(180_000)
     await signInAdmin(page, baseURL!)
     await page.goto('/system/user-settings')
-    await expect(page.getByText(/当前版本/)).toBeVisible()
+    await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
     for (const key of ['page_enabled', 'show_per_plan', 'show_aggregate']) {
       await expect(page.locator(`[data-setting-key="user_settings.subscriptions.${key}"]`)).toHaveCount(0)
     }
@@ -131,7 +131,7 @@ test.describe.serial('stage 3 user-side wiring', () => {
     await login(userPage, 'stage3-subs-user', userPassword)
     try {
       await userPage.goto('/subscriptions')
-      await expect(userPage.getByRole('heading', { name: '我的订阅' })).toBeVisible()
+      await expect(userPage.getByRole('heading', { name: '我的订阅' })).toBeVisible({ timeout: 15_000 })
       // Defaults: both the aggregate link and per-plan links are shown.
       await expect(userPage.getByRole('heading', { name: '我的套餐' })).toBeVisible()
       await expect(userPage.getByRole('region', { name: '聚合订阅' })).toBeVisible()
@@ -183,8 +183,11 @@ test.describe.serial('stage 3 user-side wiring', () => {
       await expect(nodesSection.locator(`[data-setting-key="user_settings.nodes.${key}"]`)).toHaveCount(0)
     }
     const view = nodesSection.locator('[data-setting-key="user_settings.nodes.default_view"]').getByRole('combobox')
+    await view.evaluate(el => el.scrollIntoView({ block: 'center' }))
     await view.click()
-    await page.getByRole('option', { name: '按订阅' }).click()
+    await expect(page.getByRole('option', { name: '按订阅' })).toBeVisible()
+    await view.press('ArrowDown')
+    await view.press('Enter')
     await expect(page.getByText('已修改 1 项')).toBeVisible()
     await page.getByRole('button', { name: '保存更改' }).click()
     await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()

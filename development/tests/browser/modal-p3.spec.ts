@@ -90,6 +90,8 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(panel).toHaveCSS('border-radius', width < 768 ? '12px 12px 0px 0px' : '12px')
         expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(theme === 'light' ? 'rgba(17, 17, 17, 0.32)' : 'rgba(0, 0, 0, 0.55)')
         const nameField = dialog.getByLabel('名称', { exact: true })
+        await nameField.click()
+        await expect(nameField).toBeFocused()
         await expect(nameField).toHaveCSS('border-color', theme === 'light' ? 'rgb(59, 91, 219)' : 'rgb(138, 166, 242)')
         await expect(nameField).toHaveCSS('outline-style', 'solid')
         const surface = await panel.evaluate(el => getComputedStyle(el).backgroundColor)
@@ -101,8 +103,9 @@ for (const theme of ['light', 'dark'] as const) {
           expect(order.y).toBeGreaterThanOrEqual(name.y + name.height)
           expect(name.height).toBeGreaterThanOrEqual(44)
         } else {
-          expect(order.y).toBeCloseTo(name.y, 0)
-          expect(order.x).toBeGreaterThan(name.x)
+          // 表单行标签左、组件右，字段纵向堆叠且组件左边缘对齐。
+          expect(order.y).toBeGreaterThanOrEqual(name.y + name.height)
+          expect(Math.abs(order.x - name.x)).toBeLessThanOrEqual(2)
         }
         if ([320, 390, 1024, 1440].includes(width)) {
           await mkdir(screenshots, { recursive: true })

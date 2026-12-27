@@ -93,7 +93,7 @@ test('copies each subscription scope and browses the same owned nodes before and
       await expect(page.locator('tbody tr')).toHaveCount(2)
       for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible()
     }
-    await page.getByLabel('搜索节点名称').fill('missing')
+    await page.getByLabel('搜索节点').fill('missing')
     await expect(page.getByText('没有匹配的节点', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '清除筛选' }).click()
     await expect(groupB).toHaveAttribute('aria-expanded', 'true')

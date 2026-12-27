@@ -91,7 +91,7 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
     await adminPage.route('**/api/admin/catalog/refresh-jobs/pr4-running', route => route.fulfill({ json: { job: running } }))
     await adminPage.route('**/api/admin/catalog/refresh-jobs/pr4-completed/items', route => route.fulfill({ json: { items: [] } }))
     await adminPage.route('**/api/admin/catalog/refresh-jobs', route => route.fulfill({ json: { jobs: [completed] } }))
-    await adminPage.route(`**${usersPath}?limit=50`, async route => {
+    await adminPage.route(`**${usersPath}?limit=50*`, async route => {
       const response = await route.fetch()
       const result = await response.json()
       await route.fulfill({ response, json: { ...result, aggregate: { ...result.aggregate, subscriptionUrl: `https://${longDomain}/s/••••••••` } } })
@@ -136,7 +136,7 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           active = false
           await adminPage.goto('/dashboard')
           await expect(adminPage.locator('html')).toHaveAttribute('data-theme', colorScheme)
-          const metrics = adminPage.locator('dl[aria-label="关键指标"]')
+          const metrics = adminPage.getByRole('navigation', { name: '资源概览' })
           const attention = adminPage.getByRole('region', { name: '待处理事项' })
           const history = adminPage.getByRole('region', { name: '上次全局节点拉取' })
           await before(metrics, attention)

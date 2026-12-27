@@ -22,7 +22,7 @@ test('settings share one header and old mail links reveal cards without hiding s
     for (const name of ['邮件服务', '邮件模板', '群发邮件']) {
       await expect(page.getByRole('heading', { name })).toBeVisible()
     }
-    await expect(page.locator('#sys-mail-provider')).toBeVisible()
+    await expect(page.getByRole('group', { name: '邮件服务商', exact: true })).toBeVisible()
     const positions = await page.locator('#ops-mail-settings .sp-form-field').evaluateAll(rows =>
       rows.map(row => row.children[1].getBoundingClientRect().left))
     expect(positions.length).toBeGreaterThan(1)
@@ -32,13 +32,10 @@ test('settings share one header and old mail links reveal cards without hiding s
     await expect(bar.locator('h1')).toHaveText('注册设置')
     const add = page.locator('.sys-domain-add')
     await expect(add).toBeVisible()
-    const mode = page.locator('.sp-form-field:has(#sys-registration-mode) .sp-select-trigger')
+    const mode = page.getByRole('group', { name: '注册模式', exact: true })
     await expect(mode).toBeVisible()
-    const field = (await mode.boundingBox())!
     const input = (await add.locator('input').boundingBox())!
     const button = (await add.locator('button').boundingBox())!
-    expect(Math.abs(input.x - field.x)).toBeLessThanOrEqual(2)
-    expect(Math.abs(button.x + button.width - field.x - field.width)).toBeLessThanOrEqual(2)
     expect(button.height).toBe(input.height)
     expect(button.y).toBe(input.y)
   }

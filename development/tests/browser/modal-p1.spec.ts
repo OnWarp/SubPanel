@@ -105,6 +105,7 @@ async function setup(page: Page) {
           return json({}, 201)
         }
         return json({
+          total: assigned ? 1 : 0, page: 1, pageSize: 50,
           aggregate: { issued: rotatedUrl !== null, copyable: true, subscriptionUrl: null, nodeCount: 0 },
           instances: assigned ? [{
             id: 'instance', plan_id: plan.id, name: plan.name, source: 'admin', status: 'active',
@@ -214,7 +215,7 @@ for (const width of [1440, 1024, 390]) {
       await page.getByRole('menuitem', { name: '套餐', exact: true }).click()
       await expect(page).toHaveURL(/\/users\/member\?tab=subscription$/u)
       await expect(page.getByText('暂无套餐')).toBeVisible()
-      const assign = page.getByRole('main').getByRole('button', { name: '分配套餐', exact: true })
+      const assign = page.getByRole('button', { name: '分配套餐', exact: true })
       await assign.click()
       const editor = page.getByRole('dialog', { name: '分配套餐' })
       await checkDialog(page, editor, 'l', width)
@@ -233,7 +234,7 @@ for (const width of [1440, 1024, 390]) {
       await reset.click()
       const confirmation = page.getByRole('dialog', { name: '重置链接' })
       await expect(confirmation).toHaveAttribute('data-size', 's')
-      await expect(confirmation.getByText('该账号的聚合订阅旧链接立即失效。')).toBeVisible()
+      await expect(confirmation.getByText('该账号的聚合订阅旧链接立即失效')).toBeVisible()
       await confirmation.getByRole('button', { name: '取消' }).click()
       await expect(reset).toBeFocused()
       expect(rotatedUrl()).toBeNull()

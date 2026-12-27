@@ -50,7 +50,9 @@ test('checks feature access before showing member entry points, articles or down
     const downloadShortcut = shortcuts.locator('a[href="/apps"]')
     await member.goto('/home')
     await downloadShortcut.click()
-    await expect(member.locator(`a[href="${downloadUrl}"]`)).toBeVisible()
+    // 下载走同源代理链接，不再直出存储的下载地址。
+    await expect(member.locator('a[href^="/api/apps/"][href*="?download="]')).toBeVisible()
+    await expect(member.locator(`a[href="${downloadUrl}"]`)).toHaveCount(0)
     await member.goto('/me')
     const directory = member.getByRole('navigation', { name: '常用功能' })
     await expect(directory.getByRole('link', { name: '下载', exact: true })).toBeVisible()
@@ -78,6 +80,7 @@ test('checks feature access before showing member entry points, articles or down
     await member.goto('/apps')
     await expect(member.getByText('APP 下载暂未开放')).toBeVisible()
     await expect(member.locator(`a[href="${downloadUrl}"]`)).toHaveCount(0)
+    await expect(member.locator('a[href^="/api/apps/"][href*="?download="]')).toHaveCount(0)
   } finally {
     await context.close()
   }

@@ -22,6 +22,7 @@ async function call<T = unknown>(request: APIRequestContext, path: string, metho
 }
 
 test('assigns A, redeems permanent B and keeps the same import link after A expires', async ({ playwright, page }) => {
+  test.setTimeout(90_000)
   const admin = await playwright.request.newContext()
   const old = await playwright.request.newContext()
   const tag = randomUUID().slice(0, 8)
@@ -85,6 +86,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
       const editor = editorPage.getByRole('dialog', { name: '编辑套餐' })
       await expect(editor.getByLabel('默认时长')).toHaveText('永久')
       await editor.getByRole('button', { name: '取消' }).click()
+      await editorPage.getByRole('link', { name: '节点', exact: true }).click()
       await editorPage.getByRole('button', { name: '选节点' }).click()
       const picker = editorPage.getByRole('dialog', { name: '选节点' })
       const member = (index: number) => picker.getByLabel('包含节点 ' + names[index], { exact: true })
@@ -112,7 +114,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     await expect(page.getByRole('button', { name: 'Android' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('button', { name: 'Windows' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: '使用说明' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: '下载', exact: true })).toHaveAttribute('href', 'https://example.com/app.apk')
+    await expect(page.getByRole('link', { name: '下载', exact: true })).toHaveAttribute('href', '/api/apps/fixture?download=android')
     await page.unroute(appsPath)
     await page.route(appsPath, route => route.fulfill({ json: { downloadsEnabled: false, apps: [] } }))
     await page.goto('/apps')

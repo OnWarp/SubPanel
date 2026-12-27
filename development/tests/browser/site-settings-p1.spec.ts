@@ -45,7 +45,7 @@ async function prove(request: APIRequestContext, baseURL: string, kind: 'panel' 
   expect(challenge.status()).toBe(200)
   const issued = (await challenge.json()).challenge as { nonce: string }
   const port = new URL(baseURL).port
-  const proofResponse = await request.get(`http://${hostname}:${port}/.well-known/subpanel-verify?challenge=${issued.nonce}`)
+  const proofResponse = await request.get(`http://127.0.0.1:${port}/.well-known/subpanel-verify?challenge=${issued.nonce}`, { headers: { host: `${hostname}:${port}` } })
   expect(proofResponse.status()).toBe(200)
   const proof = await proofResponse.json()
   const verified = await request.post(`/api/admin/system/domains/${kind}/${id}/verify`, { headers, data: { proof } })
@@ -188,9 +188,9 @@ test.describe.serial('P1 domain management', () => {
     expect((await page.request.put('/api/admin/system/domain-restriction', { headers, data: { enabled: true } })).status()).toBe(200)
     const port = new URL(baseURL!).port
     const accept = { accept: 'application/json' }
-    const oldLink = await page.request.get(`http://sub.warp.dpdns.org:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: accept })
-    const newLink = await page.request.get(`http://${subHost}:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: accept })
-    const unknown = await page.request.get(`http://p1-unknown.example.test:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: accept })
+    const oldLink = await page.request.get(`http://127.0.0.1:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: { ...accept, host: `sub.warp.dpdns.org:${port}` } })
+    const newLink = await page.request.get(`http://127.0.0.1:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: { ...accept, host: `${subHost}:${port}` } })
+    const unknown = await page.request.get(`http://127.0.0.1:${port}/s/p1-kept-token`, { maxRedirects: 0, headers: { ...accept, host: `p1-unknown.example.test:${port}` } })
     expect(oldLink.headers().location).toBeUndefined()
     expect(newLink.headers().location).toBeUndefined()
     expect(await oldLink.json()).not.toMatchObject({ error: { code: 'DOMAIN_NOT_ALLOWED' } })

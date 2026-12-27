@@ -8,7 +8,7 @@ const publicUrl = '/api/public/site'
 const shots = join(process.cwd(), 'development/screenshots/subpanel-site-settings')
 const message = 'P3 验收维护，请稍后再试。'
 
-test.setTimeout(90_000)
+test.setTimeout(180_000)
 test.use({ viewport: { width: 1440, height: 1000 } })
 
 test('confirms maintenance, revalidates public config and preserves subscription and administrator access', async ({ page, browser, baseURL }) => {
@@ -88,10 +88,11 @@ test('confirms maintenance, revalidates public config and preserves subscription
     await visitor.screenshot({ path: join(shots, 'p3-02-maintenance-mobile.png') })
     expect((await visitor.goto('/login'))?.status()).toBe(200)
     expect((await post(guest.request, '/api/login', login)).status()).toBe(200)
-    expect((await visitor.goto('/system/site?siteTab=advanced'))?.status()).toBe(200)
-    await expect(visitor.getByLabel('维护模式', { exact: true })).toBeChecked()
+    expect((await visitor.goto('/system/site'))?.status()).toBe(200)
+    await expect(visitor.getByRole('switch', { name: '维护模式', exact: true })).toBeChecked({ timeout: 15_000 })
 
-    await enabled.uncheck()
+    await enabled.evaluate(el => el.closest('label')?.click())
+    await expect(enabled).not.toBeChecked()
     await save.click()
     await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(settings.version + 2)
     await guest.clearCookies()

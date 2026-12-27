@@ -162,7 +162,7 @@ test('protects newer configurations, restores damaged settings and warns before 
   await page.reload()
   await expect(page.getByText('模块停用，用户暂不可见')).toBeVisible()
   await editor.getByRole('button', { name: '恢复默认' }).click()
-  await page.getByRole('link', { name: '注册设置' }).click()
+  await page.getByRole('link', { name: '系统设置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '离开用户导航设置？' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '继续编辑' }).click()
