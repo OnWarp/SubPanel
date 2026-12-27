@@ -108,7 +108,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
       await page.goto('/delivery/templates')
       await expect(page).toHaveURL(/\/plans$/)
-      await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
       const registration = await page.evaluate(async () => {
         const response = await fetch('/api/admin/system/registration', {
           method: 'PUT',
@@ -123,9 +123,9 @@ test('real local API covers authorization, redemption, delivery and shell checks
 
     await step('distribution', '订阅分发设置可打开', ['login'], async () => {
       await page.goto('/system/distribution')
-      await expect(page.getByRole('heading', { name: '系统设置' })).toBeVisible()
-      await expect(page.getByRole('navigation', { name: '系统设置导航' }).getByRole('link', { name: '订阅分发' })).toBeVisible()
-      await expect(page.getByRole('heading', { name: '域名管理' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '订阅分发' })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: '运营管理导航' }).getByRole('link', { name: '订阅分发' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '订阅域名' })).toBeVisible()
     })
 
     await step('import', '节点导入并预览', ['login'], async () => {
@@ -230,7 +230,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
     })
 
     await step('copy', '复制聚合订阅链接', ['bind'], async () => {
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin })
       await page.getByRole('button', { name: '复制链接', exact: true }).click()
       state.link = await readLinkDialog(page)
       expect(new URL(state.link).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)

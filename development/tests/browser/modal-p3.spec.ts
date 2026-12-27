@@ -15,6 +15,7 @@ async function openAppEditor(page: Page, scrolled = false) {
   await page.goto('/catalog/apps')
   const trigger = page.getByRole('button', { name: '添加客户端' })
   if (scrolled) {
+    await expect(page.getByText('暂无客户端', { exact: true })).toBeVisible()
     await trigger.evaluate(button => {
       const workspace = button.closest('.workspace-content')!
       const spacer = document.createElement('div')
@@ -35,12 +36,13 @@ type Viewport = { width: number; height: number; left?: number; top?: number }
 async function expectGeometry(dialog: Locator, viewport: Viewport, mobile: boolean) {
   const { width, height, left = 0, top = 0 } = viewport
   const verticalAnchor = dialog.page().viewportSize()!.width < 768 ? 1 : .5
+  const availableHeight = height - (verticalAnchor === 1 ? 56 : 0)
   await expect.poll(async () => {
     const bounds = await dialog.boundingBox()
     return bounds && {
       centeredX: Math.abs(bounds.x + bounds.width / 2 - left - width / 2) < 1,
-      alignedY: Math.abs(bounds.y + bounds.height * verticalAnchor - top - height * verticalAnchor) < 1,
-      fits: bounds.height <= height * (mobile ? .9 : .88) + 1,
+      alignedY: Math.abs(bounds.y + bounds.height * verticalAnchor - top - availableHeight * verticalAnchor) < 1,
+      fits: bounds.height <= availableHeight * (mobile ? .9 : .88) + 1,
       width: Math.round(bounds.width),
     }
   }).toEqual({ centeredX: true, alignedY: true, fits: true, width: mobile ? width - 32 : 840 })
@@ -82,17 +84,17 @@ for (const theme of ['light', 'dark'] as const) {
         await expectGeometry(dialog, { width, height }, mobile)
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         const panel = dialog.locator('.sp-dialog-panel')
-        await expect(panel).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(43, 43, 61)')
+        await expect(panel).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(36, 36, 36)')
         await expect(panel).toHaveCSS('animation-name', 'none')
-        await expect(dialog).toHaveCSS('color', theme === 'light' ? 'rgb(10, 37, 64)' : 'rgb(236, 236, 244)')
-        await expect(panel).toHaveCSS('border-radius', width < 768 ? '10px 10px 0px 0px' : '10px')
-        expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(theme === 'light' ? 'rgba(10, 37, 64, 0.45)' : 'rgba(10, 10, 17, 0.62)')
+        await expect(dialog).toHaveCSS('color', theme === 'light' ? 'rgb(17, 17, 17)' : 'rgb(240, 240, 240)')
+        await expect(panel).toHaveCSS('border-radius', width < 768 ? '12px 12px 0px 0px' : '12px')
+        expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(theme === 'light' ? 'rgba(17, 17, 17, 0.32)' : 'rgba(0, 0, 0, 0.55)')
         const nameField = dialog.getByLabel('名称', { exact: true })
-        await expect(nameField).toHaveCSS('outline-color', theme === 'light' ? 'rgb(99, 91, 255)' : 'rgb(157, 153, 255)')
+        await expect(nameField).toHaveCSS('border-color', theme === 'light' ? 'rgb(59, 91, 219)' : 'rgb(138, 166, 242)')
         await expect(nameField).toHaveCSS('outline-style', 'solid')
         const surface = await panel.evaluate(el => getComputedStyle(el).backgroundColor)
         expect(contrast(await dialog.evaluate(el => getComputedStyle(el).color), surface)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(await nameField.evaluate(el => getComputedStyle(el).outlineColor), surface)).toBeGreaterThanOrEqual(3)
+        expect(contrast(await nameField.evaluate(el => getComputedStyle(el).borderColor), surface)).toBeGreaterThanOrEqual(3)
         const name = (await nameField.boundingBox())!
         const order = (await dialog.getByLabel('排序', { exact: true }).first().boundingBox())!
         if (mobile) {

@@ -23,6 +23,10 @@ test.beforeEach(async ({ page, baseURL }) => {
     ['/api/bootstrap', { initialized: true, user }],
     ['/api/public/site', DEFAULT_SITE_BRAND],
     ['/api/account/profile', profile],
+    ['/api/me/notifications/bindings', { items: [] }],
+    ['/api/me/notifications/locale', { locale: 'zh-CN', options: ['zh-CN'] }],
+    ['/api/me/notifications/preferences', { items: [] }],
+    ['/api/me/notifications/inbox', { items: [], total: 0, unreadCount: 0 }],
     ['/api/user/navigation', { schemaVersion: 1, revision: 7, items: ['home', 'subscriptions', 'nodes', 'me'] }],
     // The shell checks download visibility on mount (useDownloadsEnabled).
     ['/api/apps', { downloadsEnabled: false, apps: [] }],
@@ -76,7 +80,7 @@ test('notifications: expiry reminder switch persists to localStorage', async ({ 
   await openSection(page, 'notifications')
   const toggle = page.getByRole('switch', { name: '到期提醒' })
   await expect(toggle).toBeVisible()
-  await expect(page.getByText('仅在此浏览器生效，到期前 7 天在首页提醒')).toBeVisible()
+  await expect(page.getByText('到期前 7 天提醒')).toBeVisible()
   await toggle.click()
   await expect(toggle).toBeChecked()
   expect(await page.evaluate(() => localStorage.getItem('subpanel:expiry-reminder:pattern-user'))).toBe('1')

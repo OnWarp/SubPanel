@@ -19,7 +19,7 @@ async function mockHome(page: Page, homeNotices = notices) {
     switch (pathname) {
       case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user } })
       case '/api/me/overview': return route.fulfill({ json: { user, plans: { active: 2 }, nodeCount: 3 } })
-      case '/api/account/profile': return route.fulfill({ json: { user, avatar: null, session: null } })
+      case '/api/account/profile': return route.fulfill({ json: { user, avatar: { url: '' }, session: null } })
       case '/api/notices': return route.fulfill({ json: { notices: homeNotices, total: homeNotices.length } })
       case '/api/me/subscriptions': return route.fulfill({ json: { packages: [
         { instanceId: 'instance-a', name: '套餐 A', activationStatus: 'pending', status: 'pending', expiresAt: null },

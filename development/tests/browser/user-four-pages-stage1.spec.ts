@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
@@ -41,7 +42,7 @@ test('aligns five local account fixtures with the actual subscription output', a
     const tab = await context.newPage()
     const username = `s1-${role}-${suffix}`
     const { user } = await json(await write(tab.request, '/api/register', {
-      username, password, email: `${username}@example.test`, inviteCode: invite.code,
+      username, password, email: `${username}@example.test`, code: await seedRegisterVerification(`${username}@example.test`), inviteCode: invite.code,
     }), 201)
     await tab.goto('/api/health')
     return { tab, id: user.id as string }

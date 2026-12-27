@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 // Run with npm run test:e2e -- platform-manage-e2e.spec.ts for a fresh local D1.
 import { expect, test, type Page } from '@playwright/test'
 
@@ -41,7 +42,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
     if (!setupSecret) throw new Error('Set BOOTSTRAP_SECRET for the local fixture')
     const response = await request.post('/api/setup', {
       data: { username: 'admin', password: adminPassword, setupSecret },
-      headers: { origin: 'http://127.0.0.1:4173' },
+      headers: { origin: new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin },
     })
     if (response.status() !== 201) throw new Error(`setup returned ${response.status()} ${await response.text()}`)
   })
@@ -49,7 +50,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
   let token = ''
 
   test('serves a new platform key in its renderer format, then 404s after rename and delete', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin })
     await login(page, 'admin', adminPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
 
@@ -61,6 +62,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
       username: 'platform-e2e-user',
       password: userPassword,
       email: 'platform-e2e-user@example.com',
+      code: await seedRegisterVerification('platform-e2e-user@example.com'),
       inviteCode,
     })
     const userId = String(redeemed.user.id)

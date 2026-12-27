@@ -25,7 +25,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
   const routes = [
     { path: '/dashboard', name: 'dashboard', card: '.content-page[data-width="list"]', ready: page.getByRole('region', { name: '上次全局节点拉取' }) },
     { path: '/users', name: 'users', card: '.content-page[data-width="list"]', ready: page.getByRole('row', { name: /admin/i }) },
-    { path: '/system/registration', name: 'settings', card: '.content-page[data-width="list"]', ready: page.getByRole('heading', { name: '注册' }) },
+    { path: '/system/registration', name: 'settings', card: '.content-page[data-width="list"]', ready: page.getByRole("heading", { name: "注册设置", exact: true }) },
   ]
 
   for (const layout of ['sidebar', 'topbar'] as const) {
@@ -60,8 +60,8 @@ test('fills the desktop workspace away from the selected navigation edge', async
       const expectedWidth = Math.min(availableWidth, maxContentWidth)
       expect(cardBox.x).toBeCloseTo(contentBox.x + dimensions.paddingLeft + (availableWidth - expectedWidth) / 2, 0)
       expect(cardBox.width).toBeCloseTo(expectedWidth, 0)
-      if (name === 'users') await expect(surface.getByRole('navigation', { name: '用户管理子页' })).toBeVisible()
-      if (name === 'settings') await expect(surface.getByRole('navigation', { name: '系统设置导航' })).toBeVisible()
+      if (name === 'users') await expect(page.locator('.workspace-topbar').getByRole('navigation', { name: '用户管理子页' })).toBeVisible()
+      if (name === 'settings') await expect(page.locator('.workspace-topbar').getByRole('navigation', { name: '系统设置导航' })).toBeVisible()
       expect(dimensions.scrollWidth).toBe(dimensions.clientWidth)
 
       if (layout === 'topbar') {

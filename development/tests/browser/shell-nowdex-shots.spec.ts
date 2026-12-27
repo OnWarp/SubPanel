@@ -67,18 +67,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
       })
       // 侧栏独立底色 + 右侧 1px 分隔。悬浮工作区背景透明，壳层光带从背后透出。
       const themes = {
-        light: { sidebar: 'rgb(232, 238, 246)', topbar: 'rgb(255, 255, 255)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(236, 235, 255)' },
-        dark: { sidebar: 'rgb(28, 28, 40)', topbar: 'rgb(33, 33, 46)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(45, 43, 82)' },
+        light: { sidebar: 'rgb(255, 255, 255)', topbar: 'rgb(255, 255, 255)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(239, 239, 239)' },
+        dark: { sidebar: 'rgb(25, 25, 25)', topbar: 'rgb(28, 28, 28)', content: 'rgba(0, 0, 0, 0)', primarySoft: 'rgb(46, 46, 46)' },
       } as const
       expect(shell.sidebar.background).toBe(themes[colorScheme].sidebar)
       expect(shell.sidebar.borderRight).toBe('1px')
       expect(shell.sidebar.background).not.toBe(shell.content.background)
-      // 顶栏：表面色分层、48px 高、标题 18px
+      // 顶栏：表面色分层、48px 高、标题 26px
       expect(shell.topbar.background).toBe(themes[colorScheme].topbar)
       expect(shell.topbar.background).not.toBe(shell.content.background)
       expect(shell.topbar.height).toBe('48px')
-      expect(shell.title.fontSize).toBe('18px')
-      // 选中项：保留靛紫浅底 pill，不再有左侧竖条伪元素
+      expect(shell.title.fontSize).toBe('26px')
+      // 选中项：保留中性浅底 pill，不再有左侧竖条伪元素
       expect(shell.active.background).toBe(themes[colorScheme].primarySoft)
       expect(shell.activeIndicator.content).toBe('none')
       // 分组小标题：管理 / 运营 / 系统（概览不分组）

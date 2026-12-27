@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test } from '@playwright/test'
 
 for (const width of [390, 1440]) {
@@ -15,9 +16,11 @@ for (const width of [390, 1440]) {
     const response = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
     expect(response.status()).toBe(201)
     const { invitations: [invite] } = await response.json()
+    const email = `timing-${width}@example.com`
+    const code = await seedRegisterVerification(email)
     expect((await page.request.post('/api/register', { headers, data: {
       username: `timing-${width}`, password: admin.password,
-      email: `timing-${width}@example.test`, inviteCode: invite.code,
+      email, code, inviteCode: invite.code,
     } })).status()).toBe(201)
 
     await page.addInitScript(() => {

@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import { parse } from 'yaml'
 
@@ -27,7 +28,7 @@ test('copies each subscription scope and browses the same owned nodes before and
     await send(admin.request, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
     const { invitations: [invite] } = await send(admin.request, '/api/admin/invitations', { type: 'batch', count: 1 })
     const { user } = await send(context.request, '/api/register', {
-      username, password, email: 'stage2-browser-user@example.test', inviteCode: invite.code,
+      username, password, email: 'stage2-browser-user@example.test', code: await seedRegisterVerification('stage2-browser-user@example.test'), inviteCode: invite.code,
     })
     const auth = btoa('aes-128-gcm:fixture')
     const nodeIds: string[] = []

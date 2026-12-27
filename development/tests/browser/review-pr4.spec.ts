@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { AdminOverview, RefreshJob } from '../../../shared/admin-overview'
@@ -63,9 +64,10 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
     const username = `review-pr4-${tag}`
     const password = 'review PR4 test password'
     await write(admin.request, origin, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
-    const { invitations } = await write<{ invitations: Array<{ code: string }> }>(admin.request, origin, '/api/admin/invitations', { type: 'batch', count: 1 })
+    const { invitations: [invite] } = await write<{ invitations: Array<{ code: string }> }>(admin.request, origin, '/api/admin/invitations', { type: 'batch', count: 1 })
     const { user } = await write<{ user: { id: string } }>(context.request, origin, '/api/register', {
-      username, password, email: `${username}@example.test`, inviteCode: invite.code,
+      username, password, email: `${username}@example.com`, inviteCode: invite.code,
+      code: await seedRegisterVerification(`${username}@example.com`),
     })
     await write(admin.request, origin, '/api/admin/catalog/sources', {
       type: 'manual', name: username, content: `ss://${btoa('aes-128-gcm:fixture')}@${tag}.example.test:8388#${username}`,

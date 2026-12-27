@@ -259,11 +259,8 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const planPreview = await previewResponse.json()
   expect((await client.callTool({ name: 'plan_definitions_preview_saved', arguments: { planId: plan.id } })).structuredContent)
     .toEqual(planPreview)
-  for (const prefix of ['plan-definitions', 'plans']) {
-    const saved = await page.request.get(`/api/admin/${prefix}/${plan.id}/preview`)
-    expect(saved.status()).toBe(200)
-    expect(await saved.json()).toEqual(planPreview)
-  }
+  // Only the canonical plan-definitions endpoint is supported.
+  expect((await page.request.get(`/api/admin/plans/${plan.id}/preview`)).status()).toBe(404)
   expect((await client.callTool({ name: 'plan_definitions_preview_saved', arguments: { planId: plan.id } })).structuredContent)
     .toEqual(planPreview)
 

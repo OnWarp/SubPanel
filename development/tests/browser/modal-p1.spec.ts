@@ -17,7 +17,7 @@ async function checkDialog(page: Page, dialog: Locator, size: 'm' | 'l', width: 
   await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, maxWidth)}px`)
   const bounds = (await dialog.boundingBox())!
   expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0)
-  if (width < 768) expect(bounds.y + bounds.height).toBeCloseTo(760, 0)
+  if (width < 768) expect(bounds.y + bounds.height).toBeCloseTo(760 - 56, 0)
   else expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)
   await expect(page.locator('dialog:modal')).toHaveCount(1)
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
@@ -199,7 +199,7 @@ for (const width of [1440, 1024, 390]) {
 
     test('user plans assigns a permanent package and resets the aggregate link', async ({ page }) => {
       const { rotatedUrl } = await setup(page)
-      await page.goto('/delivery/subscriptions')
+      await page.goto('/users')
       await expect(page).toHaveURL(/\/users$/u)
       const menu = page.getByLabel('member 的操作')
       await menu.click()

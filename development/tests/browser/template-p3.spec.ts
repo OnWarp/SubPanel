@@ -50,10 +50,10 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
   }])
 })
 
-test('retired conversion deep link redirects to plan management', async ({ page }) => {
+test('retired conversion deep link falls back to the administrator dashboard', async ({ page }) => {
   await page.route('**/api/bootstrap', route => route.fulfill({ json: { initialized: true, user: admin } }))
   await page.route('**/api/admin/plan-definitions**', route => route.fulfill({ json: { plans: [] } }))
   await page.goto('/delivery/conversions')
-  await expect(page).toHaveURL(/\/plans$/)
-  await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByRole('heading', { name: '管理员总览', exact: true })).toBeVisible()
 })

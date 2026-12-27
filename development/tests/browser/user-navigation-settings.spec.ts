@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPath = '/api/admin/system/user-navigation'
@@ -74,7 +75,7 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
     const member = await memberContext.newPage()
     const user = { username: 'navigation-reader', password: 'navigation reader password' }
     expect((await member.request.post('/api/register', {
-      headers, data: { ...user, email: 'navigation-reader@example.com', inviteCode: code },
+      headers, data: { ...user, email: 'navigation-reader@example.com', code: await seedRegisterVerification('navigation-reader@example.com'), inviteCode: code },
     })).status()).toBe(201)
     expect((await member.request.post('/api/account/logout', { headers, data: {} })).ok()).toBe(true)
     await signIn(member, user.username, user.password)

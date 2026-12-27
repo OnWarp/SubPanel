@@ -66,7 +66,7 @@ test.describe.serial('P1 domain management', () => {
   test('adds a domain, verifies it, enables it, and assigns both roles', async ({ page, baseURL }) => {
     const tokens = tokenDigest()
     await signIn(page, baseURL!)
-    await page.goto('/system/distribution')
+    await page.goto('/system/site?siteTab=domains')
     await expect(page.getByRole('button', { name: '添加域名' })).toBeVisible()
     await page.screenshot({ path: join(shots, 'p1-01-domain-list.png'), fullPage: true })
 
@@ -83,7 +83,7 @@ test.describe.serial('P1 domain management', () => {
     expect(panel?.id).toBeTruthy()
     await prove(page.request, baseURL!, 'panel', panel.id, panelHost)
 
-    await page.getByRole('navigation', { name: '域名用途' }).getByRole('link', { name: '订阅域名' }).click()
+    await page.goto('/operations/distribution')
     await page.getByRole('button', { name: '添加域名' }).click()
     const subDialog = page.getByRole('dialog', { name: '添加域名' })
     await subDialog.getByLabel('域名').fill(subHost)
@@ -111,7 +111,7 @@ test.describe.serial('P1 domain management', () => {
 
   test('rejects an illegal hostname and refuses to enable an unverified domain', async ({ page, baseURL }) => {
     await signIn(page, baseURL!)
-    await page.goto('/system/distribution')
+    await page.goto('/system/site?siteTab=domains')
     await page.getByRole('button', { name: '添加域名' }).click()
     const illegal = page.getByRole('dialog', { name: '添加域名' })
     await illegal.getByLabel('域名').fill('https://bad.example/path')
@@ -144,7 +144,7 @@ test.describe.serial('P1 domain management', () => {
 
   test('refuses to delete the current primary domain', async ({ page, baseURL }) => {
     await signIn(page, baseURL!)
-    await page.goto('/system/distribution')
+    await page.goto('/system/site?siteTab=domains')
     const settings = await (await page.request.get('/api/admin/site/settings')).json()
     const listed = await (await page.request.get('/api/admin/system/domains')).json()
     const primary = listed.panel.find((item: { id: string; hostname: string; isPrimary: boolean }) => item.id === settings.settings.primaryDomainId)

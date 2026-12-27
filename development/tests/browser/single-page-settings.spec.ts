@@ -9,6 +9,7 @@ test('settings share one header and old mail links reveal cards without hiding s
     headers, data: initialized ? credentials : { ...credentials, setupSecret: process.env.BOOTSTRAP_SECRET },
   })
   expect(login.ok()).toBe(true)
+  if (!initialized) expect((await page.request.post('/api/login', { headers, data: credentials })).ok()).toBe(true)
 
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 })

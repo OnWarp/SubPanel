@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -38,7 +39,7 @@ async function registerInviteUser(page: Page, baseURL: string) {
   const inviteCode = (await invitations.json()).invitations[0].code as string
   const username = `stage2-user-${randomUUID().slice(0, 8)}`
   expect((await page.request.post('/api/register', {
-    headers, data: { username, password: userPassword, email: `${username}@example.com`, inviteCode },
+    headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
   })).status()).toBe(201)
   return { username, inviteCode }
 }

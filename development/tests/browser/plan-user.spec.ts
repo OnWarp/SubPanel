@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -68,11 +69,11 @@ test.describe.serial('Phase 6 user plans', () => {
     await expectCatalogOnD1(page)
 
     await adminApi(page, '/system/registration', { mode: 'invite' }, 'PUT')
-    const invite = await adminApi(page, '/invites', {}) as { invite: { code: string } }
+    const { invitations: [invite] } = await adminApi(page, '/invitations', { type: 'batch', count: 1 }) as { invitations: Array<{ code: string }> }
     const origin = new URL(page.url()).origin
     const registered = await page.request.post('/api/register', {
       headers: { origin, 'content-type': 'application/json' },
-      data: { username, password: userPassword, email: userEmail, inviteCode: invite.invite.code },
+      data: { username, password: userPassword, email: userEmail, inviteCode: invite.code, code: await seedRegisterVerification(userEmail) },
     })
     expect(registered.ok(), `register -> ${registered.status()} ${await registered.text()}`).toBe(true)
     // Registration signs the new member in, so restore the administrator
@@ -168,7 +169,7 @@ test.describe.serial('Phase 6 user plans', () => {
     await expect(page).toHaveURL(/\/me\/plans\/[^/]+$/)
     instanceId = new URL(page.url()).pathname.split('/').pop()!
     await expect(page.getByRole('heading', { name: planName })).toBeVisible()
-    await expect(page.getByText('包含节点组 (1)')).toBeVisible()
+    await expect(page.getByText('包含节点 (1)')).toBeVisible()
     await expect(page.getByRole('link', { name: /查看此套餐订阅/u })).toBeVisible()
     await expectNoHorizontalOverflow(page)
 

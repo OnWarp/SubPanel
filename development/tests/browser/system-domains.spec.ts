@@ -337,24 +337,24 @@ async function install(page: Page, state: Fixture) {
 }
 
 function panel(page: Page) {
-  return page.getByRole('region', { name: '面板域名', exact: true })
+  return page.getByRole('region', { name: '面板域名', exact: true }).and(page.locator('.content-section'))
 }
 
 function subscription(page: Page) {
-  return page.getByRole('region', { name: '订阅域名', exact: true })
+  return page.getByRole('region', { name: '订阅域名', exact: true }).and(page.locator('.content-section'))
 }
 
 async function openMenu(page: Page, hostname: string) {
   await page.getByRole('button', { name: `${hostname} 更多操作` }).click()
 }
 
-test('switches domain tabs and keeps restriction and platforms', async ({ page }) => {
+test('switches domain pages and keeps restriction and platforms', async ({ page }) => {
   const state = fixture()
   const calls = await install(page, state)
-  await page.goto('/system/distribution?subscription=sub_1')
+  await page.goto('/system/site?subscription=sub_1')
 
-  await expect(page.getByRole('heading', { name: '域名管理' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '域名用途' }).getByRole('link', { name: '面板域名' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: '面板域名' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '站点设置', exact: true })).toHaveAttribute('aria-current', 'page')
   const purposeHint = panel(page).getByRole('button', { name: '面板域名用途说明' })
   await expect(purposeHint).toHaveAttribute('aria-expanded', 'false')
   await expect(purposeHint).toHaveAttribute('aria-describedby', /.+/ )
@@ -373,12 +373,6 @@ test('switches domain tabs and keeps restriction and platforms', async ({ page }
   await expect(primaryRow.locator('.sys-domain-mark')).toContainText('已验证')
   await expect(primaryRow.locator('.sys-domain-mark svg')).toHaveCount(1)
   await expect(panel(page).getByRole('listitem').filter({ hasText: 'failed.example.com' }).locator('.sys-domain-mark')).toContainText('验证失败')
-  const platformHint = '关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式'
-  await expect(page.getByText(platformHint)).toBeHidden()
-  await page.getByRole('button', { name: platformHint }).click()
-  await expect(page.getByRole('note', { name: platformHint })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByText(platformHint)).toBeHidden()
 
   const alignedHosts = ['primary.example.com', 'backup.example.com', 'pending.example.com']
   const controlBoxes = await Promise.all(alignedHosts.map(async (hostname) => {
@@ -408,6 +402,13 @@ test('switches domain tabs and keeps restriction and platforms', async ({ page }
   await expect(page.getByText('某一类没有已启用的域名时，该类不做限制')).toBeVisible()
   await page.keyboard.press('Escape')
 
+  await page.goto('/operations/distribution?subscription=sub_1')
+  const platformHint = '关闭的平台不会出现在用户的订阅页与首页入口中，订阅内容生成不受影响；渲染器决定该平台链接返回的客户端格式'
+  await expect(page.getByText(platformHint)).toBeHidden()
+  await page.getByRole('button', { name: platformHint }).click()
+  await expect(page.getByRole('note', { name: platformHint })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(platformHint)).toBeHidden()
   await page.getByRole('button', { name: '下移 Mihomo' }).click()
   await expect(page.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Stash', 'Mihomo'])
   expect(calls.find((call) => call.path === '/api/admin/system/subscription-platforms' && call.method === 'PUT')?.body).toEqual({
@@ -418,16 +419,15 @@ test('switches domain tabs and keeps restriction and platforms', async ({ page }
     ],
   })
 
-  await page.getByRole('link', { name: '订阅域名' }).click()
   await expect(page).toHaveURL(/subscription=sub_1/)
-  await expect(page).toHaveURL(/domainKind=subscription/)
   await expect(subscription(page)).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
   await subscription(page).getByRole('button', { name: '订阅域名用途说明' }).click()
   await expect(page.getByText('备用域名不会出现在任何链接里')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(subscription(page).locator('.ops-footer')).toHaveText('共 1 个域名')
-  await page.getByRole('link', { name: '面板域名' }).click()
+  await page.goBack()
+  await expect(panel(page)).toBeVisible()
   await expect(page).toHaveURL(/subscription=sub_1/)
   await expect(page).not.toHaveURL(/domainKind=/)
 })
@@ -563,7 +563,7 @@ test('selects a verified primary with the radio and restores a rejected switch',
   const gate = deferred()
   state.holdPrimary = gate.promise
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   const group = page.getByRole('radiogroup', { name: '面板域名主链接' })
   const backup = group.getByRole('radio', { name: 'backup.example.com 主链接' })
   const previous = group.getByRole('radio', { name: 'primary.example.com 主链接' })
@@ -606,7 +606,7 @@ test('toggles enablement and keeps unverified or primary switches locked', async
   state.holdPatch = gate.promise
   state.patchStatus = 409
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
 
   const primarySwitch = page.getByRole('switch', { name: 'primary.example.com 启用，请先切换主链接' })
   await expect(primarySwitch).toBeDisabled()
@@ -654,7 +654,7 @@ test('toggles enablement and keeps unverified or primary switches locked', async
 test('protects the primary domain and confirms deletion', async ({ page }) => {
   const state = fixture()
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
 
   await openMenu(page, 'primary.example.com')
   const protectedDelete = page.getByRole('button', { name: '删除 primary.example.com，主链接不能删除，请先切换主链接' })
@@ -692,7 +692,6 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
   state.holdChallenge = challengeGate.promise
   const calls = await install(page, state)
   await page.goto('/system/distribution')
-  await page.getByRole('link', { name: '订阅域名' }).click()
 
   await subscription(page).getByRole('button', { name: '添加域名' }).click()
   const dialog = page.getByRole('dialog', { name: '添加域名' })
@@ -764,7 +763,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
 test('reports verification failures and does not treat unchecked probes as healthy', async ({ page }) => {
   const state = fixture()
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
 
   await openMenu(page, 'failed.example.com')
   await page.getByRole('button', { name: '查看详情', exact: true }).click()
@@ -818,7 +817,7 @@ test('reports verification failures and does not treat unchecked probes as healt
 test('edits a note without exposing the hostname and keeps the dialog on failure', async ({ page }) => {
   const state = fixture()
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   const primaryRow = panel(page).getByRole('listitem').filter({ hasText: 'primary.example.com' })
 
   await openMenu(page, 'primary.example.com')
@@ -852,7 +851,7 @@ test('keeps an empty create response from opening the verification drawer', asyn
   const state = fixture({ panel: [], subscription: [], primaryPanelDomainId: null, primarySubscriptionDomainId: null })
   state.createMode = 'invalid'
   const calls = await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   await expect(panel(page).getByText('暂无域名')).toBeVisible()
   await expect(panel(page).locator('.ops-footer')).toHaveText('共 0 个域名')
 
@@ -880,7 +879,7 @@ test('covers loading, network, and permission states', async ({ page }) => {
   const gate = deferred()
   held.holdList = gate.promise
   await install(page, held)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   await expect(panel(page).getByRole('status', { name: '正在加载域名' })).toBeVisible()
   gate.release()
   held.holdList = null
@@ -894,13 +893,13 @@ test('covers loading, network, and permission states', async ({ page }) => {
   const offline = fixture()
   offline.abortList = true
   await install(page, offline)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   await expect(panel(page).getByRole('alert')).toContainText('无法连接服务，请稍后重试')
 
   const denied = fixture()
   denied.listStatus = 403
   await install(page, denied)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
   const deniedAlert = panel(page).getByRole('alert')
   await expect(deniedAlert).toBeVisible()
   if ((await deniedAlert.textContent())?.includes('无法连接服务')) await deniedAlert.getByRole('button', { name: '重试' }).click()
@@ -913,7 +912,7 @@ test('covers loading, network, and permission states', async ({ page }) => {
 test('centers both domain dialogs on desktop and at 390px', async ({ page }) => {
   const state = fixture()
   await install(page, state)
-  await page.goto('/system/distribution')
+  await page.goto('/system/site')
 
   const center = async (dialog: Locator, width: number) => {
     await expect(dialog).not.toHaveAttribute('data-placement')
@@ -969,7 +968,7 @@ test.describe('390px domain list', () => {
     })
     await install(page, state)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/system/distribution')
+    await page.goto('/system/site')
     const rowItem = panel(page).getByRole('listitem')
     const host = rowItem.locator('.sys-domain-host')
     const controls = rowItem.locator('.sys-domain-controls')

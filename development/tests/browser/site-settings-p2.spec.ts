@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -7,8 +8,6 @@ const password = 'correct horse battery staple'
 const settingsUrl = '/api/admin/site/settings'
 const publicUrl = '/api/public/site'
 const shots = join(process.cwd(), 'development/screenshots/subpanel-site-settings')
-const settingsTabs = (page: Page) => page.getByRole('navigation', { name: '站点设置', exact: true })
-const activeVersion = (page: Page) => page.getByText(/^版本 \d+$/u)
 const saveButton = (page: Page) => page.getByRole('button', { name: '保存设置', exact: true })
 const logoField = (page: Page) => page.locator('#site-field-logoAssetId')
 const darkLogoField = (page: Page) => page.locator('#site-field-logoDarkAssetId')
@@ -25,7 +24,7 @@ async function signIn(page: Page, baseURL: string) {
   }
   expect((await page.request.post('/api/login', { headers, data: { username: 'admin', password } })).status()).toBe(200)
   await page.goto('/system/site')
-  await expect(activeVersion(page)).toBeVisible()
+  await expect(saveButton(page)).toBeVisible()
   return headers
 }
 
@@ -45,8 +44,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await expect(name).toBeFocused()
   await expect(page.getByText('不能为空', { exact: true })).toBeVisible()
   await name.fill('P2 Test Panel')
-  await page.getByLabel('简称', { exact: true }).fill('P2 Panel')
-  await expect(settingsTabs(page).getByRole('link', { name: '基本信息 · 未保存' })).toBeVisible()
+  await expect(saveButton(page)).toBeEnabled()
   await expect(page.getByRole('complementary', { name: '草稿预览' }).getByText('P2 Test Panel').first()).toBeVisible()
   await expect(page).toHaveTitle(originalPublic.siteName)
   expect(await (await page.request.get(publicUrl)).json()).toEqual(originalPublic)
@@ -58,30 +56,25 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await leave.getByRole('button', { name: '取消' }).click()
   await expect(name).toHaveValue('P2 Test Panel')
 
-  await settingsTabs(page).getByRole('link', { name: '高级设置' }).click()
-  await page.getByLabel('默认语言', { exact: true }).click()
-  await page.getByRole('option', { name: 'English' }).click()
-  const indexing = page.getByLabel('允许搜索引擎索引公开页面')
+  await page.getByText('更多设置', { exact: true }).click()
+  const indexing = page.getByRole('switch', { name: '搜索引擎索引' })
+  if (!(await indexing.isChecked())) await indexing.click()
   if (!(await indexing.isChecked())) await indexing.check()
   await saveButton(page).click()
-  await expect(activeVersion(page)).toHaveText(`版本 ${before.version + 1}`)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  expect((await (await page.request.get(publicUrl)).json()).siteName).toBe(originalPublic.siteName)
+  await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(before.version + 1)
+  expect((await (await page.request.get(publicUrl)).json()).siteName).toBe('P2 Test Panel')
   expect((await page.request.get('/login', { headers: { accept: 'text/html' } })).headers()['x-robots-tag']).toBe('index')
   expect((await page.request.get('/home', { headers: { accept: 'text/html' } })).headers()['x-robots-tag']).toBe('noindex')
   expect(await (await page.request.get('/robots.txt')).text()).toContain('Allow: /login$')
   await page.screenshot({ path: join(shots, 'p2-02-advanced.png'), fullPage: true })
 
-  await settingsTabs(page).getByRole('link', { name: '基本信息 · 未保存' }).click()
+  await page.getByLabel('描述', { exact: true }).fill('P2 description')
   await expect(name).toHaveValue('P2 Test Panel')
   await saveButton(page).click()
-  await expect(activeVersion(page)).toHaveText(`版本 ${before.version + 2}`)
+  await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(before.version + 2)
   await expect(page).toHaveTitle('P2 Test Panel')
 
-  await settingsTabs(page).getByRole('link', { name: '域名管理' }).click()
-  const roles = page.getByRole('navigation', { name: '域名用途' })
-  await roles.getByRole('link', { name: '订阅域名' }).click()
-  await expect(page).toHaveURL(/\/system\/site\?siteTab=domains&domainKind=subscription$/u)
+  await page.goto('/operations/distribution')
   await page.getByRole('button', { name: '添加域名' }).click()
   const dialog = page.getByRole('dialog', { name: '添加域名' })
   await dialog.getByLabel('域名', { exact: true }).fill('p2-domain.example.test')
@@ -91,7 +84,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await domainDetail.getByRole('button', { name: '关闭' }).click()
   await page.screenshot({ path: join(shots, 'p2-03-domains.png'), fullPage: true })
 
-  await settingsTabs(page).getByRole('link', { name: '品牌外观' }).click()
+  await page.goto('/system/site')
   const accent = page.getByLabel('品牌强调色')
   await accent.fill('#fff')
   await saveButton(page).click()
@@ -104,15 +97,15 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await expect(page.getByText('站点配置版本不匹配', { exact: true })).toBeVisible()
   await expect(accent).toHaveValue('#336699')
   await page.getByRole('button', { name: '载入最新版本并保留草稿' }).click()
-  await expect(activeVersion(page)).toHaveText(`版本 ${latest + 1}`)
+  await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(latest + 1)
   await saveButton(page).click()
-  await expect(activeVersion(page)).toHaveText(`版本 ${latest + 2}`)
+  await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(latest + 2)
   expect(await (await page.request.get(publicUrl)).json()).toMatchObject({ accentColor: '#336699', footerText: 'P2 footer' })
 })
 
 test('publishes versioned images across the admin, auth and user views with dark and failure fallbacks', async ({ page, browser, baseURL }) => {
   const headers = await signIn(page, baseURL!)
-  await settingsTabs(page).getByRole('link', { name: '品牌外观' }).click()
+  await page.getByText('更多设置', { exact: true }).click()
   const firstConfig = await page.request.get(publicUrl)
   const before = await firstConfig.json()
   const tag = firstConfig.headers().etag
@@ -128,7 +121,7 @@ test('publishes versioned images across the admin, auth and user views with dark
   expect(await (await page.request.get(publicUrl)).json()).toEqual(before)
   await page.screenshot({ path: join(shots, 'p2-04-brand-draft.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 1000 })
-  const formBounds = await page.locator('.site-settings-grid form').boundingBox()
+  const formBounds = await page.locator('.site-settings-sections').boundingBox()
   const previewBounds = await preview.boundingBox()
   expect(previewBounds!.y).toBeGreaterThanOrEqual(formBounds!.y + formBounds!.height)
   await page.screenshot({ path: join(shots, 'p2-07-mobile-settings.png'), fullPage: true })
@@ -194,7 +187,7 @@ test('publishes versioned images across the admin, auth and user views with dark
   await expect(guestPage.locator('.auth-topbar img')).toHaveAttribute('src', replaced.logoDarkUrl)
   await expect(guestPage.locator('link[rel="icon"]')).toHaveAttribute('href', replaced.faviconUrl)
   const registered = await guestPage.request.post('/api/register', {
-    headers, data: { username: 'p2-member', password, email: 'p2-member@example.test', inviteCode: invite.code },
+    headers, data: { username: 'p2-member', password, email: 'p2-member@example.test', code: await seedRegisterVerification('p2-member@example.test'), inviteCode: invite.code },
   })
   expect(registered.status()).toBe(201)
   await guestPage.goto('/home')

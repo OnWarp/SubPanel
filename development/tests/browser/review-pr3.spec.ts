@@ -7,11 +7,12 @@
 // .dev.vars after the run. Raw keys need 43 base64url characters encoding
 // 32 bytes. From the repo root start
 // CLOUDFLARE_INCLUDE_PROCESS_ENV=true npm run dev -- --host 127.0.0.1 --port 4173 --strictPort
+import { seedRegisterVerification } from './verification-fixture'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import { parse } from 'yaml'
 
-const origin = 'http://127.0.0.1:4173'
+const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin
 const password = 'local test member password'
 
 async function call<T = unknown>(request: APIRequestContext, path: string, method = 'GET', data?: unknown) {
@@ -39,11 +40,11 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
       if (request === page.request) {
         await page.goto('/register?inviteCode=' + encodeURIComponent(invite.code))
         await expect(page.getByLabel('邀请码', { exact: true })).toHaveValue(invite.code)
-        await expect(page.getByText('请填写符合面板注册限制的邮箱。', { exact: false })).toBeVisible()
-        await expect(page.getByLabel('验证码', { exact: true })).toHaveCount(0)
+        await expect(page.getByText('邮箱仍需验证码确认', { exact: false })).toBeVisible()
+        await expect(page.getByLabel('验证码', { exact: true })).toBeVisible()
       }
       return call<{ user: { id: string } }>(request, '/api/register', 'POST', {
-        username: name, password, email: `${name}@example.com`, inviteCode: invite.code,
+        username: name, password, email: `${name}@example.com`, inviteCode: invite.code, code: await seedRegisterVerification(`${name}@example.com`),
       })
     }
     await call(admin, '/api/admin/system/registration', 'PUT', { mode: 'invite' })
@@ -83,11 +84,17 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
       await editorPage.getByRole('button', { name: '编辑', exact: true }).click()
       const editor = editorPage.getByRole('dialog', { name: '编辑套餐' })
       await expect(editor.getByLabel('默认时长')).toHaveText('永久')
-      await editor.getByLabel('节点组 ' + names[0], { exact: true }).check()
-      await editor.getByLabel('节点组 ' + names[2], { exact: true }).uncheck()
-      for (const [label, name] of [['新增节点组', names[0]], ['保留节点组', names[1]], ['移除节点组', names[2]]]) {
-        await expect(editor.locator('dl > div', { hasText: label })).toContainText(name)
-      }
+      await editor.getByRole('button', { name: '取消' }).click()
+      await editorPage.getByRole('button', { name: '选节点' }).click()
+      const picker = editorPage.getByRole('dialog', { name: '选节点' })
+      const member = (index: number) => picker.getByLabel('包含节点 ' + names[index], { exact: true })
+      await expect(member(0)).not.toBeChecked()
+      await expect(member(1)).toBeChecked()
+      await expect(member(2)).toBeChecked()
+      await member(0).check()
+      await member(2).uncheck()
+      await expect(member(1)).toBeChecked()
+      await expect(picker.getByText('已改 2 个')).toBeVisible()
     } finally {
       await editorPage.close()
     }

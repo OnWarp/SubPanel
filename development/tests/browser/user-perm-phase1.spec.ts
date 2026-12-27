@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -33,7 +34,7 @@ test('edits member and admin profile fields and grants and revokes rename permis
     const member = await context.newPage()
     await member.goto('/login')
     const registered = await api(member, '/api/register', 'POST', {
-      username, password, email: `${username}@example.com`, inviteCode: code,
+      username, password, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode: code,
     })
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()
@@ -144,7 +145,7 @@ for (const width of [390, 1440]) {
         }
         await member.goto('/login')
         expect((await api(member, '/api/register', 'POST', {
-          username, password, email: `${username}@example.com`, inviteCode: code,
+          username, password, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode: code,
         })).ok()).toBe(true)
         for (const path of ['/me', '/subscriptions', '/me/plans']) await checkLayout(member, path)
         await member.evaluate(() => localStorage.setItem('subpanel:mobile-bar', 'inset'))

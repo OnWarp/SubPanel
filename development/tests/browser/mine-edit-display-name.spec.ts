@@ -86,8 +86,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       expect.soft(geometry.input.right + geometry.focusExtent).toBeLessThan(geometry.body.right)
       expect.soft(geometry.input.top - geometry.focusExtent).toBeGreaterThanOrEqual(geometry.body.top)
       expect.soft(geometry.input.bottom + geometry.focusExtent).toBeLessThanOrEqual(geometry.body.bottom)
-      expect.soft(geometry.inputRadius).toBe('10px')
-      expect.soft(geometry.panelRadius).toBe(width === 390 ? '10px 10px 0px 0px' : '10px')
+      expect.soft(geometry.inputRadius).toBe('999px')
+      expect.soft(geometry.panelRadius).toBe(width === 390 ? '12px 12px 0px 0px' : '8px')
       if (width === 390) expect.soft(geometry.panel.bottom).toBeLessThanOrEqual(geometry.heading.top)
 
       await dialog.getByRole('button', { name: '关闭', exact: true }).click()

@@ -4,8 +4,8 @@ import { join } from 'node:path'
 const tabs = [
   { name: '注册设置', file: 'registration', ready: '#sys-domain-input' },
   { name: '邮件设置', file: 'mail', ready: '#sys-mail-from' },
-  { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
   { name: '审计日志', file: 'audit-logs', ready: '.audit-filters' },
+  { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
 ]
 
 const screenshotDir = join(import.meta.dirname, '../../screenshots/system-settings-alignment')
@@ -101,8 +101,11 @@ for (const width of [390, 1440]) {
       for (const tab of tabs) {
         await test.step(tab.name, async () => {
           const errorsBefore = testInfo.errors.length
-          const link = nav.getByRole('link', { name: tab.name, exact: true })
-          await link.click()
+          const distribution = tab.file === 'distribution'
+          const section = distribution ? page.getByRole('navigation', { name: '运营管理导航' }) : nav
+          const link = section.getByRole('link', { name: tab.name, exact: true })
+          if (distribution) await page.goto('/operations/distribution')
+          else await link.click()
           await expect(link).toHaveAttribute('aria-current', 'page')
           await expect(content.locator(tab.ready).first()).toBeVisible()
 
@@ -115,16 +118,16 @@ for (const width of [390, 1440]) {
             await expect(content.getByLabel('开始时间')).toBeVisible()
           }
           if (tab.file === 'mail') {
-            await expect(content.locator('#sys-mail-broadcast-title')).toBeVisible()
-            const mail = content.getByRole('region', { name: '邮件', exact: true })
-            const title = await mail.getByRole('heading', { name: '邮件', exact: true }).boundingBox()
-            const save = await mail.getByRole('button', { name: '保存设置', exact: true }).boundingBox()
+            await expect(content.getByRole('heading', { name: '群发邮件' })).toBeVisible()
+            const mail = content.getByRole('region', { name: '到期提醒', exact: true })
+            const title = await mail.getByRole('heading', { name: '到期提醒', exact: true }).boundingBox()
+            const save = await mail.getByRole('button', { name: '保存天数', exact: true }).boundingBox()
             expect(title && save).toBeTruthy()
             expect.soft(Math.abs(centerY(title!) - centerY(save!))).toBeLessThanOrEqual(1)
           }
           if (tab.file === 'registration') {
             const form = content.locator('.sys-domain-form')
-            const input = await form.getByLabel('添加域名').boundingBox()
+            const input = await form.getByLabel('邮箱域名白名单').boundingBox()
             const add = await form.getByRole('button', { name: '添加', exact: true }).boundingBox()
             const formBox = await form.boundingBox()
             expect(input && add && formBox).toBeTruthy()

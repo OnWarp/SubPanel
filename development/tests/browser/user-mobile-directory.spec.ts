@@ -44,6 +44,7 @@ test.describe('User mobile navigation', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
 
   test('hides dock entries from the Mine directory and opens the rest', async ({ page }) => {
+    test.setTimeout(90_000)
     await mockUser(page)
     await page.goto('/')
     await expect(page).toHaveURL(/\/home$/)

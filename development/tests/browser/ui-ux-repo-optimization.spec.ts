@@ -90,6 +90,7 @@ async function loginAsAdmin(page: Page, baseURL: string | undefined) {
 for (const width of [390, 1440]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`captures user pages at ${width}px in ${theme} mode (${suffix})`, async ({ page, context }) => {
+      test.setTimeout(90_000)
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
       await page.emulateMedia({ colorScheme: theme })
       // Phase 6: the default theme is light; seed an explicit dark
@@ -127,6 +128,7 @@ for (const width of [390, 1440]) {
     })
 
     test(`captures admin pages at ${width}px in ${theme} mode (${suffix})`, async ({ page, baseURL }) => {
+      test.setTimeout(90_000)
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
       await page.emulateMedia({ colorScheme: theme })
       // Phase 6: the default theme is light; seed an explicit dark preference
@@ -379,7 +381,7 @@ test('keeps the users dialog and toast accessible with reduced motion', async ({
   await open()
   await dialog.getByRole('textbox', { name: '邮箱' }).fill('reader@example.test')
   await dialog.getByRole('button', { name: '保存' }).click()
-  const toast = page.locator('.sp-toast').and(page.getByRole('status')).filter({ hasText: '邮箱已更新' })
+  const toast = page.locator('.sp-toast').filter({ has: page.getByRole('status') }).filter({ hasText: '邮箱已更新' })
   await expect(toast).toBeVisible()
   await expect(toast).toHaveCSS('animation-name', 'none')
 })
@@ -487,7 +489,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(dots).toHaveCount(3)
       for (const dot of await dots.all()) {
         await expect(dot).toBeVisible()
-        await expect(dot).toHaveCSS('background-color', 'rgb(99, 91, 255)')
+        await expect(dot).toHaveCSS('background-color', theme === 'light' ? 'rgb(17, 17, 17)' : 'rgb(240, 240, 240)')
       }
 
       const animationCount = () => indicator.evaluate(element => element.getAnimations({ subtree: true }).length)

@@ -31,7 +31,7 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/delivery/templates')
   await expect(page).toHaveURL(/\/plans$/)
-  await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
   const create = page.getByRole('button', { name: '新建套餐', exact: true })
   await expect(create).toBeVisible()
   await fits(page)
@@ -96,7 +96,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         const editor = page.getByRole('dialog', { name: '新建套餐' })
         await expect(editor.getByRole('switch', { name: '启用' })).toHaveCount(0)
         await editor.getByLabel('套餐名称').fill(createName)
-        await editor.getByRole('checkbox', { name: `节点组 ${groupName}` }).check()
         await editor.getByRole('button', { name: '保存套餐' }).click()
 
         const created = page.getByRole('link', { name: createName, exact: true })

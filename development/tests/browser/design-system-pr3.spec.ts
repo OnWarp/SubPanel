@@ -150,9 +150,10 @@ for (const width of [320, 767, 768, 1440]) {
     await openExample(page, 'detail')
     await expectNoOverflow(page)
     const title = page.getByRole('heading', { level: 1, name: /^Weekly-operations/ })
-    await expect(title).toHaveCSS('white-space', 'normal')
+    await expect(title).toHaveCSS('white-space', 'nowrap')
     if (width === 320) {
-      expect(await title.evaluate(element => element.clientHeight / Number.parseFloat(getComputedStyle(element).lineHeight))).toBeGreaterThan(1)
+      await expect(title).toHaveCSS('text-overflow', 'ellipsis')
+      expect(await title.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
     }
     await page.getByRole('button', { name: '撤销规则' }).click()
     await page.getByRole('button', { name: '确认撤销' }).click()

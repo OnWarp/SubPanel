@@ -65,7 +65,7 @@ test('confirms maintenance, revalidates public config and preserves subscription
     mkdirSync(shots, { recursive: true })
     await page.screenshot({ path: join(shots, 'p3-01-maintenance-confirmation.png') })
     await confirm.getByRole('button', { name: '开启维护模式' }).click()
-    await expect(page.getByText(`版本 ${settings.version + 1}`, { exact: true })).toBeVisible()
+    await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(settings.version + 1)
 
     const after = await guest.request.get(publicUrl, { headers: { 'if-none-match': tag } })
     expect(after.status()).toBe(200)
@@ -93,7 +93,7 @@ test('confirms maintenance, revalidates public config and preserves subscription
 
     await enabled.uncheck()
     await save.click()
-    await expect(page.getByText(`版本 ${settings.version + 2}`, { exact: true })).toBeVisible()
+    await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(settings.version + 2)
     await guest.clearCookies()
     expect((await visitor.goto('/home'))?.status()).toBe(200)
     expect(await (await guest.request.get(publicUrl)).json()).toMatchObject({ maintenanceEnabled: false })

@@ -6,7 +6,7 @@ import { defaultHomeShortcuts } from '../../../shared/home-shortcuts'
 const outDir = join(process.cwd(), 'development', 'screenshots', process.env.SKIN_SHOTS_DIR || 'skin-phase5')
 mkdirSync(outDir, { recursive: true })
 
-test.use({ baseURL: process.env.SKIN_SHOTS_URL || 'http://127.0.0.1:4173' })
+test.use({ baseURL: process.env.SKIN_SHOTS_URL || new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin })
 test.setTimeout(75_000)
 
 const routes = {

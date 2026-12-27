@@ -87,7 +87,7 @@ for (const [role, layout, width, colorScheme] of shots) {
       const trigger = page.getByRole('button', { name: '打开管理菜单' })
       await trigger.click()
       await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-      const drawer = page.getByRole('dialog', { name: 'SubPanel' })
+      const drawer = page.getByRole('dialog', { name: '管理菜单' })
       await expect(drawer).toBeVisible()
       await expect(drawer.getByRole('link', { name: '概览' })).toHaveAttribute('aria-current', 'page')
     } else if (layout === 'floating' || layout === 'inset') {

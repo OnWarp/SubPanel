@@ -1,3 +1,4 @@
+import { seedRegisterVerification } from './verification-fixture'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 
@@ -41,7 +42,7 @@ test('checks feature access before showing member entry points, articles or down
     const member = await context.newPage()
     const username = `phase2-${randomUUID().slice(0, 8)}`
     const registered = await write(member.request, origin, '/api/register', 'POST', {
-      username, password, email: `${username}@example.com`, inviteCode: code,
+      username, password, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode: code,
     })
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()

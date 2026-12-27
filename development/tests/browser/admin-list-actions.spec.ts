@@ -15,27 +15,27 @@ const pages: Array<{
   actions?: string[]
   filter?: string
 }> = [
-  { path: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
-  { path: '/invites', title: '用户管理', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
-  { path: '/users/recycle-bin', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
-  { path: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
+  { path: '/users', title: '用户', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/invites', title: '邀请', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
+  { path: '/users/recycle-bin', title: '回收站', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
   { path: '/delivery/redemptions', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
   { path: '/catalog/nodes', title: '节点', tabs: '节点管理导航', actions: ['添加节点'], filter: filters },
   { path: '/catalog/sources', title: '来源', tabs: '节点管理导航', actions: ['添加来源'], filter: filters },
-  { path: '/delivery/subscriptions', destination: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
-  { path: '/delivery/templates', destination: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
-  { path: '/delivery/conversions', destination: '/plans', title: '套餐管理', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
-  { path: '/delivery/migration', destination: '/users', title: '用户管理', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/delivery/subscriptions', destination: '/dashboard', title: '管理员总览', tabs: '' },
+  { path: '/delivery/templates', destination: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
+  { path: '/delivery/conversions', destination: '/dashboard', title: '管理员总览', tabs: '' },
+  { path: '/delivery/migration', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/tickets', title: '工单', tabs: '运营管理导航', filter: filters },
   { path: '/operations/notices', title: '公告', tabs: '运营管理导航', actions: ['刷新', '新建公告'] },
-  { path: '/kb/manage', title: '知识库管理', tabs: '运营管理导航', actions: ['新建文章'], filter: filters },
+  { path: '/kb/manage', title: '知识库', tabs: '运营管理导航', actions: ['新建文章'], filter: filters },
   { path: '/catalog/apps', title: '客户端下载', tabs: '运营管理导航', actions: ['查看用户端', '添加客户端'], filter: filters },
   { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
-  ...[
-    ['registration', undefined], ['mail', undefined], ['distribution', undefined],
-    ['status', undefined],
-  ].map(([section, destination]) => ({ path: '/system/' + section, destination, title: '系统设置', tabs: '系统设置导航' })),
+  { path: '/system/registration', title: '注册设置', tabs: '系统设置导航' },
+  { path: '/system/mail', title: '邮件设置', tabs: '系统设置导航' },
+  { path: '/system/distribution', destination: '/operations/distribution', title: '订阅分发', tabs: '运营管理导航' },
+  { path: '/system/status', destination: '/dashboard', title: '管理员总览', tabs: '' },
   // Stage 2: the legacy entries redirect into the unified user-settings page,
   // whose entry now lives under operations management.
   { path: '/system/user-navigation', destination: '/system/user-settings#user-settings-navigation', title: '用户端设置', tabs: '运营管理导航' },
@@ -99,6 +99,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           }, sectionHash)
         }
         const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
+        if (!entry.tabs) return
         const tabs = await position(page.getByRole('navigation', { name: entry.tabs, exact: true }))
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
         const actions = []
@@ -108,7 +109,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           actions.push({
             name,
             box: await position(control),
-            inHeader: await control.evaluate(element => Boolean(element.closest('.page-header-actions'))),
+            inHeader: await control.evaluate(element => Boolean(element.closest('.topbar-page-actions, .page-header-actions'))),
           })
         }
 
@@ -123,13 +124,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
         expect.soft(title.y + title.height, `${entry.path} title above tabs`).toBeLessThanOrEqual(tabs.y + 1)
         if (filter) expect.soft(tabs.y + tabs.height, `${entry.path} tabs above filters`).toBeLessThanOrEqual(filter.y + 1)
-        // The three invite actions exceed the 390px title row at their existing sizes.
-        const preserveInviteLayout = entry.path === '/invites' && phase !== 'before'
+        const preserveInviteLayout = entry.path === '/invites'
         for (const { name: label, box, inHeader } of actions) {
           const action = `${entry.path} ${label}`
           expect.soft(box.x, `${action} inside the viewport on the left`).toBeGreaterThanOrEqual(-1)
           expect.soft(box.x + box.width, `${action} inside the viewport on the right`).toBeLessThanOrEqual(viewport.width + 1)
-          if (preserveInviteLayout) {
+          if (!(preserveInviteLayout && userActions.includes(label)) && !['/kb/manage', '/activity-events'].includes(entry.path)) {
+            await expect(page.locator('.sp-filter-bar .content-toolbar-actions')
+              .getByRole(label === '查看用户端' ? 'link' : 'button', { name: label, exact: true })).toBeVisible()
             expect.soft(inHeader, `${action} in its original content area`).toBe(false)
             expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
           } else {

@@ -30,7 +30,7 @@ for (const width of [1440, 390]) {
       await expect(dialog).toHaveAttribute('aria-modal', 'true')
       await expect(dialog.getByLabel('标题')).toBeFocused()
       await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, 520)}px`)
-      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', width === 390 ? '10px 10px 0px 0px' : '10px')
+      await expect(dialog.locator('.sp-dialog-panel')).toHaveCSS('border-radius', width === 390 ? '12px 12px 0px 0px' : '12px')
       await expect(page.locator('.workspace-content')).toHaveCSS('overflow-y', 'hidden')
       await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       expect(await trigger.evaluate(element => {
@@ -137,7 +137,7 @@ for (const width of [1440, 390]) {
       await trigger.click()
       await row.getByRole('button', { name: '删除', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '删除兑换码' })
-      await expect(dialog.getByText(/已发出的套餐不受影响/)).toBeVisible()
+      await expect(dialog.getByText(/已发套餐不受影响/)).toBeVisible()
       await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
       await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, 400)}px`)
       await mkdir(screenshots, { recursive: true })

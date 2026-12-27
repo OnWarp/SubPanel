@@ -63,7 +63,7 @@ test('editor hint clears controls and closes when nested scroll clips its anchor
   const dialog = page.getByRole('dialog', { name: '编辑来源' })
   await dialog.getByText('高级设置', { exact: true }).tap()
   const trigger = dialog.getByRole('button', { name: editHint })
-  const bubble = dialog.locator('.sp-hint-bubble')
+  const bubble = dialog.getByRole('note', { name: editHint })
   await trigger.tap()
   await assertVisibleAndClear(bubble, dialog.locator('input, textarea, select, button, summary'))
   await page.keyboard.press('Escape')
