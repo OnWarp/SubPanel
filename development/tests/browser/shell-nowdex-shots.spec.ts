@@ -88,7 +88,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const routes = [
       { path: '/dashboard', name: 'dashboard', ready: page.getByRole('heading', { name: '管理员总览' }) },
       { path: '/system/registration', name: 'system-settings', ready: page.locator('#sys-domain-input') },
-      { path: '/notifications/policies', name: 'notification-center', ready: page.getByRole('heading', { name: '通知中心' }) },
+      { path: '/notifications/deliveries', name: 'notification-center', ready: page.getByRole('heading', { name: '通知中心' }) },
     ] as const
     for (const { path, name, ready } of routes) {
       await test.step(`${name} ${colorScheme}`, async () => {

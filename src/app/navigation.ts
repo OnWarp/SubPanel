@@ -30,15 +30,7 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   { to: '/activity-events', label: '操作记录', shortLabel: '记录', group: '运营', icon: History },
-  {
-    to: '/notifications/policies', label: '通知中心', shortLabel: '通知', group: '运营', icon: Bell,
-    section: { label: '通知中心导航', tabs: [
-      { to: '/notifications/policies', label: '通知策略' },
-      { to: '/notifications/channels', label: '通知渠道' },
-      { to: '/notifications/templates', label: '通知模板' },
-      { to: '/notifications/deliveries', label: '投递记录' },
-    ] },
-  },
+  { to: '/notifications', label: '通知中心', shortLabel: '通知', group: '运营', icon: Bell },
   {
     to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', group: '运营', icon: Megaphone,
     section: { label: '运营管理导航', tabs: [

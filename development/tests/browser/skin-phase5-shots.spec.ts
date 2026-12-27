@@ -12,7 +12,7 @@ test.setTimeout(75_000)
 const routes = {
   user: ['/home', '/subscriptions', '/nodes', '/me', '/me/plans', '/me/security', '/notices', '/kb', '/kb/1', '/tickets', '/tickets/1', '/apps'],
   admin: ['/dashboard', '/catalog/nodes', '/catalog/sources', '/plans', '/delivery/redemptions', '/users', '/users/recycle-bin', '/invites', '/delivery/tickets', '/delivery/tickets/1', '/operations/notices',
-    '/kb/manage', '/catalog/apps', '/system/registration', '/system/mail', '/notifications/policies',
+    '/kb/manage', '/catalog/apps', '/system/registration', '/system/mail', '/notifications/deliveries',
     '/system/distribution', '/system/user-settings', '/system/status', '/activity-events', '/audit-logs', '/account'],
   public: ['/login', '/register', '/setup', '/invite/example'],
 } as const

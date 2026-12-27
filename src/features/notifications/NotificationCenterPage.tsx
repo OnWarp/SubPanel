@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Settings } from 'lucide-react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { errorMessage as failure, api, jsonBody } from '../../app/api'
-import { adminDomains } from '../../app/navigation'
 import { Button } from '../../ui/Button'
 import { DataTable } from '../../ui/DataTable'
+import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
 import { Input, FormSelect, Textarea } from '../../ui/Controls'
@@ -12,13 +13,10 @@ import { LoadingState } from '../../ui/LoadingState'
 import { SettingsTabs } from '../../ui/SectionTabs'
 import { Section } from '../../ui/Section'
 import { HintTip } from '../../ui/HintTip'
-import { SettingsPage } from '../../ui/patterns/SettingsPage'
+import { PageContainer } from '../../ui/PageContainer'
+import { PageHeader } from '../../ui/PageHeader'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
-
-// Unified notification center admin surface (P2, plan §3): one navigation
-// entry with four tabs — policies, channels, templates and delivery records.
-// Producer-mode switching stays in Admin/MCP actions, not the panel.
 
 const root = '/api/admin/notifications'
 const policyPriorityLabels: Record<string, string> = {
@@ -71,27 +69,25 @@ type DeliveryRow = {
 }
 
 
-function useApiData<T>(path: string, deps: unknown[] = []) {
-  const [data, setData] = useState<T>()
+function useApiData<T>(path: string) {
+  const [result, setResult] = useState<{ path: string; data: T }>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const load = useCallback(async () => {
+  useEffect(() => {
+    if (!path) return
+    const controller = new AbortController()
     setError('')
-    if (!path) {
-      setData(undefined)
-      return
-    }
-    try {
-      setData(await api<T>(path))
-    } catch (cause) {
-      setError(failure(cause, '加载失败'))
-    }
-  }, [path])
-  useEffect(() => { void load() }, [load, attempt, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { data, error, reload: () => setAttempt(value => value + 1) }
+    void api<T>(path, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setResult({ path, data })
+    }).catch(cause => {
+      if (!controller.signal.aborted) setError(failure(cause, '加载失败'))
+    })
+    return () => controller.abort()
+  }, [path, attempt])
+  return { data: result?.data, dataPath: result?.path, error, reload: () => setAttempt(value => value + 1) }
 }
 
-function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
+function PoliciesTab() {
   const { data, error, reload } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [saving, setSaving] = useState('')
   const toast = useToast()
@@ -117,7 +113,7 @@ function PoliciesTab({ showTitle = true }: { showTitle?: boolean }) {
     }
   }
 
-  return <Section title={showTitle ? '通知策略矩阵' : undefined}
+  return <Section title="通知策略矩阵"
     actions={<HintTip text="站内默认开启；必达始终投递，普通由用户开启，停用取消待投递" />}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
@@ -263,7 +259,7 @@ function ChannelsTab() {
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
     {data?.channels.filter(channel => channel.id !== 'inapp').map(channel => (
-      <Section key={channel.id} title={`${channel.title}（${channel.id}）`}
+      <Section key={channel.id} title={channel.title}
         actions={channel.id === data.channels[0]?.id
           ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>
         <FormField label="启用渠道">
@@ -274,7 +270,7 @@ function ChannelsTab() {
         {channel.id === 'telegram' ? <TelegramChannelForm channel={channel} onSaved={reload} /> : null}
         {channel.capabilities.test ? (
           <div className="sys-test-row">
-            <FormField label={channel.id === 'telegram' ? '测试 chat_id' : '测试收件地址'} htmlFor={`channel-test-${channel.id}`}>
+            <FormField label={channel.id === 'telegram' ? '测试聊天 ID' : '测试收件地址'} htmlFor={`channel-test-${channel.id}`}>
               <Input id={`channel-test-${channel.id}`} type={channel.id === 'telegram' ? 'text' : 'email'}
                 placeholder={channel.id === 'telegram' ? '123456789' : 'you@example.com'}
                 value={testTo[channel.id] ?? ''} disabled={testing === channel.id}
@@ -291,7 +287,7 @@ function ChannelsTab() {
   </>
 }
 
-function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
+function TemplatesTab() {
   const { data: eventsData, error: eventsError, reload: reloadEvents } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [eventId, setEventId] = useState('')
   const [slot, setSlot] = useState<{ channelId: string; locale: string }>({ channelId: '*', locale: 'zh-CN' })
@@ -304,8 +300,10 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   const events = eventsData?.events ?? []
   const selected = events.find(event => event.id === eventId)
   const templatesPath = eventId ? `${root}/templates/${encodeURIComponent(eventId)}` : ''
-  const { data: templatesData, error: templatesError, reload: reloadTemplates } =
-    useApiData<{ templates: TemplateRow[] }>(templatesPath, [eventId])
+  const { data: templateResult, dataPath, error: templatesError, reload: reloadTemplates } =
+    useApiData<{ templates: TemplateRow[] }>(templatesPath)
+  // The previous event's data cannot populate or submit the newly selected event's editor.
+  const templatesData = dataPath === templatesPath ? templateResult : undefined
 
   useEffect(() => {
     if (!eventId && events.length) setEventId(events[0].id)
@@ -326,7 +324,7 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   }, [current])
 
   const save = async () => {
-    if (!draft || !selected) return
+    if (!draft || !selected || !templatesData) return
     setBusy(true)
     setSaveError('')
     try {
@@ -349,7 +347,7 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
     }
   }
   const runPreview = async () => {
-    if (!draft || !selected) return
+    if (!draft || !selected || !templatesData) return
     setBusy(true)
     try {
       const result = await api<{ ok: boolean; errors: string[]; rendered: { subject: string | null; text: string } | null }>(
@@ -387,15 +385,15 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   }
 
   return <>
-    <Section title={showTitle ? '通知模板' : undefined} actions={<>
+    <Section title="通知模板" actions={<>
       <HintTip text="每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本" />
-      {selected && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : null}
+      {selected && templatesData && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : null}
     </>}>
       {eventsError ? <ErrorState message={eventsError} onRetry={reloadEvents} /> : null}
       <FormGroup id="template-target" title="选择事件与版本槽">
         <FormField label="事件" htmlFor="template-event">
           <FormSelect id="template-event" value={eventId} onChange={e => setEventId(e.currentTarget.value)}>
-            {events.map(event => <option key={event.id} value={event.id}>{event.title}（{event.id}）</option>)}
+            {events.map(event => <option key={event.id} value={event.id}>{event.title}</option>)}
           </FormSelect>
         </FormField>
         <FormField label="渠道" htmlFor="template-channel">
@@ -417,7 +415,7 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
       {selected ? <p className="sys-hint">可用变量：{selected.variables.map(v => `{{${v}}}`).join('、')}</p> : null}
       {templatesError ? <ErrorState message={templatesError} onRetry={reloadTemplates} /> : null}
       {!templatesData && !templatesError ? <LoadingState label="正在加载模板" /> : null}
-      {draft ? (
+      {templatesData && draft ? (
         <form className="sys-form" onSubmit={e => { e.preventDefault(); void save() }}>
           {slot.channelId === 'email' ? (
             <FormField label="主题" htmlFor="template-subject">
@@ -464,7 +462,7 @@ function TemplatesTab({ showTitle = true }: { showTitle?: boolean }) {
   </>
 }
 
-function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
+function DeliveriesTab() {
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [channelId, setChannelId] = useState('')
@@ -472,7 +470,7 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   if (status) query.set('status', status)
   if (channelId) query.set('channelId', channelId)
   const { data, error, reload } = useApiData<{ items: DeliveryRow[]; total: number; page: number; pageSize: number }>(
-    `${root}/deliveries?${query}`, [page, status, channelId])
+    `${root}/deliveries?${query}`)
   const [retrying, setRetrying] = useState('')
   const toast = useToast()
 
@@ -490,7 +488,7 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
-  return <Section title={showTitle ? '投递记录' : undefined} actions={<Button variant="secondary" onClick={reload}>刷新</Button>}>
+  return <Section title="投递记录" actions={<Button variant="secondary" onClick={reload}>刷新</Button>}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载投递记录" /> : null}
     {data ? (
@@ -537,23 +535,41 @@ function DeliveriesTab({ showTitle = true }: { showTitle?: boolean }) {
   </Section>
 }
 
-const tabs = ['policies', 'channels', 'templates', 'deliveries'] as const
-type Tab = (typeof tabs)[number]
+const deliveriesPath = '/notifications/deliveries'
+const settingsTabs = [
+  { to: '/notifications/policies', label: '策略' },
+  { to: '/notifications/channels', label: '渠道' },
+  { to: '/notifications/templates', label: '模板' },
+]
 
 export function NotificationCenterPage() {
   const { tab } = useParams()
-  if (!tab || !tabs.includes(tab as Tab)) return <Navigate replace to="/notifications/policies" />
-  const settingsNav = adminDomains.find(domain => domain.to === '/notifications/policies')?.section
-  const title = settingsNav?.tabs.find(item => item.to === `/notifications/${tab}`)?.label ?? '通知中心'
+  const navigate = useNavigate()
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsOpen = settingsTabs.some(item => item.to === `/notifications/${tab}`)
+  if (tab && tab !== 'deliveries' && !settingsOpen) return <Navigate replace to={deliveriesPath} />
+
   return (
-    <SettingsPage title={title} width="list" className="notification-center-page system-settings-page"
-      navigation={settingsNav ? <SettingsTabs {...settingsNav} /> : undefined}>
-      <div className="content-stack">
-        {tab === 'policies' ? <PoliciesTab showTitle={false} /> : null}
-        {tab === 'channels' ? <ChannelsTab /> : null}
-        {tab === 'templates' ? <TemplatesTab showTitle={false} /> : null}
-        {tab === 'deliveries' ? <DeliveriesTab showTitle={false} /> : null}
-      </div>
-    </SettingsPage>
+    <PageContainer width="list" className="system-settings-page">
+      <PageHeader title="通知中心" trailing={
+        <Button ref={settingsButton} size="page" aria-haspopup="dialog" aria-expanded={settingsOpen}
+          onClick={() => { void navigate(settingsTabs[0].to, { replace: true }) }}>
+          <Settings size={16} aria-hidden="true" />通知设置
+        </Button>
+      } />
+      <DeliveriesTab />
+      <Dialog title="通知设置" open={settingsOpen} appearance="content" placement="end"
+        className="notification-settings-panel system-settings-page" returnFocusRef={settingsButton} readReturnFocusOnClose
+        onClose={() => { void navigate(deliveriesPath, { replace: true }) }}>
+        {settingsOpen && <>
+          <SettingsTabs label="通知设置分区" tabs={settingsTabs} replace />
+          <div className="content-stack" key={tab}>
+            {tab === 'policies' && <PoliciesTab />}
+            {tab === 'channels' && <ChannelsTab />}
+            {tab === 'templates' && <TemplatesTab />}
+          </div>
+        </>}
+      </Dialog>
+    </PageContainer>
   )
 }

@@ -9,13 +9,14 @@ type PageHeaderProps = {
   /** Capsule page selector, pinned top-right rightmost by PageFrame;
    * actions render beside the title on the left. */
   navigation?: ReactNode
+  trailing?: ReactNode
   leading?: ReactNode
   status?: ReactNode
   description?: ReactNode
   showDescription?: boolean
 }
 
-export function PageHeader({ title, id, actions, navigation, leading, status, description, showDescription = false }: PageHeaderProps) {
+export function PageHeader({ title, id, actions, navigation, trailing, leading, status, description, showDescription = false }: PageHeaderProps) {
   const slots = useContext(PageHeaderSlots)
   const heading = (
     <div className="topbar-page-title">
@@ -30,6 +31,7 @@ export function PageHeader({ title, id, actions, navigation, leading, status, de
         {leading && <div className="page-header-leading">{leading}</div>}
         {heading}
         {actions && <div className="page-header-actions">{actions}</div>}
+        {trailing && <div className="page-header-trailing">{trailing}</div>}
         {navigation && <div className="page-header-navigation">{navigation}</div>}
       </header>
     )
@@ -41,6 +43,7 @@ export function PageHeader({ title, id, actions, navigation, leading, status, de
       {!navigation && leading}
       {heading}
     </>, slots.title)}
+    {trailing && slots.trailing && createPortal(trailing, slots.trailing)}
     {navigation && slots.navigation && createPortal(
       <div className="page-header-navigation">{navigation}</div>, slots.navigation)}
     {(actions || (navigation && leading)) && createPortal(<>

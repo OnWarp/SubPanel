@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OperationsActions, OperationsFooter } from '../../../src/features/admin/OperationsCard'
 import { AppRouter } from '../../../src/app/router'
-import { navigationActive, userSidebar } from '../../../src/app/navigation'
+import { adminDomainForPath, navigationActive, userSidebar } from '../../../src/app/navigation'
 import { ToastProvider } from '../../../src/ui/Toast'
 
 const session = vi.hoisted(() => ({ role: 'admin', mobile: false }))
@@ -17,7 +17,7 @@ vi.mock('../../../src/theme/ThemeProvider', () => ({
   useTheme: () => ({ mode: 'light', preference: 'system', setPreference: () => undefined }),
 }))
 vi.mock('../../../src/ui/PageHeader', () => ({
-  PageHeader: ({ title, actions, leading }: { title: string; actions?: ReactNode; leading?: ReactNode }) => createElement('header', null, leading, createElement('h1', null, title), actions),
+  PageHeader: ({ title, actions, leading, trailing }: { title: string; actions?: ReactNode; leading?: ReactNode; trailing?: ReactNode }) => createElement('header', null, leading, createElement('h1', null, title), actions, trailing),
 }))
 vi.mock('react-router-dom', async importOriginal => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
@@ -44,7 +44,7 @@ function drawer(html: string) {
 const desktopLabels = ['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置']
 
 describe('navigation ownership and route compatibility', () => {
-  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/notifications/policies', '/delivery/tickets', '/system/registration']
+  const desktopDomains = ['/dashboard', '/catalog/nodes', '/plans', '/users', '/activity-events', '/notifications', '/delivery/tickets', '/system/registration']
   it('renders eight ungrouped desktop destinations and a closed mobile drawer with the same destinations', () => {
     const html = render('/invites')
     const sidebar = nav(html, '主导航')
@@ -82,6 +82,24 @@ describe('navigation ownership and route compatibility', () => {
       expect(panel.match(/aria-current="location"/g)).toHaveLength(1)
       expect(panel).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
     }
+  })
+
+  it.each([
+    ['/notifications', false],
+    ['/notifications/deliveries', false],
+    ['/notifications/policies', true],
+    ['/notifications/channels', true],
+    ['/notifications/templates', true],
+  ])('keeps %s in the notification domain with URL-driven settings', (path, settingsOpen) => {
+    const html = render(path)
+    expect(adminDomainForPath(path)?.to).toBe('/notifications')
+    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/notifications")(?=[^>]*aria-current="page")/)
+    expect(html).toContain('<h1>通知中心</h1>')
+    expect(html).toContain('正在加载投递记录')
+    expect(html).toContain(`aria-expanded="${settingsOpen}"`)
+    expect(nav(html, '通知中心导航')).toBe('')
+    expect(Boolean(nav(html, '通知设置分区'))).toBe(settingsOpen)
+    if (settingsOpen) expect(nav(html, '通知设置分区')).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
   })
 
   it('keeps redemption management under subscription navigation', () => {
@@ -128,6 +146,7 @@ describe('navigation ownership and route compatibility', () => {
   })
   it.each([
     ['/system', '/system/registration'],
+    ['/system/notifications', '/notifications/deliveries'],
     ['/delivery/templates', '/plans'],
     ['/system?section=admin-mail&keep=1', '/system/mail?keep=1'],
     ['/system?tab=domain&subscription=sub_1', '/operations/distribution?subscription=sub_1'],
