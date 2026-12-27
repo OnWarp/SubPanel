@@ -9,7 +9,8 @@ import {
 } from 'react'
 import { api, ApiClientError, jsonBody, onSessionChange, type BootstrapResponse, type UserSummary } from './api'
 
-type SessionState = BootstrapResponse & {
+type SessionState = Omit<BootstrapResponse, 'mailConfigured'> & {
+  mailConfigured: boolean
   loading: boolean
   bootstrapError: string
   refresh: () => Promise<void>
@@ -22,6 +23,7 @@ const SessionContext = createContext<SessionState | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
+  const [mailConfigured, setMailConfigured] = useState(false)
   const [initialized, setInitialized] = useState(false)
   const [user, setUser] = useState<UserSummary | null>(null)
   const [bootstrapError, setBootstrapError] = useState('')
@@ -30,6 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const bootstrap = await api<BootstrapResponse>('/api/bootstrap')
     setBootstrapError('')
     setInitialized(bootstrap.initialized)
+    setMailConfigured(bootstrap.mailConfigured === true)
     setUser(bootstrap.user)
   }, [])
 
@@ -39,6 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await refresh()
     } catch (cause) {
       setInitialized(false)
+      setMailConfigured(false)
       setUser(null)
       setBootstrapError(cause instanceof ApiClientError ? cause.message : '无法连接服务，请稍后重试')
     } finally {
@@ -68,8 +72,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ loading, initialized, user, bootstrapError, refresh, retryBootstrap, login, logout }),
-    [bootstrapError, initialized, loading, login, logout, refresh, retryBootstrap, user],
+    () => ({ loading, initialized, mailConfigured, user, bootstrapError, refresh, retryBootstrap, login, logout }),
+    [bootstrapError, initialized, loading, login, logout, mailConfigured, refresh, retryBootstrap, user],
   )
   return <SessionContext value={value}>{children}</SessionContext>
 }

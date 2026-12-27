@@ -228,8 +228,8 @@ async function editState(
 
 function staleDetail(source: Source): string {
   const minutes = Math.round(staleThresholdMs(source.refreshIntervalMinutes ?? 0) / 60_000)
-  if (source.lastSuccessAt) return `上次成功同步 ${source.lastSuccessAt}，已超过 ${minutes} 分钟未成功`
-  return `创建于 ${source.createdAt}，从未成功同步，已超过 ${minutes} 分钟`
+  if (source.lastSuccessAt) return `上次成功同步 ${source.lastSuccessAt}，已超过 ${minutes} 分钟未成功，请手动同步`
+  return `创建于 ${source.createdAt}，从未成功同步，已超过 ${minutes} 分钟，请手动同步`
 }
 
 /** Cron tick: enabled remote sources that are overdue or have never succeeded. */
@@ -268,7 +268,7 @@ export async function observeSourceSync(
       if (failures >= FAILURE_ALERT_THRESHOLD) {
         await raise(
           state, notify, source, 'consecutive_failures', now,
-          `连续失败 ${failures} 次，自动刷新在连续失败 8 次后停止，告警阈值为 ${FAILURE_ALERT_THRESHOLD} 次`,
+          `连续失败 ${failures} 次，请手动重试`,
         )
       }
       return

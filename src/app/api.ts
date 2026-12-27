@@ -237,6 +237,7 @@ export type AdminSubscription = {
 
 export type BootstrapResponse = {
   initialized: boolean
+  mailConfigured?: boolean
   user: UserSummary | null
 }
 

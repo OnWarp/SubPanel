@@ -371,7 +371,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(drawer.getByLabel('请求 Headers')).toHaveValue('')
     await drawer.getByLabel('远程 URL').fill('https://new.example.com/source')
     await drawer.getByLabel('请求 Headers').fill('{}')
-    await drawer.getByLabel('刷新周期').fill('120')
+    await drawer.getByLabel('同步超期基准').fill('120')
     await drawer.getByLabel('导入格式').click()
     await drawer.getByRole('option', { name: 'Mihomo' }).click()
     await drawer.getByRole('button', { name: '保存修改' }).click()

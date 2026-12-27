@@ -1,5 +1,5 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
-import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, Rss, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Rss, ShieldCheck, UserRound } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
@@ -13,6 +13,8 @@ import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from 
 import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { UserMobileDock } from './UserMobileDock'
+
+const sidebarStorageKey = 'subpanel:sidebar-collapsed'
 
 const adminLayoutOptions = [
   { value: 'sidebar', label: '侧边栏' },
@@ -30,7 +32,7 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
     const active = domain === activeDomain
     return (
       <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
-        aria-label={layout === 'sidebar' ? label : undefined}>
+        title={layout === 'sidebar' ? label : undefined} aria-label={layout === 'sidebar' ? label : undefined}>
         {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span><ChevronRight className="admin-directory-chevron" size={16} aria-hidden="true" /></> : shortLabel ?? label}
       </Link>
     )
@@ -72,7 +74,7 @@ function UserCenter({ signOut, showIdentity, mobile }: { signOut: () => Promise<
   const { user } = useSession()
   const { profile } = useAccountProfile()
   const [error, setError] = useState('')
-  return <div className={mobile ? 'user-center mobile-user-center' : 'user-center'}><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心" aria-label={mobile ? '用户中心' : undefined}>
+  return <div className={mobile ? 'user-center mobile-user-center' : 'user-center'}><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心" aria-label="用户中心">
     {showIdentity && profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
     {!mobile && <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span>}
     <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
@@ -147,6 +149,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const admin = useAdminLayout()
   const mobileBar = useMobileBarPreference(user?.role === 'user' ? user.id : undefined)
   const isMobile = useMobileViewport()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem(sidebarStorageKey) === 'true' } catch { return false }
+  })
+  const sidebarId = useId()
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    try { localStorage.setItem(sidebarStorageKey, String(next)) } catch { /* use in-memory state */ }
+  }
+  const sidebarToggleLabel = sidebarCollapsed ? '展开侧栏' : '收起侧栏'
+  const SidebarToggleIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose
   const shell = useRef<HTMLDivElement>(null)
   const restoreLayoutFocus = useRef(false)
   const adminLayout = admin?.preferences.pc.navigation ?? 'sidebar'
@@ -215,18 +228,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}`}>
-      {!hasAdminTopbar && !hasAdminDrawer && <aside className="sidebar">
+    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${!isMobile && !hasAdminTopbar && sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      {!hasAdminTopbar && !hasAdminDrawer && <aside id={sidebarId} className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
           <div><strong>{brand.siteName}</strong></div>
+          {!isMobile && <button className="icon-button sidebar-toggle" type="button" onClick={toggleSidebar}
+            aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId}>
+            <SidebarToggleIcon size={18} aria-hidden="true" />
+          </button>}
         </div>
         {isAdmin ? (
           <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
             {visibleUserSidebar.map(({ to, label, icon: Icon }) => (
-              <Link key={to} to={to} title={label} className={navigationActive(location.pathname, to) ? 'active' : undefined} aria-current={!isMobile && desktopCurrent === to ? 'page' : undefined}>
+              <Link key={to} to={to} title={label} aria-label={label} className={navigationActive(location.pathname, to) ? 'active' : undefined} aria-current={!isMobile && desktopCurrent === to ? 'page' : undefined}>
                 <Icon aria-hidden="true" size={17} /><span>{label}</span>
               </Link>
             ))}
