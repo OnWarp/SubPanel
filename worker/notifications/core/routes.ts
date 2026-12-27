@@ -16,7 +16,7 @@ import {
   centerShadowMismatches, centerTelegramWebhookRegister, centerTemplatePreview, centerTemplateReset,
   centerTemplatesList, centerTemplateUpdate,
 } from '../center-admin-actions.js'
-import { buildBindUrl, getTelegramBinding, issueBindToken, unbindTelegram } from '../telegram-binding.js'
+import { getTelegramBinding, issueBindToken, readTelegramBindingConfig, unbindTelegram } from '../telegram-binding.js'
 
 // HTTP surface of the unified notification center (P1). Admin routes sit
 // under /api/admin/notifications and execute through the shared Admin Action
@@ -115,8 +115,12 @@ export function createNotificationUserRoutes() {
   // the generic /bindings list (via the provider's resolveRecipient) and this
   // dedicated endpoint, which the preference page uses for bind/unbind.
   routes.get('/telegram/binding', async c => {
-    const binding = await getTelegramBinding(c.env.DB, c.get('principal').id)
+    const [binding, config] = await Promise.all([
+      getTelegramBinding(c.env.DB, c.get('principal').id),
+      readTelegramBindingConfig(c.env.DB, c.env),
+    ])
     return c.json({
+      configured: config !== null,
       bound: Boolean(binding),
       chatId: binding?.chat_id ?? null,
       username: binding?.username ?? null,
@@ -128,9 +132,10 @@ export function createNotificationUserRoutes() {
   // here and only its hash is stored; the deep link is built from the
   // configured Bot username when available.
   routes.post('/telegram/bind-token', async c => {
-    const userId = c.get('principal').id
-    const issued = await issueBindToken(c.env.DB, userId)
-    const url = await buildBindUrl(c.env.DB, c.env, issued.token)
+    const config = await readTelegramBindingConfig(c.env.DB, c.env)
+    if (!config) throw apiError(409, 'TELEGRAM_BOT_NOT_CONFIGURED', '未配置 Telegram Bot')
+    const issued = await issueBindToken(c.env.DB, c.get('principal').id)
+    const url = config.username ? `https://t.me/${config.username}?start=${issued.token}` : null
     return c.json({ token: issued.token, expiresAt: issued.expiresAt, url })
   })
 

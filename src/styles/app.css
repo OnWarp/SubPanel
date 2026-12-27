@@ -79,6 +79,13 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 /* Authentication */
 .auth-page { display: grid; min-height: 100svh; grid-template-rows: var(--size-topbar) minmax(0,1fr); background: transparent; }
 .auth-topbar, .account-topbar { display: flex; min-height: var(--size-topbar); padding: 0 clamp(16px,4vw,32px); align-items: center; justify-content: space-between; background: transparent; }
+.login-page .auth-topbar { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); }
+.login-page .auth-topbar .brand { grid-column: 2; flex-direction: column; gap: 2px; font-size: var(--font-xs); }
+.login-page .auth-topbar .brand > span { max-width: 100%; }
+.login-page .auth-topbar .theme-control { grid-column: 3; justify-self: end; }
+.login-page .auth-panel { gap: var(--space-3); }
+.login-page .auth-panel .auth-heading { margin-bottom: var(--space-2); }
+.login-page .auth-panel .forgot-password { justify-self: center; width: auto; }
 /* Brand group: logo and site name read as one unit everywhere it appears
    (auth topbar, sidebar, admin topbar, mobile topbar, site preview).
    Name sits a clear step above body text; long custom names ellipsize. */
@@ -123,6 +130,14 @@ body:has(.app-layout) { height: 100svh; overflow: hidden; }
   .sidebar .sidebar-nav a:hover { background: var(--color-shell-sidebar-hover); }
 }
 .sidebar-nav a.active { position: relative; border: 1px solid transparent; background: var(--color-primary-soft); color: var(--color-accent-text); font-weight: var(--weight-semibold); }
+.sidebar-toggle { flex: 0 0 auto; margin-left: auto; }
+.sidebar-collapsed { --size-sidebar: 68px; }
+.sidebar-collapsed .sidebar { padding-inline: 8px; }
+.sidebar-collapsed .sidebar .sidebar-brand { display: grid; height: auto; padding-block: var(--space-2); justify-items: center; gap: var(--space-2); }
+.sidebar-collapsed .sidebar-toggle { margin-left: 0; }
+.sidebar-collapsed .sidebar :is(.sidebar-brand > div, .nav-label, .sidebar-nav a > span, .user-center summary > span, .account-chevron) { display: none; }
+.sidebar-collapsed .sidebar :is(.sidebar-nav a, .user-center summary) { justify-content: center; padding-inline: 0; }
+.sidebar-collapsed .sidebar .user-center nav { left: calc(100% + var(--space-2)); right: auto; bottom: 0; width: 200px; }
 .sidebar-account { display: flex; min-width: 0; padding: 12px 2px 2px; align-items: center; gap: 9px; }
 .sidebar-account div { display: grid; min-width: 0; line-height: 1.3; }
 .sidebar-account strong, .sidebar-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

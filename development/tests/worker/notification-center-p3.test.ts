@@ -182,6 +182,21 @@ describe('notification center P3: telegram channel', () => {
     expect(JSON.stringify(listed)).not.toContain(BOT_TOKEN)
   })
 
+  it('reports missing Bot secrets and refuses to issue a binding token', async () => {
+    setTelegramSecrets(false)
+    const status = await asMember.binding()
+    expect(status.status).toBe(200)
+    expect(await status.json()).toEqual({
+      configured: false, bound: false, chatId: null, username: null, boundAt: null,
+    })
+    const response = await asMember.bindToken()
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      error: { code: 'TELEGRAM_BOT_NOT_CONFIGURED', message: '未配置 Telegram Bot' },
+    })
+    expect(await env.DB.prepare('SELECT count(*) FROM notification_telegram_bind_tokens').first('count(*)')).toBe(0)
+  })
+
   it('issues short-lived one-time unguessable bind tokens and consumes them atomically', async () => {
     const first = await issueBindToken(env.DB, memberId, 1_000)
     expect(first.expiresAt).toBe(1_000 + BIND_TOKEN_TTL_MS)
@@ -225,7 +240,7 @@ describe('notification center P3: telegram channel', () => {
     expect(bound.status).toBe(200)
     expect(await bound.json()).toMatchObject({ ok: true, bound: true })
     const binding = await (await asMember.binding()).json<{ bound: boolean; chatId: string; username: string }>()
-    expect(binding).toMatchObject({ bound: true, chatId: '1001', username: 'user1001' })
+    expect(binding).toMatchObject({ configured: true, bound: true, chatId: '1001', username: 'user1001' })
     // The confirmation reply went through the mocked Bot API (token never logged).
     expect(telegramCalls.some(c => c.method === 'sendMessage' && c.body.chat_id === '1001')).toBe(true)
 
