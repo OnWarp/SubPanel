@@ -298,7 +298,8 @@
 
 .upd-plan-list {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, min(100%, 360px));
+  gap: 16px;
   min-width: 0;
 }
 
@@ -306,9 +307,10 @@
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  padding: 16px 20px;
+  padding: 24px;
+  min-height: 200px;
   border: var(--size-divider) solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
   background: var(--color-surface);
   color: var(--color-text);
   text-decoration: none;
@@ -326,7 +328,9 @@
   min-width: 0;
 }
 
-.upd-plan-card-head strong {
+.upd-plan-card-head { font-size: var(--font-sm); color: var(--color-text-muted); }
+.upd-plan-value strong { font-size: var(--font-metric); font-variant-numeric: tabular-nums; }
+.upd-plan-card > strong {
   min-width: 0;
   font-size: var(--font-lg);
   font-weight: var(--weight-heading);
@@ -334,6 +338,10 @@
 }
 
 .upd-plan-status {
+  height: var(--size-badge);
+  padding-inline: 8px;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-pill);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -384,7 +392,7 @@
   font-weight: var(--weight-regular);
 }
 
-.upd-plan-skeleton .upd-plan-card { display: grid; place-items: center; min-height: 96px; }
+.upd-plan-skeleton .upd-plan-card { display: grid; place-items: center; }
 .upd-plan-skeleton .sp-loading-label:empty { display: none; }
 
 .upd-plan-pager {

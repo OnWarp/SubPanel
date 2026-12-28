@@ -194,7 +194,12 @@
   font-weight: var(--weight-heading);
 }
 
-.upd-home .identity-stats .object-card { padding: 0; }
+.upd-home .identity-stats .object-card { padding: 0; border: 0; border-radius: 0; }
+.upd-home .identity-stats .object-card + .object-card { border-left: 1px solid var(--color-border); }
+.upd-home :is(.upd-home-identity, .upd-home-notices, .upd-home-shortcuts, .upd-home-reminder) { border-radius: 16px; }
+@media (width >= 768px) {
+  .upd-home :is(.upd-home-identity, .upd-home-notices, .upd-home-shortcuts) { padding: 24px; }
+}
 
 .upd-home .identity-stats .sp-stat-body {
   min-height: var(--size-touch-target);

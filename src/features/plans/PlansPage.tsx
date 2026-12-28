@@ -1,3 +1,4 @@
+import { useNavigationCount } from '../../app/navigation-counts'
 import { BatchAssignment } from './BatchAssignment'
 import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -49,6 +50,7 @@ function instanceTone(status: ReturnType<typeof instanceStatus>) {
 const confirmationLabels = { archive: '归档套餐', delete: '删除套餐' }
 
 export function PlansPage() {
+  const reportCount = useNavigationCount()
   const toast = useToast()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'all' | PlanStatus>('all')
@@ -75,13 +77,14 @@ export function PlansPage() {
           if (controller.signal.aborted) return
           setPlans(result.plans)
           setTotal(result.total)
+          if (!query.trim() && status === 'all') reportCount('/plans', result.total)
           setError('')
         })
         .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [page, query, revision, status])
+  }, [page, query, revision, status, reportCount])
 
   const reload = () => setRevision((value) => value + 1)
 
@@ -119,7 +122,7 @@ export function PlansPage() {
   ]
 
   return (
-    <ListPage title="套餐" header={{ id: 'plans-title' }} navigation={<AdminModuleTabs />}>
+    <ListPage title="套餐" header={{ showDescription: true, description: '配置节点与有效期', id: 'plans-title' }} navigation={<AdminModuleTabs />}>
       <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">

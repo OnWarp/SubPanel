@@ -50,12 +50,13 @@ function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
   return <Link className={`upd-plan-card${muted ? ' is-muted' : ''}`} to={`/me/plans/${encodeURIComponent(plan.instanceId)}`}
     aria-label={`${plan.name} ${planStatusLabel(plan.status)}`}>
     <div className="upd-plan-card-head">
-      <strong>{plan.name}</strong>
+      <span>订阅套餐</span>
       <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{plan.activationStatus === 'pending' ? '待激活' : plan.activationStatus === 'activationExpired' ? '激活期限已过' : planStatusLabel(plan.status)}</span>
     </div>
-    <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
+    <strong>{plan.name}</strong>
+    <div className="upd-plan-value"><strong>{plan.nodeCount}</strong> 个节点</div>
     <div className="upd-plan-card-foot">
-      <span>{plan.nodeCount} 个节点</span>
+      <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
       <span className="upd-plan-detail-link">查看详情<ChevronRight size={15} aria-hidden="true" /></span>
     </div>
   </Link>

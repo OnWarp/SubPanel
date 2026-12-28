@@ -1,4 +1,4 @@
-import { Bell, History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Send, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import { Bell, History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Layers3, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
@@ -15,7 +15,7 @@ export const adminDomains: AdminDomain[] = [
     ] },
   },
   {
-    to: '/plans', label: '套餐管理', shortLabel: '套餐', group: '管理', icon: Send,
+    to: '/plans', label: '套餐管理', shortLabel: '套餐', group: '管理', icon: Layers3,
     section: { label: '套餐管理导航', tabs: [
       { to: '/plans', label: '套餐', includeChildren: true },
       { to: '/delivery/redemptions', label: '兑换码' },

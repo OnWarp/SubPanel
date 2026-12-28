@@ -1,6 +1,7 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
 import { ChevronDown, ChevronRight, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Rss, ShieldCheck, UserRound } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { NavigationCountContext, type NavigationCounts } from './navigation-counts'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAccountProfile } from '../features/accounts/profile'
 import { PageFrame } from '../ui/PageFrame'
@@ -21,7 +22,27 @@ const adminLayoutOptions = [
   { value: 'topbar', label: '顶部导航' },
 ] as const
 
-function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
+function NavigationGroup({ label, rail, children }: { label: string; rail: boolean; children: ReactNode }) {
+  const key = 'subpanel:nav:closed:' + label
+  const [closed, setClosed] = useState(() => {
+    try { return localStorage.getItem(key) === 'true' } catch { return false }
+  })
+  const id = useId()
+  function toggle() {
+    setClosed(!closed)
+    try { localStorage.setItem(key, String(!closed)) } catch { /* session only */ }
+  }
+  return <div className="nav-section">
+    <button className="nav-label" type="button" aria-controls={id} aria-expanded={!closed} onClick={toggle}>
+      {label}<ChevronDown size={14} aria-hidden="true" />
+    </button>
+    <div id={id} className="nav-children" hidden={!rail && closed}>{children}</div>
+  </div>
+}
+
+function AdminNavigation({ activeDomain, layout, grouped, onSelect, rail = false, counts }: {
+  rail?: boolean
+  counts?: Record<string, number>
   activeDomain: ReturnType<typeof adminDomainForPath>
   layout: AdminLayout
   grouped?: boolean
@@ -33,7 +54,9 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
     return (
       <Link key={to} to={to} onClick={onSelect ? event => onSelect(event, to) : undefined} className={active ? 'active' : undefined} aria-current={active ? (activeDomain?.section ? 'location' : 'page') : undefined}
         title={layout === 'sidebar' ? label : undefined} aria-label={layout === 'sidebar' ? label : undefined}>
-        {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span><ChevronRight className="admin-directory-chevron" size={16} aria-hidden="true" /></> : shortLabel ?? label}
+        {layout === 'sidebar' ? <><Icon aria-hidden="true" size={18} /><span>{label}</span>
+          {counts?.[to] != null && <span className="nav-count" aria-hidden="true">{counts[to]}</span>}
+          <ChevronRight className="admin-directory-chevron" size={16} aria-hidden="true" /></> : shortLabel ?? label}
       </Link>
     )
   }
@@ -60,12 +83,9 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect }: {
   }
   return (
     <nav className="sidebar-nav admin-sidebar-nav" aria-label="主导航">
-      {sections.map((section, index) => (
-        <div key={section.label ?? index} className="nav-section">
-          {section.label ? <p className="nav-label">{section.label}</p> : null}
-          {section.domains.map(domain => link(domain))}
-        </div>
-      ))}
+      {sections.map(({ label, domains }, index) => label
+        ? <NavigationGroup key={label} label={label} rail={rail}>{domains.map(link)}</NavigationGroup>
+        : <div key={index} className="nav-section">{domains.map(link)}</div>)}
     </nav>
   )
 }
@@ -152,6 +172,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem(sidebarStorageKey) === 'true' } catch { return false }
   })
+  const [counts, setCounts] = useState<NavigationCounts>({})
+  const reportCount = useCallback((to: keyof NavigationCounts, total: number) => {
+    setCounts(previous => previous[to] === total ? previous : { ...previous, [to]: total })
+  }, [])
   const sidebarId = useId()
   const toggleSidebar = () => {
     const next = !sidebarCollapsed
@@ -239,7 +263,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>}
         </div>
         {isAdmin ? (
-          <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped />
+          <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped rail={sidebarCollapsed} counts={counts} />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
             {visibleUserSidebar.map(({ to, label, icon: Icon }) => (
@@ -273,7 +297,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           account={!isAdmin && isMobile && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
-          <UserNavigationContext value={userNavigation.directory}>{children}</UserNavigationContext>
+          <UserNavigationContext value={userNavigation.directory}>
+            <NavigationCountContext value={reportCount}>{children}</NavigationCountContext>
+          </UserNavigationContext>
         </PageFrame>
         {!isAdmin && (userNavigation.ready
           ? <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />
@@ -292,7 +318,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }}><Menu size={20} aria-hidden="true" /><span>菜单</span></button>
             </nav>
             <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="管理菜单" className="admin-drawer admin-directory" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
-              <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped onSelect={selectDrawerDestination} />
+              <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped counts={counts} onSelect={selectDrawerDestination} />
               <AdminAccount placement="drawer" signOut={signOut} onError={setSignOutError} />
             </Dialog>
           </>

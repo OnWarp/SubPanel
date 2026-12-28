@@ -27,7 +27,7 @@ export function UserManagementPage() {
     </Button>
   </>
   return (
-    <ListPage title={title} navigation={section && <ModuleTabs {...section} />}
+    <ListPage title={title} header={{ showDescription: title === '用户', description: '账户与套餐分配' }} navigation={section && <ModuleTabs {...section} />}
       actions={invite ? actions : undefined}>
       {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} toolbarActions={actions} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}

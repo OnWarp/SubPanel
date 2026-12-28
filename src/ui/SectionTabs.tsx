@@ -1,6 +1,15 @@
+import { AppWindow, BookOpen, Bot, FileClock, Gift, Layers3, Mail, Megaphone, Network, Rss, Send, Settings2, Ticket, Trash2, UserPlus, Users, Globe, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { matchesSectionTab, type SectionTab } from '../app/navigation'
+
+const icons: Record<string, LucideIcon> = {
+  '/catalog/nodes': Network, '/catalog/sources': Rss, '/plans': Layers3, '/delivery/redemptions': Gift,
+  '/users': Users, '/invites': UserPlus, '/users/recycle-bin': Trash2, '/delivery/tickets': Ticket,
+  '/operations/notices': Megaphone, '/kb/manage': BookOpen, '/catalog/apps': AppWindow,
+  '/system/user-settings': Settings2, '/operations/distribution': Send, '/system/registration': UserPlus,
+  '/system/mail': Mail, '/system/site': Globe, '/system/agent': Bot, '/audit-logs': FileClock,
+}
 
 export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, replace }: {
   label: string
@@ -24,10 +33,11 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, re
   return (
     <nav ref={track} className="section-tabs" data-variant={variant} aria-label={label}>
       {tabs.map(tab => {
+        const Icon = icons[tab.to]
         const active = activeTo === undefined ? matchesSectionTab(tab, pathname) : activeTo === tab.to
         return (
           <Link key={tab.to} replace={replace} to={tab.to + (preserveSearch ? search : '')} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>
-            {tab.label}
+            {Icon && <Icon aria-hidden="true" size={15} />}{tab.label}
           </Link>
         )
       })}

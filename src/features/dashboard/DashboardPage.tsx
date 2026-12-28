@@ -1,4 +1,4 @@
-import { ArrowUpRight, Layers3, Network, Rss, Users } from 'lucide-react'
+import { Activity, CircleAlert, RefreshCw, ArrowUpRight, Layers3, Network, Rss, Users } from 'lucide-react'
 import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -39,10 +39,10 @@ const reasonLabels: Record<string, string> = {
 }
 
 const metrics = [
-  { id: 'enabledNodes', icon: Network, label: '启用节点', to: '/catalog/nodes?status=enabled' },
-  { id: 'enabledSources', icon: Rss, label: '启用来源', to: '/catalog/sources?status=enabled' },
-  { id: 'enabledUsers', icon: Users, label: '有效用户', to: '/users?status=enabled' },
-  { id: 'expiringPlans', icon: Layers3, label: '7 天内到期套餐', to: '/users?expiry=plans-7d' },
+  { id: 'enabledNodes', icon: Network, label: '启用节点', tag: '启用', to: '/catalog/nodes?status=enabled' },
+  { id: 'enabledSources', icon: Rss, label: '启用来源', tag: '启用', to: '/catalog/sources?status=enabled' },
+  { id: 'enabledUsers', icon: Users, label: '有效用户', tag: '有效', to: '/users?status=enabled' },
+  { id: 'expiringPlans', icon: Layers3, label: '7 天内到期套餐', tag: '7 天内到期', to: '/users?expiry=plans-7d' },
 ] as const
 type Item = {
   sourceId: string
@@ -275,7 +275,9 @@ function OverviewAttention({ items, refreshing, onRetry }: {
   const hasAttention = items.availability !== 'available' || attentionLinks.some(item => items[item.key] !== 0)
   if (!hasAttention) return null
   return <section aria-labelledby="overview-attention-title" aria-busy={refreshing}>
-    <h2 id="overview-attention-title">待处理事项</h2>
+    <h2 id="overview-attention-title"><CircleAlert size={18} aria-hidden="true" />待处理事项
+      {items.availability === 'available' && <span className="metric-tag" aria-hidden="true">{attentionLinks.filter(item => items[item.key]).length}</span>}
+    </h2>
     <p>上次读取 · <time dateTime={items.collectedAt}>{date(items.collectedAt)}</time>{refreshing && ' · 正在刷新'}</p>
     <ul>{attentionLinks.map(item => {
       const count = items[item.key]
@@ -288,6 +290,24 @@ function OverviewAttention({ items, refreshing, onRetry }: {
   </section>
 }
 
+function OverviewMetrics({ data }: { data?: AdminOverview['metrics'] }) {
+  return <nav className="admin-overview-metrics" aria-label="资源概览" aria-busy={!data}>
+    {metrics.map(({ id, icon: Icon, label, tag, to }) => {
+      const value = data?.[id]
+      const content = <>
+        <span className="admin-overview-metric-icon"><Icon size={18} aria-hidden="true" /></span>
+        <span>{label.slice(tag.length)}</span>
+        <span className="metric-tag">{value === null ? '暂无数据' : tag}</span>
+        <strong>{data ? value ?? '—' : <Skeleton />}</strong>
+        <ArrowUpRight className="admin-overview-metric-arrow" size={16} aria-hidden="true" />
+      </>
+      return data
+        ? <Link key={id} to={to} aria-label={label + ' ' + (value ?? '—')} className="admin-overview-metric">{content}</Link>
+        : <div key={id} className="admin-overview-metric" aria-hidden="true">{content}</div>
+    })}
+  </nav>
+}
+
 export function OverviewSummary({ overview, refreshing, onRetry, active = false, refreshSummary, runtime, onRefreshRuntime }: {
   overview: AdminOverview; refreshing: boolean; onRetry: () => void
   active?: boolean; refreshSummary?: ReactNode
@@ -296,20 +316,13 @@ export function OverviewSummary({ overview, refreshing, onRetry, active = false,
   const attention = <OverviewAttention items={overview.attentionItems} refreshing={refreshing} onRetry={onRetry} />
   return <>
     {active && attention}
-    <nav className="admin-overview-metrics" aria-label="资源概览">{metrics.map(({ id, icon: Icon, label, to }) =>
-      <Link key={id} to={to} className="admin-overview-metric">
-        <span className="admin-overview-metric-icon"><Icon size={20} aria-hidden="true" /></span>
-        <ArrowUpRight className="admin-overview-metric-arrow" size={16} aria-hidden="true" />
-        <span>{label}</span>
-        <strong>{overview.metrics[id] ?? '—'}</strong>
-      </Link>
-    )}</nav>
+    <OverviewMetrics data={overview.metrics} />
 
     {!active && attention}
     <div className="admin-overview-operations">
     <section aria-labelledby="overview-system-title">
       <div className="admin-overview-runtime-head">
-        <h2 id="overview-system-title">运行状态</h2>
+        <h2 id="overview-system-title"><Activity size={18} aria-hidden="true" />运行状态</h2>
         {runtime?.health && <StatusBadge tone={runtime.health.ok ? 'success' : 'danger'}>
           服务健康{runtime.health.ok ? '正常' : '异常'}
         </StatusBadge>}
@@ -468,7 +481,7 @@ export function DashboardPage() {
   const retryOverview = () => {
     if (!refreshing) setRevision(n => n + 1)
   }
-  return <ListPage title="管理员总览" header={{ actions:
+  return <ListPage title="管理员总览" header={{ showDescription: true, description: '资源与运行状态', actions:
       <Button variant="primary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}
         onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</Button>
     }}>
@@ -490,11 +503,11 @@ export function DashboardPage() {
       </section>}
       {actionError && <p role="alert">{actionError}{activeId && <Button variant="secondary" type="button"
         loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
-      {!overview && !loadError && <Skeleton />}
+      {!overview && !loadError && <OverviewMetrics />}
       {overview && <OverviewSummary overview={overview} refreshing={refreshing} onRetry={retryOverview} active={!!activeId}
         runtime={runtime} onRefreshRuntime={() => { void loadRuntime() }} refreshSummary={
         <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
-          <h2 id="overview-refresh-title">上次全局节点拉取</h2>
+          <h2 id="overview-refresh-title"><RefreshCw size={17} aria-hidden="true" />上次全局节点拉取</h2>
           {!last && <p><strong>{refresh ? '尚未执行' : '状态服务暂不可用'}</strong></p>}
           {last && <div className="admin-overview-item-meta">
             {last.finishedAt && <span>{date(last.finishedAt)}</span>}

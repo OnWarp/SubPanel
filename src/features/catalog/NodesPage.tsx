@@ -1,3 +1,4 @@
+import { useNavigationCount } from '../../app/navigation-counts'
 import { FormRow } from '../../ui/FormField'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
@@ -77,6 +78,7 @@ function nodeStatus(node: CatalogNode): string {
 }
 
 export function NodesPage() {
+  const reportCount = useNavigationCount()
   const [catalog, setCatalog] = useState<CatalogResponse | null>(() => peekApi<CatalogResponse>('/api/admin/catalog') ?? null)
   const [loading, setLoading] = useState(() => catalog === null)
   const [busy, setBusy] = useState(false)
@@ -134,6 +136,7 @@ export function NodesPage() {
     try {
       await watchApi<CatalogResponse>('/api/admin/catalog', (next) => {
         setCatalog(next)
+        reportCount('/catalog/nodes', next.nodes.length)
         setSelected((current) => {
           const retained = [...current].filter((id) => next.nodes.some((node) => node.id === id))
           return retained.length === current.size ? current : new Set(retained)
@@ -144,7 +147,7 @@ export function NodesPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [reportCount])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -391,7 +394,7 @@ export function NodesPage() {
   ]
 
   return (
-    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title' }}>
+    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ showDescription: true, description: '管理连接与来源', id: 'nodes-title' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
         <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}

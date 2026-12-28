@@ -116,9 +116,9 @@ html[data-theme-ready='true'] *, html[data-theme-ready='true'] *::before, html[d
 body:has(.app-layout) { height: 100svh; overflow: hidden; }
 .app-layout { display: grid; height: 100svh; min-height: 100svh; overflow: hidden; grid-template-columns: var(--size-sidebar) minmax(0,1fr); column-gap: var(--space-shell); row-gap: var(--space-shell); background: var(--color-shell-canvas); }
 .sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0,1fr) auto; position: sticky; top: 0; height: 100svh; min-height: 0; padding: 10px 14px; z-index: var(--z-sidebar); border: 1px solid var(--color-border); border-radius: var(--radius-shell); background-color: var(--color-shell-sidebar); background-image: none; color: var(--color-text); }
-.sidebar-brand { display: flex; min-width: 0; padding: 4px 2px 14px; align-items: center; gap: 11px; }
+.sidebar-brand { display: flex; min-width: 0; padding: 4px 0 14px; align-items: center; gap: 8px; }
 .sidebar-brand > div { display: grid; min-width: 0; line-height: 1.1; }
-.sidebar-brand > div strong { overflow: hidden; font-size: 22px; font-weight: var(--weight-display); letter-spacing: var(--tracking-title); text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-brand > div strong { overflow: hidden; font-size: 20px; font-weight: var(--weight-display); letter-spacing: var(--tracking-title); text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-brand .brand-mark { width: 34px; height: 34px; flex: 0 0 auto; }
 .sidebar-nav { min-height: 0; padding: 4px 0 16px; overflow-y: auto; overscroll-behavior: contain; }
 .nav-section + .nav-section { margin-top: 16px; }

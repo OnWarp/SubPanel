@@ -1,3 +1,4 @@
+import { Network, Rss } from 'lucide-react'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -36,8 +37,8 @@ export function HomeDashboard({ reminder, subscriptionLabel, subscriptionTone, s
   return <>
     {reminder ? <p role="status">{reminder}</p> : null}
     <div className="user-stat-grid upd-stat-grid">
-      <StatCard label="订阅" value={<StatusPill tone={subscriptionTone}>{subscriptionLabel}</StatusPill>} sub={subscriptionSub} />
-      <StatCard label={nodeLabel} value={nodeValue} sub={nodeSub} onClick={onOpenNodes} />
+      <StatCard icon={<Rss size={15} aria-hidden="true" />} label="订阅" value={<StatusPill tone={subscriptionTone}>{subscriptionLabel}</StatusPill>} sub={subscriptionSub} />
+      <StatCard icon={<Network size={15} aria-hidden="true" />} label={nodeLabel} value={nodeValue} sub={nodeSub} onClick={onOpenNodes} />
     </div>
     {statusLine ? <p className="upd-home-validity">{statusLine}</p> : null}
   </>
@@ -128,8 +129,8 @@ function ServiceSummary({ overview, failed, onRedeem }: {
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
     <h2 id="home-identity">服务摘要</h2>
     {overview ? <div className="identity-stats">
-      <StatCard label="有效订阅" value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
-      <StatCard label="可用节点" value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
+      <StatCard icon={<Rss size={15} aria-hidden="true" />} label="有效订阅" value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
+      <StatCard icon={<Network size={15} aria-hidden="true" />} label="可用节点" value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
     </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
     {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
@@ -181,7 +182,7 @@ export function HomePage() {
   const { user } = useSession()
   const isMobile = useMobileViewport()
   // 首页订阅摘要大卡已是订阅入口：顶栏「打开订阅」只在桌面端渲染。
-  return <ListPage title="首页" header={{ actions: isMobile ? undefined : <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
+  return <ListPage title="首页" header={{ showDescription: true, description: '订阅与可用资源', actions: isMobile ? undefined : <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
     <div className="page-stack nav-home upd-page upd-home">
       {user ? <AccountHome key={`${user.role}:${user.id}`} user={user} /> : <LoadingState label="正在加载摘要" />}
     </div>

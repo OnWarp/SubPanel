@@ -4,10 +4,9 @@
   overflow-wrap: anywhere;
 }
 
-.admin-overview > section,
-.admin-overview-metrics > div {
+.admin-overview > section {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--color-surface);
   padding: 20px var(--space-5);
   min-width: 0;
@@ -34,9 +33,9 @@
 
 .admin-overview-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 256px));
   margin: 0;
-  gap: .75rem;
+  gap: 16px;
 }
 
 .admin-overview-metrics dd {
@@ -87,7 +86,7 @@
 
 @media (max-width: 600px) {
   .admin-overview-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
   }
 }
 
@@ -173,18 +172,18 @@
 .admin-overview-operations > section,
 .admin-overview-metric {
   min-width: 0;
-  padding: var(--space-5);
+  padding: 24px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
 }
 
 .admin-overview-metric {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  gap: var(--space-2);
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px 8px;
   color: var(--color-text-muted);
 }
 
@@ -206,7 +205,23 @@
 
 .admin-overview-metric-arrow { justify-self: end; }
 
-.admin-overview-metric > :is(span:nth-child(3), strong) { grid-column: 1 / -1; }
+.admin-overview-metric strong { grid-column: 1 / 3; min-height: 38px; display: flex; align-items: center; }
+.admin-overview h2 { display: flex; align-items: center; gap: 8px; }
+.metric-tag {
+  justify-self: end;
+  font-size: var(--font-xs);
+  font-weight: var(--weight-medium);
+  line-height: 22px;
+  padding-inline: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+}
+@media (width < 768px) {
+  .admin-overview-metrics { gap: 12px; }
+  .admin-overview-metrics .admin-overview-metric { padding: 14px; gap: 8px 4px; }
+  .admin-overview-metric-icon { width: 24px; height: 24px; }
+  .metric-tag { padding-inline: 5px; }
+}
 
 .admin-overview-metric strong {
   color: var(--color-text);

@@ -99,3 +99,39 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   })
 }
+
+test('shared title and breadcrumb alignment, group persistence and compact rail', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginAdmin(page)
+  const sidebar = page.locator('.sidebar')
+  const management = sidebar.getByRole('button', { name: '管理', exact: true })
+  const nodes = sidebar.getByRole('link', { name: '节点管理' })
+  const crumb = page.getByRole('navigation', { name: '面包屑' })
+  await expect(crumb).toHaveCount(0)
+  await management.click()
+  await page.reload()
+  await expect(management).toHaveAttribute('aria-expanded', 'false')
+  await expect(nodes).toBeHidden()
+  await sidebar.locator('.sidebar-toggle').click()
+  await expect(sidebar).toHaveCSS('width', '68px')
+  await expect(nodes).toBeVisible()
+  await sidebar.locator('.sidebar-toggle').click()
+  await expect(nodes).toBeHidden()
+  await management.click()
+
+  let origin
+  for (const name of ['节点管理', '套餐管理', '用户管理']) {
+    const link = sidebar.getByRole('link', { name, exact: true })
+    await link.click()
+    await expect(crumb).toContainText(name)
+    await expect(link.locator('.nav-count')).toHaveText(/^\d+$/)
+    const heading = (await page.locator('.workspace-topbar h1').boundingBox())!
+    const body = (await page.locator('.content-page').boundingBox())!
+    const trail = (await crumb.boundingBox())!
+    expect(Math.abs(heading.x - body.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(trail.x - heading.x)).toBeLessThanOrEqual(1)
+    origin ??= { x: heading.x, y: heading.y }
+    expect({ x: heading.x, y: heading.y }).toEqual(origin)
+  }
+})

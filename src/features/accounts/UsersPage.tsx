@@ -1,3 +1,4 @@
+import { useNavigationCount } from '../../app/navigation-counts'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { Checkbox, FormSelect, Input } from '../../ui/Controls'
@@ -276,6 +277,7 @@ export function UsersDirectory({
 }
 
 export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersView; toolbarActions?: ReactNode }) {
+  const reportCount = useNavigationCount()
   const [searchParams, setSearchParams] = useSearchParams()
   const expiry = view === 'active' ? searchParams.get('expiry') : null
   const expiryLabel = expiry === 'plans-24h' ? '24 小时内套餐到期'
@@ -324,6 +326,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         if (seq !== usersRequestSeq.current) return
         setUsers(result.users)
         setTotal(result.total)
+        if (view === 'active' && !needle && statusFilter === 'all' && !expiry) reportCount('/users', result.total)
         setLoadError('')
         setSelectedUsers((current) => {
           const retained = [...current].filter((id) => result.users.some((user) => user.id === id))
@@ -333,7 +336,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
     } finally {
       if (seq === usersRequestSeq.current) setRefreshing(false)
     }
-  }, [usersPath])
+  }, [usersPath, reportCount, view, needle, statusFilter, expiry])
 
   const load = useCallback(async () => {
     await loadUsers()
