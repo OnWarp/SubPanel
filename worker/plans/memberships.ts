@@ -267,7 +267,7 @@ export async function memberNodes(db: D1Database, membership: string, member: st
   const owner = await readPlanUser(db,row.ownerId)
   if (!planUserEnabled(owner)) throw unavailable()
   try {
-    const { nodes } = await new EntitlementResolver(db).resolve(owner,row.instanceId,Date.now())
+    const { nodes } = await new EntitlementResolver(db).resolve(owner,row.instanceId,Date.now(),false,false)
     if (!await authorizedCredential(db,{ membership,member })) throw unavailable()
     return { nodes: nodes.map(({ displayName, protocol }) => ({ displayName, protocol })) }
   } catch (error) {

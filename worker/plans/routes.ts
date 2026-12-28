@@ -1,3 +1,4 @@
+import { readSubscriptionProviderUsage } from '../providers/usage.js'
 import {
   assignUserPlan, previewPlanDefinition, archivePlanDefinition, cancelPlanAssignment, cancelUserPlansBatchRevoke, copyAggregateSubscriptionLink,
   copyUserPlanSubscriptionLink, createPlanAssignment, createPlanDefinition, createRedeemCodes, deletePlanDefinitionPermanent,
@@ -351,8 +352,11 @@ userPhase3Routes.get('/subscriptions', async c => {
   const aggregateGated = await hasOnlyActivationGatedPlans(c.env.DB, user.id)
   const aggregateMasked = aggregateGated ? null : masked
   const packages = instances.filter(row => row.status !== 'revoked')
-  const ledgers = await readTrafficLedgers(c.env.DB, user.id,
-    packages.map(row => ({ id: row.id, effective: instanceDisplayStatus(row, now) === 'active' })))
+  const [ledgers, providerUsage] = await Promise.all([
+    readTrafficLedgers(c.env.DB, user.id,
+      packages.map(row => ({ id: row.id, effective: instanceDisplayStatus(row, now) === 'active' }))),
+    readSubscriptionProviderUsage(c.env.DB, user.id, packages.map(row => row.id)),
+  ])
   return c.json({
     plans: summary,
     aggregate: {
@@ -378,6 +382,7 @@ userPhase3Routes.get('/subscriptions', async c => {
       issued: (row.deadline_at == null || row.activated_at != null) && links.has(row.id),
       copyable: (row.deadline_at == null || row.activated_at != null) && (links.get(row.id) ?? true),
       nodeCount: nodeCounts.get(row.id) ?? 0,
+      providerUsage: providerUsage.get(row.id),
     })),
   })
 })

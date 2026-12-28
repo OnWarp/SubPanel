@@ -16,6 +16,7 @@ export type PlanSubscriptionPackage = ActivationState & TrafficLedgerData & {
   expiresAt: number | null
   permanent: boolean
   nodeCount: number
+  providerUsage?: { usedBytes: number; quotaBytes: number | null; capturedAt: number | null }
 }
 
 export type UnifiedSubscription = {

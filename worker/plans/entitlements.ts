@@ -1,3 +1,4 @@
+import { readProviderNodes } from '../providers/delivery-cache.js'
 import { activationAllowed, activationView, type ActivationFields } from './activation-state.js'
 import { emptyCatalogSnapshot } from '../catalog/schema.js'
 import { readCatalogFromD1 } from '../catalog/d1-repository.js'
@@ -114,23 +115,25 @@ export class EntitlementResolver {
 
   async countNodes(user: PlanUser, now: number): Promise<number> {
     if (!planUserEnabled(user)) throw new EntitlementNotFound()
-    const paths = await this.readPaths(user.id, null, now)
+    const paths = await this.readPaths(user.id, null, now, true)
     const nodeIds = new Set<string>()
+    const instances: string[] = []
     for (const path of paths) {
-      if (path.kind === 'node' || path.kind === 'member') nodeIds.add(path.id)
+      if (path.kind === 'plan') instances.push(path.instance_id)
+      else nodeIds.add(path.id)
     }
-    return nodeIds.size
+    return nodeIds.size + (await readProviderNodes(this.db, user.id, instances)).length
   }
 
   async resolve(user: PlanUser, instanceId: string | null, now: number,
-    includePlanSnapshots = false) {
+    includePlanSnapshots = false, includeProviderNodes = true) {
     if (!planUserEnabled(user)) throw new EntitlementNotFound()
     if (instanceId !== null) {
       const instance = await this.db.prepare(`SELECT i.status ${ownedInstances} AND i.id=?`)
         .bind(user.id, instanceId).first<{ status: UserPlanRow['status'] }>()
       if (!instance) throw new EntitlementNotFound()
     }
-    const paths = await this.readPaths(user.id, instanceId, now, includePlanSnapshots)
+    const paths = await this.readPaths(user.id, instanceId, now, includePlanSnapshots || includeProviderNodes)
     const catalog = paths.some(path => path.kind !== 'plan') ? await readCatalogFromD1(this.db) : emptyCatalogSnapshot()
     const enabled = new Map(catalog.nodes.filter(node => node.enabled).map(node => [node.id, node]))
     const byInstance = new Map<string, Set<string>>()
@@ -151,6 +154,17 @@ export class EntitlementResolver {
         if (path.plan_id && !planByNode.has(id)) planByNode.set(id, path.plan_id)
       }
     }
+    const planByInstance = new Map(effectivePlans.map(plan => [plan.instance_id, plan.plan_id]))
+    const providerNodes = includeProviderNodes
+      ? await readProviderNodes(this.db, user.id, [...planByInstance.keys()]) : []
+    for (const { instanceId, node } of providerNodes) {
+      enabled.set(node.id, node)
+      ids.add(node.id)
+      planByNode.set(node.id, planByInstance.get(instanceId)!)
+      const instanceIds = byInstance.get(instanceId) ?? new Set<string>()
+      instanceIds.add(node.id)
+      byInstance.set(instanceId, instanceIds)
+    }
     // Outbound rename is render-time only: stored node names never change.
     const renameByPlan = new Map<string, { name: string; rule: ReturnType<typeof parseRenameRule> }>()
     const planIds = [...new Set(planByNode.values())]
@@ -170,7 +184,7 @@ export class EntitlementResolver {
       return { ...node, displayName: applyRenameRule(node.displayName, rename.rule, { plan: rename.name }) }
     })
     return {
-      catalog, effectivePlans, nodeIdsByInstance: byInstance, nodes,
+      catalog, effectivePlans: includePlanSnapshots ? effectivePlans : [], nodeIdsByInstance: byInstance, nodes,
       nodeCounts: new Map([...byInstance].map(([id, nodes]) => [id, nodes.size])),
     }
   }
