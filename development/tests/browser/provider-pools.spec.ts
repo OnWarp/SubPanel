@@ -14,7 +14,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     '/api/account/profile': { avatar: { url: null }, username: 'admin' },
     '/api/bootstrap': { initialized: true, user: { id: 'admin', username: 'admin', role: 'admin', enabled: true } },
     '/api/admin/provider-accounts': { accounts: [{ id: 'a', name: '测试账户', status: 'untested', balanceMicroUsd: null, autoProvisionEnabled: false }] },
-    '/api/admin/plan-definitions/basic': { plan: { id: 'basic', name: '基础套餐', status: 'enabled', duration_seconds: 2592000, note: '' } },
+    '/api/admin/plan-definitions/basic': { plan: { id: 'basic', name: '基础套餐', status: 'enabled', duration_seconds: 2592000, note: '', regions: ['日本'], trafficGb: 100, deviceLimit: 2, durationDays: 30, priceMinor: 900, estimatedCostMinor: 500, marginMinor: 400, nodeCount: 0 } },
     '/api/admin/users': { users: [{ id: 'u', username: '小林' }] },
     '/templates': { templates: [template] }, '/a/pools': { pools: [pool] }, '/pools/p': { pool, slots: [slot] },
     '/slots': { slots: [slot] }, '/usage': { pools: [{ poolId: 'p', usedBytes: 0, fillRate: 0.25, costCents: 321 }],
@@ -57,9 +57,9 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await page.getByLabel('每槽流量', { exact: true }).fill('2')
   await page.getByLabel('设备上限').fill('4')
   await page.getByLabel('候选地区', { exact: true }).fill('日本，韩国')
-  await page.getByLabel('协议 ID', { exact: true }).fill('ss')
-  await page.getByLabel('速率选项 ID', { exact: true }).fill('speed')
-  await page.getByLabel('IP 选项 ID', { exact: true }).fill('ip')
+  await page.getByLabel('协议', { exact: true }).fill('ss')
+  await page.getByLabel('速率选项', { exact: true }).fill('speed')
+  await page.getByLabel('IP 选项', { exact: true }).fill('ip')
   await page.getByLabel('资源池月预算（美分）').fill('321')
   await click('保存模板')
   await expect(page.getByText('模板已保存')).toBeVisible()
@@ -104,7 +104,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await click('编辑')
   await page.getByText('选择模板', { exact: true }).click()
   await page.getByRole('option', { name: '东京线路' }).click()
-  await expect(page.getByText(/预估月成本 .*5.00/)).toBeVisible()
+  await expect(page.getByText(/预估成本 \$5.00/)).toBeVisible()
   await click('关联模板')
   await expect(page.getByText('已关联模板')).toBeVisible()
   expect(writes.at(-1)).toEqual(['PUT', '/templates/t', { planId: 'basic' }])

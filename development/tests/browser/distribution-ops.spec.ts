@@ -22,10 +22,10 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
 
-  // 接口未就绪（线 A 并行中）：人话空状态，无假数字，旧指标仍在
+  // 后端已就绪且无供应账户：真实零值加待接入提示，无假数字，旧指标仍在
   await expect(page.getByRole('heading', { name: /分发概览/ })).toBeVisible()
-  await expect(page.getByText(/暂无分发数据/)).toBeVisible()
-  await expect(page.getByText(/暂无异常数据|暂无待处理异常/)).toBeVisible()
+  await expect(page.getByText(/暂无供应账户/)).toBeVisible()
+  await expect(page.getByText(/暂无待处理异常/)).toBeVisible()
   await expect(page.getByRole('link', { name: /启用节点/ })).toBeVisible()
   await page.screenshot({ path: `${shots}/dashboard-empty-1440.png`, fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -50,8 +50,8 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
   await page.reload()
   await expect(page.getByText('在售套餐')).toBeVisible()
   await expect(page.getByText('75%')).toBeVisible()
-  await expect(page.getByText('¥123.45')).toBeVisible()
-  await expect(page.getByText('¥67.89')).toBeVisible()
+  await expect(page.getByText('23.45')).toBeVisible()
+  await expect(page.getByText('7.89')).toBeVisible()
   // critical 排在 warning 前
   const rows = page.locator('.distribution-row')
   await expect(rows.first()).toContainText('供应池已满')
