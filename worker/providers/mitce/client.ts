@@ -42,6 +42,7 @@ import type {
 
 export const MITCE_API_BASE = 'https://console.mitce.io/api/v1'
 export const MITCE_TIMEOUT_MS = 8_000
+export const MITCE_API_KEY_PATTERN = /^akp_[0-9a-f]{64}$/
 
 const statusCodes = {
   401: 'UNAUTHORIZED',
@@ -114,7 +115,7 @@ export function createMitceClient({
   fetcher?: typeof fetch
   timeoutMs?: number
 }) {
-  if (!/^akp_[0-9a-f]{64}$/.test(apiKey)) throw new MitceApiError('INVALID_API_KEY')
+  if (!MITCE_API_KEY_PATTERN.test(apiKey)) throw new MitceApiError('INVALID_API_KEY')
 
   async function send(method: Method, path: string, options: RequestOptions, etag?: string) {
     const url = new URL(`${MITCE_API_BASE}/${path}`)

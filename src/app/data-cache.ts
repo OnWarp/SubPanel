@@ -25,10 +25,8 @@ const excludedPaths = [
   '/api/kb', '/api/apps',
 ]
 
-// One-time sensitive deliveries (N06): the response is a plaintext secret that
-// must never enter the generic cache — not the in-memory map, not the
-// sessionStorage persistence, and not the restore path.
-const sensitiveFamilies = ['/api/admin/plan-deliveries']
+// One-time delivery secrets and upstream account data stay out of memory and sessionStorage caches.
+const sensitiveFamilies = ['/api/admin/plan-deliveries', '/api/admin/provider-accounts']
 
 export function sensitivePath(path: string) {
   const url = requestPath(path)

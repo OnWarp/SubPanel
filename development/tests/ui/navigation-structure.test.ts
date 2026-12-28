@@ -66,7 +66,7 @@ describe('navigation ownership and route compatibility', () => {
     ['节点管理导航', '/catalog/nodes', ['/catalog/nodes', '/catalog/sources']],
     ['套餐管理导航', '/plans', ['/plans', '/delivery/redemptions']],
     ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin']],
-    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps', '/system/user-settings', '/operations/distribution']],
+    ['运营管理导航', '/delivery/tickets', ['/delivery/tickets', '/operations/notices', '/kb/manage', '/catalog/apps', '/system/user-settings', '/operations/distribution', '/operations/providers']],
     ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/site', '/system/agent', '/system/status', '/audit-logs']],
   ] as const)('keeps %s visible across its routes and highlights the current page and domain', (label, owner, routes) => {
     for (const path of routes) {

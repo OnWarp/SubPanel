@@ -40,6 +40,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/catalog/apps', label: '客户端下载' },
       { to: '/system/user-settings', label: '用户端设置' },
       { to: '/operations/distribution', label: '订阅分发' },
+      { to: '/operations/providers', label: '上游供应' },
     ] },
   },
   {

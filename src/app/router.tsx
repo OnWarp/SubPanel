@@ -1,3 +1,4 @@
+import { ProviderAccountsPage } from '../features/providers/ProviderAccountsPage'
 import { useSiteBrand } from './site-brand'
 import { LoadingScreen } from '../ui/LoadingState'
 import { ActivityPage } from '../features/activity/ActivityPage'
@@ -93,6 +94,7 @@ export function AppRouter() {
       <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/plans" element={user?.role === 'admin' ? shell(<PlansPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/plans/:id" element={user?.role === 'admin' ? shell(<PlanDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/operations/providers" element={user?.role === 'admin' ? shell(<ProviderAccountsPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/delivery/tickets" element={user?.role === 'admin' ? shell(<AdminTicketsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/tickets/:id" element={user?.role === 'admin' ? shell(<AdminTicketDetailPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/kb/manage" element={user?.role === 'admin' ? shell(<AdminKbPage />) : <Navigate to={user ? '/dashboard' : signedOut} replace />} />
