@@ -1,6 +1,7 @@
 export type ProviderAccount = {
   id: string
   name: string
+  autoProvisionEnabled: boolean
   apiKeyConfigured: boolean
   apiKeyMasked: string
   status: 'untested' | 'connected' | 'failed'
