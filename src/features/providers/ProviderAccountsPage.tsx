@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router-dom'
+import { tabs, providerSelection } from './provider-links'
+import { SupplyFocus } from './SupplyFocus'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
@@ -24,7 +27,8 @@ const amount = (microUsd: number) => dollars.format(microUsd / 1_000_000)
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
-  const [tab, setTab] = useState('账户')
+  const [params, setParams] = useSearchParams()
+  const { tab, focus } = providerSelection(params)
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -51,12 +55,15 @@ export function ProviderAccountsPage() {
       {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
       {!error && accounts === null && <p role="status">正在加载供应账户</p>}
       {accounts && <div className="supply-actions">
-        {['账户', '供应池', '槽位', '供应模板', '用量与成本'].map(label =>
-          <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'} onClick={() => setTab(label)}>{label}</Button>)}
+        {Object.entries(tabs).map(([key, label]) =>
+          <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'} onClick={() => setParams({ tab: key })}>{label}</Button>)}
       </div>}
-      {accounts && tab !== '账户' && <SupplyPanel key={tab} tab={tab} accounts={accounts} />}
+      {accounts && tab !== '账户' && <SupplyPanel key={tab + ':' + focus} tab={tab} focus={focus} accounts={accounts} />}
+      {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
       {tab === '账户' && <div className="supply-grid">
-        {accounts?.map(account => <AccountCard key={account.id} account={account} onChange={next => update(account.id, next)} />)}
+        {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
+          <AccountCard account={account} onChange={next => update(account.id, next)} />
+        </SupplyFocus>)}
         {accounts !== null && <AccountCard onChange={next => update(undefined, next)} />}
       </div>}
     </div>

@@ -286,3 +286,26 @@
 @media (max-width: 600px) {
   .admin-overview-module-meta { width: 100%; text-align: left; }
 }
+
+.admin-overview .distribution-metrics {
+  grid-template-columns: repeat(auto-fill, min(100%, 136px));
+  gap: 12px;
+}
+.distribution-metrics > div {
+  padding: 12px;
+  background: var(--color-surface-subtle);
+  border-radius: 12px;
+}
+.distribution-metrics dd { font-size: 1.25rem; }
+.distribution-counts, .distribution-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.distribution-queue { max-height: 42vh; overflow-y: auto; margin-top: 12px; }
+.distribution-row { justify-content: space-between; padding: 10px 0; }
+.distribution-row + .distribution-row { border-top: 1px solid var(--color-border); }
+.distribution-row > div { flex: 1 1 12rem; min-width: 0; }
+.distribution-row .button { margin-left: auto; }
+.distribution-row p { margin: 4px 0 0; }

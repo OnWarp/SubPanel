@@ -20,3 +20,8 @@
 }
 .supply-grid .sp-form-field-error, .supply-fields .sp-form-field-error { grid-column: 2; }
 .supply-grid > * { min-width: 0; }
+.supply-focus {
+  border-radius: 16px;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
