@@ -93,9 +93,11 @@ it('reports overview metrics and all six exception types from real rows', async 
   const slot = (id: string, status: string, used: number, network: string | null) =>
     run(`INSERT INTO provider_slots VALUES (?,?,?,?,NULL,'jp-tokyo',?, ?,${100 * 2 ** 30},2,?,0,NULL,NULL,?,?)`,
       id, 'pool-1', templateId, memberId, network, status, used, stamp, stamp)
-  await slot('slot-quota', 'active', 90 * 2 ** 30, 'net-1')
+  await slot('slot-quota', 'active', 85 * 2 ** 30, 'net-1')
   await slot('slot-ok', 'active', 10 * 2 ** 30, 'net-2')
   await slot('slot-failed', 'failed', 0, 'net-3')
+  await run(`INSERT INTO provider_jobs(id,kind,slot_id,pool_id,idempotency_key,status,attempts,payload,created_at,updated_at)
+    VALUES ('job','provision_slot','slot-failed','pool-1','job','failed',3,'{}',?,?)`, stamp, stamp)
   // Month cost: latest snapshot per slot wins (older bigger value must not count).
   await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-old','slot-quota','pool-1',0,9999,?)`, now - 3600000)
   await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-new','slot-quota','pool-1',0,321,?)`, now)
@@ -108,10 +110,24 @@ it('reports overview metrics and all six exception types from real rows', async 
     balanceMinor: 500, monthCostMinor: 421, monthRevenueMinor: null,
     exceptions: { provision_failed: 1, quota_near_full: 1, low_balance: 1, expiring_soon: 1, pool_full: 1, key_invalid: 1 },
   })
+  const alerts = async () => (await env.DB.prepare(`SELECT n.title,n.body,u.role FROM notifications n
+    JOIN users u ON u.id=n.recipient_id JOIN notification_deliveries d ON d.notification_id=n.id
+    WHERE d.channel_id='inapp' AND d.status='sent' ORDER BY n.title`).all<{ title: string; body: string; role: string }>()).results
+  const first = await alerts()
+  expect(first.map(row => row.title).sort()).toEqual(['开通失败', '流量额度将满', '供应余额不足'].sort())
+  for (const row of first) {
+    expect(row.role).toBe('admin')
+    expect(row.body).not.toMatch(/。$|jp-tokyo|slot-|_/)
+  }
+  expect(first.find(row => row.title === '流量额度将满')?.body).toContain('85%')
   const exceptions = await payload<Array<Record<string, unknown>>>(await call('/api/admin/distribution/exceptions', undefined, 'GET'), 200)
+  await payload(await call('/api/admin/distribution/overview', undefined, 'GET'), 200)
+  expect(await alerts()).toEqual(first)
+  expect(exceptions.find(item => item.type === 'provision_failed')?.detail).toContain('已达重试上限')
   expect(exceptions.map(item => item.type).sort()).toEqual(
     ['expiring_soon', 'key_invalid', 'low_balance', 'pool_full', 'provision_failed', 'quota_near_full'])
   for (const item of exceptions) {
+    expect(Object.keys(item).sort()).toEqual(['actionLabel', 'detail', 'severity', 'target', 'title', 'type'])
     expect(['critical', 'warning']).toContain(item.severity)
     expect(String(item.title).length).toBeGreaterThan(0)
     expect(String(item.detail).length).toBeGreaterThan(0)
@@ -179,4 +195,17 @@ it('queues a migrate task when activation chooses another region, and ignores re
   expect(staticActivated).toMatchObject({ activationStatus: 'activated' })
   expect(await env.DB.prepare('SELECT count(*) AS n FROM provider_slots WHERE user_plan_instance_id=?')
     .bind(staticInstance).first('n')).toBe(0)
+})
+
+it('alerts on opening exceptions alone and shows exhausted pool retries', async () => {
+  const templateId = await bindTemplate(await createPlan())
+  await run(`INSERT INTO provider_pools VALUES ('pool-1',?,?, 'plan',NULL,'failed',2,100,0,500,'manual',NULL,NULL,?,?)`,
+    accountId, templateId, stamp, stamp)
+  await run(`INSERT INTO provider_jobs(id,kind,pool_id,idempotency_key,status,attempts,payload,created_at,updated_at)
+    VALUES ('job','create_pool','pool-1','job','failed',3,'{}',?,?)`, stamp, stamp)
+  for (let i = 0; i < 2; i++) {
+    const items = await payload<{ detail: string }[]>(await call('/api/admin/distribution/exceptions', undefined, 'GET'), 200)
+    expect(items[0].detail).toContain('已达重试上限')
+    expect(await env.DB.prepare("SELECT count(*) FROM notifications WHERE title='供应池开通失败'").first('count(*)')).toBe(1)
+  }
 })

@@ -1,3 +1,4 @@
+import { maxAttempts, retryDelayMs } from '../job-retry.js'
 import { commit, requireInBatch } from '../../plans/service.js'
 import type { PublicNumber } from '../mitce/types.js'
 import { conflict, readPool, readSlot, reserved, type Pool, type Slot } from './model.js'
@@ -55,8 +56,6 @@ export type ProviderUpstream = {
 
 export type ResolveProviderUpstream = (accountId: string) => Promise<ProviderUpstream | null>
 
-const maxAttempts = 3
-const retryDelayMs = 30_000
 const leaseMs = 5 * 60_000
 const runnableKinds = "'create_pool', 'provision_slot'"
 const newSlot = "status IN ('pending', 'provisioning')"

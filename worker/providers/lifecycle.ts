@@ -1,3 +1,4 @@
+import { maxAttempts, retryDelayMs } from './job-retry.js'
 import { z } from 'zod'
 import { deliveryStorageMissing, providerNodesSchema } from './delivery-cache.js'
 import { recordProviderUsage } from './usage.js'
@@ -185,21 +186,24 @@ export async function runProviderLifecycle(db: D1Database, now: number, transpor
   if (!transport) return
   const stamp = new Date(now).toISOString()
   const stale = new Date(now - RUN_LEASE_MS).toISOString()
+  const retry = new Date(now - retryDelayMs).toISOString()
   const jobs = await db.prepare(`SELECT j.* FROM provider_jobs j JOIN provider_slots s ON s.id=j.slot_id
     JOIN provider_pools p ON p.id=s.pool_id JOIN provider_accounts a ON a.id=p.provider_account_id
     WHERE a.auto_provision_enabled=1 AND trim(a.api_key_encrypted)<>''
     AND j.kind IN (${kinds.map(kind => `'${kind}'`).join(',')})
-    AND (j.status='queued' OR (j.status='running' AND j.updated_at<=?))
-    ORDER BY j.kind IN ('refresh_nodes','refresh_usage'), j.updated_at, j.id LIMIT 8`).bind(stale).all<Job>()
+    AND ((j.status='queued' AND (j.attempts=0 OR j.updated_at<=?)) OR (j.status='running' AND j.updated_at<=?))
+    ORDER BY j.kind IN ('refresh_nodes','refresh_usage'), j.updated_at, j.id LIMIT 8`).bind(retry, stale).all<Job>()
 
   for (const job of jobs.results) {
-    const claimed = await db.prepare(`UPDATE provider_jobs SET status='running',attempts=attempts+1,updated_at=?
-      WHERE id=? AND attempts=? AND (status='queued' OR (status='running' AND updated_at<=?))
+    const claimed = await db.prepare(`UPDATE provider_jobs SET
+      status=CASE WHEN attempts>=? THEN 'failed' ELSE 'running' END,
+      attempts=min(attempts+1,?),updated_at=?
+      WHERE id=? AND attempts=? AND ((status='queued' AND (attempts=0 OR updated_at<=?)) OR (status='running' AND updated_at<=?))
       AND EXISTS (SELECT 1 FROM provider_slots s JOIN provider_pools p ON p.id=s.pool_id
         JOIN provider_accounts a ON a.id=p.provider_account_id WHERE s.id=provider_jobs.slot_id
         AND a.auto_provision_enabled=1 AND trim(a.api_key_encrypted)<>'') RETURNING *`)
-      .bind(stamp, job.id, job.attempts, stale).first<Job>()
-    if (!claimed) continue
+      .bind(maxAttempts, maxAttempts, stamp, job.id, job.attempts, retry, stale).first<Job>()
+    if (!claimed || job.attempts >= maxAttempts) continue
     const slot = await db.prepare(`${slotSelect} WHERE s.id=(SELECT slot_id FROM provider_jobs WHERE id=?2)`)
       .bind(now, job.id).first<Slot>()
     if (!slot) continue
@@ -216,7 +220,7 @@ export async function runProviderLifecycle(db: D1Database, now: number, transpor
         INSERT INTO provider_node_cache(slot_id,last_error) VALUES(?,?)
         ON CONFLICT(slot_id) DO UPDATE SET last_error=excluded.last_error`).bind(slot.id, error)] : []
       await db.batch([ownAttempt(db, claimed), ...updates, db.prepare('UPDATE provider_jobs SET status=?,last_error=? WHERE id=?')
-        .bind(claimed.attempts >= 3 ? 'failed' : 'queued', error, job.id)])
+        .bind(claimed.attempts >= maxAttempts ? 'failed' : 'queued', error, job.id)])
         .catch(cause => { if (!planBatchAborted(cause)) throw cause })
     }
   }
