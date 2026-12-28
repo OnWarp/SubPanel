@@ -196,9 +196,12 @@ it('marks dependent jobs failed and rolls back reservations when mock pool creat
   await request(`/${accountId}/auto-provision`, 'PUT', { enabled: true })
   vi.mocked(upstream.createPool).mockRejectedValue(new Error('fixture-specific provider error'))
   const clock = Date.now()
-  for (const offset of [0, 31_000, 62_000]) {
+  for (const offset of [0, 29_999, 31_000, 62_000, 100_000]) {
     await drainProviderJobs(env.DB, async () => upstream, () => clock + offset)
   }
+  expect(upstream.createPool).toHaveBeenCalledTimes(3)
+  expect(await env.DB.prepare("SELECT status,attempts FROM provider_jobs WHERE kind='create_pool'").first())
+    .toEqual({ status: 'failed', attempts: 3 })
   expect(await job(jobId)).toMatchObject({ status: 'failed', attempts: 0, last_error: 'POOL_CREATION_FAILED' })
   const result = await payload<{ pool: PoolView; slots: SlotView[] }>(await request(`/pools/${slot.poolId}`), 200)
   expect(result.pool).toMatchObject({ status: 'failed', slotsUsed: 0, fillRate: 0 })
