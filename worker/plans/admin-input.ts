@@ -1,3 +1,4 @@
+import { regionPreferenceInput } from './assignment-input.js'
 import { z } from 'zod'
 import { instanceStatuses } from './entitlements.js'
 
@@ -15,11 +16,11 @@ const seconds = z.number().int().positive()
 export const instanceEditInput = z.strictObject({
   version, startsAt: timestamp.optional(), expiresAt: timestamp.nullable().optional(), remark: z.string().max(2000).nullable().optional(),
 })
-export const instanceRenewInput = z.strictObject({ durationSeconds: seconds, version: version.optional() })
+export const instanceRenewInput = z.strictObject({ durationSeconds: seconds, version: version.optional(), regionPreference: regionPreferenceInput })
 const remark = z.string().max(2000).nullable()
 const fields = z.strictObject({
   name: z.string().trim().min(1).max(200), description: z.string().max(2000),
-  durationSeconds: seconds.nullable(), enabled: z.boolean(), remark,
+  durationSeconds: seconds.nullable(), enabled: z.boolean(), remark, priceMinor: z.number().int().nonnegative().optional(),
 })
 export const createInput = fields.extend({
   description: fields.shape.description.default(''), enabled: z.boolean().default(true), remark: remark.default(null),

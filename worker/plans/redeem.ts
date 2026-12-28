@@ -1,3 +1,5 @@
+import { allocateInstance, readPlanTemplates } from './distribution.js'
+import { regions } from '../providers/pools/model.js'
 import { z } from 'zod'
 import { expiryFromDuration } from '../../shared/subscription-duration.js'
 import { fromBase64Url, toBase64Url } from '../platform/crypto.js'
@@ -40,8 +42,8 @@ async function fingerprintKey(env: RedeemEnv) {
   return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 }
 
-function fingerprintInput(code: string, purpose: Purpose, target: string | undefined) {
-  return new TextEncoder().encode(JSON.stringify(['plan-redeem/v1', code, purpose, target ?? null]))
+function fingerprintInput(code: string, purpose: Purpose, target: string | undefined, region?: string) {
+  return new TextEncoder().encode(JSON.stringify(['plan-redeem/v1', code, purpose, target ?? null, ...(region ? [region] : [])]))
 }
 
 const remark = z.string().max(2000).nullable()
@@ -431,12 +433,12 @@ async function readSaved(db: D1Database, userId: string, requestId: string) {
     WHERE r.user_id=? AND r.request_id=?`).bind(userId, requestId).first<SavedRedeem>()
 }
 
-async function replayGrant(env: RedeemEnv, saved: SavedRedeem, code: string | null, target?: string): Promise<RedeemedGrant> {
+async function replayGrant(env: RedeemEnv, saved: SavedRedeem, code: string | null, target?: string, region?: string): Promise<RedeemedGrant> {
   if (!code) throw idempotencyConflict()
   if (saved.request_fingerprint) {
     const key = await fingerprintKey(env)
     if (!await crypto.subtle.verify('HMAC', key, fromBase64Url(saved.request_fingerprint),
-      fingerprintInput(code, saved.effect_purpose ?? 'create', target))) throw idempotencyConflict()
+      fingerprintInput(code, saved.effect_purpose ?? 'create', target, region))) throw idempotencyConflict()
   } else if (target !== undefined || (await findRedeemCode(env, code))?.id !== saved.code_id) {
     throw idempotencyConflict()
   }
@@ -477,13 +479,13 @@ function claim(db: D1Database, code: LoadedCode, userId: string, now: number) {
 }
 
 export async function redeemStatements(env: RedeemEnv, userId: string, code: LoadedCode, requestId: string, now: number,
-  fingerprint: string | null = null) {
+  fingerprint: string | null = null, regionPreference?: string, nearRegion?: string) {
   const config = snapshotConfig(code.config_json)
   const expires = config ? expiryForSnapshot(now, config.duration) : grantExpiry(code, code.plan_duration_seconds, now)
   const stamp = new Date(now).toISOString()
   const redemptionId = crypto.randomUUID()
   const grant = await prepareInstanceGrant(env, {
-    userId, planId: code.plan_id, startsAt: now, expiresAt: expires, source: 'redeem', sourceId: code.id,
+    userId, planId: code.plan_id, regionPreference, nearRegion, startsAt: now, expiresAt: expires, source: 'redeem', sourceId: code.id,
     snapshotId: code.p5_snapshot_id ?? undefined,
     remark: null, actor: userId, action: 'plan.instance.redeem',
     detail: { userId, requestId, purpose: 'create', planId: code.plan_id, codeId: code.id, batchId: code.batch_id, redemptionId, afterExpiry: expires }, stamp,
@@ -565,9 +567,10 @@ export async function previewPlanRedeem(env: RedeemEnv, userId: string, rawCode:
   const purpose = code.purpose ?? 'create'
   const config = snapshotConfig(code.config_json)
   if (purpose === 'create') {
+    const template = (await readPlanTemplates(env.DB, [code.plan_id])).get(code.plan_id)
     if (target !== undefined) throw ineligible()
     await requireAssignable(env.DB, code, userId)
-    return { purpose, summary: config ?? { name: code.plan_name, reconciliationPending: true }, candidates: [], activationWindowSeconds: code.activation_window_seconds }
+    return { purpose, summary: config ?? { name: code.plan_name, reconciliationPending: true }, candidates: [], activationWindowSeconds: code.activation_window_seconds, ...(template && { regions: regions(template) }) }
   }
   const predict = (row: Target) => purpose === 'renew' ? renewalEffect(row, code, now) : trafficPrediction(row, code, now)
   const prediction = target === undefined ? undefined : predict(await loadTarget(env.DB, userId, target))
@@ -652,12 +655,12 @@ function prepareTraffic(db: D1Database, userId: string, code: LoadedCode, target
 }
 
 export async function redeemForUser(env: RedeemEnv, userId: string, rawCode: string, requestId: string,
-  address: string | undefined, sessionVersion: number, at?: number, targetId?: string): Promise<RedeemedGrant> {
+  address: string | undefined, sessionVersion: number, at?: number, targetId?: string, regionPreference?: string, nearRegion?: string): Promise<RedeemedGrant> {
   const db = env.DB
   await limitPlanRedeem(db, userId, address, sessionVersion)
   const normalized = normalizeCode(rawCode)
   const saved = await readSaved(db, userId, requestId)
-  if (saved) return replayGrant(env, saved, normalized, targetId)
+  if (saved) return replayGrant(env, saved, normalized, targetId, regionPreference)
   let now = at ?? Date.now()
   let code = await checkCode(db, userId, normalized ? await findRedeemCode(env, normalized) : null, now)
   const purpose = code.purpose ?? 'create'
@@ -665,7 +668,7 @@ export async function redeemForUser(env: RedeemEnv, userId: string, rawCode: str
   if (purpose !== 'create' && targetId === undefined) throw targetRequired()
   if (purpose === 'create' && targetId !== undefined) throw ineligible()
   const fingerprint = code.p5_batch_id ? toBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC',
-    await fingerprintKey(env), fingerprintInput(normalized!, purpose, targetId)))) : null
+    await fingerprintKey(env), fingerprintInput(normalized!, purpose, targetId, regionPreference)))) : null
   for (let attempt = 0; attempt < 3; attempt += 1) {
     now = at ?? Date.now()
     const target = targetId === undefined ? null : await loadTarget(db, userId, targetId)
@@ -674,13 +677,17 @@ export async function redeemForUser(env: RedeemEnv, userId: string, rawCode: str
     const renewal = target && renewalEffectValue
       ? prepareRenewal(db, userId, code, target, renewalEffectValue, requestId, fingerprint!, now) : null
     const traffic = target && purpose === 'traffic' ? prepareTraffic(db, userId, code, target, requestId, fingerprint!, now) : null
-    const creation = target ? null : await redeemStatements(env, userId, code, requestId, now, fingerprint)
+    const creation = target ? null : await redeemStatements(env, userId, code, requestId, now, fingerprint, regionPreference, nearRegion)
     const prepared = renewal ?? traffic ?? creation!
+    const supply = renewal && target && renewalEffectValue ? await allocateInstance(db, {
+      userId, planId: code.plan_id, source: 'renew', instanceId: target.id, expiresAt: renewalEffectValue.afterExpiry,
+      actor: userId, now, regionPreference, nearRegion,
+    }) : []
     try {
-      await db.batch(prepared.statements)
+      await db.batch([...prepared.statements, ...supply])
     } catch (error) {
       const existing = await readSaved(db, userId, requestId)
-      if (existing) return replayGrant(env, existing, normalized, targetId)
+      if (existing) return replayGrant(env, existing, normalized, targetId, regionPreference)
       if (!planBatchAborted(error)) throw error
       now = at ?? Date.now()
       code = await checkCode(db, userId, await findRedeemCode(env, normalized!), now)

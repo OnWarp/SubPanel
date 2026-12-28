@@ -20,6 +20,8 @@ const expanded = [
   ['catalog_sources_egress_update', 'catalog.sources.egress', 'write', 'safe'],
   ['catalog_nodes_region_update', 'catalog.nodes.region', 'write', 'safe'],
   ['catalog_sources_inbound_update', 'catalog.sources.inbound', 'write', 'safe'],
+  ['plan_definitions_update', 'plan_definitions.update', 'write', 'safe'],
+  ['user_plan_renew', 'user_plans.renew', 'write', 'safe'],
   ['plan_definitions_create', 'plan_definitions.create', 'write', 'idempotency_key'],
   ['plan_nodes_candidates', 'plan_definitions.nodes.list', 'read', 'safe'],
   ['plan_nodes_list', 'plan_definitions.nodes.list', 'read', 'safe'],
@@ -116,7 +118,7 @@ const expanded = [
 
 describe('administrator permission expansion', () => {
   it('locks permission, risk and retry for every action added since the 99-tool baseline', () => {
-    expect(expanded).toHaveLength(110)
+    expect(expanded).toHaveLength(112)
     for (const [id, permission, risk, retry] of expanded) {
       const action = adminActionRegistry.get(id)
       expect(action, id).toBeTruthy()
