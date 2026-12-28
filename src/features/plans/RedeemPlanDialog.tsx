@@ -7,6 +7,7 @@ import { api, ApiClientError, jsonBody } from '../../app/api'
 import { Dialog } from '../../ui/Dialog'
 import { FormSelect, Input } from '../../ui/Controls'
 import { FormActions, FormField } from '../../ui/FormField'
+import { RegionField } from './DistributionActions'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { formatPlanDate, formatPlanTime } from './my-plan-model'
 
@@ -20,6 +21,7 @@ type Preview = {
   renewMonths?: number
   trafficBytes?: number
   activationWindowSeconds?: number
+  regions?: string[]
   candidates: Array<{ id: string; name: string } & (RenewalDates | TrafficEstimate)>
 }
 
@@ -56,6 +58,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   const [result, setResult] = useState<RedeemResponse>()
   const [preview, setPreview] = useState<Preview>()
   const [target, setTarget] = useState('')
+  const [region, setRegion] = useState('')
   const candidate = preview?.candidates.find(item => item.id === target)
   const canSubmit = Boolean(code.trim()) && (!preview || preview.purpose === 'create' || Boolean(candidate))
   // The key is generated once per attempt so a network retry of the same
@@ -73,6 +76,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
     setCode('')
     setPreview(undefined)
     setTarget('')
+    setRegion('')
     setMessage('')
     setResult(undefined)
     idempotencyKey.current = crypto.randomUUID()
@@ -96,7 +100,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
       const response = await api<RedeemResponse>('/api/me/plans/redeem', {
         method: 'POST',
         // Trim only; the server normalizes case and separators itself.
-        body: jsonBody({ code: code.trim(), idempotencyKey: idempotencyKey.current, targetInstanceId: target || undefined }),
+        body: jsonBody({ code: code.trim(), idempotencyKey: idempotencyKey.current, targetInstanceId: target || undefined, regionPreference: region || undefined }),
       })
       setResult(response)
       onRedeemed(response.instance)
@@ -136,6 +140,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
             setCode(event.target.value)
             setPreview(undefined)
             setTarget('')
+            setRegion('')
             idempotencyKey.current = crypto.randomUUID()
           }}
           onBlur={() => {
@@ -146,6 +151,9 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           }} />
       </FormField>
       {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : preview.purpose === 'traffic' ? `加额 ${formatQuotaBytes(preview.trafficBytes ?? 0)}` : '新建套餐'}</p>}
+      {preview?.purpose === 'create' && preview.regions && preview.regions.length > 0 &&
+        <RegionField id="redeem-plan-region" regions={preview.regions} value={region}
+          onChange={setRegion} disabled={busy} />}
       {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算</p>}
       {preview && preview.purpose !== 'create' && (preview.candidates.length ? <>
         <FormField label={preview.purpose === 'traffic' ? '加额套餐' : '续期套餐'} htmlFor="redeem-plan-target">
