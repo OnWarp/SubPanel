@@ -1,8 +1,15 @@
 # SubPanel
 
-基于 Cloudflare Workers + KV 的代理节点聚合与订阅分发面板。支持多来源导入、节点整理、分组编排、多用户订阅和常见客户端格式输出。
+基于 Cloudflare Workers、D1 和 KV 的套餐与订阅分发面板。支持多来源导入、节点整理、分组编排、多用户订阅和常见客户端格式输出。
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/kadidalax/SubPanel)
+
+## 分发操作指南
+
+- 管理员从[配置产品、发放与异常处理](docs/plan-admin-api.md)开始，批量制码见[套餐兑换](docs/plan-redeem-api.md)。
+- 用户可查看[开通、换地区与订阅导入](docs/plan-user-api.md)。各指南也列出了对应接口。
+
+自动开通默认关闭。面板未提供支付收款或自动充值，本月收入未知，显示为「—」。
 
 ## 功能
 
