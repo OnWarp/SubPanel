@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { ProviderAccount } from '../../../shared/provider-accounts'
+import { Switch } from '../../ui/Switch'
+import { SupplyPanel } from './SupplyPanel'
+import { root } from './supply'
+import './supply.css'
+import type { ProviderAccount as Account } from '../../../shared/provider-accounts'
 import type { CatalogCountryRegionsResponse, CatalogResponse, GetPaygRateResponse } from '../../../worker/providers/mitce/types'
 import { api } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
@@ -12,6 +16,7 @@ import { ModuleTabs } from '../../ui/SectionTabs'
 import { Select } from '../../ui/Select'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
+type ProviderAccount = Account & { autoProvisionEnabled?: boolean }
 const opsNav = adminDomains.find(domain => domain.to === '/delivery/tickets')?.section
 const endpoint = '/api/admin/provider-accounts'
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }
@@ -20,6 +25,7 @@ const amount = (microUsd: number) => dollars.format(microUsd / 1_000_000)
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
+  const [tab, setTab] = useState('账户')
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -45,8 +51,15 @@ export function ProviderAccountsPage() {
     <div className="content-stack">
       {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
       {!error && accounts === null && <p role="status">正在加载供应账户</p>}
-      {accounts?.map(account => <AccountCard key={account.id} account={account} onChange={next => update(account.id, next)} />)}
-      {accounts !== null && <AccountCard onChange={next => update(undefined, next)} />}
+      {accounts && <div className="supply-actions">
+        {['账户', '供应池', '槽位', '供应模板', '用量与成本'].map(label =>
+          <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'} onClick={() => setTab(label)}>{label}</Button>)}
+      </div>}
+      {accounts && tab !== '账户' && <SupplyPanel key={tab} tab={tab} accounts={accounts} />}
+      {tab === '账户' && <div className="supply-grid">
+        {accounts?.map(account => <AccountCard key={account.id} account={account} onChange={next => update(account.id, next)} />)}
+        {accounts !== null && <AccountCard onChange={next => update(undefined, next)} />}
+      </div>}
     </div>
   </SettingsPage>
 }
@@ -58,6 +71,7 @@ function AccountCard({ account, onChange }: {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [toggle, setToggle] = useState<boolean | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const path = account ? `${endpoint}/${account.id}` : endpoint
@@ -116,6 +130,9 @@ function AccountCard({ account, onChange }: {
       { id: 'last-test', label: '最近测试', value: account.lastTestedAt ? new Date(account.lastTestedAt).toLocaleString('zh-CN') : '—' },
     ]} />}
     <form className="sp-form-stack" onSubmit={save}>
+      {account && <FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
+        {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
+      </FormField>}
       <FormField label="账户名称">{control => <Input {...control} name="name" defaultValue={account?.name} maxLength={80} required />}</FormField>
       <FormField label="Mitce 金钥" hintTip={account ? '留空保留已保存的金钥，填写新金钥可替换' : '在 Mitce 控制台创建 API 金钥后填入此处'}>
         {control => <Input {...control} name="apiKey" type="password" autoComplete="new-password" maxLength={68} required={!account} />}
@@ -130,6 +147,19 @@ function AccountCard({ account, onChange }: {
     </form>
     {error ? <p role="alert">{error}</p> : (notice || account?.lastTestMessage) && <p role="status">{notice || account?.lastTestMessage}</p>}
     {account && <>
+      <ConfirmDialog open={toggle !== null} title={toggle ? '开启自动开通' : '关闭自动开通'}
+        description={toggle ? '开启后会真实开通上游服务，可能产生费用' : '关闭后新分配仅记录任务'}
+        confirmLabel={toggle ? '确认开启' : '确认关闭'} danger={!!toggle} busy={busy === 'toggle'}
+        onClose={() => setToggle(null)} onConfirm={() => void run('toggle', async () => {
+          const enabled = !!toggle
+          try {
+            await api(root + '/' + encodeURIComponent(account.id) + '/auto-provision', { method: 'PUT', body: JSON.stringify({ enabled }) })
+            onChange({ ...account, autoProvisionEnabled: enabled })
+            setNotice(enabled ? '已开启自动开通' : '已关闭自动开通')
+          } finally {
+            setToggle(null)
+          }
+        })} />
       <ProviderCatalog key={catalogVersion} path={path} />
       <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
         confirmLabel="确认删除" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
@@ -187,11 +217,11 @@ function ProviderCatalog({ path }: { path: string }) {
       {catalog.countries.length ? <FormField label="国家或地区">{({ id }) =>
         <Select id={id} value={country} disabled={busy} onChange={code => void load(code)}
           options={catalog.countries.map(item => ({ value: item.code, label: item.name }))} />}
-      </FormField> : <p>暂无目录地区</p>}
+      </FormField> : <p className="supply-empty">暂无目录地区</p>}
       {!busy && !error && country && (regions.length ? <DetailList items={regions.map(region => ({
         id: region.id, label: region.city,
         value: `${amount(region.baseRate)}/GB${region.available ? '' : ' · 暂不可用'}`,
-      }))} /> : <p>此地区暂无可查看的城市</p>)}
+      }))} /> : <p className="supply-empty">此地区暂无可查看的城市</p>)}
     </>}
   </div>
 }

@@ -1,3 +1,4 @@
+import { PlanSupply } from '../providers/SupplyTemplates'
 import { useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
@@ -40,6 +41,7 @@ export function PlanEditor({
   const [customDays, setCustomDays] = useState(initialDuration.customDays)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [binding, setBinding] = useState(false)
   const baseline = JSON.stringify({
     name: plan?.name ?? '', description: plan?.description ?? '', note: initialNote,
     mode: plan ? initialDuration.mode : '30', customDays: initialDuration.customDays,
@@ -82,13 +84,13 @@ export function PlanEditor({
       appearance="content"
       open
       size="l"
-      busy={busy}
+      busy={busy || binding}
       dirty={dirty}
       title={plan ? '编辑套餐' : '新建套餐'}
       onClose={onClose}
       footer={(cancel) => <>
-        <button className="button secondary" type="button" disabled={busy} onClick={cancel}>取消</button>
-        <button className="button primary" type="button" disabled={busy} onClick={() => void save()}>{busy ? '保存中' : '保存套餐'}</button>
+        <button className="button secondary" type="button" disabled={busy || binding} onClick={cancel}>取消</button>
+        <button className="button primary" type="button" disabled={busy || binding} onClick={() => void save()}>{busy ? '保存中' : '保存套餐'}</button>
       </>}
     >
       <div className="form-stack">
@@ -115,6 +117,7 @@ export function PlanEditor({
         <FormField label="备注" htmlFor="plan-note" hintTip="备注只给管理员看，不会出现在用户订阅里">
           <Textarea id="plan-note" aria-label="套餐备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} />
         </FormField>
+        {plan && !busy && <PlanSupply planId={plan.id} onBusy={setBinding} />}
         {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
       </div>
     </Dialog>
