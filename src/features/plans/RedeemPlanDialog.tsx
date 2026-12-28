@@ -1,3 +1,4 @@
+import { GrantRegionField } from './GrantRegionField'
 import { formatQuotaBytes } from './traffic-model'
 import type { ActivationState } from './my-plan-model'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -13,10 +14,11 @@ import { formatPlanDate, formatPlanTime } from './my-plan-model'
 type RedeemedInstance = ActivationState & { id: string; planId: string; name: string; status: string; startsAt: number; expiresAt: number | null; nodeCount: number }
 type RenewalDates = { beforeExpiry: number; afterExpiry: number }
 type TrafficEstimate = { addedBytes: number; beforeQuotaBytes: number; quotaBytes: number }
-type RedeemResponse = { purpose?: 'create' | 'renew' | 'traffic'; instance: RedeemedInstance; effect?: RenewalDates | Omit<TrafficEstimate, 'beforeQuotaBytes'> }
+type RedeemResponse = { status?: 'active' | 'provisioning' | 'failed'; message?: string; purpose?: 'create' | 'renew' | 'traffic'; instance: RedeemedInstance; effect?: RenewalDates | Omit<TrafficEstimate, 'beforeQuotaBytes'> }
 type Preview = {
   purpose: 'create' | 'renew' | 'traffic'
   summary: { name: string }
+  regions?: string[]
   renewMonths?: number
   trafficBytes?: number
   activationWindowSeconds?: number
@@ -56,6 +58,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   const [result, setResult] = useState<RedeemResponse>()
   const [preview, setPreview] = useState<Preview>()
   const [target, setTarget] = useState('')
+  const [region, setRegion] = useState('')
   const candidate = preview?.candidates.find(item => item.id === target)
   const canSubmit = Boolean(code.trim()) && (!preview || preview.purpose === 'create' || Boolean(candidate))
   // The key is generated once per attempt so a network retry of the same
@@ -73,6 +76,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
     setCode('')
     setPreview(undefined)
     setTarget('')
+    setRegion('')
     setMessage('')
     setResult(undefined)
     idempotencyKey.current = crypto.randomUUID()
@@ -96,8 +100,12 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
       const response = await api<RedeemResponse>('/api/me/plans/redeem', {
         method: 'POST',
         // Trim only; the server normalizes case and separators itself.
-        body: jsonBody({ code: code.trim(), idempotencyKey: idempotencyKey.current, targetInstanceId: target || undefined }),
+        body: jsonBody({ code: code.trim(), idempotencyKey: idempotencyKey.current, targetInstanceId: target || undefined, regionPreference: region || undefined }),
       })
+      if (response.status === 'failed') {
+        setMessage(response.message ?? '套餐开通失败')
+        return
+      }
       setResult(response)
       onRedeemed(response.instance)
     } catch (cause) {
@@ -110,12 +118,12 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   return <Dialog open={open} onClose={close} title="兑换套餐" appearance="content" size="m" busy={busy}
     description={result ? undefined : '输入兑换码查看用途和权益，再确认兑换'}>
     {result ? <div className="upd-redeem-result">
-      <StatusMessage tone="success">兑换成功</StatusMessage>
+      <StatusMessage tone={result.status === 'provisioning' ? 'warning' : 'success'}>{result.message ?? '兑换成功'}</StatusMessage>
       <dl className="upd-redeem-detail">
         <div><dt>套餐</dt><dd>{result.instance.name}</dd></div>
         {result.effect && 'beforeExpiry' in result.effect && <div><dt>原到期时间</dt><dd>{formatPlanDate(result.effect.beforeExpiry)}</dd></div>}
         {result.effect && 'quotaBytes' in result.effect && <div><dt>加额后额度</dt><dd>{formatQuotaBytes(result.effect.quotaBytes)}</dd></div>}
-        {(!result.purpose || result.purpose === 'create') && <div><dt>生效方式</dt><dd>{result.instance.activationStatus
+        {result.status !== 'provisioning' && (!result.purpose || result.purpose === 'create') && <div><dt>生效方式</dt><dd>{result.instance.activationStatus
           ? '手动激活，有效期自兑换起算' : '兑换后立即生效'}</dd></div>}
         {result.instance.activationStatus === 'pending' && <div><dt>待激活</dt><dd>截止 {formatPlanTime(result.instance.activationDeadline ?? null)}</dd></div>}
         {result.instance.activationStatus === 'activationExpired' && <div><dt>激活期限已过</dt><dd>请联系管理员</dd></div>}
@@ -136,6 +144,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
             setCode(event.target.value)
             setPreview(undefined)
             setTarget('')
+            setRegion('')
             idempotencyKey.current = crypto.randomUUID()
           }}
           onBlur={() => {
@@ -146,6 +155,10 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           }} />
       </FormField>
       {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : preview.purpose === 'traffic' ? `加额 ${formatQuotaBytes(preview.trafficBytes ?? 0)}` : '新建套餐'}</p>}
+      <GrantRegionField regions={preview?.regions ?? []} value={region} disabled={busy} onChange={value => {
+        setRegion(value)
+        idempotencyKey.current = crypto.randomUUID()
+      }} />
       {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算</p>}
       {preview && preview.purpose !== 'create' && (preview.candidates.length ? <>
         <FormField label={preview.purpose === 'traffic' ? '加额套餐' : '续期套餐'} htmlFor="redeem-plan-target">

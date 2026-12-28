@@ -35,7 +35,7 @@ export function useSupply<T>(path: string, version = 0): { data?: T; error?: str
     if (!path) return
     const controller = new AbortController()
     const { signal } = controller
-    void api<T>(root + path, { signal }).then(
+    void api<T>((path === '-accounts' ? '/api/admin/provider-accounts' : root + path), { signal }).then(
       data => { if (!signal.aborted) setResult({ key, data }) },
       cause => { if (!signal.aborted) setResult({ key, error: failure(cause) }) },
     )

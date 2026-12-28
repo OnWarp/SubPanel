@@ -1,8 +1,14 @@
 import { SharedPlans } from './PlanMembers'
 import { PlanActivation } from './PlanActivation'
+import { ChangeRegionDialog } from './DistributionActions'
+import {
+  formatGb, isSupplyProduct, normalizeDistribution, productStatusLabel, productStatusTone,
+  regionLabel, usagePercent, type DistributionProduct,
+} from './distribution-model'
 import { ArrowLeft, ChevronRight, Ticket } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -10,6 +16,7 @@ import { LoadingState } from '../../ui/LoadingState'
 import { ListPage } from '../../ui/patterns/ListPage'
 import {
   PLAN_PAGE_SIZE, formatPlanDate, formatPlanTime, isExpiringSoon, planStatusLabel, planStatusTone,
+  remainingDaysText,
   type PlanFilter, type PlanListItem, type PlanListResponse, type PlanSummary,
 } from '../plans/my-plan-model'
 import { usePlanOverview, usePlanResource } from '../plans/use-plan-overview'
@@ -40,26 +47,87 @@ function PlanStatsRow({ summary }: { summary: PlanSummary }) {
   </dl>
 }
 
-function PlanCard({ plan, now }: { plan: PlanListItem; now: number }) {
+function ProductFacts({ plan, product }: { plan: PlanListItem; product?: DistributionProduct }) {
+  if (!isSupplyProduct(product)) {
+    return <div className="upd-plan-value"><strong>{plan.nodeCount}</strong> 个节点</div>
+  }
+  const percent = usagePercent(product)
+  return <div className="upd-product-facts">
+    <dl>
+      <div><dt>地区</dt><dd>{regionLabel(product.region)}</dd></div>
+      <div><dt>设备</dt><dd>{product.deviceLimit === null ? '—' : `${product.deviceLimit} 台同时在线`}</dd></div>
+      <div><dt>节点</dt><dd>{plan.nodeCount} 个</dd></div>
+    </dl>
+    <div className="upd-usage">
+      <div className="upd-usage-head">
+        <span>流量</span>
+        <span>{formatGb(product.usedGb)} / {formatGb(product.trafficGb)}</span>
+      </div>
+      {percent !== null && <div className="upd-usage-bar" role="progressbar" aria-label="流量用量"
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <i className={percent >= 85 ? 'is-warning' : undefined} style={{ width: `${percent}%` }} />
+      </div>}
+    </div>
+    {product.message ? <p className="upd-product-message" role="note">{product.message}</p> : null}
+  </div>
+}
+
+function PlanCard({ plan, product, now, onChanged }: {
+  plan: PlanListItem; product?: DistributionProduct; now: number; onChanged: () => void
+}) {
+  const [regionOpen, setRegionOpen] = useState(false)
   const soon = plan.status === 'active' && isExpiringSoon(plan.expiresAt, now)
+  const remaining = plan.status === 'active' ? remainingDaysText(plan.expiresAt, now) : null
   const expiry = plan.expiresAt === null ? '长期有效'
     : plan.activationStatus === 'pending' ? `激活截止 ${formatPlanTime(plan.activationDeadline ?? null)}`
     : plan.status === 'pending' ? `生效 ${formatPlanTime(plan.startsAt)}`
-      : `到期 ${formatPlanDate(plan.expiresAt)}`
+      : `到期 ${formatPlanDate(plan.expiresAt)}${remaining && remaining !== '已过期' ? ` · 剩余 ${remaining}` : ''}`
   const muted = plan.bucket === 'expired' || plan.bucket === 'disabled'
-  return <Link className={`upd-plan-card${muted ? ' is-muted' : ''}`} to={`/me/plans/${encodeURIComponent(plan.instanceId)}`}
-    aria-label={`${plan.name} ${planStatusLabel(plan.status)}`}>
-    <div className="upd-plan-card-head">
-      <span>订阅套餐</span>
-      <span className={`upd-plan-status is-${planStatusTone(plan.status)}`}>{plan.activationStatus === 'pending' ? '待激活' : plan.activationStatus === 'activationExpired' ? '激活期限已过' : planStatusLabel(plan.status)}</span>
-    </div>
-    <strong>{plan.name}</strong>
-    <div className="upd-plan-value"><strong>{plan.nodeCount}</strong> 个节点</div>
-    <div className="upd-plan-card-foot">
-      <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
-      <span className="upd-plan-detail-link">查看详情<ChevronRight size={15} aria-hidden="true" /></span>
-    </div>
-  </Link>
+  const supply = isSupplyProduct(product)
+  const status = supply && plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired'
+    ? { label: productStatusLabel(product.status), tone: productStatusTone(product.status) }
+    : { label: plan.activationStatus === 'pending' ? '待激活' : plan.activationStatus === 'activationExpired' ? '激活期限已过' : planStatusLabel(plan.status), tone: planStatusTone(plan.status) }
+  const canChangeRegion = supply && product.status === 'active'
+    && (product.regions ?? []).some(region => region !== product.region)
+  return <article className={`upd-plan-card${muted ? ' is-muted' : ''}`}>
+    <Link className="upd-plan-card-main" to={`/me/plans/${encodeURIComponent(plan.instanceId)}`}
+      aria-label={`${plan.name} ${status.label}`}>
+      <div className="upd-plan-card-head">
+        <span>订阅套餐</span>
+        <span className={`upd-plan-status is-${status.tone}`}>{status.label}</span>
+      </div>
+      <strong>{plan.name}</strong>
+      <ProductFacts plan={plan} product={product} />
+      <div className="upd-plan-card-foot">
+        <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
+        <span className="upd-plan-detail-link">查看详情<ChevronRight size={15} aria-hidden="true" /></span>
+      </div>
+    </Link>
+    {plan.status === 'active' && plan.activationStatus !== 'pending' && <div className="upd-product-actions">
+      <Button as="link" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>订阅链接</Button>
+      <Button as="link" to="/apps">下载客户端</Button>
+      {canChangeRegion && <Button type="button" onClick={() => setRegionOpen(true)}>换地区</Button>}
+    </div>}
+    {supply && <ChangeRegionDialog product={product} open={regionOpen}
+      onClose={() => setRegionOpen(false)} onSubmitted={onChanged} />}
+  </article>
+}
+
+/** Product data is an enhancement: on failure cards keep the static shape. */
+function useDistribution(revision: number) {
+  const [products, setProducts] = useState<Map<string, DistributionProduct>>(new Map())
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<unknown>('/api/me/distribution', { signal: controller.signal, cache: 'no-store' })
+      .then(value => {
+        if (!controller.signal.aborted) {
+          setProducts(new Map(normalizeDistribution(value).map(item => [item.instanceId, item])))
+        }
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [revision])
+  return products
 }
 
 function PlansFrame({ children, actions, navigation }: { children: ReactNode; actions?: ReactNode; navigation?: ReactNode }) {
@@ -81,6 +149,8 @@ export function MyPlansPage() {
   const [cursors, setCursors] = useState<Array<string | null>>([null])
   const [pageIndex, setPageIndex] = useState(0)
   const [redeemOpen, setRedeemOpen] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const products = useDistribution(revision)
   const overview = usePlanOverview()
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -108,6 +178,7 @@ export function MyPlansPage() {
   const refresh = () => {
     reload()
     overview.reload()
+    setRevision(value => value + 1)
   }
 
   const now = Date.now()
@@ -134,8 +205,9 @@ export function MyPlansPage() {
           : <>
             <div className="upd-plan-list">
               {items.map(plan => <div key={plan.instanceId}>
-                <PlanCard plan={plan} now={now} />
-                {plan.activationStatus === 'pending' && <PlanActivation instanceId={plan.instanceId} activation={plan} onActivated={refresh} />}
+                <PlanCard plan={plan} product={products.get(plan.instanceId)} now={now} onChanged={refresh} />
+                {plan.activationStatus === 'pending' && <PlanActivation instanceId={plan.instanceId} activation={plan}
+                  regions={products.get(plan.instanceId)?.regions} onActivated={refresh} />}
               </div>)}
             </div>
             {(pageIndex > 0 || nextCursor) ? <nav className="upd-plan-pager" aria-label="套餐分页">

@@ -1284,6 +1284,27 @@
       "action": null,
       "reason": "local-ui",
       "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/distribution/overview",
+      "module": "上游供应",
+      "action": null,
+      "reason": "status",
+      "detail": "分发运营台概览只读接口"
+    },
+    {
+      "endpoint": "GET /api/admin/distribution/exceptions",
+      "module": "上游供应",
+      "action": null,
+      "reason": "status",
+      "detail": "分发异常队列只读接口"
+    },
+    {
+      "endpoint": "POST /api/admin/distribution/grant",
+      "module": "套餐与订阅",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "分发发放入口，与用户套餐发放共用同一执行动作"
     }
   ],
   "otherAdminEndpoints": [],

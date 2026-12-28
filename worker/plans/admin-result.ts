@@ -18,6 +18,8 @@ export const planDefinitionResult = planSummary.extend({
   version: z.number(), created_at: z.string(), updated_at: z.string(), note: nullableText,
   outbound_rename: nullableText.optional(),
   status: z.enum(['enabled', 'disabled', 'archived']),
+  regions: z.array(z.string()), trafficGb: nullableNumber, deviceLimit: nullableNumber,
+  durationDays: nullableNumber, priceMinor: nullableNumber, estimatedCostMinor: z.number(), marginMinor: nullableNumber,
 })
 
 export const planInstanceResult = z.strictObject({

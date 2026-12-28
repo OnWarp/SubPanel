@@ -1,3 +1,4 @@
+import { SupplyFocus } from './SupplyFocus'
 import { useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { useAssignmentUserSearch } from '../plans/use-assignment-user-search'
@@ -65,9 +66,9 @@ function SlotCard({ slot: s, template, ask }: { slot: Slot; template?: Template;
   </SettingsSection>
 }
 
-export function SupplyPanel({ tab, accounts }: { tab: string; accounts: Account[] }) {
+export function SupplyPanel({ tab, accounts, focus }: { tab: string; focus?: string; accounts: Account[] }) {
   const [accountId, setAccount] = useState(accounts[0]?.id ?? '')
-  const [selectedPool, selectPool] = useState<{ id: string; number: number }>()
+  const [selectedPool, selectPool] = useState<{ id: string; number?: number } | undefined>(tab === '供应池' && focus ? { id: focus } : undefined)
   const pool = selectedPool?.id
   const [version, refresh] = useState(0)
   const [request, confirm] = useState<Request>()
@@ -148,12 +149,12 @@ export function SupplyPanel({ tab, accounts }: { tab: string; accounts: Account[
         </SettingsSection>)}</div>)}
       {isPools && (!pools.length ? <p className="supply-empty">暂无供应池，可从供应模板创建</p> :
         <div className="supply-grid">{pools.map((p, index) => {
-          const name = (items.find(t => t.id === p.templateId)?.name ?? mode(p.billingMode)) + (p.workspaceNumber == null ? ' · 供应池 ' + (selectedPool?.number ?? index + 1) : ' · 工作区 ' + p.workspaceNumber)
+          const name = (all.find(t => t.id === p.templateId)?.name ?? mode(p.billingMode)) + (p.workspaceNumber == null ? pool && !selectedPool?.number ? ' · 供应池' : ' · 供应池 ' + (selectedPool?.number ?? index + 1) : ' · 工作区 ' + p.workspaceNumber)
           const actions: (keyof typeof labels)[] = []
           if (p.status === 'active') actions.push('pause')
           if (p.status === 'paused') actions.push('resume')
           if (p.status !== 'closed') actions.push('close')
-          return <SettingsSection key={p.id} title={name}>
+          return <SupplyFocus key={p.id} active={focus === p.id}><SettingsSection title={name}>
             <p>{statuses[p.status]} · {mode(p.billingMode)} · {renew[p.renewStatus]}</p>
             <p>槽位 {p.slotsUsed} / {p.slotCapacity} · 填充率 {rate(p.fillRate)}</p>
             <p>已用 {traffic(p.usedBytes)} / {traffic(p.allowanceBytes)}</p>
@@ -163,10 +164,13 @@ export function SupplyPanel({ tab, accounts }: { tab: string; accounts: Account[
               {actions.map(action => <Button key={action} onClick={() => ask({ title: labels[action] + '供应池',
                 description: name, path: '/pools/' + enc(p.id) + '/' + action, danger: action === 'close' })}>{labels[action]}</Button>)}
             </div>
-          </SettingsSection>
+          </SettingsSection></SupplyFocus>
         })}</div>)}
+      {tab === '槽位' && focus && !rows.some(s => s.id === focus) && <p role="status">未找到指定槽位</p>}
       {(pool || tab === '槽位') && (rows.length ? <div className="supply-grid">{rows.map(s =>
-        <SlotCard key={s.id} slot={s} template={all.find(t => t.id === s.templateId)} ask={ask} />)}</div> : <p className="supply-empty">暂无槽位</p>)}
+        <SupplyFocus key={s.id} active={tab === '槽位' && focus === s.id}>
+          <SlotCard slot={s} template={all.find(t => t.id === s.templateId)} ask={ask} />
+        </SupplyFocus>)}</div> : <p className="supply-empty">暂无槽位</p>)}
       {usage.data && <Usage data={usage.data} slots={rows} />}
     </>}
     {request && <ConfirmDialog open title={request.title} description={request.description} confirmLabel="确认操作"

@@ -1,3 +1,6 @@
+import { changeRegion, DistributionFailure, distribution, readGrantResult } from './distribution.js'
+import { distributionExceptions, distributionOverview } from './distribution-admin.js'
+import type { UserPlanRow } from './repository.js'
 import { readSubscriptionProviderUsage } from '../providers/usage.js'
 import {
   assignUserPlan, previewPlanDefinition, archivePlanDefinition, cancelPlanAssignment, cancelUserPlansBatchRevoke, copyAggregateSubscriptionLink,
@@ -12,7 +15,7 @@ import {
 import { consumeSensitiveDelivery } from './admin-runtime.js'
 import { runPlanRevokes } from './batch-revoke.js'
 import { executeWebAction } from '../admin/actions/web.js'
-import { assignmentInput } from './assignment-input.js'
+import { assignmentInput, regionPreferenceInput } from './assignment-input.js'
 import { recordActivity } from '../activity/events.js'
 import { changeMembership, inviteMember, listMembers, listSharedPlans, memberLink, memberNodes } from './memberships.js'
 import { assignmentPage, assignmentPreview, assignmentSubmit, runAssignments } from './assignments.js'
@@ -155,15 +158,50 @@ adminPhase3Routes.get('/users/:id/plans', async c => {
   const page = parsePage(instanceFilters, c.req.query())
   return c.json(await executeWebAction(c, listUserPlans, { userId: c.req.param('id'), ...page }))
 })
-adminPhase3Routes.post('/users/:id/plans', async c => {
-  const assignment = await readJson(c, assignmentInput)
-  const userId = c.req.param('id')
-  let result: { replayed: boolean } | undefined
+function requestRegion(c: Context<AppEnv>) {
+  const country = c.req.raw.cf?.country
+  return typeof country === 'string' ? country : undefined
+}
+
+async function grantResponse(c: Context<AppEnv>, run: () => Promise<Response>) {
+  try {
+    return await run()
+  } catch (error) {
+    if (!(error instanceof DistributionFailure)) throw error
+    return c.json({ ...error.result(), error: { code: error.reasonCode, message: error.message } }, 409)
+  }
+}
+
+const grantInput = z.object({
+  userId: id,
+  durationMode: z.enum(['inherit', 'permanent', 'custom']).default('inherit'),
+  planId: id, regionPreference: regionPreferenceInput,
+  durationSeconds: z.number().int().positive().optional(), expiresAt: z.number().int().optional(),
+  startsAt: z.number().int().optional(), remark: z.string().max(2000).nullable().optional(),
+  idempotencyKey: z.uuid().optional(),
+})
+
+async function assignFromWeb(c: Context<AppEnv>, userId: string, assignment: z.infer<typeof assignmentInput>, legacy: boolean) {
+  let result: { instance: UserPlanRow; token: string | null; replayed: boolean } | undefined
   await executeWebAction(c, assignUserPlan, {
     userId: userId.slice(0, 512), key: assignment.idempotencyKey ?? crypto.randomUUID(), assignment,
-  }, undefined, value => { result = value as { replayed: boolean } }, undefined, userId)
-  return c.json(result, result?.replayed ? 200 : 201)
-})
+  }, undefined, value => { result = value as typeof result }, undefined, { nearRegion: requestRegion(c) })
+  if (!result) throw new Error('Missing assignment result')
+  const grant = await readGrantResult(c.env.DB, result.instance.id)
+  const body = legacy ? { instance: result.instance, token: result.token, replayed: result.replayed, ...(grant.region !== null && grant) } : grant
+  return c.json(body, result.replayed ? 200 : 201)
+}
+
+adminPhase3Routes.get('/distribution/overview', async c => c.json(await distributionOverview(c.env.DB)))
+adminPhase3Routes.get('/distribution/exceptions', async c => c.json(await distributionExceptions(c.env.DB)))
+adminPhase3Routes.post('/distribution/grant', c => grantResponse(c, async () => {
+  const { userId, ...input } = await readJson(c, grantInput)
+  const parsed = assignmentInput.safeParse(input)
+  if (!parsed.success) throw apiError(400, 'INVALID_INPUT', '请检查套餐发放参数')
+  return assignFromWeb(c, userId, parsed.data, false)
+}))
+adminPhase3Routes.post('/users/:id/plans', c => grantResponse(c, async () =>
+  assignFromWeb(c, c.req.param('id'), await readJson(c, assignmentInput), true)))
 const batchPage = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().min(1).max(512).optional(),
@@ -189,8 +227,12 @@ adminPhase3Routes.post('/user-plans/batch-revoke/:taskId/cancel', async c => {
 const instance = '/user-plans/:id'
 adminPhase3Routes.patch(instance, async c =>
   c.json(await executeWebAction(c, updateUserPlan, { id: c.req.param('id'), ...await readJson(c, instanceEditInput) })))
-adminPhase3Routes.post(`${instance}/renew`, async c =>
-  c.json(await executeWebAction(c, renewUserPlan, { id: c.req.param('id'), ...await readJson(c, instanceRenewInput) })))
+adminPhase3Routes.post(`${instance}/renew`, c => grantResponse(c, async () => {
+  const id = c.req.param('id')
+  const result = await executeWebAction(c, renewUserPlan, { id, ...await readJson(c, instanceRenewInput) })
+  const grant = await readGrantResult(c.env.DB, id)
+  return c.json(grant.region === null ? result : { ...result, ...grant, message: grant.status === 'active' ? '套餐已续期' : grant.message })
+}))
 adminPhase3Routes.post(`${instance}/pause`, async c =>
   c.json(await executeWebAction(c, pauseUserPlan, { id: c.req.param('id') })))
 adminPhase3Routes.post(`${instance}/resume`, async c =>
@@ -306,6 +348,10 @@ userPhase3Routes.post('/shared-plans/:membershipId/subscription-link', async c =
 userPhase3Routes.get('/shared-plans/:membershipId/nodes', async c =>
   c.json(await memberNodes(c.env.DB, c.req.param('membershipId'), c.get('principal').id)))
 
+userPhase3Routes.get('/distribution', async c => c.json(await distribution(c.env.DB, c.get('principal').id)))
+userPhase3Routes.post('/distribution/:instanceId/region', changeRegion)
+const regionPreference = z.string().trim().max(64).optional()
+
 userPhase3Routes.get('/overview', async c =>
   c.json(await readOverview(c.env, c.get('principal').id)))
 
@@ -331,8 +377,13 @@ userPhase3Routes.get('/plans/:instanceId', async c => {
 })
 
 userPhase3Routes.post('/plans/:instanceId/activate', async c => {
-  const { idempotencyKey } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid() }))
-  return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey))
+  const { idempotencyKey, regionPreference: region } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid(), regionPreference }))
+  try {
+    return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey, { regionPreference: region || undefined, nearRegion: requestRegion(c) }))
+  } catch (error) {
+    if (!(error instanceof DistributionFailure)) throw error
+    return c.json({ ...error.result(), error: { code: error.reasonCode, message: error.message } }, 409)
+  }
 })
 
 userPhase3Routes.get('/subscriptions', async c => {
@@ -390,6 +441,7 @@ const redeemPreviewBody = z.strictObject({ code: z.string().min(1).max(100), tar
 const redeemBody = redeemPreviewBody.extend({
   idempotencyKey: z.uuid().optional(),
   userId: z.string().min(1).max(100).optional(),
+  regionPreference: regionPreferenceInput,
 })
 
 function idempotencyKey(header: string | undefined, body: string | undefined) {
@@ -413,17 +465,20 @@ async function redeemHandler(c: Context<AppEnv>) {
   const principal = c.get('principal')
   if (body.userId && body.userId !== principal.id) throw apiError(403, 'FORBIDDEN', '无权为其他用户兑换')
   const grant = await redeemForUser(c.env, principal.id, body.code, idempotencyKey(c.req.header('Idempotency-Key'), body.idempotencyKey),
-    c.req.header('cf-connecting-ip'), principal.sessionVersion, undefined, body.targetInstanceId)
+    c.req.header('cf-connecting-ip'), principal.sessionVersion, undefined, body.targetInstanceId, body.regionPreference || undefined, requestRegion(c))
   if (!grant.replayed) recordActivity(c, { type: 'user_plan.redeemed', subjectUserId: principal.id,
     actorId: principal.id, actorType: principal.role, resourceType: 'user_plan', resourceId: grant.instance.id,
     details: { planName: grant.planName, expiresAt: grant.instance.expires_at } })
-  return c.json(await redeemPayload(c, grant), grant.replayed ? 200 : 201)
+  const distribution = grant.purpose === 'traffic' ? null : await readGrantResult(c.env.DB, grant.instance.id)
+  return c.json({ ...await redeemPayload(c, grant), ...distribution, ...(distribution?.status === 'active' && {
+    message: grant.purpose === 'renew' ? '套餐已续期' : grant.instance.deadline_at == null ? '兑换成功' : '兑换成功，请在期限内激活',
+  }) }, grant.replayed ? 200 : 201)
 }
 
 // `/plans/redeem` is the Phase 6 alias of the Phase 4 `/redeem`. Both call the
 // same redemption service; neither can consume a code the other would not.
-userPhase3Routes.post('/redeem', redeemHandler)
-userPhase3Routes.post('/plans/redeem', redeemHandler)
+userPhase3Routes.post('/redeem', c => grantResponse(c, () => redeemHandler(c)))
+userPhase3Routes.post('/plans/redeem', c => grantResponse(c, () => redeemHandler(c)))
 userPhase3Routes.post('/plans/redeem/preview', async c => {
   const body = await readJson(c, redeemPreviewBody)
   const principal = c.get('principal')

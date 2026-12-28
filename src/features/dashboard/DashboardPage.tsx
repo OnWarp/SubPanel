@@ -1,3 +1,4 @@
+import { DistributionSummary } from './DistributionSummary'
 import { Activity, CircleAlert, RefreshCw, ArrowUpRight, Layers3, Network, Rss, Users } from 'lucide-react'
 import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
@@ -486,6 +487,7 @@ export function DashboardPage() {
         onClick={() => void start()}>{submitting ? '正在启动' : '立即拉取节点'}</Button>
     }}>
     <div className="admin-overview">
+      <DistributionSummary />
       {loadError && <ErrorState message={loadError} onRetry={retryOverview} />}
       {current && isActive(current) && <section aria-labelledby="overview-progress-title">
         <h2 id="overview-progress-title">当前拉取进度</h2>

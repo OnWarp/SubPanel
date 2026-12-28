@@ -1,3 +1,4 @@
+import { DistributionFailure } from './distribution.js'
 import { activityContext, writeActivity } from '../activity/events.js'
 import { hasPlanAggregate, preparePlanToken } from './tokens.js'
 import { z } from 'zod'
@@ -205,7 +206,8 @@ async function executeItem(env: DataEnv, job: Job, item: Target, planId: string,
         details: { planName: config.name, expiresAt: grant.row.expires_at } })
       return
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'INVALID_DURATION') errorCode = 'PLAN_NOT_ASSIGNABLE'
+      if (error instanceof DistributionFailure) errorCode = error.reasonCode
+      else if (error instanceof ApiError && error.code === 'INVALID_DURATION') errorCode = 'PLAN_NOT_ASSIGNABLE'
       else {
         if (!planBatchAborted(error) && !(error instanceof Error && /constraint failed/i.test(error.message))) throw error
         errorCode = failure(await availability()) ?? 'ASSIGNMENT_CONFLICT'
