@@ -72,15 +72,17 @@ it('merges aggregate and package delivery, skips empty slots, preserves stale an
   const wuyang = await makeUser('wuyang')
   const imported = await call('/api/admin/catalog/sources', withCookie(admin, jsonRequest({
     type: 'manual', name: 'Static fixture',
-    content: `ss://${btoa('aes-128-gcm:fixture-static')}@static.example.test:8388#Static-01`,
+    content: Array.from({ length: 57 }, (_, index) => `ss://${btoa('aes-128-gcm:fixture-static')}@static${index}.example.test:8388#Static-${String(index+1).padStart(2,'0')}`).join('\n'),
   })))
   expect(imported.status).toBe(201)
-  const catalog = await (await call('/api/admin/catalog', withCookie(admin))).json<{ nodes: { id: string }[] }>()
+  const catalog = await (await call('/api/admin/catalog', withCookie(admin))).json<{ nodes: { id: string; displayName: string }[] }>()
   const mixed = await instance(owner, 'Mixed')
   const empty = await instance(owner, 'Empty')
   const staticOnly = await instance(wuyang, 'AI订阅')
-  await addPlanMembers(mixed.plan.id, [catalog.nodes[0].id])
-  await addPlanMembers(staticOnly.plan.id, [catalog.nodes[0].id])
+  const ordered = catalog.nodes.sort((a,b) => a.displayName.localeCompare(b.displayName))
+  expect(ordered).toHaveLength(57)
+  await addPlanMembers(mixed.plan.id, [ordered[0].id])
+  await addPlanMembers(staticOnly.plan.id, ordered.map(item => item.id))
   await run('UPDATE plan_definitions SET outbound_rename=? WHERE id=?',
     JSON.stringify({ prefix: '{plan} · ', replacements: [{ from: '01', to: 'A' }] }), mixed.plan.id)
 
@@ -93,6 +95,11 @@ it('merges aggregate and package delivery, skips empty slots, preserves stale an
     expect(response.status).toBe(200)
     return response.text()
   }
+  const staticCookie = await login('wuyang', 'local fixture user password')
+  const browseStatic = async () => (await (await call('/api/user/subscription/node-browser?limit=100', withCookie(staticCookie)))
+    .json<{ nodes: { id: string }[] }>()).nodes.map(item => item.id)
+  const before = await browseStatic()
+  expect(before).toEqual(ordered.map(item => item.id))
   const oldWuyangDelivery = await get(wuyangToken)
   await slot('supplier', owner, mixed.id)
   await slot('uncached', owner, empty.id)
@@ -109,7 +116,8 @@ it('merges aggregate and package delivery, skips empty slots, preserves stale an
       .toEqual(['Mixed · Static-A', 'Mixed · Supplier A'])
   }
   expect(await get(wuyangToken)).toBe(oldWuyangDelivery)
-  expect(parse(oldWuyangDelivery).proxies.map(({ name }: { name: string }) => name)).toEqual(['Static-01'])
+  expect(parse(oldWuyangDelivery).proxies.map(({ name }: { name: string }) => name)).toHaveLength(57)
+  expect(await browseStatic()).toEqual(before)
 
   const cookie = await login('provider-owner', 'local fixture user password')
   const nodesResponse = await call('/api/user/subscription/node-browser', withCookie(cookie))
@@ -210,4 +218,36 @@ it('checkpoints migration before deleting the old network and refreshes cache on
   await runProviderLifecycle(db, now + 2, upstream)
   const cache = await db.prepare("SELECT nodes_json FROM provider_node_cache WHERE slot_id='supplier'").first<string>('nodes_json')
   expect(JSON.parse(cache!)[0].credentials.password).toBe('new-test-credential')
+})
+
+it('scopes distribution, deduplicates both inbox reminders and gates migration before queueing', async () => {
+  const cookie = await login()
+  const mine = await instance('usr_1','分区体验')
+  const other = await createFixtureAccount('other-region','local fixture user password')
+  const foreign = await instance((await other.json<{user:{id:string}}>()).user.id,'其他套餐')
+  const expiry = Date.now()+86400000
+  await run('UPDATE user_plans SET expires_at=? WHERE id=?',expiry,mine.id)
+  await slot('regional','usr_1',mine.id)
+  await run("UPDATE provider_slots SET used_bytes=850 WHERE id='regional'")
+  const path = '/api/me/distribution'
+  const list = async () => (await call(path,withCookie(cookie))).json()
+  const product = { instanceId: mine.id,planName:'分区体验',region:'jp',trafficGb:1000/2**30,usedGb:850/2**30,
+    deviceLimit:2,expiresAt:expiry,status:'active',regions:['jp','sg'] }
+  expect(await list()).toContainEqual(product)
+  expect(await list()).not.toContainEqual(expect.objectContaining({instanceId:foreign.id}))
+  const inbox = await (await call('/api/me/notifications/inbox',withCookie(cookie))).json<{items:{body:string}[]}>()
+  expect(inbox.items.filter(item => item.body.includes('分区体验')).map(item => item.body).sort())
+    .toEqual(['分区体验 将在 1 天内到期，请及时续期','分区体验 本期流量已使用 85%，请留意剩余流量'].sort())
+  const move = (id:string,region:string) => call(`${path}/${id}/region`,withCookie(cookie,jsonRequest({region})))
+  expect((await move(foreign.id,'sg')).status).toBe(404)
+  expect(await (await move(mine.id,'xx')).json()).toMatchObject({reasonCode:'invalid_region'})
+  expect(await (await move(mine.id,'sg')).json()).toMatchObject({reasonCode:'auto_provision_off',message:expect.stringContaining('联系管理员')})
+  expect(await db.prepare('SELECT id FROM provider_jobs').first()).toBeNull()
+  await enable()
+  await run("UPDATE provider_pools SET status='exhausted'")
+  expect(await (await move(mine.id,'sg')).json()).toMatchObject({reasonCode:'no_stock'})
+  await run("UPDATE provider_pools SET status='active'")
+  expect((await move(mine.id,'sg')).status).toBe(202)
+  expect((await move(mine.id,'sg')).status).toBe(409)
+  expect(await db.prepare('SELECT kind,status FROM provider_jobs').first()).toEqual({kind:'migrate_slot',status:'queued'})
 })

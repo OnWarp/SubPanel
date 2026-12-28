@@ -97,9 +97,12 @@ export function MyPlanDetailPage() {
           </>}
           {blocked
             ? <p className="upd-plan-blocked" role="note">{blocked}</p>
-            : <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
-              查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
-            </Link>}
+            : <>
+              <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
+                查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
+              </Link>
+              <Link className="button secondary" to="/apps">下载客户端</Link>
+            </>}
         </div>
       </>}
     <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => setRevision(value => value + 1)} />

@@ -1,4 +1,4 @@
-import { DistributionFailure, readGrantResult } from './distribution.js'
+import { changeRegion, DistributionFailure, distribution, readGrantResult } from './distribution.js'
 import type { UserPlanRow } from './repository.js'
 import { readSubscriptionProviderUsage } from '../providers/usage.js'
 import {
@@ -345,6 +345,10 @@ userPhase3Routes.post('/shared-plans/:membershipId/subscription-link', async c =
 userPhase3Routes.get('/shared-plans/:membershipId/nodes', async c =>
   c.json(await memberNodes(c.env.DB, c.req.param('membershipId'), c.get('principal').id)))
 
+userPhase3Routes.get('/distribution', async c => c.json(await distribution(c.env.DB, c.get('principal').id)))
+userPhase3Routes.post('/distribution/:instanceId/region', changeRegion)
+const regionPreference = z.string().trim().max(64).optional()
+
 userPhase3Routes.get('/overview', async c =>
   c.json(await readOverview(c.env, c.get('principal').id)))
 
@@ -370,7 +374,7 @@ userPhase3Routes.get('/plans/:instanceId', async c => {
 })
 
 userPhase3Routes.post('/plans/:instanceId/activate', async c => {
-  const { idempotencyKey } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid() }))
+  const { idempotencyKey } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid(), regionPreference }))
   return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey))
 })
 
@@ -427,6 +431,7 @@ userPhase3Routes.get('/subscriptions', async c => {
 })
 const redeemPreviewBody = z.strictObject({ code: z.string().min(1).max(100), targetInstanceId: id.optional() })
 const redeemBody = redeemPreviewBody.extend({
+  regionPreference,
   idempotencyKey: z.uuid().optional(),
   userId: z.string().min(1).max(100).optional(),
   regionPreference: regionPreferenceInput,

@@ -22,7 +22,7 @@ const statusExpression = `CASE
   WHEN i.starts_at>? OR (a.deadline_at IS NOT NULL AND a.activated_at IS NULL) THEN 'pending'
   ELSE 'active' END`
 
-const classified = `WITH rows AS (
+export const classified = `WITH rows AS (
   SELECT i.id, i.plan_id, i.starts_at, i.expires_at, i.status AS stored_status, i.source, i.remark,
     i.created_at, i.updated_at, a.deadline_at, a.activated_at,
     p.id AS definition_id, p.name AS plan_name, p.description AS plan_description, p.enabled AS plan_enabled,
