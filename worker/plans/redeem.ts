@@ -1,3 +1,4 @@
+import { planRegions } from './distribution.js'
 import { z } from 'zod'
 import { expiryFromDuration } from '../../shared/subscription-duration.js'
 import { fromBase64Url, toBase64Url } from '../platform/crypto.js'
@@ -567,7 +568,7 @@ export async function previewPlanRedeem(env: RedeemEnv, userId: string, rawCode:
   if (purpose === 'create') {
     if (target !== undefined) throw ineligible()
     await requireAssignable(env.DB, code, userId)
-    return { purpose, summary: config ?? { name: code.plan_name, reconciliationPending: true }, candidates: [], activationWindowSeconds: code.activation_window_seconds }
+    return { ...await planRegions(env.DB, code.plan_id), purpose, summary: config ?? { name: code.plan_name, reconciliationPending: true }, candidates: [], activationWindowSeconds: code.activation_window_seconds }
   }
   const predict = (row: Target) => purpose === 'renew' ? renewalEffect(row, code, now) : trafficPrediction(row, code, now)
   const prediction = target === undefined ? undefined : predict(await loadTarget(env.DB, userId, target))
