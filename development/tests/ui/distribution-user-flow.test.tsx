@@ -45,8 +45,12 @@ describe('distribution product model', () => {
       id: 'region', regions: ['jp', 'sg'], value: '', onChange: () => undefined,
     }))
     expect(html).toContain('就近自动')
-    expect(html).toContain('日本')
-    expect(html).toContain('新加坡')
+    // The shared select renders options only while open; the chosen value
+    // still shows its human region name in the closed trigger.
+    const chosen = renderToStaticMarkup(createElement(RegionField, {
+      id: 'region', regions: ['jp', 'sg'], value: 'sg', onChange: () => undefined,
+    }))
+    expect(chosen).toContain('新加坡')
     const target = renderToStaticMarkup(createElement(RegionField, {
       id: 'region', regions: ['sg'], value: '', onChange: () => undefined, allowAuto: false, label: '目标地区',
     }))
