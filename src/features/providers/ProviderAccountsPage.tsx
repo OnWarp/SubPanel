@@ -3,7 +3,7 @@ import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
 import { root } from './supply'
 import './supply.css'
-import type { ProviderAccount as Account } from '../../../shared/provider-accounts'
+import type { ProviderAccount } from '../../../shared/provider-accounts'
 import type { CatalogCountryRegionsResponse, CatalogResponse, GetPaygRateResponse } from '../../../worker/providers/mitce/types'
 import { api } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
@@ -16,7 +16,6 @@ import { ModuleTabs } from '../../ui/SectionTabs'
 import { Select } from '../../ui/Select'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
-type ProviderAccount = Account & { autoProvisionEnabled?: boolean }
 const opsNav = adminDomains.find(domain => domain.to === '/delivery/tickets')?.section
 const endpoint = '/api/admin/provider-accounts'
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }

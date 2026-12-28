@@ -52,7 +52,7 @@ function SlotCard({ slot: s, template, ask }: { slot: Slot; template?: Template;
   const actions: (keyof typeof labels)[] = []
   if (s.status === 'active') actions.push('pause', 'migrate', 'rotate')
   if (s.status === 'paused') actions.push('resume')
-  if (!['expired', 'released'].includes(s.status)) actions.push('release')
+  if (['pending', 'active', 'paused', 'expired', 'failed'].includes(s.status)) actions.push('release')
   return <SettingsSection title={s.userLabel || '未知用户'}>
     <p>{s.region} · {statuses[s.status]} · {template?.name}</p>
     <p>已用 {traffic(s.usedBytes)} / {traffic(s.trafficQuotaBytes)} · 设备上限 {s.deviceLimit}</p>

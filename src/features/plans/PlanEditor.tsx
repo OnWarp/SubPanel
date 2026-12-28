@@ -1,6 +1,7 @@
 import { PlanSupply } from '../providers/SupplyTemplates'
 import { useState } from 'react'
 import { api, jsonBody } from '../../app/api'
+import { Button } from '../../ui/Button'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
@@ -89,8 +90,8 @@ export function PlanEditor({
       title={plan ? '编辑套餐' : '新建套餐'}
       onClose={onClose}
       footer={(cancel) => <>
-        <button className="button secondary" type="button" disabled={busy || binding} onClick={cancel}>取消</button>
-        <button className="button primary" type="button" disabled={busy || binding} onClick={() => void save()}>{busy ? '保存中' : '保存套餐'}</button>
+        <Button disabled={busy || binding} onClick={cancel}>取消</Button>
+        <Button variant="primary" disabled={busy || binding} onClick={() => void save()}>{busy ? '保存中' : '保存套餐'}</Button>
       </>}
     >
       <div className="form-stack">

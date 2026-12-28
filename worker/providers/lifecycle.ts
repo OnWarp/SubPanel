@@ -87,6 +87,7 @@ async function enqueueProviderLifecycle(db: D1Database, now: number, scheduleRef
 
 const RUN_LEASE_MS = 5 * 60_000
 const payloadSchema = z.object({
+  request: z.string().optional(),
   automatic: z.literal(1).optional(), region: z.string().trim().min(1).max(64).optional(),
   oldNetwork: z.string().min(1).optional(), newNetwork: z.string().min(1).optional(),
 })

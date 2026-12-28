@@ -5,7 +5,11 @@ import { Input } from '../../ui/Controls'
 import { FormField, FormActions } from '../../ui/FormField'
 import { Select } from '../../ui/Select'
 import { SwitchRow } from '../../ui/Switch'
-import { failure, gib, money, root, templateBody, useSupply, type Template } from './supply'
+import { failure, gib, money, root, useSupply, type Template } from './supply'
+
+const provisioningOptions = [
+  ['protocolId', '协议 ID'], ['speedOptionId', '速率选项 ID'], ['ipOptionId', 'IP 选项 ID'],
+] as const
 
 export function PlanSupply({ planId, onBusy }: { planId: string; onBusy: (busy: boolean) => void }) {
   const [version, refresh] = useState(0)
@@ -21,7 +25,7 @@ export function PlanSupply({ planId, onBusy }: { planId: string; onBusy: (busy: 
     notify('')
     try {
       await api(root + '/templates/' + encodeURIComponent(t.id), {
-        method: 'PUT', body: jsonBody({ ...templateBody(t), planId: t.planId ? null : planId }),
+        method: 'PUT', body: jsonBody({ planId: t.planId ? null : planId }),
       })
       notify(t.planId ? '已解除关联' : '已关联模板')
       refresh(v => v + 1)
@@ -59,8 +63,18 @@ export function TemplateForm({ accountId, item, close, done }: {
     const name = String(fields.get('name')).trim()
     const candidateRegions = Array.from(new Set(String(fields.get('regions')).split(/[,，、\s]+/).filter(Boolean)))
     const slotTrafficBytes = Math.round(Number(fields.get('quota')) * gib)
+    const poolBudgetCents = Number(fields.get('poolBudgetCents'))
+    const options = Object.fromEntries(provisioningOptions.flatMap(([key]) => {
+      const value = String(fields.get(key) ?? '').trim()
+      return value ? [[key, value]] : []
+    }))
     if (!name || !candidateRegions.length || !Number.isSafeInteger(slotTrafficBytes) || slotTrafficBytes < 1) {
       setError('请检查名称、候选地区和流量额度')
+      return
+    }
+    if ((!item && Object.keys(options).length !== provisioningOptions.length) ||
+      !Number.isSafeInteger(poolBudgetCents) || poolBudgetCents < (mode === 'payg' ? 1 : 0)) {
+      setError('请检查开通选项和资源池月预算')
       return
     }
     setBusy(true)
@@ -69,7 +83,7 @@ export function TemplateForm({ accountId, item, close, done }: {
         method: item ? 'PUT' : 'POST',
         body: jsonBody({ accountId, planId: item?.planId ?? null, name, billingMode: mode,
           slotsPerPool: Number(fields.get('slots')), slotTrafficBytes, slotDeviceLimit: Number(fields.get('devices')),
-          candidateRegions, enabled }),
+          candidateRegions, poolBudgetCents, enabled, ...options }),
       })
       done()
     } catch (cause) {
@@ -88,6 +102,11 @@ export function TemplateForm({ accountId, item, close, done }: {
     <FormField label="设备上限">{c => <Input {...c} name="devices" type="number" min="1" defaultValue={item?.slotDeviceLimit} required />}</FormField>
     <FormField label="候选地区" hintTip="多个地区用逗号分隔">{c =>
       <Input {...c} name="regions" defaultValue={item?.candidateRegions.join(', ')} required />}</FormField>
+    {provisioningOptions.map(([key, label]) => <FormField key={key} label={label}>{c =>
+      <Input {...c} name={key} maxLength={512} required={!item} placeholder={item ? '留空保留当前设置' : undefined} />}</FormField>)}
+    <FormField label="资源池月预算（美分）">{c =>
+      <Input {...c} name="poolBudgetCents" type="number" min={mode === 'payg' ? 1 : 0}
+        defaultValue={item?.estimatedMonthlyCostCents ?? 0} required />}</FormField>
     <SwitchRow label="启用模板" checked={enabled} onChange={setEnabled} />
     {error && <p role="alert">{error}</p>}
     <FormActions><Button disabled={busy} onClick={close}>取消</Button>

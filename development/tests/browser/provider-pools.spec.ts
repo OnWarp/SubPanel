@@ -4,7 +4,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await page.setViewportSize({ width, height: 900 })
   const template = { id: 't', accountId: 'a', planId: null, name: '东京线路', billingMode: 'plan', enabled: true,
     slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500 }
-  const pool = { id: 'p', templateId: 't', workspaceNumber: 7, status: 'active', billingMode: 'plan', slotsUsed: 1,
+  const pool = { id: 'p', templateId: 't', workspaceNumber: '7', status: 'active', billingMode: 'plan', slotsUsed: 1,
     slotCapacity: 4, fillRate: 0.25, allowanceBytes: 2 ** 33, usedBytes: 0, monthlyCostCents: 500, renewStatus: 'auto' }
   const slot = { id: 's', poolId: 'p', templateId: 't', userLabel: '小林', region: '日本', status: 'active',
     trafficQuotaBytes: 2 ** 30, usedBytes: 0, deviceLimit: 2, costCents: 100 }
@@ -13,7 +13,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     '/api/public/site': { siteName: 'SubPanel', defaultLocale: 'zh-CN', accentColor: '' },
     '/api/account/profile': { avatar: { url: null }, username: 'admin' },
     '/api/bootstrap': { initialized: true, user: { id: 'admin', username: 'admin', role: 'admin', enabled: true } },
-    '/api/admin/provider-accounts': { accounts: [{ id: 'a', name: '测试账户', status: 'untested', balanceMicroUsd: null }] },
+    '/api/admin/provider-accounts': { accounts: [{ id: 'a', name: '测试账户', status: 'untested', balanceMicroUsd: null, autoProvisionEnabled: false }] },
     '/api/admin/plan-definitions/basic': { plan: { id: 'basic', name: '基础套餐', status: 'enabled', duration_seconds: 2592000, note: '' } },
     '/api/admin/users': { users: [{ id: 'u', username: '小林' }] },
     '/templates': { templates: [template] }, '/a/pools': { pools: [pool] }, '/pools/p': { pool, slots: [slot] },
@@ -57,9 +57,16 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await page.getByLabel('每槽流量', { exact: true }).fill('2')
   await page.getByLabel('设备上限').fill('4')
   await page.getByLabel('候选地区', { exact: true }).fill('日本，韩国')
+  await page.getByLabel('协议 ID', { exact: true }).fill('ss')
+  await page.getByLabel('速率选项 ID', { exact: true }).fill('speed')
+  await page.getByLabel('IP 选项 ID', { exact: true }).fill('ip')
+  await page.getByLabel('资源池月预算（美分）').fill('321')
   await click('保存模板')
   await expect(page.getByText('模板已保存')).toBeVisible()
-  expect(writes.at(-1)).toEqual(['POST', '/templates', expect.objectContaining({ slotsPerPool: 3, slotTrafficBytes: 2 ** 31, candidateRegions: ['日本', '韩国'] })])
+  expect(writes.at(-1)).toEqual(['POST', '/templates', expect.objectContaining({
+    slotsPerPool: 3, slotTrafficBytes: 2 ** 31, candidateRegions: ['日本', '韩国'],
+    protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip', poolBudgetCents: 321,
+  })])
   await click('编辑模板')
   await page.getByLabel('模板名称').fill('东亚线路')
   await click('保存模板')
@@ -91,6 +98,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await action('分配槽位', '/slots/allocate', { templateId: 't', userId: 'u', region: '日本' })
   await click('用量与成本')
   await expect(page.getByText(/成本 \$3.21/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: '小林 · 日本 · 供应池 1' })).toBeVisible()
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   await page.goto('/plans/basic')
   await click('编辑')
@@ -99,5 +107,5 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await expect(page.getByText(/预估月成本 .*5.00/)).toBeVisible()
   await click('关联模板')
   await expect(page.getByText('已关联模板')).toBeVisible()
-  expect(writes.at(-1)).toEqual(['PUT', '/templates/t', expect.objectContaining({ planId: 'basic' })])
+  expect(writes.at(-1)).toEqual(['PUT', '/templates/t', { planId: 'basic' }])
 })

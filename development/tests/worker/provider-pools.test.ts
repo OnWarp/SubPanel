@@ -218,7 +218,10 @@ it('guards admin access and records template, pool and slot mutations in the exi
   expect((await request(`/pools/${slot.poolId}/resume`, 'POST')).status).toBe(200)
   expect((await request(`/slots/${slot.id}/release`, 'POST')).status).toBe(200)
   expect((await request(`/pools/${slot.poolId}/close`, 'POST')).status).toBe(200)
-  expect(await payload(await request('/usage'), 200)).toEqual({ pools: [], slots: [] })
+  expect(await payload(await request('/usage'), 200)).toEqual({
+    pools: [{ poolId: slot.poolId, fillRate: 0, usedBytes: 0, costCents: 0 }],
+    slots: [{ slotId: slot.id, poolId: slot.poolId, usedBytes: 0, costCents: 0 }],
+  })
   expect(await payload(await request(`/slots?status=released&poolId=${slot.poolId}`), 200)).toMatchObject({ slots: [{ id: slot.id }] })
   expect((await request(`/templates/${id}`, 'DELETE')).status).toBe(409)
   expect((await request(`/templates/${await template()}`, 'DELETE')).status).toBe(200)

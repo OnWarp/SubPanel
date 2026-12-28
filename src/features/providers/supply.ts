@@ -14,7 +14,7 @@ export type Template = {
   estimatedMonthlyCostCents: number; enabled: boolean
 }
 export type Pool = {
-  id: string; templateId: string; workspaceNumber: number | null; status: string; billingMode: string
+  id: string; templateId: string; workspaceNumber: string | null; status: string; billingMode: string
   slotCapacity: number; slotsUsed: number; fillRate: number; allowanceBytes: number; usedBytes: number
   monthlyCostCents: number; renewStatus: 'auto' | 'manual' | 'cancelled'; cycleEndAt: string | null
 }
@@ -42,9 +42,4 @@ export function useSupply<T>(path: string, version = 0): { data?: T; error?: str
     return () => controller.abort()
   }, [path, key])
   return result?.key === key ? result : {}
-}
-
-export function templateBody(t: Template) {
-  const { accountId, planId, name, billingMode, slotsPerPool, slotTrafficBytes, slotDeviceLimit, candidateRegions, enabled } = t
-  return { accountId, planId, name, billingMode, slotsPerPool, slotTrafficBytes, slotDeviceLimit, candidateRegions, enabled }
 }

@@ -6,6 +6,7 @@ import poolsSql from '../../../migrations/0082_provider_pools.sql?raw'
 import deliverySql from '../../../migrations/0083_provider_delivery.sql?raw'
 import { assignPlan, createDefinition, changeToken } from '../../../worker/plans/service'
 import { runProviderLifecycle, type ProviderLifecycleTransport } from '../../../worker/providers/lifecycle'
+import { runProviderJob } from '../../../worker/providers/pools/queue'
 import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 import { splitSqlStatements } from './d1'
 
@@ -182,10 +183,15 @@ it('checkpoints migration before deleting the old network and refreshes cache on
   await enable()
   const upstream = transport()
   const now = Date.now()
-  const enqueue = (kind: string, payload: string) => run(`INSERT INTO provider_jobs
-    (id,kind,slot_id,pool_id,idempotency_key,payload,created_at,updated_at)
-    VALUES(?,?,'supplier','plan',?,?,?,?)`, kind, kind, kind, payload, stamp, stamp)
-  await enqueue('migrate_slot', '{"region":"sg"}')
+  const admin = await login()
+  const migrate = () => call('/api/admin/providers/slots/supplier/migrate',
+    withCookie(admin, jsonRequest({ region: 'sg' }, { headers: { 'Idempotency-Key': 'migration' } })))
+  const queued = await migrate()
+  expect(queued.status).toBe(202)
+  const { jobId } = await queued.json<{ jobId: string }>()
+  const resolveProvisioning = vi.fn(async () => null)
+  await runProviderJob(db, jobId, resolveProvisioning, () => now)
+  expect(resolveProvisioning).not.toHaveBeenCalled()
   upstream.release.mockRejectedValueOnce(new Error('mock cleanup failed'))
   await runProviderLifecycle(db, now, upstream)
   expect(await db.prepare("SELECT region,network_number FROM provider_slots WHERE id='supplier'").first())
@@ -193,9 +199,14 @@ it('checkpoints migration before deleting the old network and refreshes cache on
   await runProviderLifecycle(db, now + 1, upstream)
   expect(upstream.migrate).toHaveBeenCalledOnce()
   expect(upstream.release).toHaveBeenCalledTimes(2)
+  const cleanup = ['network-supplier', `${upstream.migrate.mock.calls[0][2]}:cleanup`]
   expect(upstream.release.mock.calls.map(([target, key]) => [target.networkNumber, key]))
-    .toEqual([['network-supplier','migrate_slot:cleanup'], ['network-supplier','migrate_slot:cleanup']])
-  await enqueue('rotate_slot', '{}')
+    .toEqual([cleanup, cleanup])
+  const replay = await migrate()
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toMatchObject({ jobId, slot: { region: 'sg', networkNumber: 'replacement' } })
+  const rotate = await call('/api/admin/providers/slots/supplier/rotate', withCookie(admin, jsonRequest({})))
+  expect(rotate.status).toBe(202)
   await runProviderLifecycle(db, now + 2, upstream)
   const cache = await db.prepare("SELECT nodes_json FROM provider_node_cache WHERE slot_id='supplier'").first<string>('nodes_json')
   expect(JSON.parse(cache!)[0].credentials.password).toBe('new-test-credential')

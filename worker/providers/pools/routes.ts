@@ -136,8 +136,8 @@ const slotTransitions = {
   pause_slot: ['active'],
   resume_slot: ['paused'],
   release_slot: ['pending', 'active', 'paused', 'expired', 'failed'],
-  migrate_slot: ['active', 'paused'],
-  rotate_slot: ['active', 'paused'],
+  migrate_slot: ['active'],
+  rotate_slot: ['active'],
 }
 
 function slotOperation(kind: SlotOperation) {
