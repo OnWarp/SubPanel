@@ -15,12 +15,12 @@ const regionIds = z.array(z.string().min(1).max(80)).min(1).max(20)
 
 const publicColumns = `id, name, api_key_tail AS apiKeyTail, status, last_tested_at AS lastTestedAt,
   last_test_message AS lastTestMessage, balance_micro_usd AS balanceMicroUsd,
-  workspace_count AS workspaceCount, created_at AS createdAt`
+  workspace_count AS workspaceCount, created_at AS createdAt, auto_provision_enabled AS autoProvisionEnabled`
 
-type AccountRow = Omit<ProviderAccount, 'apiKeyConfigured' | 'apiKeyMasked'> & { apiKeyTail: string }
+type AccountRow = Omit<ProviderAccount, 'apiKeyConfigured' | 'apiKeyMasked' | 'autoProvisionEnabled'> & { apiKeyTail: string; autoProvisionEnabled: number }
 
-function publicAccount({ apiKeyTail, ...account }: AccountRow): ProviderAccount {
-  return { ...account, apiKeyConfigured: true, apiKeyMasked: `••••${apiKeyTail}` }
+function publicAccount({ apiKeyTail, autoProvisionEnabled, ...account }: AccountRow): ProviderAccount {
+  return { ...account, autoProvisionEnabled: autoProvisionEnabled === 1, apiKeyConfigured: true, apiKeyMasked: `••••${apiKeyTail}` }
 }
 
 async function credential(env: AppEnv['Bindings'], apiKey: string) {
@@ -74,8 +74,17 @@ export const providerAccountRoutes = new Hono<AppEnv>()
     return c.json({ account: publicAccount(row) })
   })
   .delete('/:id', async c => {
-    const result = await c.env.DB.prepare('DELETE FROM provider_accounts WHERE id = ?').bind(c.req.param('id')).run()
-    if (!result.meta.changes) throw apiError(404, 'PROVIDER_ACCOUNT_NOT_FOUND', '供应账户不存在')
+    const db = c.env.DB
+    const id = c.req.param('id')
+    const result = await db.prepare(`DELETE FROM provider_accounts WHERE id=?1
+      AND NOT EXISTS (SELECT 1 FROM provider_templates WHERE provider_account_id=?1)
+      AND NOT EXISTS (SELECT 1 FROM provider_pools WHERE provider_account_id=?1)`).bind(id).run()
+    if (!result.meta.changes) {
+      if (await db.prepare('SELECT 1 FROM provider_accounts WHERE id=?').bind(id).first()) {
+        throw apiError(409, 'PROVIDER_ACCOUNT_IN_USE', '供应账户仍有关联的供应模板或资源池')
+      }
+      throw apiError(404, 'PROVIDER_ACCOUNT_NOT_FOUND', '供应账户不存在')
+    }
     return c.json({ ok: true })
   })
   .post('/:id/test', async c => {

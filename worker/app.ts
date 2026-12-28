@@ -5,6 +5,7 @@ import { createNotificationCenterRoutes, createNotificationUserRoutes } from './
 import { createTelegramWebhookRoutes } from './notifications/telegram-webhook.js'
 import { activityRoutes } from './activity/routes.js'
 import { compileJobRoutes } from './delivery/compile-jobs.js'
+import { providerPoolRoutes } from './providers/pools/routes.js'
 import { providerAccountRoutes } from './providers/routes.js'
 import { adminManagementRoutes } from './admin/routes.js'
 import { auditAdminMutation } from './admin/audit.js'
@@ -117,6 +118,7 @@ app.get('/api/admin/operations/status', async c => {
   return c.json({ ok: true, cron: await readCronStatus(c.env.DATA), tasks: await readCronTasks(c.env.DB) })
 })
 app.route('/api/admin/provider-accounts', providerAccountRoutes)
+app.route('/api/admin/providers', providerPoolRoutes)
 app.route('/api/admin', adminManagementRoutes)
 app.route('/api/admin', adminOverviewRoutes)
 app.route('/api/admin', activityRoutes)
