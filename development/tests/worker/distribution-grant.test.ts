@@ -6,6 +6,7 @@ import poolsMigration from '../../../migrations/0082_provider_pools.sql?raw'
 import { app } from '../../../worker/app.js'
 import { emptyDatabase, splitSqlStatements } from './d1.js'
 import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers.js'
+import { distributionTemplate } from './distribution-fixtures.js'
 
 const accountId = 'mock-account'
 let cookie: string
@@ -32,12 +33,7 @@ async function createPlan(priceMinor?: number) {
 }
 
 async function bindTemplate(planId: string) {
-  const { template } = await payload<{ template: { id: string } }>(await call('/api/admin/providers/templates', {
-    accountId, planId, name: 'Mock template', billingMode: 'plan', slotsPerPool: 2,
-    slotTrafficBytes: 100 * 2 ** 30, slotDeviceLimit: 2,
-    candidateRegions: ['us-lax', 'jp-tokyo', 'jp-osaka'], protocolId: 'protocol', speedOptionId: 'speed',
-    ipOptionId: 'ips', poolBudgetCents: 500,
-  }), 201)
+  const { template } = await payload<{ template: { id: string } }>(await call('/api/admin/providers/templates', distributionTemplate(accountId, planId)), 201)
   return template.id
 }
 

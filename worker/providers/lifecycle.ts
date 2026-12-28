@@ -62,6 +62,14 @@ async function enqueueProviderLifecycle(db: D1Database, now: number, scheduleRef
           WHEN status='expired' AND eligible=1 AND pool_status='active' AND NOT EXISTS (
             SELECT 1 FROM provider_slots other WHERE other.user_plan_instance_id=c.user_plan_instance_id
               AND other.status IN ('pending','provisioning','active','paused')
+          ) AND id=(
+            SELECT old.id FROM provider_slots old JOIN provider_pools p ON p.id=old.pool_id
+            JOIN provider_accounts a ON a.id=p.provider_account_id
+            WHERE old.user_plan_instance_id=c.user_plan_instance_id AND old.status='expired'
+              AND old.network_number IS NOT NULL AND p.workspace_number IS NOT NULL AND p.status='active'
+              AND (p.cycle_end_at IS NULL OR p.cycle_end_at>?2)
+              AND a.auto_provision_enabled=1 AND trim(a.api_key_encrypted)<>''
+            ORDER BY old.expires_at DESC, old.updated_at DESC, old.id LIMIT 1
           ) THEN 'resume_slot' END AS kind
         FROM (${slotSelect}) c
       )
