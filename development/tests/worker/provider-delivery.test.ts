@@ -239,7 +239,7 @@ it('backs off lifecycle failures and stops after three attempts even after lease
   await slot('supplier', 'usr_1', plan.id)
   await run('UPDATE user_plans SET expires_at=? WHERE id=?', now - 1, plan.id)
   await enable()
-  const upstream = transport()
+  const upstream = mockProviderLifecycle()
   upstream.pause.mockRejectedValue(new Error('offline'))
   for (const offset of [0, 29_999]) await runProviderLifecycle(db, now + offset, upstream)
   expect(upstream.pause).toHaveBeenCalledOnce()
