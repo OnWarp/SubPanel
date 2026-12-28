@@ -35,13 +35,16 @@ export async function readPlanTemplates(db: D1Database, planIds: string[]) {
 
 export async function readGrantResult(db: D1Database, instanceId: string): Promise<GrantResult> {
   const slot = await db.prepare("SELECT 1 FROM sqlite_schema WHERE name='provider_slots'").first()
-    ? await db.prepare(`SELECT region,status FROM provider_slots WHERE user_plan_instance_id=?
-      ORDER BY (${live}) DESC, created_at DESC,id DESC LIMIT 1`).bind(instanceId).first<{ region: string; status: string }>()
+    ? await db.prepare(`SELECT region,status,
+      status='expired' AND network_number IS NOT NULL AND expires_at>? AS restoring
+      FROM provider_slots WHERE user_plan_instance_id=?
+      ORDER BY (${live}) DESC, restoring DESC, created_at DESC,id DESC LIMIT 1`)
+      .bind(new Date().toISOString(), instanceId).first<{ region: string; status: string; restoring: number }>()
     : null
-  if (slot && !['active', 'pending', 'provisioning'].includes(slot.status)) {
+  const provisioning = slot?.restoring || slot?.status === 'pending' || slot?.status === 'provisioning'
+  if (slot && !provisioning && slot.status !== 'active') {
     return new DistributionFailure('upstream_error', instanceId, slot.region).result()
   }
-  const provisioning = slot?.status === 'pending' || slot?.status === 'provisioning'
   return { instanceId, status: provisioning ? 'provisioning' : 'active', region: slot?.region ?? null,
     message: provisioning ? '套餐正在开通' : '套餐已发放' }
 }
@@ -65,17 +68,26 @@ export async function allocateInstance(db: D1Database, input: {
     .first<{ auto_provision_enabled: number; configured: number; balance_micro_usd: number | null }>()
   const stamp = new Date(now).toISOString()
   if (input.source === 'renew') {
+    // Expiry pauses the upstream network while retaining its quota reservation.
+    const restorable = `s.status='expired' AND s.network_number IS NOT NULL
+      AND p.status='active' AND p.workspace_number IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM provider_slots other
+        WHERE other.user_plan_instance_id=s.user_plan_instance_id AND other.${live})`
     const slot = await db.prepare(`SELECT s.id,s.region,s.status FROM provider_slots s JOIN provider_pools p ON p.id=s.pool_id
-      WHERE s.user_plan_instance_id=? AND s.${live} AND p.status IN ('active','provisioning')
-      AND (p.cycle_end_at IS NULL OR p.cycle_end_at>?)`).bind(instanceId, stamp)
+      WHERE s.user_plan_instance_id=? AND (s.${live} OR (${restorable})) AND p.status IN ('active','provisioning')
+      AND (p.cycle_end_at IS NULL OR p.cycle_end_at>?) ORDER BY s.updated_at DESC, s.id`).bind(instanceId, stamp)
       .first<{ id: string; region: string; status: string }>()
     if (slot) {
       if (regionPreference && regionPreference !== slot.region) throw failure('invalid_region')
       if (slot.status === 'paused') throw failure('no_stock')
       if (slot.status !== 'active' && !account?.auto_provision_enabled) throw failure('auto_provision_off')
+      if (slot.status === 'expired' && !account?.configured) throw failure('upstream_error')
       return [
         requireInBatch(db, `EXISTS (SELECT 1 FROM provider_slots s JOIN provider_pools p ON p.id=s.pool_id
-          WHERE s.id=? AND s.status IN ('active','pending','provisioning') AND s.region=? AND p.status IN ('active','provisioning')
+          JOIN provider_accounts a ON a.id=p.provider_account_id
+          WHERE s.id=? AND (s.status IN ('active','pending','provisioning')
+            OR ((${restorable}) AND a.auto_provision_enabled=1 AND trim(a.api_key_encrypted)<>''))
+          AND s.region=? AND p.status IN ('active','provisioning')
           AND (p.cycle_end_at IS NULL OR p.cycle_end_at>?))`, slot.id, slot.region, stamp),
         db.prepare('UPDATE provider_slots SET expires_at=?,updated_at=? WHERE id=?')
           .bind(expiresAt === null ? null : new Date(expiresAt).toISOString(), stamp, slot.id),
