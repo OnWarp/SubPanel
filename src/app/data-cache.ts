@@ -26,7 +26,7 @@ const excludedPaths = [
 ]
 
 // One-time delivery secrets and upstream account data stay out of memory and sessionStorage caches.
-const sensitiveFamilies = ['/api/admin/plan-deliveries', '/api/admin/provider-accounts']
+const sensitiveFamilies = ['/api/admin/plan-deliveries', '/api/admin/provider-accounts', '/api/admin/providers']
 
 export function sensitivePath(path: string) {
   const url = requestPath(path)

@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { cacheable, requestPath, restorePersistedCache, sensitivePath, setPersistIdentity } from '../../../src/app/data-cache'
 
 describe('N06 sensitive delivery cache exclusion', () => {
+  it('keeps provider operations out of the session cache', () => {
+    expect(cacheable('/api/admin/providers/slots?status=active')).toBe(false)
+    expect(sensitivePath('/api/admin/providers/usage')).toBe(true)
+  })
+
   it('never treats plan-deliveries as cacheable', () => {
     expect(sensitivePath('/api/admin/plan-deliveries/abc-123')).toBe(true)
     expect(cacheable('/api/admin/plan-deliveries/abc-123')).toBe(false)
