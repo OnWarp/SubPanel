@@ -4,6 +4,7 @@ import { auditStatement } from '../../admin/audit.js'
 import type { AppEnv } from '../../app-env.js'
 import { commit, requireInBatch } from '../../plans/service.js'
 import { apiError } from '../../platform/api-error.js'
+import { readProviderUsage } from '../usage.js'
 import { allocate, createPool } from './allocation.js'
 import { conflict, listPools, listSlots, missing, poolView, quotaExceeded, readPool, readSlot, readTemplate,
   regions, reserved, slotStatuses, slotView, templateView, type Template } from './model.js'
@@ -226,7 +227,7 @@ export const providerPoolRoutes = new Hono<AppEnv>()
     ], conflict)
     return audited(c, c.json({ ok: true }))
   })
-  .get('/usage', c => c.json({ pools: [], slots: [] }))
+  .get('/usage', async c => c.json(await readProviderUsage(c.env.DB)))
   .get('/pools/:poolId', async c => {
     const { DB: db } = c.env
     const poolId = c.req.param('poolId')

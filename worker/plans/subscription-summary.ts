@@ -1,3 +1,4 @@
+import { readSubscriptionProviderUsage, type SubscriptionProviderUsage } from '../providers/usage.js'
 import { readTrafficLedgers, type TrafficLedger } from './traffic-grants.js'
 import { activationView, type ActivationFields } from './activation-state.js'
 import type { DataEnv } from '../db/module-switch.js'
@@ -30,6 +31,7 @@ export type PlanSubscriptionPackage = ReturnType<typeof activationView> & {
   expiresAt: number | null
   permanent: boolean
   nodeCount: number
+  providerUsage?: SubscriptionProviderUsage
 } & Partial<TrafficLedger>
 
 export type PlanSubscriptionSummary = {
@@ -99,8 +101,10 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
       subscriptionUrl = null
     }
   }
-  const ledgers = await readTrafficLedgers(db, userId,
-    rows.results.map(row => ({ id: row.id, effective: row.display_status === 'active' })))
+  const [ledgers, providerUsage] = await Promise.all([
+    readTrafficLedgers(db, userId, rows.results.map(row => ({ id: row.id, effective: row.display_status === 'active' }))),
+    readSubscriptionProviderUsage(db, userId, rows.results.map(row => row.id)),
+  ])
   const packages = rows.results.map(row => ({
     ...activationView(row, now),
     ...ledgers.get(row.id),
@@ -113,6 +117,7 @@ export async function readPlanSubscriptionSummary(env: DataEnv, userId: string, 
     expiresAt: row.expires_at,
     permanent: row.expires_at === null,
     nodeCount: nodes.nodeCounts.get(row.id) ?? 0,
+    providerUsage: providerUsage.get(row.id),
   }))
   return {
     status: summary.accessStatus,

@@ -3,7 +3,7 @@ export const CRON_STALE_MS = 2 * CRON_PERIOD_MS
 export const cronTasks = [
   'source_refresh', 'activity_cleanup', 'retention_cleanup', 'mail_dispatch',
   'notification_dispatch', 'notification_center_dispatch', 'user_mail_scan',
-  'membership_expiry', 'plan_assignments', 'plan_revokes', 'asset_cleanup', 'mcp_cleanup',
+  'membership_expiry', 'plan_assignments', 'plan_revokes', 'asset_cleanup', 'mcp_cleanup', 'provider_lifecycle',
 ] as const
 
 type CronTask = typeof cronTasks[number]

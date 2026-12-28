@@ -283,7 +283,7 @@ async function renderPlanLink(c: Context<AppEnv>, userId: string, instanceId: st
   event.details.requestedFormat = client
   let status = 500
   try {
-    const { catalog, nodes, effectivePlans } = await resolveForApi(db, user, instanceId, now, true)
+    const { catalog, nodes, effectivePlans } = await resolveForApi(db, user, instanceId, now, true, !member)
     event.details.planCount = effectivePlans.length
     if (instanceId === null && effectivePlans.length) {
       event.details.planNames = [...new Set(effectivePlans.map(plan => plan.id))].sort().slice(0, 25)

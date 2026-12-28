@@ -12,6 +12,7 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { Pagination } from '../../ui/Pagination'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
+import { formatQuotaBytes } from '../plans/traffic-model'
 import { TrafficLedger } from '../plans/TrafficLedger'
 import { formatPlanDate, planStatusLabel, type MyPlanStatus, type PlanSummary } from '../plans/my-plan-model'
 import { subscriptionFormatLink } from '../user/client-import'
@@ -130,6 +131,14 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
     {item.activationStatus === 'pending' && <p>请在套餐详情中激活后使用</p>}
     {item.status === 'active' && item.nodeCount === 0 && <p>套餐有效，暂无可用节点</p>}
     {!activationBlocked && !item.copyable && <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>}
+    {item.providerUsage && <div>
+      <p>{item.providerUsage.capturedAt === null ? '供应流量待同步' :
+        `供应流量 ${formatQuotaBytes(item.providerUsage.usedBytes)}${item.providerUsage.quotaBytes === null
+          ? '' : ` / ${formatQuotaBytes(item.providerUsage.quotaBytes)}`}`}</p>
+      {item.providerUsage.capturedAt !== null && item.providerUsage.quotaBytes !== null &&
+        <progress aria-label="供应流量用量" value={Math.min(item.providerUsage.usedBytes, item.providerUsage.quotaBytes)}
+          max={item.providerUsage.quotaBytes} />}
+    </div>}
     <div className="stage2-package-actions">
       {showLink && <LinkActions maskedLink={item.subscriptionUrl} instanceId={item.instanceId} canImport={item.status === 'active' && item.nodeCount > 0}
         platforms={platforms} disabled={!domainConfigured || !item.copyable} {...feedback} />}
