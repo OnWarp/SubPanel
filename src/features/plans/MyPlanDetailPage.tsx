@@ -89,7 +89,7 @@ export function MyPlanDetailPage() {
           {plan.nodeCount === 0 ? <p className="upd-plan-empty">这个套餐暂无可用节点</p> : null}
         </section>}
         <div className="upd-plan-actions">
-          {plan.status === 'active' && <Link className="button secondary" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Link>}
+          {plan.status === 'active' && <Button as="link" to={`/nodes?view=subscriptions&instance=${encodeURIComponent(plan.instanceId)}`}>查看节点</Button>}
           {plan.status === 'active' && plan.activationStatus === 'activated' && <>
             <button className="button secondary" type="button" disabled={copyStatus.instanceId === instanceId && copyStatus.busy}
               onClick={() => void copyPackageLink()}>复制此套餐链接</button>
@@ -98,10 +98,10 @@ export function MyPlanDetailPage() {
           {blocked
             ? <p className="upd-plan-blocked" role="note">{blocked}</p>
             : <>
-              <Link className="button primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
+              <Button as="link" variant="primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
                 查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
-              </Link>
-              <Link className="button secondary" to="/apps">下载客户端</Link>
+              </Button>
+              <Button as="link" to="/apps">下载客户端</Button>
             </>}
         </div>
       </>}

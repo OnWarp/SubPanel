@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, errorMessage, jsonBody } from '../../app/api'
+import { Button } from '../../ui/Button'
 import { FormSelect } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormActions, FormField } from '../../ui/FormField'
@@ -80,11 +81,11 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
         </>}
       <FormActions>
         {done
-          ? <button className="button primary" type="button" onClick={close}>完成</button>
+          ? <Button variant="primary" type="button" onClick={close}>完成</Button>
           : <>
-            <button className="button primary" type="button" disabled={busy || !region}
-              onClick={() => { void submit() }}>{busy ? '提交中' : '申请换地区'}</button>
-            <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>
+            <Button variant="primary" type="button" disabled={busy || !region}
+              onClick={() => { void submit() }}>{busy ? '提交中' : '申请换地区'}</Button>
+            <Button type="button" disabled={busy} onClick={close}>取消</Button>
           </>}
       </FormActions>
     </div>
