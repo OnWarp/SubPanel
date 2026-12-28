@@ -1,0 +1,22 @@
+.supply-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(100%, 440px));
+  align-items: start;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.supply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.supply-empty { text-align: center; padding: 24px 0; }
+.supply-grid .sp-form-field, .supply-fields .sp-form-field {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.supply-grid .sp-form-field-error, .supply-fields .sp-form-field-error { grid-column: 2; }
+.supply-grid > * { min-width: 0; }

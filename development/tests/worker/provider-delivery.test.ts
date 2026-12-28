@@ -1,0 +1,213 @@
+import { env, exports } from 'cloudflare:workers'
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
+import accountSql from '../../../migrations/0081_provider_accounts.sql?raw'
+import poolsSql from '../../../migrations/0082_provider_pools.sql?raw'
+import deliverySql from '../../../migrations/0083_provider_delivery.sql?raw'
+import { assignPlan, createDefinition, changeToken } from '../../../worker/plans/service'
+import { runProviderLifecycle, type ProviderLifecycleTransport } from '../../../worker/providers/lifecycle'
+import { runProviderJob } from '../../../worker/providers/pools/queue'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { splitSqlStatements } from './d1'
+
+const db = env.DB
+const stamp = '2026-12-01T00:00:00.000Z'
+const run = (sql: string, ...args: (string | number | null)[]) => db.prepare(sql).bind(...args).run()
+const call = (path: string, init?: RequestInit) => exports.default.fetch(`${TEST_ORIGIN}${path}`, init)
+const node = (name: string, password = 'fixture-only') => ({
+  id: 'export-1', displayName: name, protocol: 'shadowsocks' as const, server: 'provider.example.test', port: 8388,
+  credentials: { method: 'aes-128-gcm', password }, fingerprint: name, sourceIds: [], rawVariants: [],
+  extensions: {}, enabled: true, retained: false, order: 0, createdAt: stamp, updatedAt: stamp,
+})
+
+beforeAll(async () => {
+  await setupContractedPlansAdmin()
+  await db.batch([accountSql, poolsSql, deliverySql].flatMap(splitSqlStatements).map(sql => db.prepare(sql)))
+})
+
+beforeEach(async () => {
+  await db.batch(['provider_usage_snapshots', 'provider_node_cache', 'provider_jobs', 'provider_slots', 'provider_pools',
+    'provider_templates', 'provider_accounts'].map(table => db.prepare(`DELETE FROM ${table}`)))
+  await run('INSERT INTO provider_accounts(id,name,api_key_encrypted,api_key_tail,created_at) VALUES(?,?,?,?,?)',
+    'account', 'Mock account', 'mock-transport-only', '', stamp)
+  for (const mode of ['plan','payg']) {
+    await run(`INSERT INTO provider_templates VALUES(?,NULL,'account',?,?,4,1000,2,'["jp","sg"]','ss','speed','ip',1200,1,?,?)`,
+      mode, mode, mode, stamp, stamp)
+    await run(`INSERT INTO provider_pools VALUES(?,'account',?,?,?,'active',4,8000,0,1200,'manual',NULL,NULL,?,?)`,
+      mode, mode, mode, `workspace-${mode}`, stamp, stamp)
+  }
+})
+
+function slot(id: string, userId: string, instanceId: string | null, pool = 'plan', expiresAt: string | null = null) {
+  return run(`INSERT INTO provider_slots VALUES(?,?,?,?,?,'jp',?,'active',1000,2,0,0,?,NULL,?,?)`,
+    id, pool, pool, userId, instanceId, `network-${id}`, expiresAt, stamp, stamp)
+}
+function transport() {
+  return {
+    pause: vi.fn<ProviderLifecycleTransport['pause']>().mockResolvedValue(undefined),
+    resume: vi.fn<ProviderLifecycleTransport['resume']>().mockResolvedValue(undefined),
+    release: vi.fn<ProviderLifecycleTransport['release']>().mockResolvedValue(undefined),
+    migrate: vi.fn<ProviderLifecycleTransport['migrate']>().mockResolvedValue({ networkNumber: 'replacement', nodes: [node('Migrated')] }),
+    rotate: vi.fn<ProviderLifecycleTransport['rotate']>().mockResolvedValue([node('Rotated', 'new-test-credential')]),
+    nodes: vi.fn<ProviderLifecycleTransport['nodes']>().mockResolvedValue([node('Supplier 01')]),
+    usage: vi.fn<ProviderLifecycleTransport['usage']>().mockResolvedValue({ usedBytes: 250, actualCostCents: 17 }),
+  } satisfies ProviderLifecycleTransport
+}
+const enable = () => run('UPDATE provider_accounts SET auto_provision_enabled=1')
+const state = () => db.prepare("SELECT status FROM provider_slots WHERE id='supplier'").first('status')
+async function instance(user: string, name: string) {
+  const plan = await createDefinition(db, { name, description: '', enabled: true, remark: null, durationSeconds: null }, 'usr_1')
+  const result = await assignPlan(env, user, plan.id, { durationMode: 'permanent' }, 'usr_1')
+  return { plan, id: result.instance.id }
+}
+
+it('merges aggregate and package delivery, skips empty slots, preserves stale and wuyang static nodes', async () => {
+  const admin = await login()
+  const makeUser = async (username: string) => {
+    const created = await createFixtureAccount(username, 'local fixture user password')
+    expect(created.status).toBe(201)
+    return (await created.json<{ user: { id: string } }>()).user.id
+  }
+  const owner = await makeUser('provider-owner')
+  const wuyang = await makeUser('wuyang')
+  const imported = await call('/api/admin/catalog/sources', withCookie(admin, jsonRequest({
+    type: 'manual', name: 'Static fixture',
+    content: `ss://${btoa('aes-128-gcm:fixture-static')}@static.example.test:8388#Static-01`,
+  })))
+  expect(imported.status).toBe(201)
+  const catalog = await (await call('/api/admin/catalog', withCookie(admin))).json<{ nodes: { id: string }[] }>()
+  const mixed = await instance(owner, 'Mixed')
+  const empty = await instance(owner, 'Empty')
+  const staticOnly = await instance(wuyang, 'AI订阅')
+  await addPlanMembers(mixed.plan.id, [catalog.nodes[0].id])
+  await addPlanMembers(staticOnly.plan.id, [catalog.nodes[0].id])
+  await run('UPDATE plan_definitions SET outbound_rename=? WHERE id=?',
+    JSON.stringify({ prefix: '{plan} · ', replacements: [{ from: '01', to: 'A' }] }), mixed.plan.id)
+
+  const getLink = async (user: string, id: string | null = null) => (await changeToken(env, user, id, user, 'copy')).raw
+  const wuyangToken = await getLink(wuyang)
+  const aggregate = await getLink(owner)
+  const packageToken = await getLink(owner, mixed.id)
+  const get = async (token: string) => {
+    const response = await call(`/s/${token}/mihomo`)
+    expect(response.status).toBe(200)
+    return response.text()
+  }
+  const oldWuyangDelivery = await get(wuyangToken)
+  await slot('supplier', owner, mixed.id)
+  await slot('uncached', owner, empty.id)
+  expect(parse(await get(aggregate)).proxies.map(({ name }: { name: string }) => name)).toEqual(['Mixed · Static-A'])
+  await run("INSERT INTO provider_node_cache VALUES('supplier',?,?,NULL)", JSON.stringify([node('Supplier 01')]), 1)
+  await enable()
+  const upstream = transport()
+  upstream.nodes.mockRejectedValue(new Error('mock upstream unavailable'))
+  await runProviderLifecycle(db, Date.now(), upstream)
+  const stale = await db.prepare("SELECT fetched_at,last_error FROM provider_node_cache WHERE slot_id='supplier'").first()
+  expect(stale).toEqual({ fetched_at: 1, last_error: 'PROVIDER_JOB_FAILED' })
+  for (const token of [aggregate, packageToken]) {
+    expect(parse(await get(token)).proxies.map(({ name }: { name: string }) => name).sort())
+      .toEqual(['Mixed · Static-A', 'Mixed · Supplier A'])
+  }
+  expect(await get(wuyangToken)).toBe(oldWuyangDelivery)
+  expect(parse(oldWuyangDelivery).proxies.map(({ name }: { name: string }) => name)).toEqual(['Static-01'])
+
+  const cookie = await login('provider-owner', 'local fixture user password')
+  const nodesResponse = await call('/api/user/subscription/node-browser', withCookie(cookie))
+  expect(nodesResponse.status).toBe(200)
+  const { nodes } = await nodesResponse.json<{ nodes: Record<string, unknown>[] }>()
+  expect(nodes.map(n => n.name)).toEqual(['Mixed · Static-A', 'Mixed · Supplier A'])
+  expect(nodes.every(n => !('credentials' in n))).toBe(true)
+  await runProviderLifecycle(db, Date.now(), upstream)
+  const packagesResponse = await call('/api/me/subscriptions?view=account', withCookie(cookie))
+  expect(packagesResponse.status).toBe(200)
+  const { packages } = await packagesResponse.json<{ packages: { instanceId: string; providerUsage?: object }[] }>()
+  expect(packages.find(p => p.instanceId === mixed.id)?.providerUsage).toMatchObject({ quotaBytes: 1000 })
+})
+
+it('pauses after expiry, resumes after renewal, releases after revocation and honors the account switch', async () => {
+  const plan = await instance('usr_1', 'Lifecycle')
+  const now = Date.now() + 100
+  await slot('supplier', 'usr_1', plan.id)
+  await run('UPDATE user_plans SET expires_at=? WHERE id=?', now - 1, plan.id)
+  const upstream = transport()
+  await runProviderLifecycle(db, now, upstream)
+  expect(await state()).toBe('active')
+  expect(upstream.pause).not.toHaveBeenCalled()
+  await enable()
+  await runProviderLifecycle(db, now + 1, upstream)
+  expect(await state()).toBe('expired')
+  expect(upstream.pause).toHaveBeenCalledOnce()
+  await run('UPDATE user_plans SET expires_at=? WHERE id=?', now + 86_400_000, plan.id)
+  await runProviderLifecycle(db, now + 2, upstream)
+  expect(await state()).toBe('active')
+  expect(upstream.resume).toHaveBeenCalledOnce()
+  await run('UPDATE user_plans SET status=\'revoked\' WHERE id=?', plan.id)
+  await runProviderLifecycle(db, now + 3, upstream)
+  expect(await state()).toBe('released')
+  expect(upstream.release).toHaveBeenCalledOnce()
+})
+
+it('accounts for subscription occupancy and actual metered charges in snapshots and admin usage', async () => {
+  await slot('supplier', 'usr_1', null)
+  await slot('second', 'usr_1', null)
+  await slot('metered', 'usr_1', null, 'payg')
+  const now = Date.now()
+  await enable()
+  const upstream = transport()
+  await runProviderLifecycle(db, now, upstream)
+  await runProviderLifecycle(db, now + 1, upstream)
+  expect(upstream.usage).toHaveBeenCalledTimes(3)
+  const snapshots = await db.prepare('SELECT slot_id,used_bytes,cost_cents FROM provider_usage_snapshots ORDER BY slot_id').all()
+  expect(snapshots.results).toEqual([
+    { slot_id: 'metered', used_bytes: 250, cost_cents: 17 },
+    { slot_id: 'second', used_bytes: 250, cost_cents: 600 },
+    { slot_id: 'supplier', used_bytes: 250, cost_cents: 600 },
+  ])
+  const response = await call('/api/admin/providers/usage', withCookie(await login()))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    pools: [
+      { poolId: 'payg', fillRate: 0.25, usedBytes: 250, costCents: 17 },
+      { poolId: 'plan', fillRate: 0.5, usedBytes: 500, costCents: 1200 },
+    ],
+    slots: [
+      { slotId: 'metered', poolId: 'payg', usedBytes: 250, costCents: 17 },
+      { slotId: 'second', poolId: 'plan', usedBytes: 250, costCents: 600 },
+      { slotId: 'supplier', poolId: 'plan', usedBytes: 250, costCents: 600 },
+    ],
+  })
+})
+
+it('checkpoints migration before deleting the old network and refreshes cache on rotation', async () => {
+  await slot('supplier', 'usr_1', null)
+  await enable()
+  const upstream = transport()
+  const now = Date.now()
+  const admin = await login()
+  const migrate = () => call('/api/admin/providers/slots/supplier/migrate',
+    withCookie(admin, jsonRequest({ region: 'sg' }, { headers: { 'Idempotency-Key': 'migration' } })))
+  const queued = await migrate()
+  expect(queued.status).toBe(202)
+  const { jobId } = await queued.json<{ jobId: string }>()
+  const resolveProvisioning = vi.fn(async () => null)
+  await runProviderJob(db, jobId, resolveProvisioning, () => now)
+  expect(resolveProvisioning).not.toHaveBeenCalled()
+  upstream.release.mockRejectedValueOnce(new Error('mock cleanup failed'))
+  await runProviderLifecycle(db, now, upstream)
+  expect(await db.prepare("SELECT region,network_number FROM provider_slots WHERE id='supplier'").first())
+    .toEqual({ region: 'sg', network_number: 'replacement' })
+  await runProviderLifecycle(db, now + 1, upstream)
+  expect(upstream.migrate).toHaveBeenCalledOnce()
+  expect(upstream.release).toHaveBeenCalledTimes(2)
+  const cleanup = ['network-supplier', `${upstream.migrate.mock.calls[0][2]}:cleanup`]
+  expect(upstream.release.mock.calls.map(([target, key]) => [target.networkNumber, key]))
+    .toEqual([cleanup, cleanup])
+  const replay = await migrate()
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toMatchObject({ jobId, slot: { region: 'sg', networkNumber: 'replacement' } })
+  const rotate = await call('/api/admin/providers/slots/supplier/rotate', withCookie(admin, jsonRequest({})))
+  expect(rotate.status).toBe(202)
+  await runProviderLifecycle(db, now + 2, upstream)
+  const cache = await db.prepare("SELECT nodes_json FROM provider_node_cache WHERE slot_id='supplier'").first<string>('nodes_json')
+  expect(JSON.parse(cache!)[0].credentials.password).toBe('new-test-credential')
+})

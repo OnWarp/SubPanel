@@ -1,3 +1,4 @@
+import { runProviderLifecycle } from './providers/lifecycle.js'
 import { AssetService } from './site/asset-service.js'
 import { processMailJobs } from './admin/mail-jobs.js'
 import { runMcpCleanup } from './mcp/cleanup.js'
@@ -36,6 +37,7 @@ const worker = {
       track('user_mail_scan', () => runUserMailExpiryScan(env)),
       track('membership_expiry', async () => { await expireInvitations(env.DB) }),
       track('plan_assignments', async () => { await runAssignments(env) }),
+      track('provider_lifecycle', () => runProviderLifecycle(env.DB, scheduledAt)),
       track('plan_revokes', async () => { await runPlanRevokes(env) }),
       track('asset_cleanup', async () => { await new AssetService(env.DB, env.DATA).cleanup() }),
       track('mcp_cleanup', async () => { await runMcpCleanup(env) }),

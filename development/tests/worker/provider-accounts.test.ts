@@ -2,8 +2,9 @@ import { createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import migration from '../../../migrations/0081_provider_accounts.sql?raw'
+import poolMigration from '../../../migrations/0082_provider_pools.sql?raw'
 import { app } from '../../../worker/app.js'
-import { emptyDatabase } from './d1.js'
+import { emptyDatabase, splitSqlStatements } from './d1.js'
 import { createFixtureAccount, enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers.js'
 
 const root = '/api/admin/provider-accounts'
@@ -25,7 +26,7 @@ beforeEach(async () => {
   await resetData()
   await emptyDatabase()
   await enableD1Modules()
-  await env.DB.prepare(migration).run()
+  await env.DB.batch([migration, ...splitSqlStatements(poolMigration)].map(sql => env.DB.prepare(sql)))
   await setupAdmin()
   cookie = await login()
 })

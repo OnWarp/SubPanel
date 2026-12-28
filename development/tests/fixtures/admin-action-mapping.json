@@ -1074,6 +1074,216 @@
       "endpoint": "PUT /api/admin/catalog/nodes/:nodeId/region",
       "module": "节点",
       "action": "catalog_nodes_region_update"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/provider-accounts",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "PATCH /api/admin/provider-accounts/:id",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "DELETE /api/admin/provider-accounts/:id",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/provider-accounts/:id/test",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/catalog",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/catalog/countries/:code",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/catalog/protocols",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/catalog/speed-options",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/payg-rate",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/workspaces",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/providers/templates",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/templates",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "PUT /api/admin/providers/templates/:id",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "DELETE /api/admin/providers/templates/:id",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/providers/usage",
+      "module": "上游供应",
+      "action": null,
+      "reason": "status",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/providers/pools/:poolId",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/pools/:poolId/pause",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/pools/:poolId/resume",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/pools/:poolId/close",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/providers/slots",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/allocate",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/:slotId/pause",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/:slotId/resume",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/:slotId/release",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/:slotId/rotate",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/slots/:slotId/migrate",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/providers/:accountId/pools",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "POST /api/admin/providers/:accountId/pools",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "PUT /api/admin/providers/:accountId/auto-provision",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
     }
   ],
   "otherAdminEndpoints": [],
