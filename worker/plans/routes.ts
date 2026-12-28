@@ -1,4 +1,5 @@
 import { changeRegion, DistributionFailure, distribution, readGrantResult } from './distribution.js'
+import { distributionExceptions, distributionOverview } from './distribution-admin.js'
 import type { UserPlanRow } from './repository.js'
 import { readSubscriptionProviderUsage } from '../providers/usage.js'
 import {
@@ -191,6 +192,8 @@ async function assignFromWeb(c: Context<AppEnv>, userId: string, assignment: z.i
   return c.json(body, result.replayed ? 200 : 201)
 }
 
+adminPhase3Routes.get('/distribution/overview', async c => c.json(await distributionOverview(c.env.DB)))
+adminPhase3Routes.get('/distribution/exceptions', async c => c.json(await distributionExceptions(c.env.DB)))
 adminPhase3Routes.post('/distribution/grant', c => grantResponse(c, async () => {
   const { userId, ...input } = await readJson(c, grantInput)
   const parsed = assignmentInput.safeParse(input)
@@ -374,8 +377,13 @@ userPhase3Routes.get('/plans/:instanceId', async c => {
 })
 
 userPhase3Routes.post('/plans/:instanceId/activate', async c => {
-  const { idempotencyKey } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid(), regionPreference }))
-  return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey))
+  const { idempotencyKey, regionPreference: region } = await readJson(c, z.strictObject({ idempotencyKey: z.uuid(), regionPreference }))
+  try {
+    return c.json(await activateInstance(c.env.DB, c.get('principal').id, c.req.param('instanceId'), idempotencyKey, { regionPreference: region || undefined, nearRegion: requestRegion(c) }))
+  } catch (error) {
+    if (!(error instanceof DistributionFailure)) throw error
+    return c.json({ ...error.result(), error: { code: error.reasonCode, message: error.message } }, 409)
+  }
 })
 
 userPhase3Routes.get('/subscriptions', async c => {
@@ -431,7 +439,6 @@ userPhase3Routes.get('/subscriptions', async c => {
 })
 const redeemPreviewBody = z.strictObject({ code: z.string().min(1).max(100), targetInstanceId: id.optional() })
 const redeemBody = redeemPreviewBody.extend({
-  regionPreference,
   idempotencyKey: z.uuid().optional(),
   userId: z.string().min(1).max(100).optional(),
   regionPreference: regionPreferenceInput,

@@ -7,7 +7,7 @@ export const labels = {
 const type = z.enum(Object.keys(labels) as (keyof typeof labels)[])
 const count = z.int().nonnegative()
 const overview = z.object({
-  dataReady: z.literal(true).optional(),
+  dataReady: z.boolean().optional(),
   onSalePlans: count, activeInstances: count,
   pools: z.object({ total: count, fillRate: z.number(), freeSlots: count }),
   balanceMinor: z.int().nullable(), monthCostMinor: z.int(), monthRevenueMinor: z.int().nullable(),

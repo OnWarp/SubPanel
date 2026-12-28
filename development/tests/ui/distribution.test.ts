@@ -7,9 +7,9 @@ describe('分发运营台', () => {
     onSalePlans: 3, activeInstances: 2, pools: { total: 1, fillRate: 0.6, freeSlots: 2 },
     balanceMinor: null, monthCostMinor: 123, monthRevenueMinor: null, exceptions: { pool_full: 1 },
   }
-  it('保留后端口径和空金额，拒绝未就绪或残缺数据', () => {
+  it('保留后端口径和空金额，未就绪为真实零值，拒绝残缺数据', () => {
     expect(parseOverview(overview)).toEqual(overview)
-    expect(parseOverview({ ...overview, dataReady: false })).toBeNull()
+    expect(parseOverview({ ...overview, dataReady: false })).toEqual({ ...overview, dataReady: false })
     expect(parseOverview({ ...overview, pools: {} })).toBeNull()
     expect(parseExceptions({ error: '404' })).toBeNull()
     expect(parseExceptions([])).toEqual([])

@@ -48,7 +48,7 @@ export async function readGrantResult(db: D1Database, instanceId: string): Promi
 
 export async function allocateInstance(db: D1Database, input: {
   userId: string; planId: string; regionPreference?: string; nearRegion?: string;
-  source: 'admin' | 'redeem' | 'renew'; instanceId: string; expiresAt: number | null; actor: string; now: number
+  source: 'admin' | 'redeem' | 'renew' | 'activate'; instanceId: string; expiresAt: number | null; actor: string; now: number
 }): Promise<D1PreparedStatement[]> {
   const { planId, instanceId, expiresAt, actor, now } = input
   const regionPreference = input.regionPreference || undefined
@@ -58,7 +58,7 @@ export async function allocateInstance(db: D1Database, input: {
       ? [requireInBatch(db, 'NOT EXISTS (SELECT 1 FROM provider_templates WHERE plan_id=?)', planId)]
       : []
   }
-  const failure = (reason: GrantReason) => new DistributionFailure(reason, input.source === 'renew' ? instanceId : null, regionPreference ?? null)
+  const failure = (reason: GrantReason) => new DistributionFailure(reason, input.source === 'renew' || input.source === 'activate' ? instanceId : null, regionPreference ?? null)
   if (regionPreference && !regions(template).includes(regionPreference)) throw failure('invalid_region')
   const account = await db.prepare(`SELECT auto_provision_enabled, trim(api_key_encrypted)<>'' AS configured, balance_micro_usd
     FROM provider_accounts WHERE id=?`).bind(template.provider_account_id)
