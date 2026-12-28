@@ -1,6 +1,6 @@
 # 套餐兑换 API
 
-阶段 4 的兑换层。管理端页面和用户端页面不在本阶段。旧的 `/api/admin/redemption-batches` 与 `/api/me/redemptions` 仍服务授权模板兑换，与本接口无关。
+套餐码支持新开、续期和增加流量。旧的 `/api/admin/redemption-batches` 与 `/api/me/redemptions` 仍服务授权模板兑换，与本接口无关。
 
 所有路径都在 `/api` 下。写请求沿用 Cookie 会话和 `Origin` 校验。用户身份只取会话里的 `user_id`。请求体里的 `userId` 若与会话不一致，返回 `403 FORBIDDEN`。
 
@@ -10,7 +10,9 @@
 
 ### `POST /api/admin/redeem-codes`
 
-批量生成。明文兑换码只出现在这次响应里，服务端只保存摘要和末四位。
+批量生成时按用途设置 `purpose`。新开用 `create`（默认），可用 `activationWindowSeconds` 指定激活期限。续期用 `renew` 并传 `renewMonths`，补量用 `traffic` 并传 `trafficBytes`。后两种沿用 `snapshot`，不设置激活期限。
+
+明文兑换码只出现在这次响应里，服务端只保存摘要和末四位。
 
 ```json
 {
@@ -53,7 +55,7 @@
 
 ### `POST /api/me/redeem` 与 `POST /api/me/plans/redeem`
 
-两个路径由同一个处理函数注册，调用同一份 `redeemForUser` 兑换服务。首阶段保留了 `/api/me/redeem`；第 6 阶段用户端使用 `/api/me/plans/redeem`，因为套餐实例是 `/api/me/plans` 的资源。二者语义、正文、响应、幂等键与限流完全一致，任何一张兑换码都只能被其中任一路径消费一次。旧调用方继续用 `/api/me/redeem` 即可，无需迁移。
+先用 `POST /api/me/plans/redeem/preview` 提交 `code`，可附 `targetInstanceId`。查看 `purpose` 和 `summary`。新开供应套餐从 `regions` 选地区，确认时传 `regionPreference`，就近自动则省略。续期或补量从 `candidates` 选择目标，确认时传 `targetInstanceId`。以上两个兑换路径共用同一服务和次数限制，任选其一提交。
 
 ```json
 { "code": "XXXX-XXXX-XXXX", "idempotencyKey": "UUID" }
@@ -61,9 +63,9 @@
 
 幂等键也可以放在 `Idempotency-Key` 头。头和正文都给出时必须相同，否则 `409 CONFLICT`。缺少有效幂等键时返回 `400 INVALID_INPUT`。
 
-首次成功为 `201`，正文含 `instance`、`redemptionId`、`replayed: false`，以及仅返回给本人的 `token`。相同幂等键和相同兑换码再次请求为 `200`，`replayed: true`，返回原来的实例，不再次扣次。相同幂等键配另一个兑换码返回 `409 CONFLICT`。
+首次成功为 `201`，正文含 `instance`、`redemptionId`、`replayed: false`，有新令牌时才返回 `token`。保持兑换码、目标实例、地区偏好和幂等键不变再次请求为 `200`，`replayed: true`，返回原来的实例，不再次扣次。相同幂等键配另一个兑换码返回 `409 CONFLICT`。
 
-每次成功兑换都新建实例和独立订阅 token，不续期已有实例，也不写聚合 token。
+只有新开码创建实例。续期和补量作用于目标实例，查看 `effect` 核对变化。新开和续期还返回[分发结果](plan-admin-api.md)，待激活时请继续完成[激活](plan-user-api.md)。
 
 | 状态 | 代码 | 含义 |
 |---|---|---|
