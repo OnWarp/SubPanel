@@ -64,7 +64,7 @@ export const assignUserPlan = defineAdminAction({
     if (userScope !== 'all' && !userScope.includes(userId)) throw apiError(404, 'OBJECT_NOT_FOUND', '对象不存在')
     if (!grantId) {
       const { planId, ...input } = assignment
-      const result = await assignPlan(env, typeof webInput === 'string' ? webInput : userId, planId, input, principal.id, undefined, recordActivity,
+      const result = await assignPlan(env, typeof webInput === 'string' ? webInput : userId, planId, { ...input, regionPreference: input.regionPreference || undefined, idempotencyKey: input.idempotencyKey ?? key, nearRegion: typeof webInput === 'object' && webInput !== null && 'nearRegion' in webInput && typeof webInput.nearRegion === 'string' ? webInput.nearRegion : undefined }, principal.id, undefined, recordActivity,
         { auditDetail: { source: 'web', requestId }, statements: () => [] })
       capture?.(result)
       return publicAssignment(result.instance)
@@ -224,9 +224,9 @@ export const renewUserPlan = defineAdminAction({
   retry: 'safe',
   input: instanceId.extend(instanceRenewInput.shape),
   output: instanceResult,
-  handler(context, { id, version, durationSeconds }) {
+  handler(context, { id, version, durationSeconds, regionPreference }) {
     if (context.grantId && version === undefined) throw apiError(400, 'VALIDATION_FAILED', '缺少套餐实例版本')
-    return changeUserPlan(context, id, { action: 'renew', durationSeconds }, version)
+    return changeUserPlan(context, id, { action: 'renew', durationSeconds, regionPreference: regionPreference || undefined }, version)
   },
 })
 

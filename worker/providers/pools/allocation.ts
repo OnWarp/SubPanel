@@ -68,7 +68,7 @@ export function createPool({ db, actor, requestKey }: WriteContext, accountId: s
   })
 }
 
-async function pickPool(db: D1Database, template: Template, requested: string | undefined, expiresAt: number | null, now: string) {
+async function pickPool(db: D1Database, template: Template, requested: string | undefined, expiresAt: number | null, now: string, exact?: string) {
   const { results } = await db.prepare(`SELECT p.*, t.candidate_regions AS pool_regions, t.updated_at AS template_updated,
       (SELECT count(*) FROM provider_slots WHERE pool_id=p.id AND ${reserved}) AS slots_used,
       (SELECT COALESCE(sum(traffic_quota_bytes), 0) FROM provider_slots WHERE pool_id=p.id AND ${reserved}) AS reserved_bytes,
@@ -87,7 +87,7 @@ async function pickPool(db: D1Database, template: Template, requested: string | 
   const requestedRegions = regions(template)
   const candidates = results.flatMap(pool => {
     const poolRegions = new Set(JSON.parse(pool.pool_regions) as string[])
-    const common = requestedRegions.filter(region => poolRegions.has(region))
+    const common = requestedRegions.filter(region => poolRegions.has(region) && (!exact || exact === region))
     if (!common.length || pool.slots_used >= pool.slot_capacity) return []
     return [{ pool, region: nearestRegion(common, requested), slotsUsed: pool.slots_used, reservedBytes: pool.reserved_bytes,
       expiryDistanceDays: pool.expiry_distance }]
@@ -119,7 +119,6 @@ export function allocate({ db, actor, requestKey }: WriteContext, input: Allocat
     }
 
     const time = Date.now()
-    const now = new Date(time).toISOString()
     const template = await readTemplate(db, input.templateId)
     if (!template) throw missing('template')
     if (!template.enabled) throw conflict()
@@ -131,45 +130,59 @@ export function allocate({ db, actor, requestKey }: WriteContext, input: Allocat
     if (instanceId && !instance) throw missing('user plan instance')
     const expiry = instance?.expires_at ?? null
 
-    // An account-wide count guards the no-pool decision against concurrent creation.
-    const count = await db.prepare('SELECT count(*) FROM provider_pools WHERE provider_account_id=?')
-      .bind(template.provider_account_id).first<number>('count(*)')
-    const selected = await pickPool(db, template, input.region, expiry, now)
-    const poolId = selected?.pool.id ?? crypto.randomUUID()
-    const region = selected?.region ?? nearestRegion(regions(template), input.region)
-    const statements = [
-      guardTemplate(db, template),
-      requireInBatch(db, availableUser, input.userId),
-    ]
-    if (instanceId) {
-      statements.push(requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE ${eligibleInstance} AND expires_at IS ?)`, ...instanceArgs, expiry))
-    }
-    if (!selected) {
-      statements.push(requireInBatch(db, '(SELECT count(*) FROM provider_pools WHERE provider_account_id=?)=?', template.provider_account_id, count))
-      const created = poolInsert(db, template, poolId, JSON.stringify(['create_pool', poolId]), request, now)
-      statements.push(...created.statements,
-        auditStatement(db, actor, 'post.providers.pools', 'provider_pool', poolId, { templateId: template.id, jobId: created.jobId }, now))
-    }
-    statements.push(
-      requireInBatch(db, `EXISTS (SELECT 1 FROM provider_pools p WHERE p.id=? AND p.${availablePool}
-        AND (SELECT count(*) FROM provider_slots WHERE pool_id=p.id AND ${reserved}) < p.slot_capacity
-        AND (SELECT COALESCE(sum(traffic_quota_bytes), 0) FROM provider_slots WHERE pool_id=p.id AND ${reserved})
-          <= p.allowance_bytes - (p.allowance_bytes / 20 + (p.allowance_bytes % 20 <> 0)) - ?
-        AND EXISTS (SELECT 1 FROM provider_templates t, json_each(t.candidate_regions) r
-          WHERE t.id=p.template_id AND r.value=? AND t.updated_at=?))`,
-      poolId, now, template.slot_traffic_bytes, region, selected?.pool.template_updated ?? template.updated_at),
-      db.prepare(`INSERT INTO provider_slots (id, pool_id, template_id, user_id, user_plan_instance_id, region, status,
-        traffic_quota_bytes, device_limit, expires_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`)
-        .bind(slotId, poolId, template.id, input.userId, instanceId, region, template.slot_traffic_bytes, template.slot_device_limit,
-          expiry === null ? null : new Date(expiry).toISOString(), now, now),
-      insertJob(db, { id: jobId, kind: 'provision_slot', slotId, poolId, key, now, payload: {
-        request, region, protocolId: template.protocol_id, speedOptionId: template.speed_option_id, ipOptionId: template.ip_option_id,
-        userPlanInstanceId: instanceId,
-      } }),
-      auditStatement(db, actor, 'post.providers.slots.allocate', 'provider_slot', slotId, { poolId, jobId }, now),
-    )
+    const { statements } = await prepareSlot({ db, actor }, { ...input, template, expiry, time, key, request, slotId, jobId })
     await commit(db, statements, conflict)
     return { slot: slotView((await readSlot(db, slotId))!), jobId }
   })
+}
+
+
+export async function prepareSlot({ db, actor }: WriteContext, input: AllocateInput & {
+  template: Template; expiry: number | null; time: number; key: string; request: string;
+  slotId: string; jobId: string; exactRegion?: string; beforeCreate?: () => void
+}) {
+  const { template, expiry, time, key, request, slotId, jobId } = input
+  const instanceId = input.userPlanInstanceId ?? null
+  const now = new Date(time).toISOString()
+  // An account-wide count guards the no-pool decision against concurrent creation.
+  const count = await db.prepare('SELECT count(*) FROM provider_pools WHERE provider_account_id=?')
+    .bind(template.provider_account_id).first<number>('count(*)')
+  const selected = await pickPool(db, template, input.region, expiry, now, input.exactRegion)
+  const poolId = selected?.pool.id ?? crypto.randomUUID()
+  const region = selected?.region ?? input.exactRegion ?? nearestRegion(regions(template), input.region)
+  const statements = [
+    guardTemplate(db, template),
+    requireInBatch(db, availableUser, input.userId),
+  ]
+  if (instanceId) {
+    statements.push(requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE ${eligibleInstance} AND expires_at IS ?)`,
+      instanceId, input.userId, template.plan_id, template.plan_id, time, expiry))
+  }
+  if (!selected) {
+    input.beforeCreate?.()
+    statements.push(requireInBatch(db, '(SELECT count(*) FROM provider_pools WHERE provider_account_id=?)=?', template.provider_account_id, count))
+    const created = poolInsert(db, template, poolId, JSON.stringify(['create_pool', poolId]), request, now)
+    statements.push(...created.statements,
+      auditStatement(db, actor, 'post.providers.pools', 'provider_pool', poolId, { templateId: template.id, jobId: created.jobId }, now))
+  }
+  statements.push(
+    requireInBatch(db, `EXISTS (SELECT 1 FROM provider_pools p WHERE p.id=? AND p.${availablePool}
+      AND (SELECT count(*) FROM provider_slots WHERE pool_id=p.id AND ${reserved}) < p.slot_capacity
+      AND (SELECT COALESCE(sum(traffic_quota_bytes), 0) FROM provider_slots WHERE pool_id=p.id AND ${reserved})
+        <= p.allowance_bytes - (p.allowance_bytes / 20 + (p.allowance_bytes % 20 <> 0)) - ?
+      AND EXISTS (SELECT 1 FROM provider_templates t, json_each(t.candidate_regions) r
+        WHERE t.id=p.template_id AND r.value=? AND t.updated_at=?))`,
+    poolId, now, template.slot_traffic_bytes, region, selected?.pool.template_updated ?? template.updated_at),
+    db.prepare(`INSERT INTO provider_slots (id, pool_id, template_id, user_id, user_plan_instance_id, region, status,
+      traffic_quota_bytes, device_limit, expires_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`)
+      .bind(slotId, poolId, template.id, input.userId, instanceId, region, template.slot_traffic_bytes, template.slot_device_limit,
+        expiry === null ? null : new Date(expiry).toISOString(), now, now),
+    insertJob(db, { id: jobId, kind: 'provision_slot', slotId, poolId, key, now, payload: {
+      request, region, protocolId: template.protocol_id, speedOptionId: template.speed_option_id, ipOptionId: template.ip_option_id,
+      userPlanInstanceId: instanceId,
+    } }),
+    auditStatement(db, actor, 'post.providers.slots.allocate', 'provider_slot', slotId, { poolId, jobId }, now),
+  )
+  return { statements, region }
 }

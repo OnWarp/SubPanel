@@ -1,3 +1,4 @@
+import type { DistributionProduct } from '../../../shared/distribution'
 import type { ActivationState } from './my-plan-model'
 
 export const DAY_SECONDS = 86400
@@ -19,7 +20,7 @@ export type PlanStats = {
   pending: number
 }
 
-export type PlanDefinition = {
+export type PlanDefinition = DistributionProduct & {
   id: string
   name: string
   description: string

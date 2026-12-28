@@ -1,3 +1,5 @@
+import type { GrantResult } from '../../../shared/distribution'
+import { GrantRegionField } from './GrantRegionField'
 import { useEffect, useState } from 'react'
 import { api, jsonBody, type UserSummary } from '../../app/api'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
@@ -22,6 +24,7 @@ export function AssignPlanDialog({
 }) {
   const [plans, setPlans] = useState<PlanDefinition[]>([])
   const [planId, setPlanId] = useState(fixedPlanId ?? '')
+  const [region, setRegion] = useState('')
   const [mode, setMode] = useState<DurationMode>('inherit')
   const [days, setDays] = useState('30')
   const [note, setNote] = useState('')
@@ -45,10 +48,11 @@ export function AssignPlanDialog({
   }, [targetKey])
 
   useEffect(() => {
-    if (fixedPlanId) return
     const controller = new AbortController()
-    void api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled', { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setPlans(result.plans) })
+    const load = fixedPlanId
+      ? api<{ plan: PlanDefinition }>(`/api/admin/plan-definitions/${encodeURIComponent(fixedPlanId)}`, { signal: controller.signal }).then(result => [result.plan])
+      : api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled', { signal: controller.signal }).then(result => result.plans)
+    void load.then(items => { if (!controller.signal.aborted) setPlans(items) })
       .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()
   }, [fixedPlanId])
@@ -72,23 +76,24 @@ export function AssignPlanDialog({
     }
     setBusy(true)
     setError('')
-    let failed = false
+    let keepOpen = false
     for (const target of pending) {
       const body: Record<string, unknown> = {
-        planId, durationMode: mode, idempotencyKey: keys[target.id] ?? crypto.randomUUID(), remark: note.trim() || null,
+        userId: target.id, planId, regionPreference: region || undefined, durationMode: mode, idempotencyKey: keys[target.id] ?? crypto.randomUUID(), remark: note.trim() || null,
       }
       if (mode === 'custom') body.durationSeconds = customDays * DAY_SECONDS
       try {
-        await api(`/api/admin/users/${encodeURIComponent(target.id)}/plans`, { method: 'POST', body: jsonBody(body) })
-        setResults((current) => ({ ...current, [target.id]: { ok: true, message: '已分配' } }))
+        const result = await api<GrantResult>('/api/admin/distribution/grant', { method: 'POST', body: jsonBody(body) })
+        keepOpen ||= result.status !== 'active'
+        setResults(current => ({ ...current, [target.id]: { ok: result.status !== 'failed', message: result.message } }))
       } catch (cause) {
-        failed = true
+        keepOpen = true
         setResults((current) => ({ ...current, [target.id]: { ok: false, message: errorText(cause, '分配失败') } }))
       }
     }
     setBusy(false)
     onAssigned()
-    if (!failed) onClose()
+    if (!keepOpen) onClose()
   }
 
   return (
@@ -108,12 +113,13 @@ export function AssignPlanDialog({
       <div className="form-stack">
         {fixedPlanId ? null : (
           <FormField label="套餐">
-            <FormSelect aria-label="选择套餐" value={planId} onChange={(event) => setPlanId(event.currentTarget.value)}>
+            <FormSelect aria-label="选择套餐" value={planId} onChange={(event) => { setPlanId(event.currentTarget.value); setRegion('') }}>
               <option value="">选择套餐</option>
               {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
             </FormSelect>
           </FormField>
         )}
+        <GrantRegionField regions={plans.find(plan => plan.id === planId)?.regions ?? []} value={region} onChange={setRegion} disabled={busy} />
         <FormField label="时长" hintTip="再次分配将新建实例">
           <FormSelect aria-label="分配时长" value={mode} onChange={(event) => setMode(event.currentTarget.value as DurationMode)}>
             <option value="inherit">套餐默认时长</option>

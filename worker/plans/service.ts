@@ -1,3 +1,5 @@
+import { allocateInstance, readPlanTemplates } from './distribution.js'
+import { regions } from '../providers/pools/model.js'
 import type { PlanInstance } from './entitlements.js'
 import type { ActivityRecorder } from '../activity/events.js'
 import { revokeMemberStatements } from './memberships.js'
@@ -65,6 +67,8 @@ export async function prepareInstanceGrant(env: DataEnv, input: {
   action: string
   detail: Record<string, unknown>
   stamp: string
+  regionPreference?: string
+  nearRegion?: string
 }) {
   checkWindow(input.startsAt, input.expiresAt)
   const row: UserPlanRow = {
@@ -72,12 +76,16 @@ export async function prepareInstanceGrant(env: DataEnv, input: {
     expires_at: input.expiresAt, status: 'active', source: input.source, source_id: input.sourceId,
     remark: input.remark, created_at: input.stamp, updated_at: input.stamp, version: 1,
   }
+  const supply = await allocateInstance(env.DB, {
+    ...input, source: input.source === 'redeem' ? 'redeem' : 'admin', instanceId: row.id, now: Date.parse(input.stamp),
+  })
   const token = await preparePlanToken(env, { userId: input.userId, instanceId: row.id }, input.stamp)
   return {
     row, raw: token.raw, tokenId: token.row.id,
     statements: [
       userPlans.prepareCreate(env.DB, row),
       ...(input.snapshotId ? [env.DB.prepare('UPDATE user_plans SET p5_snapshot_id=? WHERE id=?').bind(input.snapshotId, row.id)] : []),
+      ...supply,
       subscriptionTokens.prepareCreate(env.DB, token.row),
       auditStatement(env.DB, input.actor, input.action, 'user_plan', row.id, input.detail, input.stamp),
     ],
@@ -90,17 +98,27 @@ type DefinitionInput = {
   durationSeconds: number | null
   enabled: boolean
   remark: string | null
+  priceMinor?: number
 }
 
-function encodeRemark(input: string | null, previous?: string | null) {
+function encodeRemark(input: string | null, previous?: string | null, priceMinor?: number) {
   let metadata: Record<string, unknown> = {}
   if (previous) {
     try {
       const parsed: unknown = JSON.parse(previous)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) metadata = parsed as Record<string, unknown>
-    } catch { /* Earlier notes may be plain text. */ }
+    } catch { metadata.note = previous }
   }
-  return JSON.stringify({ ...metadata, note: input })
+  return JSON.stringify({ ...metadata, note: input, ...(priceMinor === undefined ? {} : { priceMinor }) })
+}
+
+function parsePrice(remark: string | null): number | null {
+  try {
+    const price: unknown = JSON.parse(remark ?? 'null')?.priceMinor
+    return typeof price === 'number' && Number.isSafeInteger(price) && price >= 0 ? price : null
+  } catch {
+    return null
+  }
 }
 
 export function planNote(remark: string | null) {
@@ -174,11 +192,23 @@ export async function describeDefinitions(db: D1Database, rows: PlanDefinitionRo
     for (const row of results) memberCounts.set(row.id, Number(row.included))
     } catch { /* Fixture schemas without the member tables report zero. */ }
   }
-  const usage = await usageByPlan(db, rows.map(row => row.id), now)
+  const ids = rows.map(row => row.id)
+  const [usage, templates] = await Promise.all([usageByPlan(db, ids, now), readPlanTemplates(db, ids)])
   return rows.map(row => {
     const stats = usage.get(row.id) ?? emptyStats()
+    const template = templates.get(row.id)
+    const durationDays = row.duration_seconds === null ? null : row.duration_seconds / 86400
+    const price = parsePrice(row.remark)
+    const estimatedCostMinor = template
+      ? Math.ceil(template.pool_budget_cents / template.slots_per_pool * (durationDays ?? 30) / 30)
+      : 0
     return {
       ...row,
+      regions: template ? regions(template) : [],
+      trafficGb: template ? template.slot_traffic_bytes / 2 ** 30 : null,
+      deviceLimit: template?.slot_device_limit ?? null,
+      durationDays, priceMinor: price, estimatedCostMinor,
+      marginMinor: template && price !== null ? price - estimatedCostMinor : null,
       note: planNote(row.remark),
       status: definitionStatus(row),
       nodeCount: memberCounts.get(row.id) ?? 0,
@@ -234,7 +264,7 @@ export async function createDefinition(db: D1Database, input: DefinitionInput, a
   transaction?: { auditDetail?: Record<string, unknown>; statements?: (planId: string) => D1PreparedStatement[] }) {
   const now = new Date().toISOString()
   const row: PlanDefinitionRow = {
-    id: crypto.randomUUID(), name: input.name, description: input.description, remark: encodeRemark(input.remark),
+    id: crypto.randomUUID(), name: input.name, description: input.description, remark: encodeRemark(input.remark, null, input.priceMinor),
     duration_seconds: input.durationSeconds, enabled: input.enabled ? 1 : 0, archived_at: null,
     owner_user_id: null, source_type: null, source_id: null, version: 1, outbound_rename: null, created_at: now, updated_at: now,
   }
@@ -258,7 +288,8 @@ export async function updateDefinition(db: D1Database, id: string, version: numb
     db.prepare(`UPDATE plan_definitions SET name=?, description=?, remark=?, duration_seconds=?, enabled=?,
       archived_at=?, version=version+1, updated_at=? WHERE id=?`).bind(
       input.name ?? row.name, input.description ?? row.description,
-      input.remark === undefined ? row.remark : encodeRemark(input.remark, row.remark),
+      input.remark === undefined && input.priceMinor === undefined ? row.remark
+        : encodeRemark(input.remark === undefined ? planNote(row.remark) || null : input.remark, row.remark, input.priceMinor),
       input.durationSeconds === undefined ? row.duration_seconds : input.durationSeconds,
       input.enabled === undefined ? row.enabled : Number(input.enabled), row.archived_at ?? (archive ? now : null), now, id,
     ),
@@ -330,14 +361,17 @@ type AssignmentExpiry = { durationMode: 'inherit' | 'permanent' } |
   { durationMode: 'custom'; durationSeconds: number } | { durationMode: 'custom'; expiresAt: number }
 
 export async function assignPlan(env: DataEnv, userId: string, planId: string,
-  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string }, actor: string, now = Date.now(), record?: ActivityRecorder,
+  input: AssignmentExpiry & { startsAt?: number; remark?: string | null; idempotencyKey?: string; regionPreference?: string; nearRegion?: string }, actor: string, now = Date.now(), record?: ActivityRecorder,
   transaction?: { auditDetail: Record<string, unknown>; statements: (result: UserPlanRow) => D1PreparedStatement[] }) {
   const { DB: db } = env
   if (!planUserEnabled(await readPlanUser(db, userId))) throw subscriptionNotFound()
   if (input.idempotencyKey) {
     const existing = await db.prepare(`SELECT * FROM user_plans WHERE user_id=? AND source='admin' AND source_id=?`)
       .bind(userId, input.idempotencyKey).first<UserPlanRow>()
-    if (existing) return { instance: existing, token: null, replayed: true as const }
+    if (existing) {
+      if (existing.plan_id !== planId) throw conflict()
+      return { instance: existing, token: null, replayed: true as const }
+    }
   }
   const plan = await planDefinitions.get(db, planId)
   if (!plan || (plan.owner_user_id !== null && plan.owner_user_id !== userId)) throw subscriptionNotFound()
@@ -349,7 +383,7 @@ export async function assignPlan(env: DataEnv, userId: string, planId: string,
         : plan.duration_seconds === null ? null : durationEnd(start, plan.duration_seconds)
   const stamp = new Date(now).toISOString()
   const grant = await prepareInstanceGrant(env, {
-    userId, planId, startsAt: start, expiresAt: expires, source: 'admin', sourceId: input.idempotencyKey ?? null,
+    userId, planId, startsAt: start, expiresAt: expires, regionPreference: input.regionPreference, nearRegion: input.nearRegion, source: 'admin', sourceId: input.idempotencyKey ?? null,
     remark: input.remark ?? null, actor, action: 'plan.instance.assign', detail: { userId, planId, source: 'web', ...transaction?.auditDetail }, stamp,
   })
   await commit(db, [
@@ -364,7 +398,7 @@ export async function assignPlan(env: DataEnv, userId: string, planId: string,
 }
 
 type Mutation = { action: 'patch'; startsAt?: number; expiresAt?: number | null; remark?: string | null } |
-  { action: 'pause' | 'resume' | 'revoke' } | { action: 'renew'; durationSeconds: number }
+  { action: 'pause' | 'resume' | 'revoke' } | { action: 'renew'; durationSeconds: number; regionPreference?: string }
 
 export async function mutateInstance(db: D1Database, id: string, mutation: Mutation, actor: string,
   version?: number, now = Date.now(), record?: ActivityRecorder,
@@ -399,12 +433,17 @@ export async function mutateInstance(db: D1Database, id: string, mutation: Mutat
     throw apiError(409, 'ACTIVATION_EXPIRED', '激活期限已过，请通过原收据补发')
   }
   checkWindow(changed.starts_at, changed.expires_at)
+  const supply = mutation.action === 'renew' ? await allocateInstance(db, {
+    userId: row.user_id, planId: row.plan_id, source: 'renew', instanceId: id, expiresAt: changed.expires_at,
+    actor, now, regionPreference: mutation.regionPreference,
+  }) : []
   const plan = record && mutation.action === 'revoke' ? await planDefinitions.get(db, row.plan_id) : null
   await commit(db, [
     requireInBatch(db, `EXISTS (SELECT 1 FROM user_plans WHERE id=? AND user_id=? AND version=? AND ${ownedPlan})`, id, row.user_id, row.version),
     ...(transaction?.guard ? [transaction.guard] : []),
     db.prepare(`UPDATE user_plans SET starts_at=?,expires_at=?,status=?,remark=?,version=?,updated_at=? WHERE id=?`)
       .bind(changed.starts_at, changed.expires_at, changed.status, changed.remark, changed.version, changed.updated_at, id),
+    ...supply,
     ...(row.expires_at !== null && row.expires_at <= now || mutation.action === 'revoke' ? [
       db.prepare(`UPDATE p5_traffic_grants SET closed_at=max(granted_at,?)
         WHERE instance_id=? AND closed_at IS NULL AND revoked_at IS NULL`)
