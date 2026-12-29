@@ -53,7 +53,12 @@ export function createToastStore() {
   }
 
   function publish() {
-    visible = entries.slice(0, VISIBLE_LIMIT)
+    const retained = visible.map(previous => entries.find(entry => entry.id === previous.id))
+      .filter(entry => entry !== undefined)
+    const waiting = entries.filter(entry => !retained.includes(entry))
+    const prioritized = waiting.filter(entry => entry.tone !== 'note')
+    const successes = waiting.filter(entry => entry.tone === 'note')
+    visible = [...retained, ...prioritized, ...successes].slice(0, VISIBLE_LIMIT)
     visible.forEach(startTimer)
     listeners.forEach(listener => listener())
   }
@@ -75,10 +80,10 @@ export function createToastStore() {
       entries[index] = entry
     } else {
       if (visible.length === VISIBLE_LIMIT) {
-        const oldestSuccess = visible.findIndex(previous => previous.tone === 'note')
-        if (oldestSuccess >= 0) {
-          stopTimer(entries[oldestSuccess])
-          entries.splice(oldestSuccess, 1)
+        const oldestSuccess = visible.find(previous => previous.tone === 'note')
+        if (oldestSuccess) {
+          stopTimer(oldestSuccess)
+          entries = entries.filter(previous => previous !== oldestSuccess)
         }
       }
       entries.push(entry)
@@ -159,12 +164,19 @@ function subscribeToDialogs(onChange: () => void) {
 type ToastStore = ReturnType<typeof createToastStore>
 
 function ToastCard({ toast, store }: { toast: ToastEntry; store: ToastStore }) {
+  const card = useRef<HTMLDivElement>(null)
   const hovered = useRef(false)
   const focused = useRef(false)
   const Icon = toast.tone === 'error' ? CircleAlert : toast.tone === 'progress' ? RefreshCw : CircleCheck
   const pause = () => store.pause(toast.id, hovered.current || focused.current)
 
-  return <div className={`sp-toast sp-toast-${toast.tone}`}
+  useLayoutEffect(() => {
+    // A focused retry or close button can disappear without dispatching blur.
+    focused.current = card.current?.contains(document.activeElement) ?? false
+    store.pause(toast.id, hovered.current || focused.current)
+  }, [store, toast.id, toast.tone, toast.retry])
+
+  return <div ref={card} className={`sp-toast sp-toast-${toast.tone}`}
     onMouseEnter={() => { hovered.current = true; pause() }}
     onMouseLeave={(event) => {
       hovered.current = false

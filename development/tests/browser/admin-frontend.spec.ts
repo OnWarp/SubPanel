@@ -401,6 +401,7 @@ test.describe.serial('Administrator frontend', () => {
 
       const stack = page.locator('.sp-toast-stack')
       const toast = stack.locator('.sp-toast')
+      if (width === 1280) await page.clock.install()
       await row.getByRole('button', { name: '更多操作' }).click()
       await row.getByRole('button', { name: '刷新', exact: true }).click()
       try {
@@ -415,13 +416,28 @@ test.describe.serial('Administrator frontend', () => {
         expect(Math.abs(dockTop - bounds.y - bounds.height - inset)).toBeLessThanOrEqual(1)
         expect(bounds.width).toBeLessThanOrEqual(Math.min(420, width - 2 * inset))
         const inProgress = (await toast.elementHandle())!
+        await expect(row.getByRole('button', { name: '更多操作' })).toBeDisabled()
         finishRefresh()
         await expect(toast.getByRole('status')).toHaveText('刷新完成 · 1 成功')
         await expect(stack.locator('.sp-toast')).toHaveCount(1)
         expect(await inProgress.evaluate(element => element.isConnected)).toBe(true)
         expect(requests).toBe(1)
         await expectFixedLayout()
-        await toast.getByRole('button', { name: '关闭通知' }).click()
+        const close = toast.getByRole('button', { name: '关闭通知' })
+        if (width === 1280) {
+          await toast.hover()
+          await page.clock.fastForward(4000)
+          await expect(toast).toBeVisible()
+          await close.focus()
+          await page.mouse.move(0, 0)
+          await page.clock.fastForward(4000)
+          await expect(toast).toBeVisible()
+          await page.keyboard.press('Tab')
+          await expect(close).not.toBeFocused()
+          await page.clock.fastForward(3000)
+        } else {
+          await close.click()
+        }
         await expect(toast).toHaveCount(0)
         await expectFixedLayout()
       } finally {
@@ -455,10 +471,22 @@ test.describe.serial('Administrator frontend', () => {
       const dock = (await page.locator('.admin-mobile-dock').boundingBox())!
       expect(Math.abs(390 - bounds.x - bounds.width - 12)).toBeLessThanOrEqual(1)
       expect(Math.abs(dock.y - bounds.y - bounds.height - 12)).toBeLessThanOrEqual(1)
+
+      await page.evaluate(() => {
+        const dialog = document.createElement('dialog')
+        dialog.id = 'toast-top-dialog'
+        document.body.prepend(dialog)
+        dialog.showModal()
+      })
+      const topDialog = page.locator('#toast-top-dialog')
+      await expect(topDialog.getByRole('status')).toHaveText('检测中')
+      await topDialog.evaluate((dialog: HTMLDialogElement) => { dialog.close(); dialog.remove() })
+      await expect(toast.getByRole('status')).toHaveText('检测中')
+
       finishPreview()
       await expect(toast.getByRole('alert')).toHaveText('未检测到可导入节点')
-      await drawer.getByRole('button', { name: '取消', exact: true }).click()
-      await drawer.getByRole('button', { name: '放弃更改' }).click()
+      await drawer.getByRole('button', { name: '取消', exact: true }).press('Enter')
+      await drawer.getByRole('button', { name: '放弃更改' }).press('Enter')
       await expect(drawer).toHaveCount(0)
       await expect(page.locator('body > .sp-toast-stack').getByRole('alert')).toHaveText('未检测到可导入节点')
     } finally {
@@ -476,6 +504,8 @@ test.describe.serial('Administrator frontend', () => {
     sources.push({ id: 'manual', name: 'Manual fixture', type: 'manual', enabled: true, warnings: [], lastErrorCode: '' })
     await page.route('**/api/admin/catalog/sources/*/sync-runs', route => route.fulfill({ json: { runs: [] } }))
     const requests: string[] = []
+    let finishSlow!: () => void
+    const slowGate = new Promise<void>(resolve => { finishSlow = resolve })
     await page.route('**/api/admin/catalog/sources/*/refresh', async route => {
       const id = new URL(route.request().url()).pathname.split('/').at(-2)
       const source = sources.find(item => item.id === id)!
@@ -484,6 +514,7 @@ test.describe.serial('Administrator frontend', () => {
         nodes.push({ id: 'new-node', displayName: 'New node', sourceIds: [source.id] })
         await route.fulfill({ json: { success: true, source } })
       } else {
+        if (source.name === names[1]) await slowGate
         source.lastErrorCode = source.name === names[0] ? 'REMOTE_HTTP_ERROR' : 'REMOTE_TIMEOUT'
         await route.fulfill({ json: { success: false, source } })
       }
@@ -492,7 +523,17 @@ test.describe.serial('Administrator frontend', () => {
     await page.goto('/catalog/sources')
     const section = page.getByRole('region', { name: '远程订阅', exact: true })
     await section.getByRole('checkbox', { name: '选择全部来源' }).check()
-    await section.getByRole('toolbar', { name: '批量操作' }).getByRole('button', { name: '刷新' }).click()
+    const toolbar = section.getByRole('toolbar', { name: '批量操作' })
+    const refresh = toolbar.getByRole('button', { name: '刷新' })
+    await refresh.click()
+    try {
+      await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('刷新中 2/3')
+      await expect(section.getByRole('status')).toHaveText('已选择 4 项')
+      await expect(toolbar.locator('.batch-progress')).toHaveCount(0)
+      await expect(refresh).toBeDisabled()
+    } finally {
+      finishSlow()
+    }
     await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 2 失败 · 1 跳过')
     await expect(section.getByRole('alert')).toHaveCount(0)
     expect(requests).toEqual(names)
@@ -557,9 +598,12 @@ test.describe.serial('Administrator frontend', () => {
       created = true
       await route.fulfill({ status: 201, json: { success: true, source } })
     })
-    await page.route('**/api/admin/catalog/sources/src_43/refresh', (route) => route.fulfill({
-      status: 422, json: { error: { code: 'REMOTE_FETCH_FAILED', message: '远程来源请求失败' } },
-    }))
+    let finishRefresh!: () => void
+    const refreshGate = new Promise<void>(resolve => { finishRefresh = resolve })
+    await page.route('**/api/admin/catalog/sources/src_43/refresh', async route => {
+      await refreshGate
+      await route.fulfill({ status: 422, json: { error: { code: 'REMOTE_FETCH_FAILED', message: '远程来源请求失败' } } })
+    })
     await page.route('**/api/admin/catalog', (route) => route.fulfill({ json: {
       schemaVersion: 2, revision: 1, updatedAt: now, sources: created ? [source] : [], nodes: [], groups: [],
     } }))
@@ -569,8 +613,14 @@ test.describe.serial('Administrator frontend', () => {
     await drawer.getByLabel('来源名称').fill('Failing remote')
     await drawer.getByLabel('远程 URL').fill('https://remote.example.com/source')
     await drawer.getByRole('button', { name: '保存来源' }).click()
-    await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新未完成 · 1 失败')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const toast = page.locator('body > .sp-toast-stack .sp-toast')
+    try {
+      await expect(drawer).toHaveCount(0)
+      await expect(toast.getByRole('status')).toHaveText('刷新中 1/1')
+    } finally {
+      finishRefresh()
+    }
+    await expect(toast.getByRole('alert')).toHaveText('刷新未完成 · 1 失败')
     await expect(page.getByRole('row', { name: /Failing remote/ })).toBeVisible()
   })
 

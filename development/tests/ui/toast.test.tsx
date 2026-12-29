@@ -98,6 +98,22 @@ describe('toast lifecycle', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('offers a free slot to queued progress and failures before queued success', () => {
+    const { start, notify, fail, dismiss } = store.api
+    start('a', 'A')
+    start('b', 'B')
+    start('c', 'C')
+    notify('Queued success')
+    fail('d', 'Queued failure', { persistent: true })
+    start('e', 'Queued progress')
+    dismiss('c')
+    expect(visible().at(-1)).toEqual(['Queued failure', 'error'])
+    dismiss('d')
+    expect(visible().at(-1)).toEqual(['Queued progress', 'progress'])
+    dismiss('e')
+    expect(visible().at(-1)).toEqual(['Queued success', 'note'])
+  })
+
   it('pauses only the interacted-with toast and resumes its remaining time across repeated pauses', () => {
     store.api.succeed('hovered', 'Hover')
     store.api.succeed('focused', 'Focus')

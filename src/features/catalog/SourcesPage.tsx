@@ -218,8 +218,8 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const editorTrigger = useRef<HTMLButtonElement | null>(null)
   const toast = useToast()
 
-  const load = useCallback(async () => {
-    setLoading(peekApi('/api/admin/catalog') === undefined)
+  const load = useCallback(async (afterMutation = false) => {
+    if (!afterMutation) setLoading(peekApi('/api/admin/catalog') === undefined)
     setError('')
     try {
       await watchApi<CatalogResponse>('/api/admin/catalog', (next) => {
@@ -230,10 +230,13 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         })
       })
     } catch (cause) {
-      setError(errorMessage(cause, '加载来源失败'))
+      const message = errorMessage(cause, '加载来源失败')
+      if (afterMutation) return toastMessage(message)
+      setError(message)
     } finally {
       setLoading(false)
     }
+    return ''
   }, [])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
@@ -390,8 +393,9 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         setPreviewWarnings([])
         if (form.type === 'remote' && result.source) await refreshSources([result.source])
         else {
-          await load()
-          toast.notify(`来源「${form.name.trim()}」已添加`)
+          const reloadFailure = await load(true)
+          if (reloadFailure) toast.notifyError(`来源已添加 · 列表更新失败：${reloadFailure}`)
+          else toast.notify(`来源「${form.name.trim()}」已添加`)
         }
       } else {
         const sourceId = editor?.id
@@ -426,8 +430,9 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        await load()
-        toast.notify(`来源「${form.name.trim()}」已更新`)
+        const reloadFailure = await load(true)
+        if (reloadFailure) toast.notifyError(`来源已更新 · 列表更新失败：${reloadFailure}`)
+        else toast.notify(`来源「${form.name.trim()}」已更新`)
       }
     } catch (cause) {
       const message = errorMessage(cause, '保存来源失败')
@@ -468,10 +473,13 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
           failures.push(errorMessage(cause, '请求失败'))
         }
       }
-      await load()
+      const reloadFailure = await load(true)
       setSelected(failed)
-      if (failures.length) toast.fail(BATCH_TOAST, toastMessage(`${failures.length} 项未完成：${failures[0]}`))
-      else toast.succeed(BATCH_TOAST, action === 'delete' ? '来源已删除' : '批量操作已完成')
+      const summary = failures.length ? toastMessage(`${failures.length} 项未完成：${failures[0]}`)
+        : action === 'delete' ? '来源已删除' : '批量操作已完成'
+      if (reloadFailure) toast.fail(BATCH_TOAST, `${summary} · 列表更新失败：${reloadFailure}`)
+      else if (failures.length) toast.fail(BATCH_TOAST, summary)
+      else toast.succeed(BATCH_TOAST, summary)
     } catch (cause) {
       toast.fail(BATCH_TOAST, toastMessage(errorMessage(cause, '批量操作失败')))
     } finally {
@@ -688,13 +696,14 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
       for (const source of remote) delete next[source.id]
       return { ...next, ...Object.fromEntries(failures) }
     })
-    await load()
+    const reloadFailure = await load(true)
     const succeeded = remote.length - failures.size
     const summary = succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
     const failureCount = failures.size ? ` · ${failures.size} 失败` : ''
     const skipCount = skipped ? ` · ${skipped} 跳过` : ''
     const result = `${summary}${failureCount}${skipCount}`
-    if (failures.size) toast.fail(REFRESH_TOAST, result)
+    if (reloadFailure) toast.fail(REFRESH_TOAST, `${result} · 列表更新失败：${reloadFailure}`)
+    else if (failures.size) toast.fail(REFRESH_TOAST, result)
     else toast.succeed(REFRESH_TOAST, result)
   }
 }
