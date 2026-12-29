@@ -2,6 +2,8 @@ import { AppWindow, BookOpen, Bot, FileClock, Gift, Layers3, Mail, Megaphone, Ne
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { matchesSectionTab, type SectionTab } from '../app/navigation'
+import { useMobileViewport } from '../app/layout'
+import { revealMobileTab } from './mobile-tab-scroll'
 
 const icons: Record<string, LucideIcon> = {
   '/catalog/nodes': Network, '/plans': Layers3, '/delivery/redemptions': Gift,
@@ -21,15 +23,18 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, re
   activeTo?: string
 }) {
   const { pathname, search } = useLocation()
+  const mobile = useMobileViewport()
   const track = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const nav = track.current
     const current = nav?.querySelector('a[aria-current]')
-    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return
+    if (!nav || !current) return
+    if (mobile && nav.closest('.admin-layout .workspace-topbar')) return revealMobileTab(nav, current)
+    if (nav.scrollWidth <= nav.clientWidth) return
     const item = current.getBoundingClientRect()
     const frame = nav.getBoundingClientRect()
     nav.scrollLeft += item.left - frame.left - (frame.width - item.width) / 2
-  }, [pathname, activeTo])
+  }, [pathname, activeTo, mobile])
   return (
     <nav ref={track} className="section-tabs" data-variant={variant} aria-label={label}>
       {tabs.map(tab => {

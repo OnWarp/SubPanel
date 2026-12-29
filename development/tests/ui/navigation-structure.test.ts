@@ -269,16 +269,11 @@ describe('navigation ownership and route compatibility', () => {
     expect(menu).toContain('深色')
     expect(html).not.toContain('theme-control')
   })
-  it('keeps a single account menu in the mobile topbar with account actions', () => {
+  it('reserves the mobile admin drawer slot without topbar branding or account controls', () => {
     const html = render('/users', 'admin', true)
-    expect(html).toContain('admin-account-mobile')
-    expect(html).toMatch(/<header class="workspace-topbar"[^>]*>[\s\S]*?admin-account-mobile[\s\S]*?<\/header>/)
-    expect(html.match(/aria-label="管理员账号菜单"/g)).toHaveLength(1)
-    const menu = nav(html, '管理员账号菜单')
-    expect(links(menu)).toEqual(['/account'])
-    expect(menu).toContain('aria-label="主题"')
-    expect(menu).toContain('退出登录')
-    expect(menu).not.toContain('底栏')
+    expect(html).toContain('admin-drawer-slot')
+    expect(html).not.toContain('site-mobile-brand')
+    expect(html.match(/<header class="workspace-topbar".*?<\/header>/s)?.[0]).not.toContain('admin-account')
   })
   it.each(['/me/plans', '/nodes'])('renders %s with the same two desktop and mobile destinations', path => {
     expect(userSidebar.map(item => item.label)).toEqual(['我的套餐', '节点'])
@@ -314,7 +309,7 @@ describe('navigation ownership and route compatibility', () => {
   it('shows one mobile topbar title on user pages and retains administrator title behavior', () => {
     for (const [path, role] of [['/me/plans', 'user'], ['/nodes', 'user'], ['/users', 'admin']] as const) {
       const html = render(path, role, true)
-      expect(html).toContain('site-mobile-brand')
+      expect(html.includes('site-mobile-brand')).toBe(role === 'user')
       expect(html).toContain('data-mobile-title="page"')
       expect(html).not.toContain('mobile-topbar-title')
     }

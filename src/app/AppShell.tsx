@@ -210,15 +210,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           path={workspacePath}
           mainRef={isAdmin ? main : undefined}
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
-          leadingTools={isMobile && (
-            <Link className="site-mobile-brand" to={isAdmin ? '/dashboard' : '/me/plans'} title={brand.siteName} aria-label={brand.siteName}>
+          leadingTools={hasAdminMobileNav ? <>
+            <div className="admin-drawer-slot" />
+            {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
+          </> : isMobile && (
+            <Link className="site-mobile-brand" to="/me/plans" title={brand.siteName} aria-label={brand.siteName}>
               <SiteLogo />
-              {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
             </Link>
           )}
-          account={isMobile && (isAdmin
-            ? <AdminAccount placement="mobile" signOut={signOut} onError={setSignOutError} />
-            : <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />)}
+          account={isMobile && !isAdmin && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <NavigationCountContext value={reportCount}>{children}</NavigationCountContext>

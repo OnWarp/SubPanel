@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useMobileViewport } from '../app/layout'
+import { revealMobileTab } from './mobile-tab-scroll'
 
 export type SegmentedOption<T extends string = string> = {
   value: T
@@ -19,8 +21,16 @@ type SegmentedControlProps<T extends string = string> = {
  * (plan sections 6/7). Instant switching, no animation.
  */
 export function SegmentedControl<T extends string = string>({ label, value, options, onChange, disabled }: SegmentedControlProps<T>) {
+  const mobile = useMobileViewport()
+  const track = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const group = track.current
+    if (!mobile || !group?.closest('.admin-layout .workspace-topbar')) return
+    const current = group.querySelector('[aria-pressed=true]')
+    if (current) return revealMobileTab(group, current)
+  }, [value, mobile])
   return (
-    <div className="sp-segmented" role="group" aria-label={label}>
+    <div ref={track} className="sp-segmented" role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
