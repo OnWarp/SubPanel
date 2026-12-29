@@ -130,7 +130,7 @@ test('keeps the desktop sidebar brand, plans title and redeem action', async ({ 
 
   await expect(page.locator('.sidebar-brand')).toBeVisible()
   await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '我的套餐', exact: true })).toBeVisible()
-  const cta = page.getByRole('button', { name: '兑换套餐' })
+  const cta = page.getByRole('button', { name: '兑换' })
   await expect(cta).toBeVisible()
   await expect(page.locator('.site-mobile-brand')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('desktop-home-1440.png'), animations: 'disabled' })

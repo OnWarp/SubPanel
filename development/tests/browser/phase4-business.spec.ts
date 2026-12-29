@@ -370,7 +370,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await logout(page)
       await login(page, memberName, memberPassword)
       await page.goto('/me/plans')
-      await page.getByRole('button', { name: '兑换套餐', exact: true }).first().click()
+      await page.getByRole('button', { name: '兑换', exact: true }).first().click()
       const redeem = page.getByRole('dialog', { name: '兑换套餐' })
       await redeem.getByLabel('兑换码').fill(state.redemptionCode)
       await redeem.getByRole('button', { name: '预览兑换', exact: true }).click()

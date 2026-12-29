@@ -1,5 +1,5 @@
 import { HintTip } from '../../ui/HintTip'
-import { useCallback, useEffect, useState } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
 import { errorMessage as failure, api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { ErrorState } from '../../ui/ErrorState'
@@ -41,21 +41,19 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
   const [detail, setDetail] = useState<TelegramBinding>()
   const [link, setLink] = useState<{ token: string; url: string | null; expiresAt: number }>()
   const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
   const toast = useToast()
 
   const load = useCallback(async () => {
     try {
       setDetail(await api<TelegramBinding>(`${root}/telegram/binding`))
     } catch (cause) {
-      setError(failure(cause, '加载 Telegram 绑定状态失败'))
+      toast.notifyError(failure(cause, '加载 Telegram 绑定状态失败'))
     }
-  }, [])
+  }, [toast])
   useEffect(() => { void load() }, [load])
 
   const generate = async () => {
     setBusy('bind')
-    setError('')
     try {
       const result = await api<{ token: string; expiresAt: number; url: string | null }>(`${root}/telegram/bind-token`, {
         method: 'POST', body: jsonBody({}),
@@ -63,7 +61,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
       setLink(result)
       toast.notify('绑定凭证已生成，10 分钟内有效')
     } catch (cause) {
-      setError(failure(cause, '生成绑定链接失败'))
+      toast.notifyError(failure(cause, '生成绑定链接失败'))
     } finally {
       setBusy('')
     }
@@ -71,7 +69,6 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
 
   const unbind = async () => {
     setBusy('unbind')
-    setError('')
     try {
       const result = await api<{ ok: boolean; cancelled: number }>(`${root}/telegram/unbind`, { method: 'POST', body: jsonBody({}) })
       toast.notify(result.cancelled > 0 ? `已解绑，并取消 ${result.cancelled} 条待发送的 Telegram 通知` : 'Telegram 已解绑')
@@ -79,7 +76,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
       await load()
       onChanged()
     } catch (cause) {
-      setError(failure(cause, '解绑失败'))
+      toast.notifyError(failure(cause, '解绑失败'))
     } finally {
       setBusy('')
     }
@@ -105,7 +102,6 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
       <Button variant="secondary" loading={busy === 'bind'} disabled={!detail?.configured || busy !== ''} onClick={() => { void generate() }}>生成绑定凭证</Button>
       {bound ? <Button variant="secondary" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
     </div>
-    {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
   </div>
 }
 
@@ -118,9 +114,10 @@ export function NotificationPreferences() {
   // reconciles with the server response.
   const [drafts, setDrafts] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
-  const [status, setStatus] = useState('')
+  const toast = useToast()
   const [busy, setBusy] = useState('')
 
+  const loaded = useRef(false)
   const load = useCallback(async () => {
     setError('')
     try {
@@ -132,11 +129,13 @@ export function NotificationPreferences() {
       setBindings(bindingResponse.items)
       setLocale(localeResponse.locale)
       setLocaleOptions(localeResponse.options)
+      loaded.current = true
       setItems(preferenceResponse.items)
     } catch (cause) {
-      setError(failure(cause, '加载通知偏好失败'))
+      if (loaded.current) toast.notifyError(failure(cause, '加载通知偏好失败'))
+      else setError(failure(cause, '加载通知偏好失败'))
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => { void load() }, [load])
 
@@ -144,7 +143,6 @@ export function NotificationPreferences() {
     if (!item.canEdit) return
     const key = `${item.eventId}:${item.channelId}`
     setBusy(key)
-    setStatus('')
     setDrafts(current => ({ ...current, [key]: on }))
     try {
       await api(`${root}/preferences`, {
@@ -157,14 +155,14 @@ export function NotificationPreferences() {
         delete next[key]
         return next
       })
-      setStatus('通知偏好已保存')
+      toast.notify('偏好已保存')
     } catch (cause) {
       setDrafts(current => {
         const next = { ...current }
         delete next[key]
         return next
       })
-      setError(failure(cause, '保存通知偏好失败'))
+      toast.notifyError(failure(cause, '保存通知偏好失败'))
     } finally {
       setBusy('')
     }
@@ -175,9 +173,9 @@ export function NotificationPreferences() {
     try {
       await api(`${root}/locale`, { method: 'PUT', body: jsonBody({ locale: next }) })
       setLocale(next)
-      setStatus('语言偏好已保存')
+      toast.notify('语言已更新')
     } catch (cause) {
-      setError(failure(cause, '保存语言偏好失败'))
+      toast.notifyError(failure(cause, '保存语言偏好失败'))
     } finally {
       setBusy('')
     }
@@ -189,7 +187,7 @@ export function NotificationPreferences() {
       <Button variant="secondary" onClick={() => { void load() }}>重试</Button>
     </>
   }
-  if (!bindings || !items) return null
+  if (!bindings || !items) return <LoadingState label="正在加载通知偏好" />
 
   return <>
     <h3>通知渠道</h3>
@@ -223,24 +221,26 @@ export function NotificationPreferences() {
         {localeOptions.map(option => <option key={option} value={option}>{option === 'zh-CN' ? '简体中文' : option}</option>)}
       </FormSelect>
     </FormField>
-    {status ? <p role="status">{status}</p> : null}
-    {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
   </>
 }
 
 export function NotificationInbox() {
+  const toast = useToast()
   const [data, setData] = useState<{ items: InboxItem[]; total: number; unreadCount: number }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const loaded = useRef(false)
   const load = useCallback(async () => {
     setError('')
     try {
       setData(await api(`${root}/inbox?read=all&pageSize=30`))
+      loaded.current = true
     } catch (cause) {
-      setError(failure(cause, '加载站内通知失败'))
+      if (loaded.current) toast.notifyError(failure(cause, '加载站内通知失败'))
+      else setError(failure(cause, '加载站内通知失败'))
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => { void load() }, [load])
 
@@ -250,7 +250,7 @@ export function NotificationInbox() {
       await api(`${root}/${id}/read`, { method: 'POST', body: jsonBody({}) })
       await load()
     } catch (cause) {
-      setError(failure(cause, '标记已读失败'))
+      toast.notifyError(failure(cause, '标记已读失败'))
     } finally {
       setBusy(false)
     }
@@ -261,7 +261,7 @@ export function NotificationInbox() {
       await api(`${root}/read-all`, { method: 'POST', body: jsonBody({}) })
       await load()
     } catch (cause) {
-      setError(failure(cause, '全部已读失败'))
+      toast.notifyError(failure(cause, '全部已读失败'))
     } finally {
       setBusy(false)
     }

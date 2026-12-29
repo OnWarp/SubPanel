@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { HintTip } from '../../ui/HintTip'
 import { GrantRegionField } from './GrantRegionField'
 import { formatQuotaBytes } from './traffic-model'
@@ -55,6 +56,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   const navigate = useNavigate()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const toast = useToast()
   const [message, setMessage] = useState('')
   const [result, setResult] = useState<RedeemResponse>()
   const [preview, setPreview] = useState<Preview>()
@@ -89,6 +91,11 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
     if (busy || !canSubmit) return
     setBusy(true)
     setMessage('')
+    const id = 'redeem-' + idempotencyKey.current
+    if (preview) {
+      if (toast.start) toast.start(id, '兑换中')
+      else toast.notify('兑换中')
+    }
     try {
       if (!preview) {
         const response = await api<Preview>('/api/me/plans/redeem/preview', {
@@ -104,13 +111,27 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
         body: jsonBody({ code: code.trim(), idempotencyKey: idempotencyKey.current, targetInstanceId: target || undefined, regionPreference: region || undefined }),
       })
       if (response.status === 'failed') {
-        setMessage(response.message ?? '套餐开通失败')
+        const reason = response.message ?? '套餐开通失败'
+        if (toast.fail) toast.fail(id, reason)
+        else toast.notifyError(reason)
         return
       }
+      const resultText = response.status === 'provisioning' ? '兑换成功，开通中' : '兑换成功'
+      if (toast.succeed) toast.succeed(id, resultText)
+      else toast.notify(resultText)
       setResult(response)
       onRedeemed(response.instance)
     } catch (cause) {
-      setMessage(redeemMessage(cause))
+      const reason = redeemMessage(cause)
+      if (cause instanceof ApiClientError && /^(CODE_|INVALID_INPUT|VALIDATION_FAILED)/.test(cause.code)) {
+        if (preview) {
+          if (toast.start) toast.dismiss(id)
+          else toast.dismiss()
+        }
+        setMessage(reason)
+        requestAnimationFrame(() => document.getElementById('redeem-plan-code')?.focus())
+      } else if (preview && toast.fail) toast.fail(id, reason)
+      else toast.notifyError(reason)
     } finally {
       setBusy(false)
     }
@@ -118,7 +139,6 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
 
   return <Dialog open={open} onClose={close} title="兑换套餐" appearance="content" size="m" busy={busy}>
     {result ? <div className="upd-redeem-result">
-      <StatusMessage tone={result.status === 'provisioning' ? 'warning' : 'success'}>{result.message ?? '兑换成功'}</StatusMessage>
       <dl className="upd-redeem-detail">
         <div><dt>套餐</dt><dd>{result.instance.name}</dd></div>
         {result.effect && 'beforeExpiry' in result.effect && <div><dt>原到期时间</dt><dd>{formatPlanDate(result.effect.beforeExpiry)}</dd></div>}
@@ -138,9 +158,10 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
       </FormActions>
     </div> : <form className="sp-form-stack" onSubmit={event => { void submit(event) }}>
       <FormField label="兑换码" htmlFor="redeem-plan-code">
-        <Input id="redeem-plan-code" required autoComplete="off" spellCheck={false} maxLength={100}
+        <Input aria-invalid={!!message} aria-describedby="redeem-code-error" id="redeem-plan-code" required autoComplete="off" spellCheck={false} maxLength={100}
           value={code} disabled={busy} data-dialog-initial-focus
           onChange={event => {
+            setMessage('')
             setCode(event.target.value)
             setPreview(undefined)
             setTarget('')
@@ -153,6 +174,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
             const formatted = formatCode(trimmed.replaceAll('-', '').toUpperCase())
             if (trimmed.length > 0 && /^[0-9A-Za-z]{12}$/u.test(trimmed)) setCode(formatted)
           }} />
+        <span id="redeem-code-error" role={message ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto' }}>{message}</span>
       </FormField>
       {preview && <p>{preview.summary.name} · {preview.purpose === 'renew' ? `续期 ${preview.renewMonths} 个自然月` : preview.purpose === 'traffic' ? `加额 ${formatQuotaBytes(preview.trafficBytes ?? 0)}` : '新建套餐'}</p>}
       <GrantRegionField regions={preview?.regions ?? []} value={region} disabled={busy} onChange={value => {
@@ -178,9 +200,8 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
         </dl>}
         {candidate && 'quotaBytes' in candidate && <p>额度记录 · {formatQuotaBytes(candidate.beforeQuotaBytes)} → {formatQuotaBytes(candidate.quotaBytes)} · 该实例有效期内</p>}
       </> : <StatusMessage tone="warning">没有符合兑换条件的套餐</StatusMessage>)}
-      {message ? <StatusMessage tone="error">{message}</StatusMessage> : null}
       <FormActions>
-        <button className="button primary" type="submit" disabled={busy || !canSubmit}>{busy ? '处理中' : preview ? '确认兑换' : '预览兑换'}</button>
+        <button className="button primary" type="submit" disabled={busy || !canSubmit}>{preview ? '确认兑换' : '预览兑换'}</button>
         <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>
       </FormActions>
     </form>}

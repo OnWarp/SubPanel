@@ -9,7 +9,7 @@ import { FormSelect } from '../../ui/Controls'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
-import { LoadingState } from '../../ui/LoadingState'
+import { Skeleton } from '../../ui/LoadingState'
 import { SearchInput } from '../../ui/SearchInput'
 
 type NodeRef = {
@@ -79,7 +79,7 @@ const columns: Array<DataTableColumn<UserNode>> = [
 ]
 
 export function UserNodesTable({ nodes }: { nodes: UserNode[] }) {
-  return <DataTable className="node-table" columns={columns} rows={nodes} rowKey={(node) => node.id} empty="没有匹配的节点" />
+  return <DataTable className="node-table" columns={columns} rows={nodes} rowKey={(node) => node.id} empty="无匹配节点" />
 }
 
 export function UserNodesFooter({ total, page, pageCount, onPage }: {
@@ -127,10 +127,10 @@ export function MyNodesPage() {
         <UserNodesFilters query={query} region={region} regionOptions={data?.regionOptions ?? regionOptions}
           onQuery={value => { setQuery(value); setPage(1) }}
           onRegion={value => { setRegion(value); setPage(1) }} />
-        {state.kind === 'loading' && <LoadingState label="正在加载节点" />}
+        {state.kind === 'loading' && <div role="status" aria-label="正在加载节点">{Array.from({ length: 6 }, (_, index) => <div key={index} style={{ height: 48 }}><Skeleton /></div>)}</div>}
         {state.kind === 'error' && <ErrorState message={state.message} onRetry={reload} />}
         {data && pageCount !== undefined && <>
-          {data.nodes.length ? <UserNodesTable nodes={data.nodes} /> : <EmptyState icon={Network} title="没有匹配的节点" />}
+          {data.nodes.length ? <UserNodesTable nodes={data.nodes} /> : <EmptyState icon={Network} title="无匹配节点"><button className="button" type="button" onClick={() => { setRegion('all'); setQuery(''); setPage(1) }}>重置</button></EmptyState>}
           <UserNodesFooter total={data.total} page={page} pageCount={pageCount} onPage={setPage} />
         </>}
       </section>}

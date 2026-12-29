@@ -17,7 +17,7 @@ const nodes = ['东京', '新加坡', '法兰克福'].map((name, index) => ({
 
 const identity = (page: Page) => page.getByRole('region', { name: '服务摘要' })
 const overviewCard = (page: Page) => page.getByRole('region', { name: '套餐概览' })
-const redeemButton = (page: Page) => identity(page).getByRole('button', { name: '兑换套餐', exact: true })
+const redeemButton = (page: Page) => identity(page).getByRole('button', { name: '兑换', exact: true })
 
 async function mockUserPages(page: Page, initialActive = 2) {
   const fixture = { user: { ...user }, active: initialActive, overviewReads: 0 }
@@ -145,7 +145,7 @@ for (const width of [390, 1440]) {
         const copy = row.getByRole('button', { name: '复制单独链接' })
         await expectInViewport(copy, page)
         await copy.click()
-        await expect(row.getByRole('status')).toContainText('链接已复制')
+        await expect(page.locator('.sp-toast-message').last()).toContainText('链接已复制')
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
           .toBe(`https://subscriptions.example.test/fixture/instance-${index}`)
         await row.getByText('订阅详情', { exact: true }).click()

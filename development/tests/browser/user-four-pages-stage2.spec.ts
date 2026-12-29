@@ -94,7 +94,7 @@ test('copies each subscription scope and browses the same owned nodes before and
       for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible()
     }
     await page.getByLabel('搜索节点').fill('missing')
-    await expect(page.getByText('没有匹配的节点', { exact: true })).toBeVisible()
+    await expect(page.getByText('无匹配节点', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '清除筛选' }).click()
     await expect(groupB).toHaveAttribute('aria-expanded', 'true')
     await page.goto(`/subscriptions?subscription=${a.id}`)
@@ -107,10 +107,10 @@ test('copies each subscription scope and browses the same owned nodes before and
     await expect(aggregate).toContainText('1 份有效订阅 · 2 个去重节点')
     await expect(row('Stage 2 A')).toBeHidden()
     await copyAggregate()
-    await expect(aggregate.getByText('链接已复制')).toBeVisible()
+    await expect(page.locator('.sp-toast').getByText('链接已复制').last()).toBeVisible()
     await expect.poll(clipboardNodes).toEqual(['N2', 'N3'])
     await copyPackage('Stage 2 B')
-    await expect(row('Stage 2 B').getByText('链接已复制')).toBeVisible()
+    await expect(page.locator('.sp-toast').getByText('链接已复制').last()).toBeVisible()
     await expect.poll(clipboardNodes).toEqual(['N2', 'N3'])
   } finally {
     await admin.close()
