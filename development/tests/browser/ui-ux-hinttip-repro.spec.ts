@@ -81,9 +81,10 @@ test('editor hint stays clear of its trigger and footer and closes when nested s
   await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }))
   await trigger.tap()
   await expect(bubble).toBeVisible()
-  await nested.evaluate(el => {
-    const anchor = el.querySelector('.sp-hint-tip-button')!.getBoundingClientRect()
-    el.scrollTop += anchor.bottom - el.getBoundingClientRect().top + 4
+  await trigger.evaluate(el => {
+    const scrollport = el.closest<HTMLElement>('.sources-advanced')!
+    const anchor = el.getBoundingClientRect()
+    scrollport.scrollTop += anchor.bottom - scrollport.getBoundingClientRect().top + 4
   })
   const anchorClipped = await trigger.evaluate(el => {
     const anchor = el.getBoundingClientRect()
