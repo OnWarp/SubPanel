@@ -72,7 +72,7 @@ export function PlansPage() {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
       if (query.trim()) params.set('search', query.trim())
       if (status !== 'all') params.set('status', status)
-      setLoading(true)
+      if (!plans.length) setLoading(true)
       void api<{ plans: PlanDefinition[] } & PageMeta>(`/api/admin/plan-definitions?${params}`, { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
@@ -81,7 +81,7 @@ export function PlansPage() {
           if (!query.trim() && status === 'all') reportCount('/plans', result.total)
           setError('')
         })
-        .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
+        .catch((cause) => { if (!controller.signal.aborted) (plans.length ? toast.notifyError : setError)(errorText(cause, '加载套餐失败')) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
@@ -124,7 +124,7 @@ export function PlansPage() {
 
   return (
     <ListPage title="套餐" header={{ id: 'plans-title' }}>
-      <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
+      <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>状态</span>
@@ -171,7 +171,7 @@ export function PlansPage() {
         appearance="content"
         open={deleteNotice !== ''}
         size="s"
-        title="无法删除套餐"
+        title="无法删除"
         description={deleteNotice}
         onClose={() => setDeleteNotice('')}
         footer={(close) => <button className="button primary" type="button" onClick={close}>知道了</button>}
@@ -225,7 +225,7 @@ function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
     const controller = new AbortController()
     void api<{ plan: PlanDefinition }>(`/api/admin/plan-definitions/${encodeURIComponent(id)}`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) { setPlan(result.plan); setError('') } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
+      .catch((cause) => { if (!controller.signal.aborted) (plan ? toast.notifyError : setError)(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()
   }, [id, revision])
 

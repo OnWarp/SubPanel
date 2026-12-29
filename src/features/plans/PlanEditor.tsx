@@ -1,10 +1,10 @@
+import { useToast } from '../../ui/Toast'
 import { useRef, useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { PlanSupply, type SupplyDraft } from '../providers/SupplyTemplates'
 import { PlanNodesPanel } from './PlanNodesPanel'
 import { DAY_SECONDS, errorText, type PlanDefinition } from './model'
@@ -14,6 +14,7 @@ export function PlanEditor({ plan, onClose, onSaved }: {
   onClose: () => void
   onSaved: () => void
 }) {
+  const toast = useToast()
   const [saved, setSaved] = useState(plan)
   const [price, setPrice] = useState(plan?.priceMinor?.toString() ?? '')
   const [name, setName] = useState(plan?.name ?? '')
@@ -53,27 +54,27 @@ export function PlanEditor({ plan, onClose, onSaved }: {
       await supply?.write?.(product.id, name.trim())
       onSaved()
     } catch (cause) {
-      setError((product !== saved ? '套餐已保存，供应未保存 · ' : '') + errorText(cause, '保存套餐失败'))
+      toast.notifyError((product !== saved ? '套餐已保存，供应未保存 · ' : '') + errorText(cause, '保存套餐失败'))
     } finally {
       setBusy(false)
     }
   }
 
   return <Dialog appearance="content" open size="l" busy={busy} dirty={dirty}
-    title={saved ? '编辑套餐' : '新建套餐'} onClose={saved !== plan ? onSaved : onClose}
+    title={saved ? '编辑套餐' : '新建'} onClose={saved !== plan ? onSaved : onClose}
     footer={cancel => <>
       <Button disabled={busy} onClick={cancel}>取消</Button>
       <Button variant="primary" disabled={busy} onClick={() => void save()}>{busy ? '保存中' : '保存套餐'}</Button>
     </>}>
     <div className="form-stack supply-fields">
       <FormField label="名称" htmlFor="plan-name">
-        <Input id="plan-name" aria-label="套餐名称" value={name} maxLength={200} required onChange={event => setName(event.target.value)} />
+        <Input id="plan-name" aria-label="套餐名称" aria-describedby="plan-error" aria-invalid={error.includes('名称')} value={name} maxLength={200} required onChange={event => setName(event.target.value)} />
       </FormField>
       <FormField label="价格（美分）">{c =>
-        <Input id={c.id} type="number" min="0" step="1" value={price} onChange={event => setPrice(event.target.value)} />}
+        <Input id={c.id} type="number" min="0" step="1" aria-describedby="plan-error" aria-invalid={error.includes('售价')} value={price} onChange={event => setPrice(event.target.value)} />}
       </FormField>
       <PlanSupply ref={draft} plan={saved} price={priceMinor} changed={() => setChanged(true)} />
-      {error && <StatusMessage tone="error">{error}</StatusMessage>}
+      <div id="plan-error" style={{height: '2lh', overflow: 'auto'}} role={error ? 'alert' : undefined}>{error}</div>
     </div>
     {saved && <details className="plan-nodes" onToggle={event => event.currentTarget.open && setNodes(true)}>
       <summary>静态节点</summary>

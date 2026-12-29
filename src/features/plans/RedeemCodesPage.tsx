@@ -84,10 +84,10 @@ export function RedeemCodes() {
       if (query.trim()) params.set('search', query.trim())
       if (purposeFilter !== 'all') params.set('purpose', purposeFilter)
       if (status !== 'all') params.set('status', status)
-      setLoading(true)
+      if (!codes.length) setLoading(true)
       void api<{ codes: RedeemCode[] } & PageMeta>(`/api/admin/redeem-codes?${params}`, { signal: controller.signal })
         .then((result) => { if (!controller.signal.aborted) { setCodes(result.codes); setTotal(result.total); setError('') } })
-        .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载兑换码失败')) })
+        .catch((cause) => { if (!controller.signal.aborted) (codes.length ? toast.notifyError : setError)(errorText(cause, '加载兑换码失败')) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
@@ -102,7 +102,7 @@ export function RedeemCodes() {
     setFormError('')
     void api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled')
       .then((result) => setPlans(result.plans))
-      .catch((cause) => setFormError(errorText(cause, '加载套餐失败')))
+      .catch((cause) => toast.notifyError(errorText(cause, '加载套餐失败')))
   }
 
   const generate = async () => {
@@ -135,9 +135,10 @@ export function RedeemCodes() {
     try {
       const result = await api<{ codes: IssuedCode[] }>('/api/admin/redeem-codes', { method: 'POST', body: jsonBody(body) })
       setIssued(result.codes)
+      toast.notify('兑换码已生成')
       reload()
     } catch (cause) {
-      setFormError(errorText(cause, '生成兑换码失败'))
+      toast.notifyError(errorText(cause, '生成失败'))
     } finally {
       setBusy(false)
     }
@@ -244,7 +245,7 @@ export function RedeemCodes() {
 
   return (
     <ListPage title="兑换码" header={{ leading: <Link to="/users">返回用户</Link> }}>
-      <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
+      <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索兑换码" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
           <span>用途</span>
@@ -291,16 +292,16 @@ export function RedeemCodes() {
         open={generating}
         size="l"
         busy={busy}
-        title={issued ? '兑换码已生成' : '生成兑换码'}
+        title={issued ? '兑换码已生成' : '生成'}
         onClose={() => { if (!busy) setGenerating(false) }}
         footer={(close) => issued ? <button className="button primary" type="button" onClick={close}>完成</button> : <>
           <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>
-          <button className="button primary" type="button" disabled={busy} onClick={() => void generate()}>{busy ? '生成中' : '生成兑换码'}</button>
+          <button className="button primary" type="button" disabled={busy} onClick={() => void generate()}>生成</button>
         </>}
       >
         {issued ? (
           <div className="form-stack">
-            <StatusMessage tone="warning">明文只显示这一次，关闭后无法再查看</StatusMessage>
+            <StatusMessage tone="warning">仅此处显示，请先复制</StatusMessage>
             <div className="content-toolbar-actions">
               <button className="button secondary" type="button" onClick={() => { void copyToClipboard(issued.map((code) => code.code).join('\n')).then(() => toast.notify('兑换码已复制')).catch(() => toast.notifyError('复制失败')) }}>复制全部</button>
               <button className="button secondary" type="button" onClick={exportCodes}>导出</button>
@@ -310,7 +311,7 @@ export function RedeemCodes() {
         ) : (
           <div className="form-stack">
             <FormField label="套餐">
-              <FormSelect aria-label="兑换套餐" value={planId} onChange={(event) => setPlanId(event.currentTarget.value)}>
+              <FormSelect aria-describedby="issue-error" aria-invalid={formError.includes('套餐')} aria-label="兑换套餐" value={planId} onChange={(event) => setPlanId(event.currentTarget.value)}>
                 <option value="">选择套餐</option>
                 {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
               </FormSelect>
@@ -346,7 +347,7 @@ export function RedeemCodes() {
               <Input id="reissue-receipt" value={reissueReceipt} onChange={event => setReissueReceipt(event.currentTarget.value)} />
             </FormField>}
             <FormField label="备注" htmlFor="redeem-note"><Textarea id="redeem-note" aria-label="兑换码备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} /></FormField>
-            {formError ? <StatusMessage tone="error">{formError}</StatusMessage> : null}
+            <div id="issue-error" style={{height: '2lh', overflow: 'auto'}} role={formError ? 'alert' : undefined}>{formError}</div>
           </div>
         )}
       </Dialog>
