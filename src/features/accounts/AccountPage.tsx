@@ -8,11 +8,12 @@ import { useSession } from '../../app/session'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
-import { FormField } from '../../ui/FormField'
-import { LoadingState } from '../../ui/LoadingState'
+import { AccountField } from './AccountField'
+import { useAccountValidation } from './useAccountValidation'
+import { useToast } from '../../ui/Toast'
+import { Skeleton } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Section } from '../../ui/Section'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { EmailBindChangeForm } from './EmailBindChangeForm'
 import { ProfileCard } from './ProfileCard'
 import { formatProfileDate, useAccountProfile } from './profile'
@@ -21,26 +22,25 @@ export function AccountPage({
   embedded = false,
   initialPasswordOpen = false,
 }: { embedded?: boolean; initialPasswordOpen?: boolean }) {
+  const toast = useToast()
+  const validation = useAccountValidation()
   const { refresh } = useSession()
   const { profile, error: profileError, reload } = useAccountProfile()
   const [passwordOpen, setPasswordOpen] = useState(initialPasswordOpen)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [passwordDirty, setPasswordDirty] = useState(false)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
 
   const changePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (passwordBusy) return
-    setMessage('')
-    setError('')
+    if (!validation.validate(event.currentTarget)) return
     const formElement = event.currentTarget
     const form = new FormData(formElement)
     const newPassword = String(form.get('newPassword'))
     if (newPassword !== String(form.get('confirmPassword'))) {
-      setError('两次输入的新密码不一致')
+      validation.report('account-confirm-password', '两次输入的新密码不一致')
       return
     }
     setPasswordBusy(true)
@@ -54,9 +54,9 @@ export function AccountPage({
       formElement.reset()
       setPasswordDirty(false)
       setPasswordOpen(false)
-      setMessage('密码已更新，其他会话已退出')
+      toast.notify('密码已更新，其他设备已退出')
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : '密码更新失败')
+      if (!validation.serverIssue(cause, formElement)) toast.notifyError(cause instanceof ApiClientError ? cause.message : '密码更新失败')
     } finally {
       setPasswordBusy(false)
     }
@@ -68,7 +68,7 @@ export function AccountPage({
       await api('/api/account/logout-all', { method: 'POST', body: '{}' })
       window.location.assign('/login')
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : '退出全部设备失败')
+      toast.notifyError(cause instanceof ApiClientError ? cause.message : '退出全部设备失败')
       setLogoutBusy(false)
       setConfirmLogoutAll(false)
     }
@@ -81,30 +81,27 @@ export function AccountPage({
       ) : profileError ? (
         <ErrorState message={profileError} onRetry={() => { reload().catch(() => undefined) }} />
       ) : !embedded ? (
-        <LoadingState label="正在加载账户资料" />
+        <div role="status" aria-label="正在加载账户资料" style={{ minHeight: 160 }}><Skeleton /><Skeleton /><Skeleton /></div>
       ) : null}
-      <Section title="密码" actions={<Button onClick={() => { setError(''); setPasswordOpen(true) }}>修改密码</Button>}>
-        {message && <StatusMessage tone="success">{message}</StatusMessage>}
-        {!passwordOpen && error && <StatusMessage tone="error">{error}</StatusMessage>}
+      <Section title="密码" actions={<Button onClick={() => { validation.clear(); setPasswordOpen(true) }}>修改密码</Button>}>
         <Dialog open={passwordOpen} appearance="content" title="修改密码" size="m" busy={passwordBusy} dirty={passwordDirty} sensitive
-          onClose={() => { setPasswordDirty(false); setPasswordOpen(false); setError('') }}
+          onClose={() => { setPasswordDirty(false); setPasswordOpen(false); validation.clear() }}
           footer={(cancel) => <>
             <Button onClick={cancel} disabled={passwordBusy}>取消</Button>
             <Button variant="primary" type="submit" form="account-password-editor" loading={passwordBusy}><KeyRound aria-hidden="true" size={17} />更新密码</Button>
           </>}>
           {passwordOpen && <>
             <p>新密码 12 至 128 个字符</p>
-            <form id="account-password-editor" onChange={(event) => setPasswordDirty([...new FormData(event.currentTarget).values()].some(Boolean))} className="form-stack content-scope" onSubmit={changePassword}>
-              <FormField label="当前密码" htmlFor="account-current-password">
-                <Input id="account-current-password" name="currentPassword" type="password" autoComplete="current-password" required />
-              </FormField>
-              <FormField label="新密码" htmlFor="account-new-password">
-                <Input id="account-new-password" name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
-              </FormField>
-              <FormField label="确认新密码" htmlFor="account-confirm-password">
-                <Input id="account-confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
-              </FormField>
-              {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+            <form noValidate id="account-password-editor" onChange={(event) => setPasswordDirty([...new FormData(event.currentTarget).values()].some(Boolean))} className="form-stack content-scope" onSubmit={changePassword}>
+              <AccountField label="当前密码" htmlFor="account-current-password" error={validation.errorFor('account-current-password')}>
+                {control => <Input {...control} name="currentPassword" type="password" autoComplete="current-password" required />}
+              </AccountField>
+              <AccountField label="新密码" htmlFor="account-new-password" error={validation.errorFor('account-new-password')}>
+                {control => <Input {...control} name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />}
+              </AccountField>
+              <AccountField label="确认新密码" htmlFor="account-confirm-password" error={validation.errorFor('account-confirm-password')}>
+                {control => <Input {...control} name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />}
+              </AccountField>
             </form>
           </>}
         </Dialog>

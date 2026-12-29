@@ -63,7 +63,7 @@ export function AppRouter() {
     return (
       <main className="phase-shell">
         <section className="auth-panel" aria-labelledby="bootstrap-error-title">
-          <div className="auth-heading"><h1 id="bootstrap-error-title">服务暂时不可用</h1><p role="alert">{bootstrapError}</p></div>
+          <div className="auth-heading"><h1 id="bootstrap-error-title">服务暂不可用</h1><p role="alert">{bootstrapError}</p></div>
           <button className="button primary" type="button" onClick={() => retryBootstrap()}>重试</button>
         </section>
       </main>

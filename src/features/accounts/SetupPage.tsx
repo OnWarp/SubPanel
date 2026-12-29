@@ -4,18 +4,22 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { useSession } from '../../app/session'
-import { FormField } from '../../ui/FormField'
+import { AccountField } from './AccountField'
+import { useAccountValidation } from './useAccountValidation'
+import { useToast } from '../../ui/Toast'
 import { AuthLayout } from './AuthLayout'
 
 export function SetupPage() {
+  const toast = useToast()
+  const validation = useAccountValidation()
   const navigate = useNavigate()
   const { refresh } = useSession()
-  const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setError('')
+    const target = event.currentTarget
+    if (!validation.validate(target)) return
     setSubmitting(true)
     const form = new FormData(event.currentTarget)
     try {
@@ -27,10 +31,11 @@ export function SetupPage() {
           setupSecret: form.get('setupSecret'),
         }),
       })
+      toast.notify('管理员已创建')
       await refresh()
       navigate('/login', { replace: true })
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : '初始化失败')
+      if (!validation.serverIssue(cause, target)) toast.notifyError(cause instanceof ApiClientError ? cause.message : '初始化失败，请检查输入后重试')
     } finally {
       setSubmitting(false)
     }
@@ -38,20 +43,19 @@ export function SetupPage() {
 
   return (
     <AuthLayout title="初始化管理员">
-      <form className="form-stack content-scope" onSubmit={submit}>
-        <FormField label="管理员用户名" htmlFor="setup-username">
-          <Input id="setup-username" name="username" autoComplete="username" minLength={3} maxLength={32} required />
-        </FormField>
-        <FormField label="管理员密码" htmlFor="setup-password">
-          <Input id="setup-password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
-        </FormField>
-        <FormField label="初始化密钥" htmlFor="setup-secret">
-          <Input id="setup-secret" name="setupSecret" type="password" autoComplete="off" required />
-        </FormField>
-        {error ? <p className="form-message error" role="alert">{error}</p> : null}
+      <form noValidate className="form-stack content-scope" onSubmit={submit}>
+        <AccountField label="管理员用户名" htmlFor="setup-username" error={validation.errorFor('setup-username')}>
+          {control => <Input {...control} name="username" autoComplete="username" minLength={3} maxLength={32} required />}
+        </AccountField>
+        <AccountField label="管理员密码" htmlFor="setup-password" error={validation.errorFor('setup-password')}>
+          {control => <Input {...control} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />}
+        </AccountField>
+        <AccountField label="初始化密钥" htmlFor="setup-secret" error={validation.errorFor('setup-secret')}>
+          {control => <Input {...control} name="setupSecret" type="password" autoComplete="off" required />}
+        </AccountField>
         <button className="button primary" type="submit" disabled={submitting}>
           <KeyRound aria-hidden="true" size={17} />
-          {submitting ? '正在创建' : '创建管理员'}
+          创建
         </button>
       </form>
     </AuthLayout>

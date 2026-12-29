@@ -1,3 +1,4 @@
+import { ToastProvider } from '../../../src/ui/Toast'
 import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -20,7 +21,7 @@ import { MineSettingsPage } from '../../../src/features/user/MinePage'
 import { UserNodesFilters, UserNodesFooter, UserNodesTable, type UserNode } from '../../../src/features/user/MyNodesPage'
 
 function page(node: ReactNode) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, node)))
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, createElement(ToastProvider, null, node))))
 }
 
 function sectionPage(section: string) {
@@ -29,7 +30,7 @@ function sectionPage(section: string) {
     element: createElement(MineSettingsPage),
   }))
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/me/${section}`] },
-    createElement(SessionProvider, null, routes),
+    createElement(SessionProvider, null, createElement(ToastProvider, null, routes)),
   ))
 }
 

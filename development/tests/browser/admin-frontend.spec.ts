@@ -28,7 +28,7 @@ test.describe.serial('Administrator frontend', () => {
       await page.getByLabel('管理员用户名').fill('Admin')
       await page.getByLabel('管理员密码').fill('correct horse battery staple')
       await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
-      await page.getByRole('button', { name: '创建管理员' }).click()
+      await page.getByRole('button', { name: '创建', exact: true }).click()
 
       await expect(page).toHaveURL(/\/login$/)
     }
