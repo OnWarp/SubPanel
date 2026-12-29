@@ -43,6 +43,7 @@ import type {
 export const MITCE_API_BASE = 'https://console.mitce.io/api/v1'
 export const MITCE_TIMEOUT_MS = 8_000
 export const MITCE_API_KEY_PATTERN = /^akp_[0-9a-f]{64}$/
+const maxResponseBytes = 4 * 1024 * 1024
 
 const statusCodes = {
   401: 'UNAUTHORIZED',
@@ -154,10 +155,27 @@ export function createMitceClient({
   }
 
   async function readJson<T>(response: Response, signal: AbortSignal): Promise<T> {
+    const reader = response.body?.getReader()
     try {
-      return await response.json() as T
+      if (!reader) throw new MitceApiError('INVALID_RESPONSE', response.status)
+      const decoder = new TextDecoder()
+      let bytes = 0
+      let json = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        bytes += value.byteLength
+        if (bytes > maxResponseBytes) {
+          void reader.cancel().catch(() => undefined)
+          throw new MitceApiError('INVALID_RESPONSE', response.status)
+        }
+        json += decoder.decode(value, { stream: true })
+      }
+      return JSON.parse(json + decoder.decode()) as T
     } catch {
       throw new MitceApiError(signal.aborted ? 'TIMEOUT' : 'INVALID_RESPONSE', response.status)
+    } finally {
+      reader?.releaseLock()
     }
   }
 
