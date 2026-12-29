@@ -54,10 +54,9 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   await expect(start).toHaveCSS('outline-style', 'solid')
   try {
     await page.keyboard.press('Enter')
-    const pending = page.getByRole('button', { name: '正在启动' })
-    await expect(pending).toBeDisabled()
-    await expect(pending).toHaveAttribute('aria-busy', 'true')
-    await pending.evaluate(button => (button as HTMLButtonElement).click())
+    await expect(start).toBeDisabled()
+    await expect(start).toHaveAttribute('aria-busy', 'true')
+    await start.evaluate(button => (button as HTMLButtonElement).click())
     await expect.poll(() => starts).toBe(1)
   } finally {
     release()
