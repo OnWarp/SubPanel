@@ -4,6 +4,10 @@ import { useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { useAssignmentUserSearch } from '../plans/use-assignment-user-search'
 import { Button } from '../../ui/Button'
+import { Dialog } from '../../ui/Dialog'
+import { Skeleton } from '../../ui/LoadingState'
+import { ErrorState } from '../../ui/ErrorState'
+import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Input } from '../../ui/Controls'
 import { FormField } from '../../ui/FormField'
@@ -81,46 +85,46 @@ export function SupplyPanel({ accounts, focus, slotId, userId, onChanged }: {
   const [request, confirm] = useState<Request>()
   const [region, setRegion] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, notify] = useState('')
+  const toast = useContractToast()
   const [allocate, showAllocation] = useState(false)
   const [creating, setCreating] = useState(false)
-  const templates = useSupply<{ templates: Template[] }>('/templates', version)
-  const slots = useSupply<{ slots: Slot[] }>(userId || (slotId && !back) ? '/slots' : '', version)
-  const target = slots.data?.slots?.find(s => s.id === slotId)
+  const templates = useSupply<{ templates: Template[] }>('/templates', version, undefined, toast.notifyError)
+  const slots = useSupply<{ slots: Slot[] }>(userId || (slotId && !back) ? '/slots' : '', version, undefined, toast.notifyError)
+  const target = !back && slotId ? slots.data?.slots?.find(s => s.id === slotId) : undefined
   const pool = selectedPool?.id ?? target?.poolId
-  const path = '/' + enc(accountId) + '/pools'
-  const list = useSupply<{ pools: Pool[] }>(!userId && accountId && !pool ? path : '', version)
-  const detail = useSupply<{ pool: Pool; slots: Slot[] }>(pool ? '/pools/' + enc(pool) : '', version)
-  const usage = useSupply<Summary>(pool ? '/usage' : '', version)
+  const path = accountId ? '/' + enc(accountId) + '/pools' : ''
+  const list = useSupply<{ pools: Pool[] }>(!userId && accountId && !pool ? path : '', version, undefined, toast.notifyError)
+  const detail = useSupply<{ pool: Pool; slots: Slot[] }>(pool ? '/pools/' + enc(pool) : '', version, undefined, toast.notifyError)
+  const usage = useSupply<Summary>(pool ? '/usage' : '', version, undefined, toast.notifyError)
   const all = templates.data?.templates ?? []
   const items = all.filter(t => t.accountId === accountId)
   const pools = detail.data ? [detail.data.pool] : list.data?.pools ?? []
   const rows = detail.data?.slots ?? slots.data?.slots?.filter(s => s.userId === userId) ?? []
   const problem = list.error || detail.error || slots.error
   const ready = userId ? slots.data : pool ? detail.data : list.data
-  function done(message: string) {
-    notify(message)
+  function done(changed = false) {
     setCreating(false)
-    if (message) onChanged?.()
+    if (changed) onChanged?.()
     showAllocation(false)
     confirm(undefined)
     refresh(v => v + 1)
   }
   function ask(next: Request) {
-    setError('')
     setRegion(next.regions?.[0] ?? '')
     confirm(next)
   }
   async function submit(r: Request) {
+    if (busy) return
+    const operation = `mitce-supply:${r.path}:${JSON.stringify(r.body ?? null)}`
     setBusy(true)
-    setError('')
+    toast.start(operation, r.title + '中')
     try {
       await api(root + r.path, { method: r.remove ? 'DELETE' : 'POST',
         body: r.regions ? jsonBody({ region: region.trim() }) : r.body ? jsonBody(r.body) : undefined })
-      done(r.title + '已提交')
+      toast.succeed(operation, r.title + '已提交')
+      done(true)
     } catch (e) {
-      setError(failure(e))
+      toast.fail(operation, failure(e).trim().replace(/[。.]$/, ''))
     } finally {
       setBusy(false)
     }
@@ -130,30 +134,20 @@ export function SupplyPanel({ accounts, focus, slotId, userId, onChanged }: {
     <div className="supply-actions">
       <h2>{userId ? '槽位' : pool ? '供应池详情' : '供应池'}</h2>
       {!userId && !pool && accounts.length > 1 && <FormField label="供应账户">{c => <Select id={c.id} value={accountId}
-        onChange={v => { setAccount(v); done('') }} options={accounts.map(a => ({ value: a.id, label: a.name }))} />}</FormField>}
-      {pool && <Button onClick={() => { setBack(true); selectPool(undefined); notify('') }}>返回池列表</Button>}
+        onChange={v => { setAccount(v); done() }} options={accounts.map(a => ({ value: a.id, label: a.name }))} />}</FormField>}
+      {pool && <Button onClick={() => { setBack(true); selectPool(undefined) }}>返回池列表</Button>}
       <RowActions label={userId ? '刷新槽位' : '供应池管理'} actions={[
-        { label: '刷新', onClick: () => done('') },
+        { label: '刷新', onClick: () => done() },
         ...(!userId && !pool ? [
           { label: '管理供应来源', onClick: () => { setCreating(!creating); showAllocation(false) } },
           { label: '手动分配', onClick: () => { showAllocation(!allocate); setCreating(false) } },
         ] : []),
       ]} />
     </div>
-    {notice && <p role="status">{notice}</p>}
-    {(templates.error || usage.error) && <p role="alert">{templates.error || usage.error}</p>}
-    {slotId && slots.data && !target && <p role="status">未找到指定槽位</p>}
-    {problem ? <p role="alert">{problem}</p> : !ready ? <p role="status">正在加载</p> : <>
-      {allocate && <Allocation accounts={accounts} templates={all.filter(t => t.enabled)} ask={ask} />}
-      {creating && (!items.length ? <p>暂无供应来源</p> : items.map(t =>
-        <div className="supply-actions" key={t.id}>
-          <span>{t.name} · 每池 {t.slotsPerPool} 槽 · {t.planId ? '已关联套餐' : '未关联套餐'}</span>
-          <RowActions label={t.name + ' 的操作'} actions={[
-            { label: '创建供应池', disabled: !t.enabled, onClick: () => ask({ title: '创建供应池', description: t.name + ' · 开启自动开通后可能产生费用',
-              path, body: { templateId: t.id } }) },
-            { label: '删除来源', danger: true, onClick: () => ask({ title: '删除来源', description: t.name, path: '/templates/' + enc(t.id), remove: true, danger: true }) },
-          ]} />
-        </div>))}
+    <div className="supply-result">
+    {problem ? <ErrorState message={problem} onRetry={() => refresh(v => v + 1)} /> :
+      slotId && !back && slots.data && !target ? <p className="supply-empty">未找到指定槽位</p> :
+      !ready || (slotId && !back && !slots.data) ? <div role="status" aria-label="加载供应详情"><Skeleton /><Skeleton /><Skeleton /></div> : <>
       {!userId && (!pools.length ? <p className="supply-empty">暂无供应池</p> :
         <div className="supply-grid">{pools.map((p, index) => {
           const name = (all.find(t => t.id === p.templateId)?.name ?? mode(p.billingMode)) + (p.workspaceNumber == null ? pool && !selectedPool?.number ? ' · 供应池' : ' · 供应池 ' + (selectedPool?.number ?? index + 1) : ' · 工作区 ' + p.workspaceNumber)
@@ -167,7 +161,7 @@ export function SupplyPanel({ accounts, focus, slotId, userId, onChanged }: {
             <p>已用 {traffic(p.usedBytes)} / {traffic(p.allowanceBytes)}</p>
             <p>月成本 {money(p.monthlyCostCents)}{p.cycleEndAt && ' · 周期截至 ' + new Date(p.cycleEndAt).toLocaleDateString('zh-CN')}</p>
             <div className="supply-actions">
-              {!pool && <Button onClick={() => { selectPool({ id: p.id, number: index + 1 }); notify('') }}>查看详情</Button>}
+              {!pool && <Button onClick={() => { selectPool({ id: p.id, number: index + 1 }) }}>查看详情</Button>}
               {!!actions.length && <RowActions label="供应池操作" actions={actions.map(action => ({
                 label: labels[action], danger: action === 'close', onClick: () => ask({ title: labels[action] + '供应池',
                   description: name, path: '/pools/' + enc(p.id) + '/' + action, danger: action === 'close' }),
@@ -179,18 +173,35 @@ export function SupplyPanel({ accounts, focus, slotId, userId, onChanged }: {
         <SupplyFocus key={s.id} active={slotId === s.id}>
           <SlotCard slot={s} template={all.find(t => t.id === s.templateId)} ask={ask} />
         </SupplyFocus>)}</div> : <p className="supply-empty">暂无槽位</p>)}
+      {usage.error && <ErrorState message={usage.error} onRetry={() => refresh(v => v + 1)} />}
       {usage.data && <><h3>用量与成本</h3><Usage data={{
         pools: usage.data.pools.filter(p => p.poolId === pool),
         slots: usage.data.slots.filter(s => rows.some(row => row.id === s.slotId)),
       }} slots={rows} /></>}
     </>}
-    {request && <ConfirmDialog open title={request.title} description={request.description} confirmLabel="确认操作"
+    </div>
+    <Dialog open={allocate} title="手动分配" appearance="content" onClose={() => showAllocation(false)}>
+      {allocate && (templates.error ? <ErrorState message={templates.error} onRetry={() => refresh(v => v + 1)} /> :
+        templates.data ? <Allocation accounts={accounts} templates={all.filter(t => t.enabled)} ask={ask} /> : <Skeleton />)}
+    </Dialog>
+      <Dialog open={creating} title="管理供应来源" appearance="content" onClose={() => setCreating(false)}>
+      {creating && (templates.error ? <ErrorState message={templates.error} onRetry={() => refresh(v => v + 1)} /> :
+        !templates.data ? <Skeleton /> : !items.length ? <p>暂无供应来源</p> : items.map(t =>
+        <div className="supply-actions" key={t.id}>
+          <span>{t.name} · 每池 {t.slotsPerPool} 槽 · {t.planId ? '已关联套餐' : '未关联套餐'}</span>
+          <RowActions label={t.name + ' 的操作'} actions={[
+            { label: '创建供应池', disabled: !t.enabled, onClick: () => ask({ title: '创建供应池', description: t.name + ' · 开启自动开通后可能产生费用',
+              path, body: { templateId: t.id } }) },
+            { label: '删除来源', danger: true, onClick: () => ask({ title: '删除来源', description: t.name, path: '/templates/' + enc(t.id), remove: true, danger: true }) },
+          ]} />
+        </div>))}
+    </Dialog>
+    {request && <ConfirmDialog open title={request.title} description={request.description} confirmLabel="确认"
       busy={busy} danger={request.danger} confirmDisabled={!!request.regions && !region.trim()}
       onClose={() => confirm(undefined)} onConfirm={() => void submit(request)}>
       {request.regions && <FormField label="目标地区">{c => request.regions?.length ?
         <Select id={c.id} value={region} onChange={setRegion} options={request.regions.map(value => ({ value, label: value }))} /> :
         <span>暂无其他地区</span>}</FormField>}
-      {error && <p role="alert">{error}</p>}
     </ConfirmDialog>}
   </div>
 }

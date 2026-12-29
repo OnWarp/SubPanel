@@ -161,8 +161,9 @@ test('notification settings edits policies, channels and template versions', asy
   await page.getByRole('button', { name: '预览' }).click()
   await expect(page.getByText(/unknown variable/)).toBeVisible()
   await body.fill('管理员已向你发放套餐「{{planName}}」，请及时查看。')
-  await page.getByRole('button', { name: '保存新版本' }).click()
-  await expect(page.getByText('模板已保存为新版本', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(page.locator('.sp-toast')).toHaveText('模板已保存')
+  await expect(page.getByText('模板已保存', { exact: true })).toHaveCount(1)
 
   await expect(panel.getByRole('heading', { name: '版本记录' })).toBeVisible()
   await panel.getByRole('button', { name: '恢复初始版本' }).click()

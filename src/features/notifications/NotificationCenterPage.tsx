@@ -72,28 +72,29 @@ type DeliveryRow = {
 }
 
 
-function useApiData<T>(path: string) {
+function useApiData<T>(path: string, keepPrevious = false) {
   const [result, setResult] = useState<{ path: string; data: T }>()
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState<{ path: string; attempt: number; message: string }>()
   const [attempt, setAttempt] = useState(0)
   const lastPath = useRef('')
   const toast = useContractToast()
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    setError('')
     void api<T>(path, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return
       lastPath.current = path
+      setFailed(undefined)
       setResult({ path, data })
     }).catch(cause => {
       if (controller.signal.aborted) return
       const message = failure(cause, '加载失败')
-      if (lastPath.current === path) toast.notifyError(message)
-      else setError(message)
+      if (lastPath.current && (keepPrevious || lastPath.current === path)) toast.notifyError(message)
+      else setFailed({ path, attempt, message })
     })
     return () => controller.abort()
-  }, [path, attempt, toast])
+  }, [path, attempt, toast, keepPrevious])
+  const error = failed?.path === path && failed.attempt === attempt ? failed.message : ''
   return { data: result?.data, dataPath: result?.path, error, reload: () => setAttempt(value => value + 1) }
 }
 
@@ -509,8 +510,8 @@ function DeliveriesTab() {
   const query = new URLSearchParams({ page: String(page), pageSize: '20' })
   if (status) query.set('status', status)
   if (channelId) query.set('channelId', channelId)
-  const { data, error, reload } = useApiData<{ items: DeliveryRow[]; total: number; page: number; pageSize: number }>(
-    `${root}/deliveries?${query}`)
+  const { data, dataPath, error, reload } = useApiData<{ items: DeliveryRow[]; total: number; page: number; pageSize: number }>(
+    `${root}/deliveries?${query}`, true)
   const [retrying, setRetrying] = useState('')
   const toast = useContractToast()
 
@@ -532,8 +533,9 @@ function DeliveriesTab() {
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   return <Section title="投递记录" actions={<Button variant="secondary" onClick={reload}>刷新</Button>}>
+    <div className="notification-delivery-slot">
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
-    {!data && !error ? <LoadingState label="正在加载投递记录" /> : null}
+    {!data && !error ? <LoadingState label="加载投递记录" /> : null}
     {data ? (
       <DataTable
         rows={data.items}
@@ -570,11 +572,15 @@ function DeliveriesTab() {
         pagination={{
           page: data.page,
           pageCount: totalPages,
-          onPageChange: next => setPage(next),
+          onPageChange: next => {
+            if (next === page && dataPath !== `${root}/deliveries?${query}`) reload()
+            else setPage(next)
+          },
         }}
         summary={`共 ${data.total} 条`}
       />
     ) : null}
+    </div>
   </Section>
 }
 

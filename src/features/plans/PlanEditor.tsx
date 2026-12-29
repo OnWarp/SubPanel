@@ -6,13 +6,14 @@ import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { PlanSupply, type SupplyDraft } from '../providers/SupplyTemplates'
+import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import { PlanNodesPanel } from './PlanNodesPanel'
 import { DAY_SECONDS, errorText, type PlanDefinition } from './model'
 
 export function PlanEditor({ plan, onClose, onSaved }: {
   plan: PlanDefinition | null
   onClose: () => void
-  onSaved: () => void
+  onSaved: (reported?: boolean) => void
 }) {
   const [saved, setSaved] = useState(plan)
   const [price, setPrice] = useState(plan?.priceMinor?.toString() ?? '')
@@ -21,12 +22,14 @@ export function PlanEditor({ plan, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState(false)
   const [nodes, setNodes] = useState(false)
+  const toast = useContractToast()
   const draft = useRef<SupplyDraft>(null)
   const dirty = changed || name !== (saved?.name ?? '') || price !== (saved?.priceMinor?.toString() ?? '')
   const seconds = saved ? saved.duration_seconds : 30 * DAY_SECONDS
   const priceMinor = price === '' ? undefined : Number(price)
 
   async function save() {
+    if (busy) return
     if (!name.trim()) return setError('请填写套餐名称')
     if (priceMinor === undefined ? saved?.priceMinor != null : !Number.isSafeInteger(priceMinor) || priceMinor < 0) {
       return setError('请填写有效的套餐售价')
@@ -35,6 +38,8 @@ export function PlanEditor({ plan, onClose, onSaved }: {
     if (supply?.problem) return setError(supply.problem)
     setBusy(true)
     setError('')
+    const operation = supply?.write ? `mitce-plan-supply-${plan?.id ?? 'new'}` : null
+    if (operation) toast.start(operation, '保存供应配置中')
     let product = saved
     try {
       const body = { name: name.trim(), priceMinor }
@@ -51,9 +56,12 @@ export function PlanEditor({ plan, onClose, onSaved }: {
       }
       setSaved(product)
       await supply?.write?.(product.id, name.trim())
-      onSaved()
+      if (operation) toast.succeed(operation, '套餐与供应配置已保存')
+      onSaved(!!operation)
     } catch (cause) {
-      setError((product !== saved ? '套餐已保存，供应未保存 · ' : '') + errorText(cause, '保存套餐失败'))
+      const message = (product !== saved ? '套餐已保存，供应未保存 · ' : '') + errorText(cause, '保存套餐失败')
+      if (operation) toast.fail(operation, message.trim().replace(/[。.]$/, ''))
+      else setError(message)
     } finally {
       setBusy(false)
     }

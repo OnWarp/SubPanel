@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { api, peekApi, readData, jsonBody } from '../../../app/api'
+import { api, ApiClientError, peekApi, jsonBody } from '../../../app/api'
 import { copyToClipboard } from '../../../app/clipboard'
 import { Button } from '../../../ui/Button'
 import { ConfirmDialog } from '../../../ui/ConfirmDialog'
@@ -70,28 +70,36 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   const [pendingDelete, setPendingDelete] = useState<DomainItem | null>(null)
   const [detail, setDetail] = useState<DetailRequest | null>(null)
   const pendingFocus = useRef<string | null>(null)
+  const loaded = useRef(domains !== null && (!showPlatforms || platforms !== null))
   const verifyAbortRef = useRef<AbortController | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(!loaded.current)
     setLoadError('')
     try {
-      await readData((read) => Promise.all([
-        read<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains'),
-        showPlatforms ? read<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms') : Promise.resolve({ platforms: [] }),
-      ]), ([domainData, platformData]) => {
-        setDomains(normalizeResponse(domainData))
-        setPlatforms(platformData.platforms)
-        setLoading(false)
-      })
+      const [domainData, platformData] = await Promise.all([
+        api<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains', { signal }),
+        showPlatforms ? api<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms', { signal }) : Promise.resolve({ platforms: [] }),
+      ])
+      if (signal?.aborted) return
+      loaded.current = true
+      setDomains(normalizeResponse(domainData))
+      setPlatforms(platformData.platforms)
     } catch (cause) {
-      setLoadError(errorText(cause) || '无法加载域名设置')
+      if (signal?.aborted) return
+      const message = errorText(cause) || '无法加载域名设置'
+      if (loaded.current) toast.notifyError(message)
+      else setLoadError(message)
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
-  }, [showPlatforms])
+  }, [showPlatforms, toast])
 
-  useEffect(() => { load().catch(() => undefined) }, [load])
+  useEffect(() => {
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => controller.abort()
+  }, [load])
 
   useLayoutEffect(() => {
     const id = pendingFocus.current
@@ -207,9 +215,10 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     }
   }
 
-  const removeDomain = async () => {
-    if (busy || !pendingDelete || pendingDelete.isPrimary) return
-    const item = pendingDelete
+  const deleteInFlight = useRef(false)
+  const removeDomain = async (item: DomainItem | null = pendingDelete) => {
+    if (busy || deleteInFlight.current || !item || item.isPrimary) return
+    deleteInFlight.current = true
     const operation = `distribution-domain-delete-${item.id}`
     setKindLock(kind)
     toast.start(operation, '删除域名中')
@@ -224,8 +233,12 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
       setPendingDelete(null)
       toast.succeed(operation, '域名已删除')
     } catch (cause) {
-      toast.fail(operation, errorText(cause) || '无法删除域名')
+      const retry = cause instanceof ApiClientError && cause.status === 429
+        ? { retry: () => { void removeDomain(item) } }
+        : undefined
+      toast.fail(operation, errorText(cause) || '无法删除域名', retry)
     } finally {
+      deleteInFlight.current = false
       setKindLock(null)
     }
   }
@@ -247,15 +260,16 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     } else {
       await reloadDomains()
     }
-    return true
   }
 
   const copyLink = async (item: DomainItem) => {
+    const operation = `distribution-copy-link-${item.id}`
+    toast.start(operation, '复制中')
     try {
       await copyToClipboard(`https://${item.hostname}`)
-      toast.notify('链接已复制')
+      toast.succeed(operation, '链接已复制')
     } catch {
-      toast.notifyError('无法复制链接')
+      toast.fail(operation, '无法复制链接')
     }
   }
 
@@ -473,7 +487,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         open={pendingPlatformDelete !== null}
         title="删除平台"
         description={pendingPlatformDelete ? `删除 ${pendingPlatformDelete.displayName} 后，该平台的订阅链接将不可用` : ''}
-        confirmLabel="删除平台"
+        confirmLabel="删除"
         danger
         busy={platformSaving}
         appearance="content"
@@ -503,11 +517,16 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         open={pendingDelete !== null}
         title="删除域名"
         description={pendingDelete ? `删除 ${pendingDelete.hostname} 后，使用该域名的旧链接将停止服务。不会删除 Cloudflare 上的 DNS 或域名绑定` : ''}
-        confirmLabel="删除域名"
+        confirmLabel="删除"
         danger
         busy={busy}
         appearance="content"
-        onClose={() => { if (!busy) { setPendingDelete(null) } }}
+        onClose={() => {
+          if (!busy && pendingDelete) {
+            toast.dismiss(`distribution-domain-delete-${pendingDelete.id}`)
+            setPendingDelete(null)
+          }
+        }}
         onConfirm={() => { removeDomain().catch(() => undefined) }}
       >
       </ConfirmDialog>

@@ -157,21 +157,21 @@ function AccountEditor({ account, open = true, onClose, onSaved }: {
     }
   }
 
-  return <Dialog open={open} title={account ? '编辑 Mitce 账户' : '添加 Mitce 账户'} busy={saving} onClose={onClose}
+  return <Dialog open={open} appearance="content" title={account ? '编辑 Mitce 账户' : '添加 Mitce 账户'} busy={saving} onClose={onClose}
     footer={<Button type="submit" form={formId} variant="primary" loading={saving}>保存</Button>}>
     <form className="sp-form-stack" id={formId} noValidate onSubmit={save}>
       <FormField label="账户名称">{control => <>
         <Input {...control} name="name" defaultValue={account?.name} maxLength={80} required
           aria-invalid={!!error.name || undefined} aria-describedby={`${control.id}-validation`}
           onChange={() => setError(current => ({ ...current, name: '' }))} />
-        <p className="supply-field-error" id={`${control.id}-validation`}>{error.name}</p>
+        <p className="supply-field-error" aria-live="polite" id={`${control.id}-validation`}>{error.name}</p>
       </>}</FormField>
       <FormField label="Mitce 金钥" hintTip={account ? '留空保留已保存的金钥，填写新金钥可替换' : '在 Mitce 控制台创建 API 金钥后填入此处'}>
         {control => <>
           <Input {...control} name="apiKey" type="password" autoComplete="new-password" maxLength={68} required={!account}
             aria-invalid={!!error.key || undefined} aria-describedby={`${control.id}-validation`}
             onChange={() => setError(current => ({ ...current, key: '' }))} />
-          <p className="supply-field-error" id={`${control.id}-validation`}>{error.key}</p>
+          <p className="supply-field-error" aria-live="polite" id={`${control.id}-validation`}>{error.key}</p>
         </>}
       </FormField>
     </form>
@@ -259,8 +259,8 @@ function AccountCard({ account, onChange }: {
           }
         })} />
       <Button onClick={() => setShowCatalog(true)}>目录方案</Button>
-      {showCatalog && <Dialog open title="目录方案" size="l" onClose={() => setShowCatalog(false)}>
-        <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} accountId={account.id} path={path} status={account.status} />
+      {showCatalog && <Dialog open title="目录方案" appearance="content" size="l" onClose={() => setShowCatalog(false)}>
+        <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} />
       </Dialog>}
       <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
         confirmLabel="删除账户" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}

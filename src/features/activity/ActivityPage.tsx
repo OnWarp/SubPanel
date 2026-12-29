@@ -202,6 +202,7 @@ function ActivityFilters({ params, subscription, onApply }: {
   const errorId = useId()
   const [rangeError, setRangeError] = useState(false)
   const [userError, setUserError] = useState(false)
+  const [hostError, setHostError] = useState(false)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -209,12 +210,15 @@ function ActivityFilters({ params, subscription, onApply }: {
     const from = String(fields.get('from'))
     const to = String(fields.get('to'))
     const userId = String(fields.get('userId')).trim()
+    const host = String(fields.get('host') ?? '').trim()
+    const badHost = !!host && !/^(?:[a-z\d.-]+|\[[a-f\d:]+\])$/iu.test(host)
     const badRange = !!from && !!to && new Date(from) > new Date(to)
     const badUser = !!userId && !/^usr_[0-9]+$/.test(userId)
     setRangeError(badRange)
     setUserError(badUser)
-    if (badRange || badUser) {
-      form.querySelector<HTMLElement>(badRange ? '[name=to]' : '[name=userId]')?.focus()
+    setHostError(badHost)
+    if (badRange || badUser || badHost) {
+      form.querySelector<HTMLElement>(badRange ? '[name=to]' : badUser ? '[name=userId]' : '[name=host]')?.focus()
       return
     }
     const query = new URLSearchParams()
@@ -237,7 +241,10 @@ function ActivityFilters({ params, subscription, onApply }: {
       <span className="activity-field-error" id={`${errorId}-user`}>{userError && '请输入有效的用户 ID'}</span>
     </label>
     {subscription && <>
-      <label>访问域名<Input name="host" maxLength={253} defaultValue={params.get('host') ?? ''} /></label>
+      <label>访问域名<Input name="host" maxLength={253} defaultValue={params.get('host') ?? ''}
+        onChange={() => setHostError(false)} aria-invalid={hostError || undefined} aria-describedby={`${errorId}-host`} />
+        <span className="activity-field-error" id={`${errorId}-host`}>{hostError && '请输入有效的访问域名'}</span>
+      </label>
       <label>订阅类型<FormSelect name="subscriptionType" value={subscriptionType} onChange={event => setSubscriptionType(event.target.value)}><Options options={subscriptions} /></FormSelect></label>
       <label>输出格式<FormSelect name="format" value={format} onChange={event => setFormat(event.target.value)}>
         <Options options={Object.fromEntries(formats.map(item => [item, item]))} />

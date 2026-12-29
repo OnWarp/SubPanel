@@ -1,3 +1,9 @@
 .audit-log-slot {
   min-block-size: 13rem;
 }
+
+.audit-range-error {
+  display: block;
+  min-block-size: 2.5em;
+  color: var(--color-danger-text);
+}

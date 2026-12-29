@@ -1,5 +1,5 @@
 import { ListPage } from '../../ui/patterns/ListPage'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, peekApi } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { DateTimeInput, Input } from '../../ui/Controls'
@@ -37,8 +37,11 @@ export function AuditLogsPage() {
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const toast = useContractToast()
+  const rangeErrorId = useId()
+  const invalidRange = !!from && !!to && new Date(from) > new Date(to)
 
   useEffect(() => {
+    if (invalidRange) return
     const controller = new AbortController()
     setError(false)
     const query = new URLSearchParams({
@@ -56,7 +59,7 @@ export function AuditLogsPage() {
       else setError(true)
     })
     return () => controller.abort()
-  }, [page, action, actor, from, to, attempt, toast])
+  }, [page, action, actor, from, to, attempt, toast, invalidRange])
 
   const pagination = result?.data.pagination
   const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
@@ -66,7 +69,11 @@ export function AuditLogsPage() {
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>
           <label className="filter-field"><span>开始时间</span><DateTimeInput value={from} onChange={(event) => { setFrom(event.target.value); setPage(1) }} /></label>
-          <label className="filter-field"><span>结束时间</span><DateTimeInput value={to} onChange={(event) => { setTo(event.target.value); setPage(1) }} /></label>
+          <label className="filter-field"><span>结束时间</span><DateTimeInput value={to}
+            aria-invalid={invalidRange || undefined} aria-describedby={rangeErrorId}
+            onChange={(event) => { setTo(event.target.value); setPage(1) }} />
+            <small className="audit-range-error" id={rangeErrorId} aria-live="polite">{invalidRange && '结束时间须晚于或等于开始时间'}</small>
+          </label>
         </>}>
         <label className="filter-field"><span>操作</span><Input value={action} onChange={(event) => { setAction(event.target.value); setPage(1) }} /></label>
         <label className="filter-field"><span>管理员 ID</span><Input value={actor} onChange={(event) => { setActor(event.target.value); setPage(1) }} /></label>

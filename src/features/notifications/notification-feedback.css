@@ -8,3 +8,5 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
+
+.notification-delivery-slot { min-block-size: 13rem; }

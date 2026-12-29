@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../app/api'
 
 export const root = '/api/admin/providers'
@@ -37,18 +37,24 @@ export type Summary = {
 
 const readSupply = <T,>(path: string, signal: AbortSignal) => api<T>(path.startsWith('/api/') ? path : root + path, { signal })
 
-export function useSupply<T>(path: string, version = 0, read = readSupply<T>): { data?: T; error?: string } {
-  const key = path + ':' + version
-  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
+export function useSupply<T>(path: string, version = 0, read = readSupply<T>, onRefreshError?: (message: string) => void): { data?: T; error?: string } {
+  const [result, setResult] = useState<{ path: string; version: number; data?: T; error?: string }>()
+  const latest = useRef<typeof result>(undefined)
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
     const { signal } = controller
-    void read(path, signal).then(
-      data => { if (!signal.aborted) setResult({ key, data }) },
-      cause => { if (!signal.aborted) setResult({ key, error: failure(cause) }) },
-    )
+    void read(path, signal).then(data => {
+      if (signal.aborted) return
+      latest.current = { path, version, data }
+      setResult(latest.current)
+    }, cause => {
+      if (signal.aborted) return
+      const error = failure(cause).trim().replace(/[。.]$/, '')
+      if (onRefreshError && latest.current?.path === path) onRefreshError(error)
+      else setResult({ path, version, error })
+    })
     return () => controller.abort()
-  }, [path, key, read])
-  return result?.key === key ? result : {}
+  }, [path, version, read, onRefreshError])
+  return result?.path === path && (result.version === version || (onRefreshError && result.data !== undefined)) ? result : {}
 }

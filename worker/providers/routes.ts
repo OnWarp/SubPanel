@@ -1,10 +1,11 @@
+import { MITCE_API_KEY_PATTERN } from '../../shared/provider-accounts.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { ProviderAccount } from '../../shared/provider-accounts.js'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { encryptText, readCryptoMaterial } from '../platform/crypto.js'
-import { MITCE_API_KEY_PATTERN, MitceApiError } from './mitce/client.js'
+import { MitceApiError } from './mitce/client.js'
 
 import { accountClient, readConditional, readTrafficPlans, readUpstream, upstreamError } from './upstream-read.js'
 

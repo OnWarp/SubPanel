@@ -1,4 +1,3 @@
-// Remove the legacy fallback when line A's Toast API is integrated.
 import { useMemo } from 'react'
 import { useToast } from '../../ui/Toast'
 
@@ -12,19 +11,24 @@ export type ContractToastApi = {
   dismiss(id?: string): void
 }
 
-export function useContractToast(): ContractToastApi {
-  const toast: Partial<ContractToastApi> & ReturnType<typeof useToast> = useToast()
-  return useMemo(() => {
-    if (toast.start && toast.update && toast.succeed && toast.fail) return toast as ContractToastApi
+type CompatibleToast = Partial<ContractToastApi> & ReturnType<typeof useToast>
 
-    return {
-      notify: toast.notify,
-      notifyError: toast.notifyError,
-      start: (_id, message) => toast.notify(message),
-      update: (_id, message) => toast.notify(message),
-      succeed: (_id, message) => toast.notify(message),
-      fail: (_id, message) => toast.notifyError(message),
-      dismiss: id => { if (id === undefined) toast.dismiss() },
-    }
-  }, [toast])
+export function adaptContractToast(toast: CompatibleToast): ContractToastApi {
+  if (toast.start && toast.update && toast.succeed && toast.fail) return toast as ContractToastApi
+
+  return {
+    notify: toast.notify,
+    notifyError: toast.notifyError,
+    start: (_id, message) => toast.notify(message),
+    update: (_id, message) => toast.notify(message),
+    succeed: (_id, message) => toast.notify(message),
+    fail: (_id, message) => toast.notifyError(message),
+    // The legacy API can only clear the whole viewport.
+    dismiss: id => { if (id === undefined) toast.dismiss() },
+  }
+}
+
+export function useContractToast(): ContractToastApi {
+  const toast = useToast()
+  return useMemo(() => adaptContractToast(toast), [toast])
 }

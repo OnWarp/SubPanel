@@ -43,7 +43,7 @@
 .activity-field-error {
   position: absolute;
   inset: 100% 0 auto;
-  color: var(--danger);
+  color: var(--color-danger-text);
   font-size: 0.75rem;
   line-height: 1rem;
 }

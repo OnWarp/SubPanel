@@ -491,7 +491,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
   await page.getByRole('button', { name: '删除', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: '删除平台' })
   await expect(confirm).toContainText('删除 iOS 客户端 后，该平台的订阅链接将不可用')
-  await confirm.getByRole('button', { name: '确认删除' }).click()
+  await confirm.getByRole('button', { name: '删除', exact: true }).click()
   await expect(confirm).toBeHidden()
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash'])
   expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
@@ -672,7 +672,7 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
 
   await openMenu(page, 'pending.example.com')
   await page.getByRole('button', { name: '删除 pending.example.com', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认删除' }).click()
+  await dialog.getByRole('button', { name: '删除', exact: true }).click()
   await expect(panel(page).getByText('pending.example.com')).toHaveCount(0)
   await expect(panel(page).locator('.ops-footer')).toHaveText('共 4 个域名')
   expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.path)).toEqual(['/api/admin/system/domains/panel/panel-pending'])
@@ -680,7 +680,7 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
   state.deleteStatus = 409
   await openMenu(page, 'backup.example.com')
   await page.getByRole('button', { name: '删除 backup.example.com', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认删除' }).click()
+  await dialog.getByRole('button', { name: '删除', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText('主链接不能删除')
   await expect(panel(page).getByText('backup.example.com')).toBeVisible()
 })
@@ -826,7 +826,7 @@ test('edits a note without exposing the hostname and keeps the dialog on failure
   await expect(dialog).toContainText('域名 primary.example.com')
   await expect(dialog.getByRole('textbox')).toHaveCount(1)
   await dialog.getByLabel('备注').fill('')
-  await dialog.getByRole('button', { name: '保存备注' }).click()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(primaryRow).not.toContainText('原备注')
   expect(calls.find((call) => call.method === 'PATCH' && call.path.endsWith('/panel-primary'))?.body).toEqual({ note: '' })
@@ -836,13 +836,13 @@ test('edits a note without exposing the hostname and keeps the dialog on failure
   await openMenu(page, 'primary.example.com')
   await page.getByRole('button', { name: '编辑备注', exact: true }).click()
   await dialog.getByLabel('备注').fill('新备注')
-  await dialog.getByRole('button', { name: '保存备注' }).click()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText('备注与其他记录冲突')
   await expect(dialog.getByLabel('备注')).toHaveValue('新备注')
   await expect(primaryRow).not.toContainText('新备注')
 
   state.patchStatus = 200
-  await dialog.getByRole('button', { name: '保存备注' }).click()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(primaryRow).toContainText('新备注')
 })

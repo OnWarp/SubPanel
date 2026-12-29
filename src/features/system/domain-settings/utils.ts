@@ -5,17 +5,17 @@ import { PASSING, FAILING, WAITING, REASON_TEXT } from './types'
 
 export function errorText(cause: unknown): string {
   if (cause instanceof DOMException && cause.name === 'AbortError') return ''
-  if (cause instanceof ApiClientError) return cause.message
-  if (cause instanceof Error && cause.message) return cause.message
+  if (cause instanceof ApiClientError) return stripPeriod(cause.message)
+  if (cause instanceof Error && cause.message) return stripPeriod(cause.message)
   return '操作失败'
 }
 
 /** 400 names the offending field and key; 422 means the body shape itself was rejected. */
 export function platformErrorText(cause: unknown): string {
   if (cause instanceof ApiClientError) {
-    if (cause.status === 400) return cause.message || '平台配置无效'
-    if (cause.status === 422) return `请求格式无效：${cause.message || '请稍后重试'}`
-    return cause.message || '保存平台设置失败'
+    if (cause.status === 400) return stripPeriod(cause.message) || '平台配置无效'
+    if (cause.status === 422) return `请求格式无效：${stripPeriod(cause.message) || '请稍后重试'}`
+    return stripPeriod(cause.message) || '保存平台设置失败'
   }
   return errorText(cause) || '保存平台设置失败'
 }
