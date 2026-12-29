@@ -43,6 +43,7 @@ async function expectLeftEdge(content: Locator) {
       .map(element => ({
         name: element.id || element.textContent?.trim() || element.getAttribute('aria-label') || element.className,
         offset: element.getBoundingClientRect().left - innerLeft(element.closest('.content-section') ?? root),
+        fieldWidth: element.closest('.sp-form-field')?.clientWidth,
         indent: Number.parseFloat(getComputedStyle(element).textIndent),
       }))
     return { sectionOffsets, measurements }
@@ -53,9 +54,10 @@ async function expectLeftEdge(content: Locator) {
     expect.soft(Math.abs(offset - centered[0]), '设置卡片的左边缘偏移').toBeLessThanOrEqual(1)
   }
   expect(measurements.length).toBeGreaterThan(0)
-  for (const { name, offset, indent } of measurements) {
-    // 表单行标签左、组件右：组件统一落在 132px 标签列之后，标签贴左边缘。
-    const aligned = Math.abs(offset) <= 1 || Math.abs(offset - 132) <= 1
+  for (const { name, offset, indent, fieldWidth } of measurements) {
+    // 表单行标签左、组件右：紧凑行按 88px 标签列加 12px 间距对齐，标签贴左边缘。
+    const controlOffset = fieldWidth && fieldWidth < 420 ? 100 : 132
+    const aligned = Math.abs(offset) <= 1 || Math.abs(offset - controlOffset) <= 1
     expect.soft(aligned, `${name} 的左边缘偏移 ${offset}`).toBe(true)
     expect.soft(indent, `${name} 的文字缩进`).toBe(0)
   }
@@ -136,7 +138,11 @@ for (const width of [390, 1440]) {
             const formBox = await form.boundingBox()
             expect(input && add && formBox).toBeTruthy()
             expect.soft(Math.abs(centerY(input!) - centerY(add!))).toBeLessThanOrEqual(1)
-            if (width === 390) expect.soft(input!.width).toBeGreaterThanOrEqual(formBox!.width - 53)
+            if (width === 390) {
+              expect.soft(Math.abs(input!.x - formBox!.x - 100)).toBeLessThanOrEqual(1)
+              expect.soft(Math.abs(add!.x - input!.x - input!.width - 8)).toBeLessThanOrEqual(1)
+              expect.soft(Math.abs(add!.x + add!.width - formBox!.x - formBox!.width)).toBeLessThanOrEqual(1)
+            }
           }
           if (tab.file === 'distribution') {
             const rows = content.locator('.dom-platform-row')

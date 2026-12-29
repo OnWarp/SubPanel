@@ -563,9 +563,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow: clip;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 
 .upd-sub-package-list:empty { display: none; }
@@ -573,7 +570,7 @@
 .upd-sub-package {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding-block: var(--space-3);
 }
 
 .upd-sub-package + .upd-sub-package {

@@ -60,7 +60,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
     <>
       {toolbar}
       <div className={`sp-table-wrap${flat ? ' sp-table-flat' : ''}${className ? ` ${className}` : ''}`}>
-        {(loadingLabel || refreshingLabel) && <span className="sp-table-loading-label" role="status">{loadingLabel ?? refreshingLabel}</span>}
+        {(loadingLabel || refreshingLabel) && <span className={loadingLabel ? 'sr-only' : 'sp-table-loading-label'} role="status">{loadingLabel ?? refreshingLabel}</span>}
         <table className="sp-table" aria-busy={Boolean(loadingLabel || refreshingLabel) || undefined}>
           <thead>
             <tr>
@@ -76,9 +76,9 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
             {loadingLabel ? [0, 1, 2].map((index) => (
               <tr key={index} aria-hidden="true">
                 {columns.map((column) => (
-                  <td key={column.key} className={columnClass(column)}><Skeleton /></td>
+                  <td key={column.key} data-label={columnLabel(column)} className={columnClass(column)}><Skeleton /></td>
                 ))}
-                {rowActions && <td className="sp-align-right"><Skeleton /></td>}
+                {rowActions && <td className="sp-align-right" data-label="操作"><Skeleton /></td>}
               </tr>
             )) : rows.length === 0 ? (
               <tr>
