@@ -65,10 +65,10 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     if (fixedKind !== 'panel') return setInlineFeedback(value)
     if (value) (value.tone === 'error' ? toast.notifyError : toast.notify)(value.text)
   }
-  const setRestrictionFeedback = fixedKind === 'panel' ? setFeedback : setInlineRestrictionFeedback
   const [feedback, setInlineFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
   const [restrictionFeedback, setInlineRestrictionFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+  const setRestrictionFeedback = fixedKind === 'panel' ? setFeedback : setInlineRestrictionFeedback
   const [restrictionBusy, setRestrictionBusy] = useState(false)
   const [platformSaving, setPlatformSaving] = useState(false)
   const [platformEditor, setPlatformEditor] = useState<PlatformEditor | null>(null)
