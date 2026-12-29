@@ -88,13 +88,12 @@
   max-width: 100%;
   gap: 6px;
   margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
 }
 
-.tk-message-admin { background: var(--color-canvas); }
+.tk-message + .tk-message {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
 
 .tk-message-head {
   display: flex;

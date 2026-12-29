@@ -22,30 +22,10 @@ const adminLayoutOptions = [
   { value: 'topbar', label: '顶部导航' },
 ] as const
 
-function NavigationGroup({ label, rail, children }: { label: string; rail: boolean; children: ReactNode }) {
-  const key = 'subpanel:nav:closed:' + label
-  const [closed, setClosed] = useState(() => {
-    try { return localStorage.getItem(key) === 'true' } catch { return false }
-  })
-  const id = useId()
-  function toggle() {
-    setClosed(!closed)
-    try { localStorage.setItem(key, String(!closed)) } catch { /* session only */ }
-  }
-  return <div className="nav-section">
-    <button className="nav-label" type="button" aria-controls={id} aria-expanded={!closed} onClick={toggle}>
-      {label}<ChevronDown size={14} aria-hidden="true" />
-    </button>
-    <div id={id} className="nav-children" hidden={!rail && closed}>{children}</div>
-  </div>
-}
-
-function AdminNavigation({ activeDomain, layout, grouped, onSelect, rail = false, counts }: {
-  rail?: boolean
+function AdminNavigation({ activeDomain, layout, onSelect, counts }: {
   counts?: Record<string, number>
   activeDomain: ReturnType<typeof adminDomainForPath>
   layout: AdminLayout
-  grouped?: boolean
   onSelect?: (event: MouseEvent<HTMLAnchorElement>, to: string) => void
 }) {
   const link = (domain: (typeof adminDomains)[number]) => {
@@ -60,32 +40,9 @@ function AdminNavigation({ activeDomain, layout, grouped, onSelect, rail = false
       </Link>
     )
   }
-  if (layout === 'topbar') {
-    return (
-      <nav className="admin-top-navigation" aria-label="主导航">
-        {adminDomains.map(domain => link(domain))}
-      </nav>
-    )
-  }
-  if (!grouped) {
-    return (
-      <nav className="sidebar-nav admin-sidebar-nav" aria-label="主导航">
-        {adminDomains.map(domain => link(domain))}
-      </nav>
-    )
-  }
-  // PC 侧栏按 domain.group 分组渲染（Nowdex 式分组小标题）；无 group 的域不进分组。
-  const sections: { label?: string; domains: (typeof adminDomains)[number][] }[] = []
-  for (const domain of adminDomains) {
-    const last = sections[sections.length - 1]
-    if (last && last.label === domain.group) last.domains.push(domain)
-    else sections.push({ label: domain.group, domains: [domain] })
-  }
   return (
-    <nav className="sidebar-nav admin-sidebar-nav" aria-label="主导航">
-      {sections.map(({ label, domains }, index) => label
-        ? <NavigationGroup key={label} label={label} rail={rail}>{domains.map(link)}</NavigationGroup>
-        : <div key={index} className="nav-section">{domains.map(link)}</div>)}
+    <nav className={layout === 'topbar' ? 'admin-top-navigation' : 'sidebar-nav admin-sidebar-nav'} aria-label="主导航">
+      {adminDomains.map(link)}
     </nav>
   )
 }
@@ -263,7 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>}
         </div>
         {isAdmin ? (
-          <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped rail={sidebarCollapsed} counts={counts} />
+          <AdminNavigation activeDomain={adminDomain} layout="sidebar" counts={counts} />
         ) : (
           <nav className="sidebar-nav nav-sidebar" aria-label="主导航">
             {visibleUserSidebar.map(({ to, label, icon: Icon }) => (
@@ -318,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }}><Menu size={20} aria-hidden="true" /><span>菜单</span></button>
             </nav>
             <Dialog id={drawerId} open={drawerOpen} onClose={closeDrawer} title="管理菜单" className="admin-drawer admin-directory" returnFocusRef={drawerReturnFocus} readReturnFocusOnClose>
-              <AdminNavigation activeDomain={adminDomain} layout="sidebar" grouped counts={counts} onSelect={selectDrawerDestination} />
+              <AdminNavigation activeDomain={adminDomain} layout="sidebar" counts={counts} onSelect={selectDrawerDestination} />
               <AdminAccount placement="drawer" signOut={signOut} onError={setSignOutError} />
             </Dialog>
           </>

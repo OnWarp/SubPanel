@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // 移动端顶栏只有一个标题文字：首页展示网站名，其他页展示页面标题，
-// 同一位置、同一字号字重；普通用户头像固定第一行右上角，胶囊选择器独立行靠右。
+// 同一位置、同一字号字重；普通用户头像固定第一行右上角，胶囊选择器与标题同行靠右。
 // 桌面端品牌在侧边栏，标题照常展示。
 
 const user = { id: 'topbar-user', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
@@ -122,14 +122,13 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(Math.abs(users.heading!.x - dashboard.brandText!.x)).toBeLessThanOrEqual(1)
   expect(users.heading!.fontSize).toBe(dashboard.brandText!.fontSize)
   expect(users.heading!.fontWeight).toBe(dashboard.brandText!.fontWeight)
-  // Search sits beside the title and the capsule has its own row.
   expect(users.search).not.toBeNull()
-  expect(users.search!.y).toBeLessThan(users.topbar!.y + 20)
+  expect(users.capsule).not.toBeNull()
+  expect(users.search!.y).toBeGreaterThan(users.capsule!.bottom)
   expect(users.themeButtons).toBe(0)
-  if (users.capsule) {
-    expect(users.capsule.y).toBeGreaterThan(users.heading!.bottom)
-    expect(Math.abs(users.capsule.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(2)
-  }
+  expect(users.capsule!.y).toBeLessThan(users.heading!.bottom)
+  expect(users.capsule!.bottom).toBeGreaterThan(users.heading!.y)
+  expect(Math.abs(users.capsule!.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(2)
   expect(users.overflowX).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('mobile-users-390.png'), animations: 'disabled' })
 })
@@ -146,3 +145,29 @@ test('keeps the desktop home sidebar brand, page title and subscription CTA', as
   await expect(page.locator('.site-mobile-brand')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('desktop-home-1440.png'), animations: 'disabled' })
 })
+
+for (const width of [390, 1440]) {
+  test(`plan table stays in place below the toolbar during loading at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockApis(page, admin)
+    let release!: () => void
+    const ready = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/admin/plan-definitions?*', async route => {
+      await ready
+      await route.fulfill({ json: {
+        plans: [{ id: 'demo', name: '示例套餐', duration_seconds: 86400, nodeCount: 1, userCount: 0, status: 'enabled' }],
+        total: 1,
+      } })
+    })
+    await page.goto('/plans')
+    const row = page.locator('.sp-table tbody tr').first()
+    await expect(row.locator('[data-label="名称"] .content-skeleton')).toBeVisible()
+    const before = await row.boundingBox()
+    await page.screenshot({ path: testInfo.outputPath('loading.png') })
+    release()
+    await expect(row.getByText('示例套餐')).toBeVisible()
+    const after = await row.boundingBox()
+    expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath('ready.png') })
+  })
+}
