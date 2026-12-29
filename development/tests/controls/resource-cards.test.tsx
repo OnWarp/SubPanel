@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
-import * as client from '../../../src/app/api'
+import { describe, expect, it } from 'vitest'
 import { ResourceFooter, ResourceRowActions, ResourceSelectAll } from '../../../src/features/admin-resources/ResourceCard'
 import { NodesPage } from '../../../src/features/catalog/NodesPage'
 import { SourcesPage } from '../../../src/features/catalog/SourcesPage'
@@ -33,12 +32,15 @@ describe('admin resource list cards', () => {
 
   })
 
-  it('renders the Sources create action in the header and search and status in the filter bar', () => {
+  it('renders the subscription sources section with its create action and filters', () => {
     const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><SourcesPage /></ToastProvider></MemoryRouter>)
-    expect(html.match(/<h1\b/g)).toHaveLength(1)
-    expect(html).toContain('<h1 id="sources-title">来源</h1>')
-    expect(html.split('</header>')[0]).toContain('添加来源</button>')
-    expect(html).toMatch(/<\/header>.*<div class="sp-filter-bar catalog-filters sources-toolbar" role="group" aria-label="筛选">.*aria-label="搜索来源".*aria-label="来源状态"/)
+    expect(html).not.toMatch(/<h1\b/)
+    expect(html).toContain('id="subscription-sources"')
+    expect(html).toContain('<h2 id="sources-title" class="upstream-section-title">订阅来源</h2>')
+    const filters = html.split('class="sp-filter-bar catalog-filters sources-toolbar"')[1]
+    expect(filters).toContain('添加来源</button>')
+    expect(filters).toContain('aria-label="搜索来源"')
+    expect(filters).toContain('aria-label="来源状态"')
     expect(html).toContain('正在加载来源')
     expect(html).not.toContain('sp-table-summary')
     expect(html).not.toContain('1 / 1 页')

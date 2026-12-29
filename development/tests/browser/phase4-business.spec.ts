@@ -134,6 +134,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByRole('button', { name: '添加来源' }).click()
       const drawer = page.getByRole('dialog', { name: '添加来源' })
       await drawer.getByLabel('来源名称').fill('Phase4 来源')
+      await drawer.getByLabel('来源类型').click()
+      await drawer.getByRole('option', { name: '手动文本', exact: true }).click()
       await drawer.getByLabel('来源内容').fill(`${nodeLine('alpha.example.com', 'Alpha')}\n${nodeLine('beta.example.com', 'Beta')}`)
       await drawer.getByRole('button', { name: '预览' }).click()
       await expect(drawer.getByText('已解析 2 个节点')).toBeVisible()

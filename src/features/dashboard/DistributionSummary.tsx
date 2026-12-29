@@ -1,3 +1,4 @@
+import { sourcesAnchor, upstreamPath } from '../../app/navigation'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { AdminOverview } from '../../../shared/admin-overview'
@@ -22,7 +23,7 @@ function useDistribution<T>(path: string, parse: (value: unknown) => T | null, r
 }
 
 const attentionLinks = [
-  { key: 'sourceFailures', label: '来源刷新失败', suffix: '个来源刷新失败', to: '/catalog/sources?status=error' },
+  { key: 'sourceFailures', label: '来源刷新失败', suffix: '个来源刷新失败', to: upstreamPath + '?status=error' + sourcesAnchor },
   { key: 'expiringPlans', label: '24 小时内到期套餐', suffix: '个套餐将在 24 小时内到期', to: '/users?expiry=plans-24h' },
 ] as const
 

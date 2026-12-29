@@ -3,8 +3,8 @@ import { DEFAULT_FILTER_KEYWORDS } from '../../../shared/catalog-node-filter'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
-import { useSearchParams } from 'react-router-dom'
-import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { sourcesAnchor } from '../../app/navigation'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, Input, FormSelect, Textarea, FileInput } from '../../ui/Controls'
 import { CheckCircle2, FileUp, Plus, Trash2, XCircle, RefreshCw } from 'lucide-react'
@@ -15,7 +15,6 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { SwitchRow } from '../../ui/Switch'
 import { ErrorState } from '../../ui/ErrorState'
-import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge, type StatusBadgeTone } from '../../ui/StatusBadge'
@@ -56,7 +55,7 @@ function DiffCounts({ diff }: { diff: SyncPreview['diff'] }) {
   return <dl className="catalog-sync-diff">{diffLabels.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{diff[key]}</dd></div>)}</dl>
 }
 
-type SyncRun = { id: string; started_at: string; status: string; details: { errorCode?: string; added?: number; missing?: number; updated?: number; durationMs?: number; httpStatus?: number } }
+type SyncRun = { id: string; started_at: string; status: string; details: { added?: number; missing?: number; updated?: number; durationMs?: number; httpStatus?: number } }
 const syncFormats = ['uri-list', 'base64-uri-list', 'mihomo', 'sing-box', 'sip008', 'loon', 'surge', 'quantumultx']
 
 type SourceEgress = NonNullable<CatalogSource['egress']>
@@ -104,7 +103,7 @@ const STATUS_FILTERS: Array<{ value: SourceStatusFilter; label: string }> = [
 const emptyForm = (): SourceForm => ({
   name: '',
   formatOverride: '',
-  type: 'manual',
+  type: 'remote',
   content: '',
   url: '',
   headers: '',
@@ -136,10 +135,10 @@ function parseHeaders(value: string): Record<string, unknown> {
   try {
     parsed = JSON.parse(value)
   } catch {
-    throw new Error('请求 Headers 必须是有效 JSON 对象')
+    throw new Error('请求头必须是有效 JSON 对象')
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('请求 Headers 必须是 JSON 对象')
+    throw new Error('请求头必须是 JSON 对象')
   }
   return parsed as Record<string, unknown>
 }
@@ -162,7 +161,13 @@ export function SourcesPage() {
   const [batchError, setBatchError] = useState('')
   const [warning, setWarning] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  const sectionRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (hash === sourcesAnchor) sectionRef.current?.scrollIntoView({ block: 'start' })
+  }, [hash])
   const query = params.get('q') ?? ''
   const statusFilter = STATUS_FILTERS.find(item => item.value === params.get('status'))?.value ?? 'all'
   function updateFilters(values: { q?: string; status?: string }) {
@@ -171,7 +176,7 @@ export function SourcesPage() {
       if (value) next.set(key, value)
       else next.delete(key)
     }
-    setParams(next, { replace: true })
+    void navigate({ search: next.toString(), hash }, { replace: true })
   }
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
@@ -507,9 +512,9 @@ export function SourcesPage() {
   ]
 
   return (
-    <ListPage title="来源" navigation={<AdminModuleTabs />} header={{ id: 'sources-title' }}>
-      <div className="page-stack resource-pages phase3-catalog sources-page">
-      <section className="catalog-data-section" aria-labelledby="sources-title">
+    <div className="page-stack resource-pages phase3-catalog sources-page">
+      <section ref={sectionRef} id={sourcesAnchor.slice(1)} className="catalog-data-section" aria-labelledby="sources-title">
+        <h2 id="sources-title" className="upstream-section-title">订阅来源</h2>
         <FilterBar actions={<Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索来源" value={query} onChange={q => updateFilters({ q })} />
@@ -544,7 +549,7 @@ export function SourcesPage() {
             <details className="sources-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
               <summary>高级设置</summary>
               <FormRow label="导入格式">{control => <FormSelect id={control.id} value={form.formatOverride} onChange={(event) => updateForm('formatOverride', event.currentTarget.value)}><option value="">自动识别</option>{syncFormats.map((format) => <option key={format} value={format}>{formatLabel(format)}</option>)}</FormSelect>}</FormRow>
-              <FormRow label="请求 Headers（JSON）">{control => <Textarea id={control.id} aria-label="请求 Headers" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder={editor === 'create' ? '{"User-Agent":"SubPanel"}' : '留空保持当前 Headers；填写 {} 可清空'} rows={3} />}</FormRow>
+              <FormRow label="请求头" hintTip={editor === 'create' ? '可选，使用 JSON 对象填写自定义请求头' : '留空保留已保存的请求头，填写空的 JSON 对象可清空'}>{control => <Textarea id={control.id} aria-label="请求头" value={form.headers} onChange={(event) => updateForm('headers', event.currentTarget.value)} placeholder="填写 JSON 对象" rows={3} />}</FormRow>
               <FormRow label="同步超期基准（分钟）" hintTip="同步失败时保留上次成功导入的节点">{control => <Input id={control.id} aria-label="同步超期基准" type="number" min={15} step={15} value={form.refreshIntervalMinutes} onChange={(event) => updateForm('refreshIntervalMinutes', event.currentTarget.value)} required />}</FormRow>
               {editor !== 'create' && <>
                 <FormRow label="抓取出口" hintTip="经节点抓取时目标地址仍只来自来源配置，仅支持 http、https、socks5 节点">{control => <FormSelect id={control.id} aria-label="抓取出口" value={egress?.mode ?? 'direct'} onChange={(event) => {
@@ -573,21 +578,19 @@ export function SourcesPage() {
             <ul>{syncRuns?.map((run) => <li key={run.id}><span className="sp-timeline-marker"
               data-kind={run.status === 'success' ? 'done' : run.status === 'failed' ? 'danger' : 'skipped'} aria-hidden="true" />{formatDate(run.started_at)} · {run.status === 'success' ? '成功' : run.status === 'failed' ? '失败' : '已取消'}
               {run.details.httpStatus && ` · HTTP ${run.details.httpStatus}`}{run.details.durationMs !== undefined && ` · ${run.details.durationMs} ms`}
-              {run.details.errorCode && ` · ${run.details.errorCode}`}
               {run.details.added !== undefined && ` · 新增 ${run.details.added} / 更新 ${run.details.updated} / 失效 ${run.details.missing}`}
             </li>)}</ul>
           </details>}
           {editor !== 'create' && inbound && <details className="sources-advanced" open>
             <summary>入站筛选与重命名</summary>
             <div className="form-stack">
-              <p className="dialog-note">仅保留纯节点，下次同步生效</p>
               <FilterSwitch checked={inbound.filter.enabled}
                 onChange={(enabled) => setInbound({ ...inbound, filter: { ...inbound.filter, enabled } })} />
               {inbound.filter.enabled && <>
-                <div className="field"><span>过滤关键词</span>
+                <FormRow label="过滤关键词" hintTip="匹配的节点将在下次同步时过滤" wide>
                   <KeywordEditor label="过滤关键词" keywords={inbound.filter.keywords}
                     onChange={(keywords) => setInbound({ ...inbound, filter: { ...inbound.filter, keywords } })} />
-                </div>
+                </FormRow>
                 <button className="button secondary" type="button"
                   onClick={() => setInbound({ ...inbound, filter: { enabled: true, keywords: [...DEFAULT_FILTER_KEYWORDS] } })}>
                   恢复默认关键词
@@ -596,14 +599,15 @@ export function SourcesPage() {
               {editor.lastFilteredCount !== undefined && <p className="dialog-note" role="status">
                 上次同步过滤 {editor.lastFilteredCount} 个{editor.lastFilteredNames?.length ? `：${editor.lastFilteredNames.join('、')}` : ''}
               </p>}
-              <div className="field"><span>入站重命名</span>
+              <section className="form-stack" aria-label="入站重命名">
+                <strong>入站重命名</strong>
                 <RenameRuleEditor label="入站重命名" rule={inbound.rename}
                   onChange={(rename) => setInbound({ ...inbound, rename })}
                   previewNames={nodes.filter((node) => node.sourceIds.includes(editor.id))
                     .map((node) => node.originalName ?? node.displayName)}
                   context={{ source: form.name || editor.name }}
                   prefixHint="可用 {source} 代表来源名，如 {source} · " />
-              </div>
+              </section>
             </div>
           </details>}
           <SwitchRow label="启用来源" checked={form.enabled} onChange={(checked) => updateForm('enabled', checked)} />
@@ -653,7 +657,6 @@ export function SourcesPage() {
         busy={busy} onClose={() => setPendingBatch(null)}
         onConfirm={() => { if (pendingBatch) return executeBatch(pendingBatch) }} />
     </div>
-    </ListPage>
   )
 
   async function executeSingleRefresh(source: CatalogSource) {

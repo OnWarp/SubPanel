@@ -172,3 +172,94 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await page.getByRole('dialog', { name: '删除供应账户' }).getByRole('button', { name: '确认删除' }).click()
   await expect(card).toHaveCount(0)
 })
+
+test('opens subscription sources from both navigation layouts and confirms manual sync', async ({ page }) => {
+  const password = 'correct horse battery staple'
+  const origin = new URL((await page.request.get('/')).url()).origin
+  if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
+    const setup = await page.request.post('/api/setup', {
+      headers: { origin },
+      data: { username: 'admin', password, setupSecret: process.env.BOOTSTRAP_SECRET },
+    })
+    expect(setup.ok()).toBe(true)
+  }
+  await page.goto('/login')
+  await page.getByLabel('用户名', { exact: true }).fill('admin')
+  await page.getByLabel('密码', { exact: true }).fill(password)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+
+  let synced = false
+  let removed = false
+  const source = { id: 'test-remote', type: 'remote', name: 'Test subscription', enabled: true, warnings: [] }
+  await page.route('**/api/admin/catalog', route => route.fulfill({ json: {
+    schemaVersion: 2, revision: synced ? 2 : 1, sources: removed ? [] : [source],
+    nodes: synced && !removed ? [{ id: 'test-node', displayName: 'Test node', sourceIds: [source.id] }] : [],
+    groups: [],
+  } }))
+  const endpoint = '**/api/admin/catalog/sources/test-remote'
+  await page.route(`${endpoint}/preview-diff`, route => route.fulfill({ json: {
+    id: 'test-preview', format: 'mihomo',
+    diff: { added: 1, updated: 0, missing: 0, duplicates: 0, skipped: 0, parseFailed: 0 },
+  } }))
+  await page.route(`${endpoint}/confirm-sync`, async route => {
+    expect(route.request().postDataJSON()).toEqual({ previewId: 'test-preview' })
+    synced = true
+    await route.fulfill({ json: { success: true } })
+  })
+  await page.route(`${endpoint}/inbound`, async route => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      filter: { enabled: true, keywords: expect.arrayContaining(['notice']) },
+      rename: { prefix: 'Remote · ' },
+    })
+    await route.fulfill({ json: { success: true } })
+  })
+  await page.route(endpoint, async route => {
+    if (route.request().method() === 'DELETE') removed = true
+    await route.fulfill({ json: { success: true } })
+  })
+
+  const sources = page.getByRole('region', { name: '订阅来源' })
+  const row = sources.getByRole('row', { name: /Test subscription/ })
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '上游' }).click()
+  await expect(sources).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Mitce', exact: true })).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dock = page.getByRole('navigation', { name: '管理快捷入口' })
+  await dock.getByRole('link', { name: '设置' }).click()
+  await page.locator('.admin-settings-more > summary').click()
+  const settings = page.getByRole('navigation', { name: '更多设置' })
+  await expect(settings.getByRole('link', { name: '节点目录' })).toBeVisible()
+  await expect(settings.getByRole('link', { name: '来源管理' })).toHaveCount(0)
+  await dock.getByRole('link', { name: '上游' }).click()
+  await expect(sources).toBeVisible()
+
+  await page.goto('/catalog/sources?q=Test&status=enabled')
+  await expect(page).toHaveURL(/\/operations\/providers\?q=Test&status=enabled#subscription-sources$/)
+  await expect(sources.getByRole('heading')).toBeInViewport()
+  await expect(page.getByRole('searchbox', { name: '搜索来源' })).toHaveValue('Test')
+  await expect(row).toContainText('正常')
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await row.getByRole('button', { name: '刷新' }).click()
+  const preview = page.getByRole('dialog', { name: '同步差异预览' })
+  await expect(preview.getByRole('region', { name: '同步差异' })).toContainText(/新增\s*1/)
+  expect(synced).toBe(false)
+  await preview.getByRole('button', { name: '确认同步' }).click()
+  await expect(row.getByRole('cell', { name: /^(节点\s*)?1$/ })).toBeVisible()
+
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await row.getByRole('button', { name: '编辑' }).click()
+  const editor = page.getByRole('dialog', { name: '编辑来源' })
+  await editor.getByLabel('新增过滤关键词').fill('notice')
+  await editor.getByLabel('新增过滤关键词').press('Enter')
+  await editor.getByLabel('入站重命名加前缀').fill('Remote · ')
+  const inbound = page.waitForResponse(response => response.url().endsWith('/test-remote/inbound') && response.ok())
+  await editor.getByRole('button', { name: '保存修改' }).click()
+  await inbound
+
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await row.getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('dialog', { name: '删除来源' }).getByRole('button', { name: '删除', exact: true }).click()
+  await expect(sources.getByText('暂无来源')).toBeVisible()
+})

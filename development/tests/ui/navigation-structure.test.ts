@@ -81,15 +81,15 @@ describe('navigation ownership and route compatibility', () => {
     const html = render('/system/registration')
     expect(html).toContain('<details class="admin-settings-more"><summary>更多</summary>')
     const directory = nav(html, '更多设置')
-    expect([...directory.matchAll(/<h2>([^<]*)<\/h2>/g)].map(match => match[1])).toEqual(['节点与来源', '内容与分发', '记录与通知'])
+    expect([...directory.matchAll(/<h2>([^<]*)<\/h2>/g)].map(match => match[1])).toEqual(['节点', '内容与分发', '记录与通知'])
     expect(links(directory)).toEqual([
-      '/catalog/nodes', '/catalog/sources', '/operations/notices', '/kb/manage', '/catalog/apps',
+      '/catalog/nodes', '/operations/notices', '/kb/manage', '/catalog/apps',
       '/operations/distribution', '/notifications', '/activity-events', '/audit-logs',
     ])
   })
 
   it.each([
-    '/catalog/nodes', '/catalog/sources', '/operations/notices', '/kb/manage', '/catalog/apps',
+    '/catalog/nodes', '/operations/notices', '/kb/manage', '/catalog/apps',
     '/operations/distribution', '/notifications', '/notifications/deliveries', '/activity-events',
     '/activity-events/event_1', '/audit-logs',
   ])('keeps %s reachable and highlights settings in both shells', path => {
@@ -105,6 +105,9 @@ describe('navigation ownership and route compatibility', () => {
   it('keeps provider routes under the upstream domain without tabs', () => {
     const html = render('/operations/providers')
     expect(html).toContain('<h1>上游</h1>')
+    expect(html).toContain('id="subscription-sources"')
+    expect(html).toContain('>订阅来源</h2>')
+    expect(html).toContain('>Mitce</h2>')
     expect(html).not.toContain('section-tabs')
     expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/operations\/providers")(?=[^>]*aria-current="page")/)
     expect(adminDomainForPath('/operations/providers/account_1')?.to).toBe('/operations/providers')
@@ -148,7 +151,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/user-settings?keep=1')
   })
   it.each([
-    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/plans', '套餐'], ['/users/usr_2', '用户详情'],
+    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/operations/providers', '订阅来源'], ['/plans', '套餐'], ['/users/usr_2', '用户详情'],
     ['/delivery/tickets', '工单'], ['/delivery/tickets/tkt_1', '工单'], ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'], ['/operations/notices', '公告'], ['/audit-logs', '审计日志'], ['/account', '账户安全'],
   ])('keeps administrator route %s reachable', (path, marker) => {
@@ -167,6 +170,7 @@ describe('navigation ownership and route compatibility', () => {
   it.each([
     ['/system', '/system/registration'],
     ['/admin?keep=1#tab', '/dashboard?keep=1#tab'],
+    ['/catalog/sources?q=remote&status=error', '/operations/providers?q=remote&status=error#subscription-sources'],
     ['/catalog?keep=1#tab', '/catalog/nodes?keep=1#tab'],
     ['/operations?keep=1#tab', '/operations/providers?keep=1#tab'],
     ['/delivery/templates?keep=1#tab', '/plans?keep=1#tab'],

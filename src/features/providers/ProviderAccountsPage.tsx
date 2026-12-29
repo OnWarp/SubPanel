@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
+import { SourcesPage } from '../catalog/SourcesPage'
 import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -47,7 +48,9 @@ export function ProviderAccountsPage() {
   }
 
   return <SettingsPage title="上游" width="list">
-    <div className="content-stack">
+    <SourcesPage />
+    <div className="content-stack" role="region" aria-labelledby="mitce-title">
+      <h2 id="mitce-title" className="upstream-section-title">Mitce</h2>
       {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
       {!error && accounts === null && <p role="status">正在加载供应账户</p>}
       {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}

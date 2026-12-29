@@ -145,3 +145,8 @@
   .plan-node-actions { margin-inline-start: 0; }
   .node-rule-row { flex-wrap: wrap; }
 }
+
+.upstream-section-title {
+  margin: 0;
+  font-size: var(--font-section);
+}

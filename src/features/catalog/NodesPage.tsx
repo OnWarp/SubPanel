@@ -1,3 +1,4 @@
+import { sourcesPath } from '../../app/navigation'
 import { useNavigationCount } from '../../app/navigation-counts'
 import { FormRow } from '../../ui/FormField'
 import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/NameOrder'
@@ -420,7 +421,7 @@ export function NodesPage() {
         {batchError && <ErrorState message={batchError} />}
         <BatchToolbar compact selectedCount={selected.size} totalCount={filteredNodes.length} onSelectAll={() => setSelected(new Set(filteredNodes.map((node) => node.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={actions} busy={busy} progress={progress} />
         {!catalog && error ? null : !loading && nodes.length === 0 ? (
-          <EmptyState title="暂无节点"><Link className="button secondary" to="/catalog/sources">管理来源</Link></EmptyState>
+          <EmptyState title="暂无节点"><Link className="button secondary" to={sourcesPath}>管理来源</Link></EmptyState>
         ) : (
           <DataTable columns={columns} rows={visibleRows} loadingLabel={loading && !catalog ? '正在加载节点' : undefined}
             rowKey={(node) => node.id} empty="暂无匹配节点"

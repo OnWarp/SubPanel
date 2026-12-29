@@ -9,10 +9,13 @@ type AdminDomain = NavItem & {
   section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean }
 }
 
+export const upstreamPath = '/operations/providers'
+export const sourcesAnchor = '#subscription-sources'
+export const sourcesPath = upstreamPath + sourcesAnchor
+
 export const adminSettingsGroups = [
-  { label: '节点与来源', links: [
+  { label: '节点', links: [
     { to: '/catalog/nodes', label: '节点目录' },
-    { to: '/catalog/sources', label: '来源管理' },
   ] },
   { label: '内容与分发', links: [
     { to: '/operations/notices', label: '公告' },
@@ -45,7 +48,7 @@ export const adminDomains: AdminDomain[] = [
       { to: '/delivery/tickets', label: '工单', includeChildren: true },
     ] },
   },
-  { to: '/operations/providers', label: '上游', icon: Server, matchPrefixes: ['/operations/providers'] },
+  { to: upstreamPath, label: '上游', icon: Server, matchPrefixes: [upstreamPath] },
   {
     to: '/system/registration', label: '设置', icon: SlidersHorizontal,
     matchPrefixes: ['/system', ...adminSettingsGroups.flatMap(group => group.links.map(link => link.to))],

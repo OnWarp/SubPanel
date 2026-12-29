@@ -21,7 +21,7 @@ const pages: Array<{
   { path: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
   { path: '/delivery/redemptions', destination: '/users?panel=codes', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
   { path: '/catalog/nodes', title: '节点', tabs: '系统设置导航', actions: ['添加节点'], filter: filters },
-  { path: '/catalog/sources', title: '来源', tabs: '系统设置导航', actions: ['添加来源'], filter: filters },
+  { path: '/catalog/sources', destination: '/operations/providers#subscription-sources', title: '上游', tabs: '', actions: ['添加来源'], filter: filters },
   { path: '/delivery/subscriptions', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/conversions', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/migration', destination: '/dashboard', title: '管理员总览', tabs: '' },
@@ -80,7 +80,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         // 阶段②：旧入口跳到统一页的 hash 分区，文档加载完成后会自动滚到目标分区。
         // 等统一文档就绪（“个人中心”出现）、定位滚动落定，再回顶部量布局。
         const sectionHash = (entry.destination ?? '').split('#')[1]
-        if (sectionHash) {
+        if (sectionHash?.startsWith('user-settings-')) {
           await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
           await expect(page.locator(`#${sectionHash}`)).toBeInViewport()
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -96,10 +96,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           }, sectionHash)
         }
         const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
-        if (!entry.tabs) return
-        const merged = ['用户管理子页', '套餐管理导航'].includes(entry.tabs)
+        if (!entry.tabs && !entry.actions && !entry.filter) return
+        const merged = !entry.tabs || ['用户管理子页', '套餐管理导航'].includes(entry.tabs)
         const nav = page.getByRole('navigation', { name: entry.tabs, exact: true })
-        if (merged) await expect(nav).toHaveCount(0)
+        if (entry.tabs && merged) await expect(nav).toHaveCount(0)
         const tabs = merged ? title : await position(nav)
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
         const actions = []

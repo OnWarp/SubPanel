@@ -16,7 +16,7 @@ test.describe.serial('Administrator frontend', () => {
     await page.getByRole('navigation', { name: '更多设置' }).getByRole('link', { name, exact: true }).click()
   }
 
-  const openNodeSection = (page: Page, label: string) => openMoreSetting(page, label === '来源' ? '来源管理' : '节点目录')
+  const openSources = (page: Page) => sidebar(page).getByRole('link', { name: '上游', exact: true }).click()
 
   test('opens the administrator dashboard and exposes the core navigation', async ({ page }) => {
     await page.goto('/')
@@ -35,7 +35,7 @@ test.describe.serial('Administrator frontend', () => {
     await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
-    await openNodeSection(page, '节点')
+    await openMoreSetting(page, '节点目录')
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(sidebar(page).getByRole('link', { name: '设置', exact: true })).toHaveAttribute('aria-current', 'location')
   })
@@ -239,10 +239,10 @@ test.describe.serial('Administrator frontend', () => {
 
   test('previews and saves a source, then keeps the edit drawer open on backdrop clicks', async ({ page }) => {
     await loginAdmin(page)
-    await openNodeSection(page, '来源')
-    await expect(page).toHaveURL(/\/catalog\/sources$/)
-    await expect(page.getByRole('heading', { name: '来源', exact: true })).toBeVisible()
-    const card = page.getByRole('region', { name: '来源', exact: true })
+    await openSources(page)
+    await expect(page).toHaveURL(/\/operations\/providers$/)
+    await expect(page.getByRole('heading', { name: '订阅来源', exact: true })).toBeVisible()
+    const card = page.getByRole('region', { name: '订阅来源', exact: true })
     await expect(page.getByRole('button', { name: '添加来源' })).toBeVisible()
     await expect(card.getByText('暂无来源')).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('button', { name: '退出登录' })).toHaveCount(0)
@@ -258,6 +258,8 @@ test.describe.serial('Administrator frontend', () => {
     await expect(drawer).toBeVisible()
     await expect(drawer).toHaveAttribute('data-size', 'l')
     await drawer.getByLabel('来源名称').fill('Primary source')
+    await drawer.getByLabel('来源类型').click()
+    await drawer.getByRole('option', { name: '手动文本', exact: true }).click()
     await drawer.getByLabel('来源内容').fill('ss://YWVzLTEyOC1nY206cGFzc3dvcmQ@ss.example.com:8388#Primary')
     await drawer.getByRole('button', { name: '预览' }).click()
     await expect(drawer.getByText('已解析 1 个节点')).toBeVisible()
@@ -274,7 +276,7 @@ test.describe.serial('Administrator frontend', () => {
 
   test('keeps an edit drawer open when Escape is pressed during save', async ({ page }) => {
     await loginAdmin(page)
-    await openNodeSection(page, '来源')
+    await openSources(page)
     await page.route('**/api/admin/catalog/sources/*/preview-diff', (route) => route.fulfill({
       status: 422, json: { error: { code: 'REMOTE_FETCH_FAILED', message: '远程来源请求失败' } },
     }))
@@ -289,8 +291,6 @@ test.describe.serial('Administrator frontend', () => {
     await page.getByRole('button', { name: '添加来源' }).click()
     const drawer = page.getByRole('dialog', { name: '添加来源' })
     await drawer.getByLabel('来源名称').fill('Slow source')
-    await drawer.getByLabel('来源类型').click()
-    await drawer.getByRole('option', { name: '远程订阅', exact: true }).click()
     await drawer.getByLabel('远程 URL').fill('https://slow.example.com/subscription')
     await drawer.getByRole('button', { name: '保存来源' }).click()
     await expect(drawer.getByRole('button', { name: '保存中' })).toBeVisible()
@@ -302,7 +302,7 @@ test.describe.serial('Administrator frontend', () => {
 
   test('loads a real local file when the source type is file', async ({ page }) => {
     await loginAdmin(page)
-    await openNodeSection(page, '来源')
+    await openSources(page)
     await page.getByRole('button', { name: '添加来源' }).click()
     const drawer = page.getByRole('dialog', { name: '添加来源' })
     await drawer.getByLabel('来源名称').fill('File source')
@@ -319,8 +319,8 @@ test.describe.serial('Administrator frontend', () => {
   test('keeps source filters and batch actions in the data section', async ({ page }) => {
     await loginAdmin(page)
     await page.setViewportSize({ width: 800, height: 800 })
-    await openNodeSection(page, '来源')
-    await expect(page).toHaveURL(/\/catalog\/sources$/)
+    await openSources(page)
+    await expect(page).toHaveURL(/\/operations\/providers$/)
     const section = page.locator('section[aria-labelledby="sources-title"]')
     await expect(page.getByLabel('搜索来源')).toBeVisible()
     await expect(section.locator('.catalog-filters').getByLabel('来源状态')).toBeVisible()
@@ -402,9 +402,9 @@ test.describe.serial('Administrator frontend', () => {
     await drawer.getByRole('button', { name: '同步失败时保留上次成功导入的节点' }).click()
     await expect(drawer.getByRole('note', { name: '同步失败时保留上次成功导入的节点' })).toBeVisible()
     await expect(drawer.getByLabel('远程 URL')).toHaveValue('')
-    await expect(drawer.getByLabel('请求 Headers')).toHaveValue('')
+    await expect(drawer.getByLabel('请求头')).toHaveValue('')
     await drawer.getByLabel('远程 URL').fill('https://new.example.com/source')
-    await drawer.getByLabel('请求 Headers').fill('{}')
+    await drawer.getByLabel('请求头').fill('{}')
     await drawer.getByLabel('同步超期基准').fill('120')
     await drawer.getByLabel('导入格式').click()
     await drawer.getByRole('option', { name: 'Mihomo' }).click()
@@ -434,8 +434,6 @@ test.describe.serial('Administrator frontend', () => {
     await page.getByRole('button', { name: '添加来源' }).click()
     const drawer = page.getByRole('dialog', { name: '添加来源' })
     await drawer.getByLabel('来源名称').fill('Failing remote')
-    await drawer.getByLabel('来源类型').click()
-    await drawer.getByRole('option', { name: '远程订阅', exact: true }).click()
     await drawer.getByLabel('远程 URL').fill('https://remote.example.com/source')
     await drawer.getByRole('button', { name: '保存来源' }).click()
     const preview = page.getByRole('dialog', { name: '同步差异预览' })
@@ -447,7 +445,7 @@ test.describe.serial('Administrator frontend', () => {
 
   test('filters nodes and batch disables a selected node', async ({ page }) => {
     await loginAdmin(page)
-    await openNodeSection(page, '节点')
+    await openMoreSetting(page, '节点目录')
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     const nodeSection = page.locator('section[aria-labelledby="nodes-title"]')
