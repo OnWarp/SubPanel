@@ -148,7 +148,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/user-settings?keep=1')
   })
   it.each([
-    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/plans', '套餐'], ['/delivery/redemptions', '兑换码'], ['/users/usr_2', '用户详情'],
+    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/catalog/sources', '来源'], ['/plans', '套餐'], ['/users/usr_2', '用户详情'],
     ['/delivery/tickets', '工单'], ['/delivery/tickets/tkt_1', '工单'], ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'], ['/operations/notices', '公告'], ['/audit-logs', '审计日志'], ['/account', '账户安全'],
   ])('keeps administrator route %s reachable', (path, marker) => {
@@ -174,7 +174,8 @@ describe('navigation ownership and route compatibility', () => {
     ['/system?section=domain&keep=1#tab', '/operations/distribution?keep=1#tab'],
     ['/system?keep=1#tab', '/system/registration?keep=1#tab'],
     ['/system/distribution?domainKind=panel&keep=1#tab', '/system/site?keep=1&siteTab=domains#tab'],
-    ['/system/user-navigation?keep=1', '/system/user-settings?keep=1#user-settings-navigation'],
+    ['/system/user-navigation?keep=1', '/system/user-settings?keep=1'],
+    ['/delivery/redemptions', '/users?panel=codes'],
     ['/system/user-settings?tab=home-shortcuts&keep=1', '/system/user-settings?keep=1#user-settings-home'],
     ['/system#mail', '/system/mail'],
     ['/system/notifications', '/notifications/deliveries'],
@@ -195,7 +196,7 @@ describe('navigation ownership and route compatibility', () => {
   })
   it.each([
     ['/plans', '套餐'],
-    ['/delivery/redemptions', '兑换码'],
+    ['/users?panel=codes', '兑换码'],
     ['/delivery/tickets', '工单'],
     ['/operations/notices', '公告'],
     ['/kb/manage', '知识库'],

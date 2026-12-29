@@ -36,14 +36,13 @@ test('renders the settings sections on desktop and phone', async ({ page, baseUR
   await signIn(page, baseURL!)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openSettings(page)
-  for (const name of ['导航', '首页', '节点', '个人中心']) {
+  for (const name of ['首页', '节点', '个人中心']) {
     await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
   }
-  const navigation = page.locator('#user-settings-navigation')
+  // The user dock is fixed to plans and nodes; there is no dock editor.
+  await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '导航', level: 2 })).toHaveCount(0)
   const home = page.locator('#user-settings-home')
-  await expect(navigation.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(['首页', '订阅', '节点', '我的'])
-  await expect(navigation.getByRole('button', { name: '添加工单' })).toBeVisible()
-  await expect(navigation.getByRole('button', { name: '移除节点' })).toBeVisible()
   await expect(home.getByRole('heading', { name: '当前快捷入口' })).toBeVisible()
   await expect(home.getByRole('button', { name: '添加外部链接' })).toBeVisible()
   await expect(page.getByText('第 2 阶段接线')).toHaveCount(0)
@@ -133,10 +132,9 @@ test('redirects the legacy entries to the unified sections', async ({ page, base
   test.setTimeout(60_000)
   await signIn(page, baseURL!)
   await page.goto('/system/user-navigation')
-  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+  await expect(page).toHaveURL(/\/system\/user-settings$/)
   await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '导航', level: 2 })).toBeInViewport()
-  await expect(page.locator('#user-settings-navigation').getByRole('navigation', { name: '底栏预览' })).toBeVisible()
+  await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
 
   await page.goto('/system/home-shortcuts')
   await expect(page).toHaveURL(/\/system\/user-settings#user-settings-home$/)
@@ -144,89 +142,41 @@ test('redirects the legacy entries to the unified sections', async ({ page, base
   await expect(page.locator('#user-settings-home').getByRole('button', { name: '添加外部链接' })).toBeVisible()
 })
 
-test('saves the dock editor and restores defaults from the unified page', async ({ page, baseURL }) => {
-  test.setTimeout(60_000)
-  await signIn(page, baseURL!)
-  const headers = { origin: new URL(baseURL!).origin }
-  const navigationApi = '/api/admin/system/user-navigation'
-  const defaults = ['home', 'subscriptions', 'nodes', 'me']
-  const read = async () => (await page.request.get(navigationApi)).json() as Promise<{ revision: number; items: string[] }>
-  let current = await read()
-  if (JSON.stringify(current.items) !== JSON.stringify(defaults)) {
-    expect((await page.request.put(navigationApi, { headers, data: { expectedRevision: current.revision, items: defaults } })).ok()).toBe(true)
-    current = await read()
-  }
-  await openSettings(page)
-  const editor = page.locator('#user-settings-navigation')
-  const save = editor.getByRole('button', { name: '保存', exact: true })
-  await expect(save).toBeDisabled()
-  await editor.getByRole('button', { name: '移除节点' }).click()
-  await save.click()
-  await expect(page.getByRole('status').filter({ hasText: '用户移动端底栏已保存' })).toBeVisible()
-  expect((await read()).items).toEqual(['home', 'subscriptions', 'me'])
-  await editor.getByRole('button', { name: '恢复默认' }).click()
-  await save.click()
-  await expect(page.getByRole('status').filter({ hasText: '用户移动端底栏已保存' })).toBeVisible()
-  expect((await read()).items).toEqual(defaults)
-})
-
-test('keeps the home shortcut into nodes when the dock hides the nodes entry', async ({ page, browser, baseURL }) => {
+test('keeps the fixed two-entry user dock regardless of the legacy dock config', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000)
   await signIn(page, baseURL!)
   const headers = { origin: new URL(baseURL!).origin }
   const navigationApi = '/api/admin/system/user-navigation'
-  const shortcutsApi = '/api/admin/system/home-shortcuts'
   const navBefore = await (await page.request.get(navigationApi)).json() as { revision: number; items: string[] }
-  const shortcutsBefore = await (await page.request.get(shortcutsApi)).json() as { revision: number; items: unknown[] }
-  const nodesOnly = [{ id: 'nodes', type: 'internal', enabled: true, target: 'nodes' }]
   expect((await page.request.put(navigationApi, {
-    headers, data: { expectedRevision: navBefore.revision, items: ['home', 'subscriptions', 'me'] },
+    headers, data: { expectedRevision: navBefore.revision, items: ['tickets', 'subscriptions', 'me'] },
   })).ok()).toBe(true)
-  expect((await page.request.put(shortcutsApi, {
-    headers, data: { expectedRevision: shortcutsBefore.revision, items: nodesOnly },
-  })).ok()).toBe(true)
+  await openSettings(page)
+  await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
 
   expect((await page.request.put('/api/admin/system/registration', { headers, data: { mode: 'invite' } })).ok()).toBe(true)
   const invitations = await page.request.post('/api/admin/invitations', { headers, data: { type: 'batch', count: 1 } })
   expect(invitations.ok()).toBe(true)
   const inviteCode = (await invitations.json()).invitations[0].code as string
-  const username = `stage2-nodes-${Date.now().toString(36)}`
-  const userPassword = 'stage2 nodes user password'
-
+  const username = `fixed-dock-${Date.now().toString(36)}`
+  const userPassword = 'fixed dock user password'
   const userPage = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } })
   try {
-    // Register through the user's own context: the response signs the new
-    // user in, and the admin page must keep its own session.
     expect((await userPage.request.post('/api/register', {
       headers, data: { username, password: userPassword, email: `${username}@example.com`, code: await seedRegisterVerification(`${username}@example.com`), inviteCode },
     })).status()).toBe(201)
     await userPage.context().clearCookies()
     await login(userPage, username, userPassword)
-    await expect(userPage).toHaveURL(/\/home$/)
+    await expect(userPage).toHaveURL(/\/me\/plans$/)
     const dock = userPage.getByRole('navigation', { name: '快捷导航', exact: true })
-    await expect(dock.getByRole('link')).toHaveText(['首页', '订阅', '我的'])
-    // The dock hides the nodes entry, but the home shortcut still enters the nodes page.
-    const shortcutsSection = userPage.getByRole('region', { name: '快捷入口' })
-    await expect(shortcutsSection).toBeVisible()
-    await userPage.getByRole('link', { name: '节点', exact: true }).click()
-    await expect(userPage).toHaveURL(/\/nodes$/)
-
-    const disabled = [{ id: 'nodes', type: 'internal', enabled: false, target: 'nodes' }]
-    const shortcutsNow = await (await page.request.get(shortcutsApi)).json() as { revision: number }
-    expect((await page.request.put(shortcutsApi, {
-      headers, data: { expectedRevision: shortcutsNow.revision, items: disabled },
-    })).ok()).toBe(true)
+    await expect(dock.getByRole('link')).toHaveText(['我的套餐', '节点'])
     await userPage.goto('/home')
-    // 移动端首页顶栏显示品牌，标题「首页」不再出现在顶栏。
-    await expect(userPage.locator('.site-mobile-brand')).toBeVisible()
-    await expect(userPage.getByRole('heading', { name: '首页', level: 1 })).toBeHidden()
-    // No visible shortcut collapses the whole section.
-    await expect(userPage.getByRole('region', { name: '快捷入口' })).toHaveCount(0)
+    await expect(userPage).toHaveURL(/\/me\/plans$/)
+    await dock.getByRole('link', { name: '节点' }).click()
+    await expect(userPage).toHaveURL(/\/nodes$/)
   } finally {
     await userPage.close()
     const navNow = await (await page.request.get(navigationApi)).json() as { revision: number }
     await page.request.put(navigationApi, { headers, data: { expectedRevision: navNow.revision, items: navBefore.items } })
-    const shortcutsNow = await (await page.request.get(shortcutsApi)).json() as { revision: number }
-    await page.request.put(shortcutsApi, { headers, data: { expectedRevision: shortcutsNow.revision, items: shortcutsBefore.items } })
   }
 })

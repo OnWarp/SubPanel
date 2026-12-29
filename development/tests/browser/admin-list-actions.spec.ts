@@ -35,7 +35,7 @@ const pages: Array<{
   { path: '/system/mail', title: '邮件设置', tabs: '系统设置导航' },
   { path: '/system/distribution', destination: '/operations/distribution', title: '订阅分发', tabs: '系统设置导航' },
   { path: '/system/status', destination: '/dashboard', title: '管理员总览', tabs: '' },
-  { path: '/system/user-navigation', destination: '/system/user-settings#user-settings-navigation', title: '用户端设置', tabs: '系统设置导航' },
+  { path: '/system/user-navigation', destination: '/system/user-settings', title: '用户端设置', tabs: '系统设置导航' },
   { path: '/system/home-shortcuts', destination: '/system/user-settings#user-settings-home', title: '用户端设置', tabs: '系统设置导航' },
 ]
 

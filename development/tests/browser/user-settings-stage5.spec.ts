@@ -26,15 +26,15 @@ test.describe('stage 5: legacy entry migration', () => {
     await signInAdmin(page, baseURL!)
     // 旧入口改为跳转到对应分区 (already wired in stage 2, re-verified for §5).
     await page.goto('/system/user-navigation')
-    await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
-    await expect(page.locator('#user-settings-navigation')).toBeVisible()
+    await expect(page).toHaveURL(/\/system\/user-settings$/)
+    await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
 
     await page.goto('/system/home-shortcuts')
     await expect(page).toHaveURL(/\/system\/user-settings#user-settings-home$/)
     await expect(page.locator('#user-settings-home')).toBeVisible()
 
     await page.goto('/system/user-settings?section=user-navigation')
-    await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
+    await expect(page).toHaveURL(/\/system\/user-settings$/)
     await page.goto('/system/user-settings?tab=home-shortcuts')
     await expect(page).toHaveURL(/\/system\/user-settings#user-settings-home$/)
   })

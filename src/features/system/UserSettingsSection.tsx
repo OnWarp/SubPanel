@@ -22,14 +22,13 @@ import {
 } from '../../../shared/user-settings-registry'
 import { HomeShortcutsEditor } from './HomeShortcutsSection'
 import { readSettingsCache, writeSettingsCache } from './settings-cache'
-import { UserNavigationEditor } from './UserNavigationSection'
 import './user-settings.css'
 
 const path = '/api/admin/system/user-settings'
 // Related readonly rows duplicated other settings pages (domains,
 // platforms, mail credentials, notification counts); they are not rendered.
 const groups = ['primary', 'shared'] as const
-/** Edited by the embedded navigation and shortcuts editors, not by scalar rows. */
+/** Edited by the embedded shortcuts editor or retired, not by scalar rows. */
 const editorKeys = new Set(['user_mobile_navigation', 'home_shortcuts'])
 
 function isDocument(value: unknown): value is UserSettingsDocument {
@@ -156,11 +155,10 @@ export function UserSettingsSection() {
 
   const dirty = baseline ? changedKeys(baseline, draft) : []
   // React Router only consults one blocker per router, so the unified page
-  // owns it for its scalar draft and both embedded editors.
-  const [editorGuards, setEditorGuards] = useState({ navigation: false, home: false })
-  const navigationGuard = useCallback((guarded: boolean) => setEditorGuards(current => ({ ...current, navigation: guarded })), [])
-  const homeGuard = useCallback((guarded: boolean) => setEditorGuards(current => ({ ...current, home: guarded })), [])
-  const hasDraft = dirty.length > 0 || pending || editorGuards.navigation || editorGuards.home
+  // owns it for its scalar draft and the embedded shortcuts editor.
+  const [homeGuarded, setHomeGuarded] = useState(false)
+  const homeGuard = useCallback((guarded: boolean) => setHomeGuarded(guarded), [])
+  const hasDraft = dirty.length > 0 || pending || homeGuarded
   const blocker = useBlocker(hasDraft)
   useBeforeUnload(event => {
     if (hasDraft) {
@@ -275,12 +273,11 @@ export function UserSettingsSection() {
         <Button type="button" onClick={() => adopt(conflict, '已载入最新版本')}>载入最新</Button>
       </SettingsActionBar>
     </section> : null}
-    {userSettingsSections.filter(section => section.id === 'navigation' || section.id === 'home'
+    {userSettingsSections.filter(section => section.id === 'home'
       || userSettingDefinitions.some(definition => definition.section === section.id
         && (definition.group === 'primary' || definition.group === 'shared') && !editorKeys.has(definition.key))).map(section => (
       <SectionAnchor key={section.id} id={section.anchor} className="user-settings-partition">
       <SettingsSection title={section.label}>
-        {section.id === 'navigation' ? <UserNavigationEditor onGuardChange={navigationGuard} /> : null}
         {groups.map(group => {
           const definitions = userSettingDefinitions.filter(definition => definition.section === section.id && definition.group === group && !editorKeys.has(definition.key))
           if (definitions.length === 0) return null
@@ -303,8 +300,8 @@ export function UserSettingsSection() {
       <Button variant="primary" type="button" loading={pending} onClick={() => void save()}>保存更改</Button>
     </SettingsActionBar> : null}
     <SettingsConfirmation open={blocker.state === 'blocked'}
-      title={editorGuards.navigation ? '离开用户导航设置？' : editorGuards.home ? '离开首页快捷入口设置？' : '离开用户端设置？'}
-      description={editorGuards.navigation || editorGuards.home ? '未保存的草稿将丢失' : '未保存的修改将丢失'}
+      title={homeGuarded ? '离开首页快捷入口设置？' : '离开用户端设置？'}
+      description={homeGuarded ? '未保存的草稿将丢失' : '未保存的修改将丢失'}
       cancelLabel="继续编辑" confirmLabel="离开"
       onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
   </div>

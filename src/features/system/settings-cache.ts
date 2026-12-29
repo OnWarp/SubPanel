@@ -9,7 +9,6 @@
 // switching accounts never shows the previous account's configuration.
 export type SettingsCacheKind =
   | 'admin-user-settings'
-  | 'admin-user-navigation'
   | 'admin-home-shortcuts'
 
 function cacheKey(kind: SettingsCacheKind, userId: string) {

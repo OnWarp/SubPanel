@@ -400,7 +400,7 @@ export function SystemPage() {
     notices: '/operations/notices',
     templates: '/plans',
     // Stage 2: the navigation and shortcuts editors live in the unified page.
-    'user-navigation': '/system/user-settings#user-settings-navigation',
+    'user-navigation': '/system/user-settings',
     'home-shortcuts': '/system/user-settings#user-settings-home',
   }
   const requested = section ?? legacy
