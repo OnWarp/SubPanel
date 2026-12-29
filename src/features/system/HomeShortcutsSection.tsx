@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { FormRow } from '../../ui/FormField'
 import { ArrowDown, ArrowUp, X, ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -66,6 +67,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
   const userId = user?.id
   // First frame renders this account's cached configuration
   // (settings-cache.ts); the fetch below corrects it in place.
+  const toast = useToast()
   const [ownerId, setOwnerId] = useState(userId)
   const [base, setBase] = useState<Configuration | undefined>(
     () => readSettingsCache('admin-home-shortcuts', userId, isEditorConfiguration) as Configuration | undefined,
@@ -74,7 +76,6 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
   const [latest, setLatest] = useState<Configuration>()
   const [pending, setPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const adopt = useCallback((config: Configuration) => {
     writeSettingsCache('admin-home-shortcuts', userId, config)
@@ -90,7 +91,6 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
     setDraft(cached && supported(cached) ? cached.items : [])
     setLatest(undefined)
     setError('')
-    setStatus('')
   }
 
   // Revalidation must not clobber edits made against the cached
@@ -114,7 +114,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
         setBase(config)
       }
     }).catch(() => {
-      if (!controller.signal.aborted) setError(latestState.current.base ? '加载失败，当前显示上次的配置' : '加载失败，请重试')
+      if (!controller.signal.aborted) (latestState.current.base ? toast.notifyError : setError)(latestState.current.base ? '加载失败，当前显示上次的配置' : '加载失败，请重试')
     })
     return () => controller.abort()
   }, [attempt, userId, adopt])
@@ -129,33 +129,31 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
 
   function edit(items: HomeShortcutItem[]) {
     setDraft(items)
-    setStatus('')
   }
 
   async function save() {
     if (!base || !dirty || latest || pending) return
     setPending(true)
-    setStatus('')
     setError('')
     try {
       adopt(await api<Configuration>(path, {
         method: 'PUT', body: jsonBody({ expectedRevision: base.revision, items: draft }),
       }))
-      setStatus('已保存')
+      toast.notify('已保存')
     } catch (cause) {
       const conflict = cause instanceof ApiClientError && cause.status === 409
       const current = (conflict ? (cause.details as { current?: Configuration } | undefined)?.current : undefined)
         ?? await api<Configuration>(path).catch(() => undefined)
       if (!conflict && current && supported(current) && sameItems(current.items, draft)) {
         adopt(current)
-        setStatus('已保存')
+        toast.notify('已保存')
       } else if (current && (conflict || current.revision !== base.revision ||
         current.schemaVersion !== base.schemaVersion || (supported(base) && !supported(current)))) {
         writeSettingsCache('admin-home-shortcuts', userId, current)
         setLatest(current)
         setError('配置已更新，请载入最新顺序')
       } else {
-        setError('保存失败，草稿已保留')
+        toast.notifyError('保存失败，草稿已保留')
       }
     } finally {
       setPending(false)
@@ -202,7 +200,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
     setAttempt(previous => previous + 1)
   } : undefined
 
-  const statusText = pending ? '保存中' : status || (!base && !error ? '加载中' : '')
+  const statusText = !base && !error ? '加载中' : ''
   return <div className="user-settings-editor-block">
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     {statusText ? <p role="status">{statusText}</p> : null}
@@ -217,7 +215,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
         setBase(latest)
         setLatest(undefined)
         setError('')
-        setStatus('已采用最新版本')
+        toast.notify('已采用最新版本')
       }}>保留草稿并采用最新版本</Button>}
     </SettingsActionBar>}
     {base && <div className="home-shortcuts-editor">
@@ -299,7 +297,7 @@ export function HomeShortcutsEditor({ onGuardChange }: { onGuardChange?: (dirty:
                 disabled={!canEdit || draft.length >= 6}
                 onClick={addExternal}><ExternalLink aria-hidden="true" size={16} />外部链接</Button>
             </SettingsActionBar>
-            {validationError && <div id={validationId}><InlineMessage tone="error">{validationError}</InlineMessage></div>}
+            <div id={validationId} style={{height: '2lh'}}>{validationError && <InlineMessage tone="error">{validationError}</InlineMessage>}</div>
           </div>
         </>}
       </div>

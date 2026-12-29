@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
@@ -95,6 +96,7 @@ export function UserSettingsSection() {
   // First frame renders the last server document cached for this admin
   // account (settings-cache.ts); the fetch below corrects it in place, so
   // revisiting the page no longer shows a loading frame every time.
+  const toast = useToast()
   const [ownerId, setOwnerId] = useState(userId)
   const [baseline, setBaseline] = useState<UserSettingsDocument | undefined>(
     () => readSettingsCache('admin-user-settings', userId, isDocument),
@@ -106,7 +108,6 @@ export function UserSettingsSection() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
   const [pending, setPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   if (ownerId !== userId) {
     // Account switch without a remount: show the new account's own cache.
@@ -116,7 +117,6 @@ export function UserSettingsSection() {
     setDraft(cached ? writableDraft(cached) : {})
     setConflict(undefined)
     setError('')
-    setStatus('')
   }
 
 
@@ -146,7 +146,7 @@ export function UserSettingsSection() {
       }
     }).catch(() => {
       if (controller.signal.aborted) return
-      setError(latest.current.baseline
+      (latest.current.baseline ? toast.notifyError : setError)(latest.current.baseline
         ? '加载用户端设置失败，当前显示上次的配置'
         : '加载用户端设置失败，请重试')
     })
@@ -175,7 +175,6 @@ export function UserSettingsSection() {
       delete next[key]
       return next
     })
-    setStatus('')
   }
 
   function adopt(document: UserSettingsDocument, nextStatus: string) {
@@ -185,7 +184,7 @@ export function UserSettingsSection() {
     setConflict(undefined)
     setFieldErrors({})
     setError('')
-    setStatus(nextStatus)
+    toast.notify(nextStatus)
   }
 
   function discard() {
@@ -193,7 +192,6 @@ export function UserSettingsSection() {
     setDraft(writableDraft(baseline))
     setFieldErrors({})
     setError('')
-    setStatus('')
   }
 
   function reapply() {
@@ -206,13 +204,12 @@ export function UserSettingsSection() {
     setDraft(next)
     setConflict(undefined)
     setError('')
-    setStatus('已载入最新版本，请确认修改后保存')
+    toast.notify('已载入最新版本，请复核')
   }
 
   async function save() {
     if (!baseline || dirty.length === 0 || pending) return
     setPending(true)
-    setStatus('')
     setError('')
     const changes = Object.fromEntries(dirty.map(key => [key, draft[key]]))
     try {
@@ -230,9 +227,9 @@ export function UserSettingsSection() {
         setFieldErrors(errors)
         const first = Object.keys(errors)[0]
         if (first) focusSetting(first)
-        setError(cause.message || '保存失败，草稿已保留')
+        if (!first) toast.notifyError(cause.message || '保存失败，草稿已保留')
       } else {
-        setError('保存失败，草稿已保留')
+        toast.notifyError('保存失败，草稿已保留')
       }
     } finally {
       setPending(false)
@@ -257,7 +254,6 @@ export function UserSettingsSection() {
   }) : []
 
   return <div className="user-settings">
-    {status ? <p role="status">{pending ? '正在保存用户端设置' : status}</p> : null}
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     {conflict ? <section className="user-settings-conflict" aria-label="版本冲突">
       <h2>版本冲突</h2>
@@ -294,11 +290,13 @@ export function UserSettingsSection() {
       </SettingsSection>
       </SectionAnchor>
     ))}
-    {dirty.length > 0 ? <SettingsActionBar sticky>
+    <SettingsActionBar sticky>
+      {dirty.length > 0 && <>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>
       <Button variant="primary" type="button" loading={pending} onClick={() => void save()}>保存更改</Button>
-    </SettingsActionBar> : null}
+      </>}
+    </SettingsActionBar>
     <SettingsConfirmation open={blocker.state === 'blocked'}
       title={homeGuarded ? '离开首页快捷入口设置？' : '离开用户端设置？'}
       description={homeGuarded ? '未保存的草稿将丢失' : '未保存的修改将丢失'}

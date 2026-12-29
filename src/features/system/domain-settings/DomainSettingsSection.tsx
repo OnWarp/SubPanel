@@ -1,3 +1,4 @@
+import { useToast } from '../../../ui/Toast'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, peekApi, readData, jsonBody } from '../../../app/api'
@@ -59,9 +60,15 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   const [platforms, setPlatforms] = useState<PlatformItem[] | null>(() => peekApi<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms')?.platforms ?? null)
   const [loading, setLoading] = useState(() => peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
   const [loadError, setLoadError] = useState('')
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+  const toast = useToast()
+  function setFeedback(value: { tone: 'success' | 'error'; text: string } | null) {
+    if (fixedKind !== 'panel') return setInlineFeedback(value)
+    if (value) (value.tone === 'error' ? toast.notifyError : toast.notify)(value.text)
+  }
+  const setRestrictionFeedback = fixedKind === 'panel' ? setFeedback : setInlineRestrictionFeedback
+  const [feedback, setInlineFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
-  const [restrictionFeedback, setRestrictionFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+  const [restrictionFeedback, setInlineRestrictionFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [restrictionBusy, setRestrictionBusy] = useState(false)
   const [platformSaving, setPlatformSaving] = useState(false)
   const [platformEditor, setPlatformEditor] = useState<PlatformEditor | null>(null)
@@ -225,7 +232,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
       setFeedback({ tone: 'success', text: '域名已删除' })
     } catch (cause) {
       const text = errorText(cause)
-      if (text) setDeleteError(text)
+      if (text) (fixedKind === 'panel' ? toast.notifyError : setDeleteError)(text)
     } finally {
       setKindLock(null)
     }
@@ -469,7 +476,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         </SectionAnchor>
       ) : null}
 
-      <AddDomainDialog open={addOpen} kind={kind} onClose={() => setAddOpen(false)} onAdd={addDomain} />
+      <AddDomainDialog siteError={fixedKind === 'panel' ? toast.notifyError : undefined} open={addOpen} kind={kind} onClose={() => setAddOpen(false)} onAdd={addDomain} />
       <PlatformDialog
         key={platformEditor ? `${platformEditor.mode}:${platformEditor.mode === 'edit' ? platformEditor.platform : 'new'}` : 'platform-closed'}
         open={platformEditor !== null}
@@ -493,6 +500,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
       </ConfirmDialog>
       <NoteDialog item={noteItem} busy={busy} onClose={() => setNoteId(null)} onSave={saveNote} />
       <DomainDetail
+        site={fixedKind === 'panel'}
         key={detail ? `${detail.id}:${detail.nonce}` : undefined}
         item={active}
         request={active ? detail : null}

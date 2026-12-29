@@ -1,3 +1,4 @@
+import { ApiClientError } from '../../../app/api'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Dialog } from '../../../ui/Dialog'
 import { FormSelect, Input } from '../../../ui/Controls'
@@ -114,8 +115,9 @@ export function PlatformDialog({ open, item, platforms, onClose, onSave }: {
   )
 }
 
-export function AddDomainDialog({ open, kind, onClose, onAdd }: {
+export function AddDomainDialog({ siteError, open, kind, onClose, onAdd }: {
   open: boolean
+  siteError?: (message: string) => void
   kind: DomainKind
   onClose: () => void
   onAdd: (hostname: string, note: string) => Promise<boolean>
@@ -141,7 +143,9 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
     try {
       if (await onAdd(hostname.trim(), note.trim())) onClose()
     } catch (cause) {
-      setError(errorText(cause) || '添加域名失败')
+      const message = errorText(cause) || '添加域名失败'
+      if (siteError && !(cause instanceof ApiClientError && [400, 409, 422].includes(cause.status))) siteError(message)
+      else setError(message)
     } finally {
       setAdding(false)
     }
@@ -155,12 +159,13 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
       </>}>
       <form id={`${idPrefix}-add`} className="form-stack" onSubmit={(event) => { submit(event).catch(() => undefined) }}>
         <FormField label="域名" htmlFor={`${idPrefix}-hostname`}>
-          <Input id={`${idPrefix}-hostname`} value={hostname} placeholder="例如 panel.example.com" autoComplete="off" disabled={adding} onChange={(event) => setHostname(event.currentTarget.value)} />
+          <Input id={`${idPrefix}-hostname`} aria-invalid={siteError ? !!error : undefined} aria-describedby={siteError ? 'site-hostname-error' : undefined} value={hostname} placeholder="例如 panel.example.com" autoComplete="off" disabled={adding} onChange={(event) => { setHostname(event.currentTarget.value); setError('') }} />
+          {siteError && <div id="site-hostname-error" role={error ? 'alert' : undefined} style={{height: '2lh', overflow: 'auto'}}>{error}</div>}
         </FormField>
         <FormField label="备注" htmlFor={`${idPrefix}-note`} hint="选填，最多 200 个字符">
           <Input id={`${idPrefix}-note`} value={note} maxLength={200} autoComplete="off" disabled={adding} onChange={(event) => setNote(event.currentTarget.value)} />
         </FormField>
-        {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+        {!siteError && error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
       </form>
     </Dialog>
   )

@@ -8,7 +8,7 @@ const password = 'correct horse battery staple'
 const settingsUrl = '/api/admin/site/settings'
 const publicUrl = '/api/public/site'
 const shots = join(process.cwd(), 'development/screenshots/subpanel-site-settings')
-const saveButton = (page: Page) => page.getByRole('button', { name: '保存设置', exact: true })
+const saveButton = (page: Page) => page.getByRole('button', { name: '保存', exact: true })
 const logoField = (page: Page) => page.locator('#site-field-logoAssetId')
 const darkLogoField = (page: Page) => page.locator('#site-field-logoDarkAssetId')
 const faviconField = (page: Page) => page.locator('#site-field-faviconAssetId')

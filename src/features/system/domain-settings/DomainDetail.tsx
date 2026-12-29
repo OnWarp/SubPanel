@@ -20,7 +20,8 @@ function useCountdown(expiresAt: string | null): number | null {
   return Math.max(0, Math.ceil((end - now) / 1000))
 }
 
-export function DomainDetail({ item, request, onClose, onFailure, onVerified, verifyAbortRef }: {
+export function DomainDetail({ site, item, request, onClose, onFailure, onVerified, verifyAbortRef }: {
+  site?: boolean
   item: DomainItem | null
   request: DetailRequest | null
   onClose: () => void
@@ -131,7 +132,7 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
 
   const httpsState = sessionProbe ?? (item ? probeOf(item.health, 'https') : 'unchecked')
   const serviceState = sessionProbe ?? (item ? probeOf(item.health, 'service') : 'unchecked')
-  const actionLabel = verifying ? '正在验证' : outcome.phase === 'failed' ? '重试' : outcome.phase === 'success' ? '重新验证' : '验证'
+  const actionLabel = verifying ? (site ? '验证中' : '正在验证') : outcome.phase === 'failed' ? '重试' : outcome.phase === 'success' ? '重新验证' : '验证'
   return (
     <Dialog open={item !== null} title={item?.hostname ?? '域名详情'} appearance="content" size="l" onClose={onClose}
       headerStatus={item ? <Mark status={item.verificationStatus} /> : undefined}
@@ -164,8 +165,8 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
                   : `有效期至 ${formatTime(challenge.expiresAt)}，挑战已过期`}
               </p>
             ) : null}
-            {outcome.phase === 'running' ? <p role="status">正在验证</p> : null}
-            {outcome.phase === 'success' ? <p role="status">{outcome.text}</p> : null}
+            {!site && outcome.phase === 'running' ? <p role="status">正在验证</p> : null}
+            {!site && outcome.phase === 'success' ? <p role="status">{outcome.text}</p> : null}
             {outcome.phase === 'failed' ? <StatusMessage tone="error">{outcome.text}</StatusMessage> : null}
           </section>
         </div>
