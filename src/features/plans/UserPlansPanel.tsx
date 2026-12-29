@@ -6,7 +6,7 @@ import { pageCountOf, type PageMeta } from '../../../shared/pagination'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { CopyButton } from '../../ui/CopyButton'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
-import { Checkbox, DateTimeInput, FormSelect, Input } from '../../ui/Controls'
+import { Checkbox, DateTimeInput, FormSelect } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FilterBar } from '../../ui/FilterBar'
@@ -236,8 +236,10 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           <StatusBadge tone={aggregate.issued ? 'success' : 'muted'} size="sm">{aggregate.issued ? '已签发' : '未签发'}</StatusBadge>
           <span>节点 {aggregate.nodeCount}</span>
           <span className="del-link-text">{aggregate.subscriptionUrl ?? '未配置订阅域名'}</span>
-          <button className="button secondary" type="button" disabled={busy} onClick={() => void reveal(`/api/admin/users/${encodeURIComponent(userId)}/aggregate-subscription-link`)}>复制链接</button>
-          <button className="button secondary" type="button" disabled={busy} onClick={() => setConfirm({ kind: 'reset-aggregate' })}>重置链接</button>
+          <RowActions label="聚合订阅操作" actions={[
+            { label: '复制链接', disabled: busy, onClick: () => void reveal(`/api/admin/users/${encodeURIComponent(userId)}/aggregate-subscription-link`) },
+            { label: '重置链接', disabled: busy, onClick: () => setConfirm({ kind: 'reset-aggregate' }) },
+          ]} />
         </div>
         <FilterBar className="user-plans-filter" onReset={query || statusFilter !== 'all' ? () => { setQuery(''); setStatusFilter('all'); setPage(1) } : undefined}>
           <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
@@ -265,9 +267,9 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
             const current = instanceStatus(row)
             return (
               <div className="content-toolbar-actions user-plan-row-actions">
-                <button className="button secondary" type="button" aria-label={`查看 ${row.name}`} onClick={() => setMemberInstance(row)}>查看</button>
                 <RowActions label={`${row.name} 的操作`} actions={[
                   { label: '复制链接', disabled: busy || row.activationStatus === 'pending' || row.activationStatus === 'activationExpired', onClick: () => void reveal(`/api/admin/user-plans/${encodeURIComponent(row.id)}/subscription-link`) },
+                  { label: '查看', accessibleLabel: `查看 ${row.name}`, onClick: () => setMemberInstance(row) },
                   { label: '续期', disabled: busy || row.expires_at === null || current === 'revoked', onClick: () => { setRenewing(row); setRenewDays('30') } },
                   current === 'paused'
                     ? { label: '恢复', disabled: busy, onClick: () => void mutate(row, '/resume') }
@@ -295,7 +297,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           void mutate(renewing, '/renew', { durationSeconds: days * DAY_SECONDS, version: renewing.version })
         }}>续期</button>
       </>}>
-        <FormField label="天数" htmlFor="renew-days"><Input id="renew-days" aria-label="续期天数" inputMode="numeric" value={renewDays} onChange={(event) => setRenewDays(event.currentTarget.value)} /></FormField>
+        <FormField label="天数" htmlFor="renew-days"><FormSelect id="renew-days" aria-label="续期天数" value={renewDays} onChange={event => setRenewDays(event.currentTarget.value)}>{[1, 3, 7, 14, 15, 30, 45, 60, 90, 180, 365, 730].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect></FormField>
       </Dialog>
       <Dialog open={expiry !== null} title="改到期时间" appearance="content" size="s" busy={busy} onClose={() => { if (!busy) setExpiry(null) }} footer={(close) => <>
         <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>

@@ -196,7 +196,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
       <SectionAnchor query="nodesTab=included">
         <Section
         title={`包含节点（${included.length}）`}
-        actions={<Button variant="primary" type="button" onClick={() => setPicking(true)}>选节点</Button>}
+        actions={<Button variant="secondary" type="button" onClick={() => setPicking(true)}>选节点</Button>}
       >
         {grouped.length === 0 ? <p className="dialog-note">暂无节点</p> : grouped.map(([sourceId, nodes]) => (
           <div key={sourceId || 'manual'} className="plan-node-group">
@@ -245,7 +245,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
       </SectionAnchor>
       <SectionAnchor query="nodesTab=rules">
         <Section title="来源自动纳入">
-        <p className="dialog-note">新节点自动加入，可按地区限定；排除优先</p>
+
         <ul className="plan-source-rules">
           {(catalog?.sources ?? []).map((source) => {
             const rule = ruleFor(source.id)
@@ -260,26 +260,24 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
                 <Switch label="自动纳入" ariaLabel={`${source.name} 自动纳入`} checked={enabled}
                   onChange={(checked) => setRule(source.id, { autoInclude: checked })} />
                 {enabled ? (
-                  <span className="plan-region-chips" aria-label={`${source.name} 地区限定`}>
-                    <label className="choice-row">
-                      <Checkbox type="checkbox" aria-label={`${source.name} 全部地区`} checked={regions === null}
-                        onChange={() => setRule(source.id, { regions: null })} />
-                      <span>全部地区</span>
-                    </label>
-                    {REGION_OPTIONS.map((option) => (
-                      <label key={option.value} className="choice-row">
-                        <Checkbox type="checkbox" aria-label={`${source.name} ${option.label}`}
-                          checked={regions?.includes(option.value) ?? false}
-                          onChange={(event) => {
-                            const current = new Set(regions ?? [])
-                            if (event.currentTarget.checked) current.add(option.value)
-                            else current.delete(option.value)
-                            setRule(source.id, { regions: current.size ? [...current] : null })
-                          }} />
-                        <span>{option.label}</span>
-                      </label>
-                    ))}
-                  </span>
+                  <div className="plan-region-chips">
+                    <FormSelect aria-label={source.name + ' 地区限定'} value={regions ? 'selected' : ''} onChange={event => {
+                      const value = event.currentTarget.value
+                      if (!value) return setRule(source.id, { regions: null })
+                      const current = new Set(regions ?? [])
+                      const region = value as RegionLabel
+                      if (current.has(region)) current.delete(region)
+                      else current.add(region)
+                      setRule(source.id, { regions: current.size ? [...current] : null })
+                    }}>
+                      {regions && <option value="selected" disabled>已选 {regions.length} 个地区</option>}
+                      <option value="">全部地区</option>
+                      {REGION_OPTIONS.map(option => <option key={option.value} value={option.value}>
+                        {regions?.includes(option.value) ? '移除 ' : '添加 '}{option.label}
+                      </option>)}
+                    </FormSelect>
+                    {regions?.map(region => <span key={region}>{regionLabelText(region)}</span>)}
+                  </div>
                 ) : null}
               </li>
             )
@@ -287,7 +285,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
         </ul>
         {(catalog?.sources ?? []).length === 0 ? <p className="dialog-note">暂无来源</p> : null}
         <div className="dialog-inline-actions">
-          <button className="button primary" type="button" disabled={!rulesDirty || busy !== ''} onClick={() => void saveRules()}>
+          <button className="button secondary" type="button" disabled={!rulesDirty || busy !== ''} onClick={() => void saveRules()}>
             {busy === 'rules' ? '保存中' : '保存纳入规则'}
           </button>
           {rulesDirty ? (
@@ -298,7 +296,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
       </SectionAnchor>
       <SectionAnchor query="nodesTab=rename">
         <Section title="出站重命名">
-        <p className="dialog-note">订阅生成时改名，不改节点库里的名称</p>
+
         <RenameRuleEditor
           label="出站重命名"
           rule={rename}
@@ -308,7 +306,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
           prefixHint="可用 {plan} 代表套餐名，如 {plan} · "
         />
         <div className="dialog-inline-actions">
-          <button className="button primary" type="button" disabled={!renameDirty || busy !== ''} onClick={() => void saveRename()}>
+          <button className="button secondary" type="button" disabled={!renameDirty || busy !== ''} onClick={() => void saveRename()}>
             {busy === 'rename' ? '保存中' : '保存出站重命名'}
           </button>
           {renameDirty ? (
@@ -503,7 +501,7 @@ function NodePicker({ planId, sources, sourceNames, onClose, onSaved }: {
             {candidates.length === 0 ? <li className="dialog-note">暂无匹配节点</li> : null}
           </ul>
         )}
-        <p className="dialog-note">取消勾选仅移除；长期不用请点「排除」</p>
+
       </div>
     </Dialog>
   )

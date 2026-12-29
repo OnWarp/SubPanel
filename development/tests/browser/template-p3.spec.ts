@@ -15,11 +15,13 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
       case '/api/bootstrap': return route.fulfill({ json: { initialized: true, user: admin } })
       case userPath: return route.fulfill({ json: { user: member } })
       case '/api/admin/plan-definitions': return route.fulfill({ json: { plans: [plan] } })
-      case `${userPath}/plans`:
+      case '/api/admin/distribution/grant':
         if (request.method() === 'POST') {
           assignments.push(request.postDataJSON())
-          return route.fulfill({ json: {}, status: 201 })
+          return route.fulfill({ json: { status: 'active' }, status: 201 })
         }
+        throw new Error('Expected POST')
+      case `${userPath}/plans`:
         return route.fulfill({ json: {
           aggregate,
           instances: assignments.length ? [{
@@ -46,7 +48,7 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
   await expect(row.getByRole('link', { name: plan.name })).toHaveAttribute('href', `/plans/${plan.id}`)
   await expect(row.getByText('有效', { exact: true })).toBeVisible()
   expect(assignments).toEqual([{
-    planId: plan.id, durationMode: 'inherit', idempotencyKey: expect.any(String), remark: null,
+    userId: member.id, planId: plan.id, durationMode: 'inherit', idempotencyKey: expect.any(String), remark: null,
   }])
 })
 

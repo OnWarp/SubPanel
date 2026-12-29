@@ -2,7 +2,7 @@ import type { GrantResult } from '../../../shared/distribution'
 import { GrantRegionField } from './GrantRegionField'
 import { useEffect, useState } from 'react'
 import { api, jsonBody, type UserSummary } from '../../app/api'
-import { FormSelect, Input, Textarea } from '../../ui/Controls'
+import { FormSelect, Textarea } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { useAssignmentUserSearch } from './use-assignment-user-search'
@@ -126,7 +126,7 @@ export function AssignPlanDialog({
             <option value="custom">自定义天数</option>
             <option value="permanent">永久</option>
           </FormSelect>
-          {mode === 'custom' ? <Input aria-label="分配天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
+          {mode === 'custom' ? <FormSelect aria-label="分配天数" value={days} onChange={event => setDays(event.currentTarget.value)}>{[1, 3, 7, 14, 15, 30, 45, 60, 90, 180, 365, 730].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect> : null}
         </FormField>
         <FormField label="备注" htmlFor="assign-note">
           <Textarea id="assign-note" aria-label="分配备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} />

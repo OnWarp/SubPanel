@@ -157,8 +157,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByRole('button', { name: '新建套餐' }).click()
       const dialog = page.getByRole('dialog', { name: '新建套餐' })
       await dialog.getByLabel('套餐名称').fill(planName)
-      await dialog.getByLabel('默认时长').click()
-      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
+      await expect(dialog.getByLabel('默认时长')).toHaveCount(0)
       await dialog.getByRole('button', { name: '保存套餐' }).click()
       await expect(dialog).toBeHidden()
       const row = page.getByRole('row').filter({ hasText: planName })
@@ -231,6 +230,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
 
     await step('copy', '复制聚合订阅链接', ['bind'], async () => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin })
+      await page.getByRole('button', { name: '聚合订阅操作' }).click()
       await page.getByRole('button', { name: '复制链接', exact: true }).click()
       state.link = await readLinkDialog(page)
       expect(new URL(state.link).pathname).toMatch(/^\/s\/[A-Za-z0-9_-]{43}$/u)
@@ -314,6 +314,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
     })
 
     await step('reset', '重置聚合订阅链接后旧链接失效', ['copy', 'batch-auth'], async () => {
+      await page.getByRole('button', { name: '聚合订阅操作' }).click()
       await page.getByRole('button', { name: '重置链接', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '重置链接', exact: true })
       await dialog.getByRole('button', { name: '重置链接', exact: true }).click()
@@ -380,8 +381,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
       const summary = await subscriptionSummary(page, state.userId)
       expect(summary).toMatchObject({ status: 'active', effectiveBindingCount: 1, permanent: false })
       const delta = Date.parse(summary.latestExpiresAt ?? '') - before
-      expect(delta).toBeGreaterThanOrEqual(7 * 86_400_000)
-      expect(delta).toBeLessThan(7 * 86_400_000 + 30_000)
+      expect(delta).toBeGreaterThanOrEqual(30 * 86_400_000)
+      expect(delta).toBeLessThan(30 * 86_400_000 + 30_000)
     })
 
     await step('recycle', '批量移入回收站并恢复', ['invite', 'redemption'], async () => {

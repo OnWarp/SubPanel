@@ -2,11 +2,10 @@ import { Button } from '../../ui/Button'
 import { formatQuotaBytes } from './traffic-model'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { pageCountOf, type PageMeta } from '../../../shared/pagination'
-import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { CopyButton } from '../../ui/CopyButton'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -39,6 +38,10 @@ function tone(status: RedeemStatus) {
 }
 
 export function RedeemCodesPage() {
+  return <Navigate to="/users?panel=codes" replace />
+}
+
+export function RedeemCodes() {
   const toast = useToast()
   const [query, setQuery] = useState('')
   const [purposeFilter, setPurposeFilter] = useState<'all' | RedeemPurpose>('all')
@@ -240,7 +243,7 @@ export function RedeemCodesPage() {
   ]
 
   return (
-    <ListPage title="兑换码" navigation={<AdminModuleTabs />}>
+    <ListPage title="兑换码" header={{ leading: <Link to="/users">返回用户</Link> }}>
       <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成兑换码</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索兑换码" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
@@ -312,8 +315,8 @@ export function RedeemCodesPage() {
                 {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
               </FormSelect>
             </FormField>
-            <FormField label="数量" htmlFor="redeem-quantity"><Input id="redeem-quantity" aria-label="生成数量" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.currentTarget.value)} /></FormField>
-            <FormField label="可用次数" htmlFor="redeem-uses" hintTip="同一用户默认仅兑换一次"><Input id="redeem-uses" aria-label="可用次数" inputMode="numeric" value={maxUses} onChange={(event) => setMaxUses(event.currentTarget.value)} /></FormField>
+            <FormField label="数量" htmlFor="redeem-quantity"><FormSelect id="redeem-quantity" aria-label="生成数量" value={quantity} onChange={event => setQuantity(event.currentTarget.value)}>{Array.from({ length: 100 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}</FormSelect></FormField>
+            <FormField label="可用次数" htmlFor="redeem-uses" hintTip="同一用户默认仅兑换一次"><FormSelect id="redeem-uses" aria-label="可用次数" value={maxUses} onChange={event => setMaxUses(event.currentTarget.value)}>{[1, 2, 3, 5, 10, 20, 50, 100, 500, 1000].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect></FormField>
             <FormField label="用途" htmlFor="issue-purpose">
               <FormSelect id="issue-purpose" value={purpose} onChange={(event) => setPurpose(event.currentTarget.value as typeof purpose)}>
                 <option value="create">新建</option>
@@ -322,10 +325,10 @@ export function RedeemCodesPage() {
               </FormSelect>
             </FormField>
             {purpose === 'renew' ? <FormField label="续期自然月数" htmlFor="renew-months">
-              <Input id="renew-months" type="number" min={1} max={36} step={1} value={renewMonths} onChange={(event) => setRenewMonths(event.currentTarget.value)} />
+              <FormSelect id="renew-months" value={renewMonths} onChange={event => setRenewMonths(event.currentTarget.value)}>{Array.from({ length: 36 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}</FormSelect>
             </FormField> : purpose === 'traffic'
               ? <FormField label="流量额度 (GB)" htmlFor="traffic-gb" hintTip="1 GB = 1,073,741,824 字节">
-                <Input id="traffic-gb" type="number" min={0} step="any" value={trafficGB} onChange={event => setTrafficGB(event.currentTarget.value)} />
+                <FormSelect id="traffic-gb" value={trafficGB} onChange={event => setTrafficGB(event.currentTarget.value)}>{[0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect>
               </FormField>
               : <FormField label="时长" hintTip="默认时长在发码时固定">
 
@@ -334,10 +337,10 @@ export function RedeemCodesPage() {
                 <option value="fixed">指定天数</option>
                 <option value="permanent">永久</option>
               </FormSelect>
-              {durationMode === 'fixed' ? <Input aria-label="指定天数" inputMode="numeric" value={days} onChange={(event) => setDays(event.currentTarget.value)} /> : null}
+              {durationMode === 'fixed' ? <FormSelect aria-label="指定天数" value={days} onChange={event => setDays(event.currentTarget.value)}>{[1, 3, 7, 14, 15, 30, 45, 60, 90, 180, 365, 730].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect> : null}
             </FormField>}
             {purpose === 'create' && <FormField label="首次激活窗口（小时，可选）" htmlFor="activation-hours" hintTip="须在窗口内且套餐到期前激活">
-              <Input id="activation-hours" type="number" min={1} max={720} value={activationHours} onChange={event => setActivationHours(event.currentTarget.value)} />
+              <FormSelect id="activation-hours" value={activationHours} onChange={event => setActivationHours(event.currentTarget.value)}><option value="">默认</option>{[1, 6, 12, 24, 48, 72, 168, 336, 720].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect>
             </FormField>}
             {purpose !== 'renew' && <FormField label="补发关联原收据（可选）" htmlFor="reissue-receipt">
               <Input id="reissue-receipt" value={reissueReceipt} onChange={event => setReissueReceipt(event.currentTarget.value)} />

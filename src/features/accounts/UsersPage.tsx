@@ -1,9 +1,11 @@
+import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useNavigationCount } from '../../app/navigation-counts'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { Button } from '../../ui/Button'
 import { Checkbox, FormSelect, Input } from '../../ui/Controls'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Copy, Ellipsis, KeyRound, Trash2, Users, XCircle } from 'lucide-react'
+import { UserDetail } from './UserDetailPage'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, Copy, Ellipsis, KeyRound, Trash2, UserPlus, Users, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { errorMessage, api, peekApi, watchApi, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
@@ -128,7 +130,7 @@ export function UsersDirectory({
   onBatch,
   onAssign,
   batchProgress,
-  toolbarActions,
+  onDetail, toolbarActions,
 }: {
   phase: DirectoryPhase
   loadError: string
@@ -153,6 +155,7 @@ export function UsersDirectory({
   onBatch: (action: BatchKind) => void
   onAssign?: () => void
   batchProgress?: string
+  onDetail?: (id: string) => void
   toolbarActions?: ReactNode
 }) {
   const allSelected = users.length > 0 && users.every((user) => selectedIds.has(user.id))
@@ -191,7 +194,7 @@ export function UsersDirectory({
       header: '用户',
       render: (user) => (
         <div className="usr-person">
-          {view === 'active' ? <Link className="usr-name" to={`/users/${encodeURIComponent(user.id)}`}>{user.username}</Link>
+          {view === 'active' ? <Link className="usr-name" onClick={event => { if (onDetail && !event.ctrlKey && !event.metaKey) { event.preventDefault(); onDetail(user.id) } }} to={`/users/${encodeURIComponent(user.id)}`}>{user.username}</Link>
             : <strong className="usr-name">{user.username}</strong>}
           <span className="usr-meta">{userSecondary(user)}</span>
           {user.expiringPlans?.map(plan => {
@@ -310,10 +313,10 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
   const [mutating, setMutating] = useState(false)
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set())
   const [batchConfirm, setBatchConfirm] = useState<Exclude<BatchKind, 'enable'> | null>(null)
-  const [assignOpen, setAssignOpen] = useState(false)
+  const [assignMode, setAssignMode] = useState<'search' | 'selected'>()
   const [batchProgress, setBatchProgress] = useState('')
   const [confirmAction, setConfirmAction] = useState<{ kind: ConfirmKind; user: UserSummary } | null>(null)
-  const navigate = useNavigate()
+  const [detail, setDetail] = useState('')
   const toast = useToast()
   const usersRequestSeq = useRef(0)
   const dialogTrigger = useRef<HTMLElement>(null)
@@ -578,7 +581,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
     else if (action === 'promote') setConfirmAction({ kind: 'promote', user })
     else if (action === 'enable') void setEnabled(user, true)
     else if (action === 'disable') void setEnabled(user, false)
-    else if (action === 'subscription-plan') navigate(`/users/${encodeURIComponent(user.id)}?tab=subscription`)
+    else if (action === 'subscription-plan') setDetail(user.id)
     else if (action === 'soft-delete') setConfirmAction({ kind: 'soft-delete', user })
     else if (action === 'restore') void restoreUser(user)
     else setConfirmAction({ kind: 'purge', user })
@@ -624,8 +627,18 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
 
   return (
     <>
+      {detail ? <section className="content-stack" aria-label="用户详情">
+        <Button onClick={() => { setDetail(''); retry() }}>返回用户列表</Button>
+        <PageHeaderSlots value={null}><UserDetail id={detail} embedded /></PageHeaderSlots>
+      </section> :
       <UsersDirectory
-        toolbarActions={toolbarActions}
+        onDetail={setDetail}
+        toolbarActions={<>
+          {view === 'active' && <Button variant="primary" size="page" onClick={() => setAssignMode('search')}>
+            <UserPlus aria-hidden="true" size={18} />发放套餐
+          </Button>}
+          {toolbarActions}
+        </>}
         phase={loading ? 'loading' : loadError ? 'error' : refreshing ? 'refreshing' : 'ready'}
         loadError={loadError}
         onRetry={retry}
@@ -652,13 +665,13 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         onToggleAll={(checked) => setSelectedUsers(checked ? new Set(users.map((user) => user.id)) : new Set())}
         onRowAction={onRowAction}
         onBatch={requestBatch}
-        onAssign={view === 'active' ? () => setAssignOpen(true) : undefined}
+        onAssign={view === 'active' ? () => setAssignMode('selected') : undefined}
         batchProgress={batchProgress}
-      />
-      {assignOpen ? (
+      />}
+      {assignMode ? (
         <AssignPlanDialog
-          targets={users.filter((user) => selectedUsers.has(user.id)).map((user) => ({ id: user.id, label: user.username }))}
-          onClose={() => setAssignOpen(false)}
+          targets={assignMode === 'search' ? [] : users.filter((user) => selectedUsers.has(user.id)).map((user) => ({ id: user.id, label: user.username }))}
+          onClose={() => setAssignMode(undefined)}
           onAssigned={() => { void refreshUsers() }}
         />
       ) : null}

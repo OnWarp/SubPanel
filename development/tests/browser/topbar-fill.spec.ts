@@ -60,7 +60,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
       const expectedWidth = Math.min(availableWidth, maxContentWidth)
       expect(cardBox.x).toBeCloseTo(contentBox.x + dimensions.paddingLeft + (availableWidth - expectedWidth) / 2, 0)
       expect(cardBox.width).toBeCloseTo(expectedWidth, 0)
-      if (name === 'users') await expect(page.locator('.workspace-topbar').getByRole('navigation', { name: '用户管理子页' })).toBeVisible()
+      if (name === 'users') await expect(page.getByRole('button', { name: '用户管理操作' })).toBeVisible()
       if (name === 'settings') await expect(page.locator('.workspace-topbar').getByRole('navigation', { name: '系统设置导航' })).toBeVisible()
       expect(dimensions.scrollWidth).toBe(dimensions.clientWidth)
 

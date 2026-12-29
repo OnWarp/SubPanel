@@ -1,3 +1,4 @@
+import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useNavigationCount } from '../../app/navigation-counts'
 import { BatchAssignment } from './BatchAssignment'
 import { Plus } from 'lucide-react'
@@ -6,7 +7,6 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import type { PageMeta } from '../../../shared/pagination'
 import { pageCountOf } from '../../../shared/pagination'
-import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Button } from '../../ui/Button'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -60,6 +60,7 @@ export function PlansPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [members, setMembers] = useState('')
   const [editor, setEditor] = useState<PlanDefinition | 'create' | null>(null)
   const [pending, setPending] = useState<{ kind: keyof typeof confirmationLabels; plan: PlanDefinition } | null>(null)
   const [deleteNotice, setDeleteNotice] = useState('')
@@ -114,7 +115,7 @@ export function PlansPage() {
   }
 
   const columns: Array<DataTableColumn<PlanDefinition>> = [
-    { key: 'name', header: '名称', render: (plan) => <Link to={`/plans/${encodeURIComponent(plan.id)}`}>{plan.name}</Link> },
+    { key: 'name', header: '名称', render: (plan) => <Link to={`/plans/${encodeURIComponent(plan.id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); setEditor(plan) } }}>{plan.name}</Link> },
     { key: 'nodes', header: '节点', render: (plan) => `${plan.nodeCount} 个` },
     { key: 'duration', header: '默认时长', render: (plan) => formatDuration(plan.duration_seconds) },
     { key: 'users', header: '用户数', render: (plan) => plan.userCount },
@@ -122,7 +123,7 @@ export function PlansPage() {
   ]
 
   return (
-    <ListPage title="套餐" header={{ showDescription: true, description: '配置节点与有效期', id: 'plans-title' }} navigation={<AdminModuleTabs />}>
+    <ListPage title="套餐" header={{ id: 'plans-title' }}>
       <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建套餐</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
@@ -148,6 +149,7 @@ export function PlansPage() {
             const deletion = planDeletion(plan)
             return <RowActions label={`${plan.name} 的操作`} actions={[
               { label: '编辑', disabled: busy, onClick: () => setEditor(plan) },
+              { label: '分配与实例', onClick: () => setMembers(plan.id) },
               { label: '复制', disabled: busy, onClick: () => void run(plan, 'duplicate') },
               ...(deletion ? [{
                 label: '删除', danger: true, disabled: busy, onClick: () => {
@@ -161,6 +163,9 @@ export function PlansPage() {
           }}
         />
       )}
+      {members && <Dialog open appearance="content" size="xl" title="分配与实例" onClose={() => { setMembers(''); reload() }}>
+        <PageHeaderSlots value={null}><PlanDetail id={members} embedded /></PageHeaderSlots>
+      </Dialog>}
       {editor ? <PlanEditor plan={editor === 'create' ? null : editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); reload(); toast.notify(editor === 'create' ? '套餐已创建' : '套餐已保存') }} /> : null}
       <Dialog
         appearance="content"
@@ -194,10 +199,10 @@ export function PlanDetailPage() {
   return <PlanDetail key={id} id={id} />
 }
 
-function PlanDetail({ id }: { id: string }) {
+function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
   const toast = useToast()
   const [params] = useSearchParams()
-  const tab = params.get('tab') === 'nodes' ? 'nodes' : params.get('tab') === 'instances' ? 'instances' : 'overview'
+  const tab = embedded ? 'instances' : params.get('tab') === 'nodes' ? 'nodes' : params.get('tab') === 'instances' ? 'instances' : 'overview'
   const [plan, setPlan] = useState<PlanDefinition | null>(null)
   const [instances, setInstances] = useState<PlanInstance[]>([])
   const [instanceTotal, setInstanceTotal] = useState(0)
@@ -254,13 +259,13 @@ function PlanDetail({ id }: { id: string }) {
   return (
     <DetailPage
       title={plan?.name || '套餐详情'}
-      back={<Link to="/plans">← 返回套餐管理</Link>}
+      back={!embedded && <Link to="/plans">← 返回套餐管理</Link>}
       status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
       actions={plan ? <>
-        <Button variant="secondary" type="button" onClick={() => setEditing(true)}>编辑</Button>
+        {!embedded && <Button variant="secondary" type="button" onClick={() => setEditing(true)}>编辑</Button>}
         <Button disabled={plan.status !== 'enabled'} onClick={() => setAssigning(true)}>分配用户</Button>
       </> : undefined}
-      navigation={<DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />}
+      navigation={!embedded && <DetailTabs label="套餐详情" tabs={tabs} activeTo={activeTo} />}
     >
       {error ? <ErrorState message={error} onRetry={() => setRevision((value) => value + 1)} />
         : !plan ? <p role="status">正在加载套餐</p> : <>
