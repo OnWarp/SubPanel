@@ -455,6 +455,8 @@ export type GetTrafficPlanResponse = {
   }>
 }
 
+export type TrafficPlanCatalog = Pick<GetTrafficPlanResponse, 'plans' | 'workspaces'>
+
 export type GetTrafficPlanStatusResponse = {
   canResetAllowance: boolean
   canSwitchToPayAsYouGo: boolean

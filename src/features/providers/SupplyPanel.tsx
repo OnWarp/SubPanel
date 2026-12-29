@@ -1,4 +1,5 @@
 import { SupplyFocus } from './SupplyFocus'
+import type { ProviderAccount } from '../../../shared/provider-accounts'
 import { useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { useAssignmentUserSearch } from '../plans/use-assignment-user-search'
@@ -66,7 +67,7 @@ function SlotCard({ slot: s, template, ask }: { slot: Slot; template?: Template;
   </SettingsSection>
 }
 
-export function SupplyPanel({ tab, accounts, focus }: { tab: string; focus?: string; accounts: Account[] }) {
+export function SupplyPanel({ tab, accounts, focus }: { tab: string; focus?: string; accounts: ProviderAccount[] }) {
   const [accountId, setAccount] = useState(accounts[0]?.id ?? '')
   const [selectedPool, selectPool] = useState<{ id: string; number?: number } | undefined>(tab === '供应池' && focus ? { id: focus } : undefined)
   const pool = selectedPool?.id
@@ -133,13 +134,13 @@ export function SupplyPanel({ tab, accounts, focus }: { tab: string; focus?: str
     {problem ? <p role="alert">{problem}</p> : !ready ? <p role="status">正在加载</p> : <>
       {allocate && <Allocation accounts={accounts} templates={all.filter(t => t.enabled)} ask={ask} />}
       {edit && <SettingsSection title={edit === 'new' ? '新建模板' : '编辑模板'}>
-        <TemplateForm accountId={accountId} item={edit === 'new' ? undefined : edit} close={() => setEdit(undefined)} done={() => done('模板已保存')} />
+        <TemplateForm accountId={accountId} status={accounts.find(account => account.id === accountId)?.status} item={edit === 'new' ? undefined : edit} close={() => setEdit(undefined)} done={() => done('模板已保存')} />
       </SettingsSection>}
       {isTemplates && !edit && (!items.length ? <p className="supply-empty">暂无供应模板</p> :
         <div className="supply-grid">{items.map(t => <SettingsSection key={t.id} title={t.name}>
           <p>{mode(t.billingMode)} · {t.enabled ? '已启用' : '已停用'} · {t.planId ? '已关联套餐' : '未关联套餐'}</p>
           <p>每池 {t.slotsPerPool} 槽 · 每槽 {traffic(t.slotTrafficBytes)} · 设备上限 {t.slotDeviceLimit}</p>
-          <p>{t.candidateRegions.join('、')} · 预估月成本 {money(t.estimatedMonthlyCostCents)}</p>
+          <p>{t.candidateRegions.length + ' 个地区'} · 预估月成本 {money(t.estimatedMonthlyCostCents)}</p>
           <div className="supply-actions">
             <Button onClick={() => setEdit(t)}>编辑模板</Button>
             {t.enabled && <Button onClick={() => ask({ title: '创建供应池', description: t.name + ' · 开启自动开通后可能产生费用',

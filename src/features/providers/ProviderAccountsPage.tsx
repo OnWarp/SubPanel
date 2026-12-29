@@ -4,10 +4,11 @@ import { SupplyFocus } from './SupplyFocus'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
+import { ProviderCatalog } from './ProviderCatalog'
+import { accountEndpoint as endpoint, accountPath, amount } from './provider-catalog'
 import { root } from './supply'
 import './supply.css'
 import type { ProviderAccount } from '../../../shared/provider-accounts'
-import type { CatalogCountryRegionsResponse, CatalogResponse, GetPaygRateResponse } from '../../../worker/providers/mitce/types'
 import { api } from '../../app/api'
 import { adminDomains } from '../../app/navigation'
 import { Button } from '../../ui/Button'
@@ -16,14 +17,10 @@ import { Input } from '../../ui/Controls'
 import { DetailList } from '../../ui/DetailList'
 import { FormActions, FormField } from '../../ui/FormField'
 import { ModuleTabs } from '../../ui/SectionTabs'
-import { Select } from '../../ui/Select'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
 const opsNav = adminDomains.find(domain => domain.to === '/delivery/tickets')?.section
-const endpoint = '/api/admin/provider-accounts'
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }
-const dollars = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 })
-const amount = (microUsd: number) => dollars.format(microUsd / 1_000_000)
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
@@ -80,7 +77,7 @@ function AccountCard({ account, onChange }: {
   const [toggle, setToggle] = useState<boolean | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
-  const path = account ? `${endpoint}/${account.id}` : endpoint
+  const path = account ? accountPath(account.id) : endpoint
 
   async function run(action: string, work: () => Promise<void>) {
     setBusy(action)
@@ -166,7 +163,7 @@ function AccountCard({ account, onChange }: {
             setToggle(null)
           }
         })} />
-      <ProviderCatalog key={catalogVersion} path={path} />
+      <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} />
       <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
         confirmLabel="确认删除" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
         onConfirm={() => void run('delete', async () => {
@@ -179,55 +176,4 @@ function AccountCard({ account, onChange }: {
         })} />
     </>}
   </SettingsSection>
-}
-
-function ProviderCatalog({ path }: { path: string }) {
-  const [catalog, setCatalog] = useState<CatalogResponse | null>(null)
-  const [rate, setRate] = useState<number | null>(null)
-  const [country, setCountry] = useState('')
-  const [regions, setRegions] = useState<CatalogCountryRegionsResponse['regions']>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function load(countryCode?: string) {
-    setBusy(true)
-    setError('')
-    try {
-      if (countryCode === undefined) {
-        const [data, price] = await Promise.all([
-          api<CatalogResponse>(`${path}/catalog`),
-          api<GetPaygRateResponse>(`${path}/payg-rate`),
-        ])
-        setCatalog(data)
-        setRate(price.lowestRatePerGb)
-        countryCode = data.countries.some(item => item.code === country) ? country : data.countries[0]?.code ?? ''
-      }
-      setCountry(countryCode)
-      setRegions([])
-      if (countryCode) {
-        const data = await api<CatalogCountryRegionsResponse>(`${path}/catalog/countries/${encodeURIComponent(countryCode)}`)
-        setRegions(data.regions)
-      }
-    } catch (cause) {
-      setError(message(cause))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <div className="content-stack">
-    <Button loading={busy} onClick={() => void load()}>{catalog ? '刷新目录' : '查看目录'}</Button>
-    {error && <p role="alert">{error}</p>}
-    {catalog && <>
-      <p>最低按量单价 {rate === null ? '—' : `${amount(rate)}/GB`}</p>
-      {catalog.countries.length ? <FormField label="国家或地区">{({ id }) =>
-        <Select id={id} value={country} disabled={busy} onChange={code => void load(code)}
-          options={catalog.countries.map(item => ({ value: item.code, label: item.name }))} />}
-      </FormField> : <p className="supply-empty">暂无目录地区</p>}
-      {!busy && !error && country && (regions.length ? <DetailList items={regions.map(region => ({
-        id: region.id, label: region.city,
-        value: `${amount(region.baseRate)}/GB${region.available ? '' : ' · 暂不可用'}`,
-      }))} /> : <p className="supply-empty">此地区暂无可查看的城市</p>)}
-    </>}
-  </div>
 }

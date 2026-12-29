@@ -3,8 +3,10 @@ import { z } from 'zod'
 import type { ProviderAccount } from '../../shared/provider-accounts.js'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
-import { decryptText, encryptText, readCryptoMaterial } from '../platform/crypto.js'
-import { createMitceClient, MITCE_API_KEY_PATTERN, MitceApiError } from './mitce/client.js'
+import { encryptText, readCryptoMaterial } from '../platform/crypto.js'
+import { MITCE_API_KEY_PATTERN, MitceApiError } from './mitce/client.js'
+
+import { accountClient, readConditional, readTrafficPlans, readUpstream, upstreamError } from './upstream-read.js'
 
 const accountFields = z.strictObject({
   name: z.string().trim().min(1).max(80),
@@ -26,22 +28,6 @@ function publicAccount({ apiKeyTail, autoProvisionEnabled, ...account }: Account
 async function credential(env: AppEnv['Bindings'], apiKey: string) {
   const { encryptionKey } = await readCryptoMaterial(env.DATA)
   return JSON.stringify(await encryptText(apiKey, encryptionKey))
-}
-
-function readConditional<T>(response: { notModified: true } | { notModified: false; data: T }): T {
-  if (response.notModified) throw new MitceApiError('INVALID_RESPONSE')
-  return response.data
-}
-
-function upstreamError(error: unknown) {
-  if (!(error instanceof MitceApiError)) throw error
-  switch (error.code) {
-    case 'UNAUTHORIZED': return apiError(422, 'MITCE_UNAUTHORIZED', 'Mitce 拒绝了金钥，请检查金钥是否正确或已失效')
-    case 'FORBIDDEN': return apiError(422, 'MITCE_FORBIDDEN', 'Mitce 金钥没有所需权限')
-    case 'TIMEOUT': return apiError(503, 'MITCE_TIMEOUT', 'Mitce 响应超时，请稍后重试')
-    case 'RATE_LIMITED': return apiError(429, 'MITCE_RATE_LIMITED', 'Mitce 请求过于频繁，请稍后重试')
-    default: return apiError(503, 'MITCE_UNAVAILABLE', '暂时无法读取 Mitce 数据')
-  }
 }
 
 export const providerAccountRoutes = new Hono<AppEnv>()
@@ -137,31 +123,17 @@ export const providerAccountRoutes = new Hono<AppEnv>()
     const { client } = await accountClient(c.env, c.req.param('id'))
     return c.json(await readUpstream(client.getPaygRate))
   })
+  .get('/:id/traffic-plans', async c => {
+    const { client } = await accountClient(c.env, c.req.param('id'))
+    return c.json(await readTrafficPlans(client))
+  })
   .get('/:id/workspaces', async c => {
     const { client } = await accountClient(c.env, c.req.param('id'))
     return c.json(await readUpstream(client.listWorkspaces))
   })
 
-async function readUpstream<T>(read: () => Promise<T>): Promise<T> {
-  try {
-    return await read()
-  } catch (error) {
-    throw upstreamError(error)
-  }
-}
-
 function getRegionQuery(values: string[] | undefined) {
   const parsed = regionIds.safeParse(values)
   if (!parsed.success) throw apiError(400, 'INVALID_PROVIDER_REGIONS', '请选择有效的目录地区')
   return { regionId: parsed.data }
-}
-
-async function accountClient(env: AppEnv['Bindings'], id: string) {
-  const row = await env.DB.prepare('SELECT api_key_encrypted FROM provider_accounts WHERE id = ?')
-    .bind(id).first<{ api_key_encrypted: string }>()
-  if (!row) throw apiError(404, 'PROVIDER_ACCOUNT_NOT_FOUND', '供应账户不存在')
-  const encrypted = row.api_key_encrypted
-  const { encryptionKey } = await readCryptoMaterial(env.DATA)
-  const apiKey = await decryptText(JSON.parse(encrypted), encryptionKey)
-  return { client: createMitceClient({ apiKey }), encrypted }
 }

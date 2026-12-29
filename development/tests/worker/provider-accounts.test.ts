@@ -110,3 +110,29 @@ it('reads catalog, protocols, speeds, rates and workspaces through GET only', as
   fetcher.mockImplementation(async () => new Response(null, { status: 429 }))
   expect((await request(`/${id}/catalog`)).status).toBe(429)
 })
+
+it('reads traffic plans and subscription details from a workspace, with a true empty list', async () => {
+  const { id } = await createAccount()
+  const path = `/${id}/traffic-plans`
+  expect((await request(path, 'GET', undefined, false)).status).toBe(401)
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+    expect(init?.method).toBe('GET')
+    return Response.json({ workspaces: [{ number: 'deleted', deleted: true }] })
+  })
+  expect(await (await request(path)).json()).toEqual({ plans: [], workspaces: [] })
+  expect(fetcher).toHaveBeenCalledTimes(1)
+
+  const snapshot = {
+    plans: [{ number: 'tier', monthlyPrice: 500000, networkLimit: 0 }],
+    workspaces: [{ number: 'workspace', name: '测试', subscriptionStatus: 'active', termEnd: 1800000000000 }],
+  }
+  fetcher.mockImplementationOnce(async () => Response.json({ workspaces: [{ number: 'workspace', deleted: false }] }))
+    .mockImplementationOnce(async (input, init) => {
+      expect(String(input)).toMatch(/\/workspaces\/workspace\/traffic-plan$/)
+      expect(init?.method).toBe('GET')
+      return Response.json({ ...snapshot, purchases: ['private'] })
+    })
+  expect(await (await request(path)).json()).toEqual(snapshot)
+  fetcher.mockResolvedValue(new Response(null, { status: 403 }))
+  expect(await (await request(path)).json()).toMatchObject({ error: { code: 'MITCE_FORBIDDEN' } })
+})

@@ -1,3 +1,5 @@
+import probeMigration from '../../../migrations/0084_provider_template_traffic_plans.sql?raw'
+import { fixtureCredential, fixturePlan, mockCatalog } from './provider-catalog-fixtures.js'
 import { createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -39,7 +41,7 @@ async function bindTemplate(planId: string) {
     accountId, planId, name: 'Mock template', billingMode: 'plan', slotsPerPool: 2,
     slotTrafficBytes: 100 * 2 ** 30, slotDeviceLimit: 2,
     candidateRegions: ['us-lax', 'jp-tokyo', 'jp-osaka'], protocolId: 'protocol', speedOptionId: 'speed',
-    ipOptionId: 'ips', poolBudgetCents: 500,
+    ipOptionId: 'ips', trafficPlanNumber: fixturePlan, poolBudgetCents: 500,
   }), 201)
   return template.id
 }
@@ -49,14 +51,14 @@ const run = (sql: string, ...args: (string | number | null)[]) => env.DB.prepare
 beforeEach(async () => {
   await emptyDatabase()
   await setupContractedPlansAdmin()
-  await env.DB.batch([accountsMigration, poolsMigration, deliveryMigration]
+  await env.DB.batch([accountsMigration, poolsMigration, deliveryMigration, probeMigration]
     .flatMap(splitSqlStatements).map(statement => env.DB.prepare(statement)))
-  await run("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', 'fixture-credential-reference', 'test', '2026-01-01')", accountId)
+  await run("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', ?, 'test', '2026-01-01')", accountId, await fixtureCredential(env.DATA))
   cookie = await login()
   const created = await (await createFixtureAccount('member', 'a synthetic test password')).json<{ user: { id: string } }>()
   memberId = created.user.id
   memberCookie = await login('member', 'a synthetic test password')
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected runtime fetch'))
+  vi.spyOn(globalThis, 'fetch').mockImplementation(mockCatalog)
 })
 
 it('returns real zeroes with dataReady false and no invented supply numbers without an account', async () => {

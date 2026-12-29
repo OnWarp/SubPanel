@@ -1,3 +1,4 @@
+import { fixtureCredential, fixturePlan, mockCatalog } from './provider-catalog-fixtures'
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -19,13 +20,13 @@ afterEach(() => {
 
 it('redeems a region, delivers the mock network, pauses at expiry and restores the same network after renewal', async () => {
   const { DB: db } = env
-  const outbound = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected outbound fetch'))
+  const outbound = vi.spyOn(globalThis, 'fetch').mockImplementation(mockCatalog)
   await setupContractedPlansAdmin()
   await installActivitySchema(db)
   await installProviderDeliverySchema(db)
   const accountId = 'mock-account'
   await db.prepare(`INSERT INTO provider_accounts (id,name,api_key_encrypted,api_key_tail,created_at,auto_provision_enabled)
-    VALUES (?,'Mock account','fixture-credential-reference','test',?,1)`).bind(accountId, new Date().toISOString()).run()
+    VALUES (?,'Mock account',?,'test',?,1)`).bind(accountId, await fixtureCredential(env.DATA), new Date().toISOString()).run()
 
   const bindings = {
     ...env,
@@ -57,7 +58,9 @@ it('redeems a region, delivers the mock network, pauses at expiry and restores t
     createDefinition(db, { name, durationSeconds, description: '', remark: null, enabled: true }, 'usr_1')
   const mixed = await plan('Distribution', 3600)
   await addPlanMembers(mixed.id, [staticNodes[0].id])
-  await read(await post('/api/admin/providers/templates', admin, distributionTemplate(accountId, mixed.id)), 201)
+  await read(await post('/api/admin/providers/templates', admin, { ...distributionTemplate(accountId, mixed.id), trafficPlanNumber: fixturePlan }), 201)
+  outbound.mockClear()
+  outbound.mockRejectedValue(new Error('Unexpected outbound fetch'))
   const staticPlan = await plan('AI订阅', null)
   await addPlanMembers(staticPlan.id, staticNodes.map(node => node.id))
   await assignPlan(bindings, wuyang.id, staticPlan.id, { durationMode: 'permanent' }, 'usr_1')

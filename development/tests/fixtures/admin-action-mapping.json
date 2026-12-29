@@ -1153,6 +1153,13 @@
       "detail": "供应管理页面的专用 API"
     },
     {
+      "endpoint": "GET /api/admin/provider-accounts/:id/traffic-plans",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应管理页面的专用 API"
+    },
+    {
       "endpoint": "GET /api/admin/providers/templates",
       "module": "上游供应",
       "action": null,

@@ -1,3 +1,5 @@
+import probeMigration from '../../../migrations/0084_provider_template_traffic_plans.sql?raw'
+import { fixtureCredential, fixturePlan, mockCatalog } from './provider-catalog-fixtures.js'
 import { createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,7 +17,7 @@ const accountId = 'mock-account'
 const userId = 'usr_1'
 const templateInput = {
   accountId, name: 'Mock template', billingMode: 'plan', slotsPerPool: 2, slotTrafficBytes: 95, slotDeviceLimit: 2,
-  candidateRegions: ['us-lax', 'jp-tokyo', 'jp-osaka'], protocolId: 'protocol', speedOptionId: 'speed',
+  trafficPlanNumber: fixturePlan, candidateRegions: ['us-lax', 'jp-tokyo', 'jp-osaka'], protocolId: 'protocol', speedOptionId: 'speed',
   ipOptionId: 'ips', poolBudgetCents: 500,
 }
 let cookie: string
@@ -35,7 +37,10 @@ async function payload<T>(response: Response, expected: number): Promise<T> {
 }
 
 async function template(changes: Partial<typeof templateInput> & { planId?: string } = {}) {
-  const response = await request('/templates', 'POST', { ...templateInput, ...changes })
+  const response = await request('/templates', 'POST', {
+    ...templateInput, ...changes, ...(changes.billingMode === 'payg' ? { trafficPlanNumber: null } : {}),
+  })
+  vi.mocked(globalThis.fetch).mockClear()
   return (await payload<{ template: { id: string } }>(response, 201)).template.id
 }
 
@@ -59,10 +64,10 @@ beforeEach(async () => {
   await emptyDatabase()
   await setupContractedPlansAdmin()
   await env.DB.prepare(accountsMigration).run()
-  await env.DB.prepare("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', 'fixture-credential-reference', 'test', '2026-01-01')").bind(accountId).run()
-  await env.DB.batch(splitSqlStatements(poolsMigration).map(statement => env.DB.prepare(statement)))
+  await env.DB.prepare("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', ?, 'test', '2026-01-01')").bind(accountId, await fixtureCredential(env.DATA)).run()
+  await env.DB.batch([...splitSqlStatements(poolsMigration), probeMigration].map(statement => env.DB.prepare(statement)))
   cookie = await login()
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected runtime fetch'))
+  vi.spyOn(globalThis, 'fetch').mockImplementation(mockCatalog)
   upstream = {
     createPool: vi.fn(async (pool: Pool) => ({ workspaceNumber: `workspace-${pool.id}`, allowanceBytes: pool.allowance_bytes })),
     provisionSlot: vi.fn(async () => 'network-1'),
@@ -234,4 +239,30 @@ it('guards admin access and records template, pool and slot mutations in the exi
     'post.providers.pools.pause', 'post.providers.pools.resume', 'post.providers.pools.close',
     'post.providers.slots.allocate', 'post.providers.slots.release',
   ]))
+})
+
+it('validates selected catalog values and preserves legacy templates during unrelated edits', async () => {
+  for (const [key, value, label] of [
+    ['trafficPlanNumber', 'unknown', '流量方案'], ['protocolId', 'unknown', '协议'],
+    ['speedOptionId', 'unknown', '速率'], ['ipOptionId', 'disabled', '并发 IP'],
+    ['candidateRegions', ['jp-tokyo', 'unknown'], '速率'],
+  ] as const) {
+    expect(await payload(await request('/templates', 'POST', { ...templateInput, [key]: value }), 400))
+      .toMatchObject({ error: { code: 'INVALID_PROVIDER_SELECTION', message: expect.stringContaining(label) } })
+  }
+  expect(await env.DB.prepare('SELECT count(*) AS n FROM provider_templates').first('n')).toBe(0)
+  const id = await template()
+  expect(await payload(await request(`/templates/${id}`, 'PUT', { name: 'Changed' }), 200))
+    .toMatchObject({ template: { trafficPlanNumber: fixturePlan, protocolId: 'protocol' } })
+  expect(globalThis.fetch).not.toHaveBeenCalled()
+  expect(await payload(await request(`/templates/${id}`, 'PUT', { protocolId: 'unknown' }), 400))
+    .toMatchObject({ error: { message: expect.stringContaining('协议') } })
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM provider_template_traffic_plans WHERE template_id=?').bind(id),
+    env.DB.prepare("UPDATE provider_templates SET protocol_id='legacy' WHERE id=?").bind(id),
+  ])
+  vi.mocked(globalThis.fetch).mockClear()
+  expect(await payload(await request(`/templates/${id}`, 'PUT', { name: 'Legacy edit' }), 200))
+    .toMatchObject({ template: { name: 'Legacy edit', trafficPlanNumber: null, protocolId: 'legacy' } })
+  expect(globalThis.fetch).not.toHaveBeenCalled()
 })

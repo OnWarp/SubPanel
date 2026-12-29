@@ -1,3 +1,5 @@
+import probeMigration from '../../../migrations/0084_provider_template_traffic_plans.sql?raw'
+import { fixtureCredential, fixturePlan, mockCatalog } from './provider-catalog-fixtures.js'
 import { createExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -33,7 +35,7 @@ async function createPlan(priceMinor?: number) {
 }
 
 async function bindTemplate(planId: string) {
-  const { template } = await payload<{ template: { id: string } }>(await call('/api/admin/providers/templates', distributionTemplate(accountId, planId)), 201)
+  const { template } = await payload<{ template: { id: string } }>(await call('/api/admin/providers/templates', { ...distributionTemplate(accountId, planId), trafficPlanNumber: fixturePlan }), 201)
   return template.id
 }
 
@@ -44,12 +46,12 @@ beforeEach(async () => {
   await emptyDatabase()
   await setupContractedPlansAdmin()
   await env.DB.prepare(accountsMigration).run()
-  await env.DB.prepare("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', 'fixture-credential-reference', 'test', '2026-01-01')").bind(accountId).run()
-  await env.DB.batch(splitSqlStatements(poolsMigration).map(statement => env.DB.prepare(statement)))
+  await env.DB.prepare("INSERT INTO provider_accounts (id, name, api_key_encrypted, api_key_tail, created_at) VALUES (?, 'Mock', ?, 'test', '2026-01-01')").bind(accountId, await fixtureCredential(env.DATA)).run()
+  await env.DB.batch([...splitSqlStatements(poolsMigration), probeMigration].map(statement => env.DB.prepare(statement)))
   cookie = await login()
   const created = await (await createFixtureAccount('member', 'a synthetic test password')).json<{ user: { id: string } }>()
   memberId = created.user.id
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected runtime fetch'))
+  vi.spyOn(globalThis, 'fetch').mockImplementation(mockCatalog)
 })
 
 it('grants a static plan through the distribution entry and keeps the legacy assign shape', async () => {

@@ -1,3 +1,4 @@
+import probeSql from '../../../migrations/0084_provider_template_traffic_plans.sql?raw'
 import { exports } from 'cloudflare:workers'
 import { expect, vi } from 'vitest'
 import accountSql from '../../../migrations/0081_provider_accounts.sql?raw'
@@ -8,7 +9,7 @@ import { splitSqlStatements } from './d1'
 import { jsonRequest, TEST_ORIGIN, withCookie } from './helpers'
 
 export function installProviderDeliverySchema(db: D1Database) {
-  return db.batch([accountSql, poolsSql, deliverySql].flatMap(splitSqlStatements).map(sql => db.prepare(sql)))
+  return db.batch([accountSql, poolsSql, deliverySql, probeSql].flatMap(splitSqlStatements).map(sql => db.prepare(sql)))
 }
 
 export async function importStaticProviderFixture(admin: string) {

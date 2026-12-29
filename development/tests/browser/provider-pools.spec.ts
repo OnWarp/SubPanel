@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
   const template = { id: 't', accountId: 'a', planId: null, name: '东京线路', billingMode: 'plan', enabled: true,
-    slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500 }
+    slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500, protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip' }
   const pool = { id: 'p', templateId: 't', workspaceNumber: '7', status: 'active', billingMode: 'plan', slotsUsed: 1,
     slotCapacity: 4, fillRate: 0.25, allowanceBytes: 2 ** 33, usedBytes: 0, monthlyCostCents: 500, renewStatus: 'auto' }
   const slot = { id: 's', poolId: 'p', templateId: 't', userLabel: '小林', region: '日本', status: 'active',
@@ -13,13 +13,23 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     '/api/public/site': { siteName: 'SubPanel', defaultLocale: 'zh-CN', accentColor: '' },
     '/api/account/profile': { avatar: { url: null }, username: 'admin' },
     '/api/bootstrap': { initialized: true, user: { id: 'admin', username: 'admin', role: 'admin', enabled: true } },
-    '/api/admin/provider-accounts': { accounts: [{ id: 'a', name: '测试账户', status: 'untested', balanceMicroUsd: null, autoProvisionEnabled: false }] },
+    '/api/admin/provider-accounts': { accounts: [{ id: 'a', name: '测试账户', status: 'connected', balanceMicroUsd: null, autoProvisionEnabled: false }] },
     '/api/admin/plan-definitions/basic': { plan: { id: 'basic', name: '基础套餐', status: 'enabled', duration_seconds: 2592000, note: '', regions: ['日本'], trafficGb: 100, deviceLimit: 2, durationDays: 30, priceMinor: 900, estimatedCostMinor: 500, marginMinor: 400, nodeCount: 0 } },
     '/api/admin/users': { users: [{ id: 'u', username: '小林' }] },
     '/templates': { templates: [template] }, '/a/pools': { pools: [pool] }, '/pools/p': { pool, slots: [slot] },
     '/slots': { slots: [slot] }, '/usage': { pools: [{ poolId: 'p', usedBytes: 0, fillRate: 0.25, costCents: 321 }],
       slots: [{ slotId: 's', usedBytes: 0, costCents: 100 }] },
   }
+  const account = '/api/admin/provider-accounts/a'
+  data[account + '/catalog'] = { countries: [{ code: 'JP', name: '日本' }, { code: 'KR', name: '韩国' }],
+    ipOptions: [{ id: 'ip', value: 3, enabled: true }] }
+  data[account + '/catalog/countries/JP'] = { regions: [{ id: '日本', city: '东京', available: true }] }
+  data[account + '/catalog/countries/KR'] = { regions: [{ id: '韩国', city: '首尔', available: true }] }
+  data[account + '/catalog/protocols'] = { protocols: [{ id: 'ss', name: 'Shadowsocks' }] }
+  data[account + '/catalog/speed-options'] = { regions: ['日本', '韩国'].map(id => ({
+    id, speedOptions: [{ id: 'speed', value: 50, enabled: true }],
+  })) }
+  data[account + '/traffic-plans'] = { plans: [{ number: 'tier', name: '起步方案' }], workspaces: [] }
   await page.route('**/api/**', route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/^\/api\/admin\/providers\//, '/')
@@ -56,10 +66,16 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await page.getByLabel('每池槽位').fill('3')
   await page.getByLabel('每槽流量', { exact: true }).fill('2')
   await page.getByLabel('设备上限').fill('4')
-  await page.getByLabel('候选地区', { exact: true }).fill('日本，韩国')
-  await page.getByLabel('协议', { exact: true }).fill('ss')
-  await page.getByLabel('速率选项', { exact: true }).fill('speed')
-  await page.getByLabel('IP 选项', { exact: true }).fill('ip')
+  async function select(label: string, option: string | RegExp) {
+    await page.getByRole('combobox', { name: label, exact: true }).click()
+    await page.getByRole('option', { name: option }).click()
+  }
+  await select('添加地区', '日本 · 东京')
+  await select('添加地区', '韩国 · 首尔')
+  await select('流量方案', '起步方案')
+  await select('协议', 'Shadowsocks')
+  await select('速率选项', /50 Mbps/)
+  await select('并发 IP 选项', /3 个/)
   await page.getByLabel('资源池月预算（美分）').fill('321')
   await click('保存模板')
   await expect(page.getByText('模板已保存')).toBeVisible()

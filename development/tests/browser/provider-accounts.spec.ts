@@ -35,39 +35,112 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await expect(card.getByLabel('Mitce 金钥')).toHaveValue('')
   await expect(add.getByLabel('Mitce 金钥')).toHaveValue('')
 
+  await expect(card.getByText('请先测试连接')).toBeVisible()
+  await expect(card.getByRole('button', { name: '查看目录' })).toHaveCount(0)
   const api = `**/api/admin/provider-accounts/${account.id}`
-  await page.route(`${api}/test`, route => route.fulfill({
+  let failTest = true
+  await page.route('**/api/admin/provider-accounts', route => {
+    if (failTest && route.request().method() === 'GET') return route.fulfill({
+      json: { accounts: [{ ...account, status: 'failed', lastTestMessage: 'Mitce 金钥没有所需权限' }] },
+    })
+    return route.fallback()
+  })
+  await page.route(`${api}/test`, route => failTest ? route.fulfill({
+    status: 422, json: { error: { code: 'MITCE_FORBIDDEN', message: 'Mitce 金钥没有所需权限' } },
+  }) : route.fulfill({
     json: { account: { ...account, status: 'connected', balanceMicroUsd: 1250000, workspaceCount: 2, lastTestMessage: '连接成功' } },
   }))
+  await card.getByRole('button', { name: '测试连接' }).click()
+  await expect(card.getByRole('alert')).toHaveText('Mitce 金钥没有所需权限')
+  await expect(card.getByText('请检查连接失败原因后重试')).toBeVisible()
+  await expect(card.getByRole('button', { name: '查看目录' })).toHaveCount(0)
+  failTest = false
   await card.getByRole('button', { name: '测试连接' }).click()
   await expect(card.getByText('连接成功')).toBeVisible()
   await expect(card.getByText(/\$1\.25/)).toBeVisible()
   await expect(card.getByText('2', { exact: true })).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.route(`${api}/catalog`, route => route.fulfill({ json: { countries: [{ code: 'JP', name: '日本' }] } }))
+  await page.route(`${api}/catalog`, route => route.fulfill({ json: { countries: [{ code: 'JP', name: '日本' }], ipOptions: [{ id: 'ip', value: 3, enabled: true, traffic_surcharge: 1000 }] } }))
   await page.route(`${api}/payg-rate`, route => route.fulfill({ json: { lowestRatePerGb: 12000 } }))
   await page.route(`${api}/catalog/countries/JP`, route => route.fulfill({
     json: { regions: [{ id: 'hidden-region-id', city: '东京', baseRate: 15000, available: true }] },
   }))
+  const workspaces = [{ number: 'w', name: '东京工作区', billing_mode: 'plan', subscription_active: true, deleted: false }]
+  const plans = [{ number: 'tier', name: '起步方案', monthlyPrice: 2500000, allowanceBytes: 2 ** 30, networkLimit: 0, maxSpeedMbps: 50 }]
+  let empty = false
+  await page.route(`${api}/workspaces`, route => route.fulfill({ json: { workspaces: empty ? [] : workspaces } }))
+  await page.route(`${api}/traffic-plans`, route => route.fulfill({
+    json: { plans: empty ? [] : plans, workspaces: empty ? [] : [{ number: 'w', subscriptionStatus: 'active', termEnd: 1800000000000 }] },
+  }))
+  await page.route(`${api}/catalog/protocols?*`, route => route.fulfill({ json: { protocols: [{ id: 'ss', name: 'Shadowsocks' }] } }))
+  await page.route(`${api}/catalog/speed-options?*`, route => route.fulfill({
+    json: { regions: [{ id: 'hidden-region-id', speedOptions: [{ id: 'speed', value: 50, enabled: true, traffic_surcharge: 2000 }] }] },
+  }))
   await card.getByRole('button', { name: '查看目录' }).click()
-  await expect(card.getByText('东京')).toBeVisible()
+  await expect(card.locator('dt').filter({ hasText: /^东京$/ })).toBeVisible()
   await expect(card.getByText(/\$0\.015\/GB/)).toBeVisible()
   await expect(card.getByText('hidden-region-id')).toHaveCount(0)
   expect(await page.locator('body').evaluate(body => body.scrollWidth <= window.innerWidth)).toBe(true)
 
+  await expect(card.getByRole('table', { name: '工作区详情' }).getByRole('row').nth(1)).toContainText('东京工作区')
+  await expect(card.getByRole('table', { name: '工作区详情' })).toContainText('2027')
+  const tiers = card.getByRole('table', { name: '流量方案' })
+  await expect(tiers.getByRole('cell', { name: '0', exact: true })).toBeVisible()
+  await expect(tiers).toContainText('$2.50/月')
+  await expect(tiers).toContainText('1.00 GiB')
+  await expect(tiers.getByRole('cell', { name: '—', exact: true })).toBeVisible()
+  await expect(card.getByText(/速率 · 50 Mbps.*0.002/)).toBeVisible()
+  await expect(card.getByText(/并发 IP · 3 个.*0.001/)).toBeVisible()
+  empty = true
+  await card.getByRole('button', { name: '刷新目录' }).click()
+  await expect(card.getByText('暂无流量方案')).toBeVisible()
+  await expect(card.getByText('暂无工作区')).toBeVisible()
+
+  const templates: Record<string, unknown>[] = []
+  await page.route('**/api/admin/providers/templates', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { templates } })
+    const body = route.request().postDataJSON()
+    expect(body).toMatchObject({
+      trafficPlanNumber: 'tier', candidateRegions: ['hidden-region-id'], protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip',
+    })
+    if (!templates.length && rejectSave) return route.fulfill({
+      status: 400, json: { error: { code: 'INVALID_PROVIDER_SELECTION', message: '请选择目录中可用的速率' } },
+    })
+    templates.push({ ...body, id: 'template', estimatedMonthlyCostCents: 500 })
+    return route.fulfill({ status: 201, json: { template: templates[0] } })
+  })
+  await page.route('**/api/admin/providers/templates/template', route => {
+    templates.length = 0
+    return route.fulfill({ json: { ok: true } })
+  })
+  let rejectSave = true
   await page.getByRole('button', { name: '供应模板', exact: true }).click()
+  await page.getByRole('button', { name: '新建模板' }).click()
+  await expect(page.getByRole('combobox', { name: '流量方案' })).toHaveText('暂无可选项')
+  const save = page.getByRole('button', { name: '保存模板' })
+  await expect(save).toBeDisabled()
+  const select = async (label: string, name: string | RegExp) => {
+    await page.getByRole('combobox', { name: label, exact: true }).click()
+    await page.getByRole('option', { name }).click()
+  }
+  empty = false
+  await page.getByRole('button', { name: '取消', exact: true }).click()
   await page.getByRole('button', { name: '新建模板' }).click()
   await page.getByLabel('模板名称').fill('本地测试模板')
   await page.getByLabel('每池槽位').fill('2')
   await page.getByLabel('每槽流量', { exact: true }).fill('1')
   await page.getByLabel('设备上限').fill('2')
-  await page.getByLabel('候选地区', { exact: true }).fill('jp')
-  await page.getByLabel('协议', { exact: true }).fill('ss')
-  await page.getByLabel('速率选项', { exact: true }).fill('speed')
-  await page.getByLabel('IP 选项', { exact: true }).fill('ip')
+  await select('添加地区', '日本 · 东京')
+  await select('流量方案', /起步方案/)
+  await select('协议', 'Shadowsocks')
+  await select('速率选项', /50 Mbps/)
+  await select('并发 IP 选项', /3 个/)
   await page.getByLabel('资源池月预算（美分）').fill('500')
-  await page.getByRole('button', { name: '保存模板' }).click()
+  await save.click()
+  await expect(page.getByRole('alert')).toHaveText('请选择目录中可用的速率')
+  rejectSave = false
+  await save.click()
   await expect(page.getByRole('heading', { name: '本地测试模板' })).toBeVisible()
   await expect(page.getByText(/预估月成本 \$5.00/)).toBeVisible()
   await page.getByRole('button', { name: '删除模板' }).click()

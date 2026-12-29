@@ -94,12 +94,13 @@ export function regions(template: Template): string[] {
   return JSON.parse(template.candidate_regions) as string[]
 }
 
-export function templateView(t: Template) {
+export function templateView(t: Template & { traffic_plan_number: string | null }) {
   return {
     id: t.id, planId: t.plan_id, accountId: t.provider_account_id, name: t.name,
     billingMode: t.billing_mode, slotsPerPool: t.slots_per_pool, slotTrafficBytes: t.slot_traffic_bytes,
     slotDeviceLimit: t.slot_device_limit, candidateRegions: regions(t), estimatedMonthlyCostCents: t.pool_budget_cents,
-    enabled: t.enabled === 1,
+    enabled: t.enabled === 1, trafficPlanNumber: t.traffic_plan_number,
+    protocolId: t.protocol_id, speedOptionId: t.speed_option_id, ipOptionId: t.ip_option_id,
   }
 }
 

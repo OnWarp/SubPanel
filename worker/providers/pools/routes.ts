@@ -4,6 +4,7 @@ import { auditStatement } from '../../admin/audit.js'
 import type { AppEnv } from '../../app-env.js'
 import { commit, requireInBatch } from '../../plans/service.js'
 import { apiError } from '../../platform/api-error.js'
+import { accountClient, readConditional, readTrafficPlans, readUpstream } from '../upstream-read.js'
 import { readProviderUsage } from '../usage.js'
 import { allocate, createPool } from './allocation.js'
 import { conflict, listPools, listSlots, missing, poolView, quotaExceeded, readPool, readSlot, readTemplate,
@@ -12,7 +13,7 @@ import { findJob, insertJob, type SlotOperation } from './queue.js'
 import { plannedAllowance } from './scoring.js'
 
 const id = z.string().trim().min(1).max(512)
-const region = z.string().trim().min(1).max(64)
+const region = z.string().trim().min(1).max(80)
 const templateInput = z.strictObject({
   planId: id.nullable(),
   accountId: id,
@@ -22,13 +23,14 @@ const templateInput = z.strictObject({
   slotTrafficBytes: z.number().int().positive(),
   slotDeviceLimit: z.number().int().positive(),
   candidateRegions: z.array(region).min(1).max(20).refine(list => new Set(list).size === list.length),
+  trafficPlanNumber: id.nullable(),
   protocolId: id,
   speedOptionId: id,
   ipOptionId: id,
   poolBudgetCents: z.number().int().nonnegative(),
   enabled: z.boolean(),
 })
-const templateCreate = templateInput.extend({ planId: id.nullable().default(null), enabled: z.boolean().default(true) })
+const templateCreate = templateInput.extend({ trafficPlanNumber: id.nullable().default(null), planId: id.nullable().default(null), enabled: z.boolean().default(true) })
 const templateUpdate = templateInput.partial()
 
 type TemplateInput = z.output<typeof templateInput>
@@ -61,7 +63,53 @@ async function requireAccount(db: D1Database, id: string) {
   if (!await db.prepare('SELECT id FROM provider_accounts WHERE id=?').bind(id).first()) throw missing('account')
 }
 
-async function writeTemplate(c: AdminContext, templateId: string, input: TemplateInput, prior?: Template) {
+const templateSelect = `SELECT t.*, p.traffic_plan_number FROM provider_templates t
+  LEFT JOIN provider_template_traffic_plans p ON p.template_id=t.id`
+type CatalogTemplate = Template & { traffic_plan_number: string | null }
+
+function invalidSelection(label: string) {
+  return apiError(400, 'INVALID_PROVIDER_SELECTION', `请选择目录中可用的${label}`)
+}
+
+async function validateSelections(env: AppEnv['Bindings'], input: TemplateInput, prior?: CatalogTemplate) {
+  const sameAccount = prior?.provider_account_id === input.accountId
+  const sameRegions = sameAccount && JSON.stringify(input.candidateRegions) === JSON.stringify(regions(prior))
+  const planChanged = !sameAccount || prior?.billing_mode !== input.billingMode ||
+    prior.traffic_plan_number !== input.trafficPlanNumber
+  const protocolChanged = !sameRegions || prior?.protocol_id !== input.protocolId
+  const speedChanged = !sameRegions || prior?.speed_option_id !== input.speedOptionId
+  const ipChanged = !sameAccount || prior.ip_option_id !== input.ipOptionId
+
+  if (planChanged && input.billingMode === 'plan' && !input.trafficPlanNumber) throw invalidSelection('流量方案')
+  if (input.billingMode === 'payg' && input.trafficPlanNumber) {
+    throw apiError(400, 'INVALID_PROVIDER_SELECTION', '按量计费无需选择流量方案')
+  }
+  if (!planChanged && !protocolChanged && !speedChanged && !ipChanged) return
+  const { client, encrypted } = await accountClient(env, input.accountId)
+  const query = { regionId: input.candidateRegions }
+  const [plans, protocols, speeds, catalog] = await Promise.all([
+    planChanged && input.trafficPlanNumber ? readTrafficPlans(client) : undefined,
+    protocolChanged ? readUpstream(() => client.getProtocols(query)) : undefined,
+    speedChanged ? readUpstream(async () => readConditional(await client.getSpeedOptions(query))) : undefined,
+    ipChanged ? readUpstream(async () => readConditional(await client.getCatalog())) : undefined,
+  ])
+  if (plans && !plans.plans.some(plan => plan.listed !== false && plan.number === input.trafficPlanNumber)) {
+    throw invalidSelection('流量方案')
+  }
+  if (protocolChanged && !protocols?.protocols?.some(protocol => protocol.id === input.protocolId)) {
+    throw invalidSelection('协议')
+  }
+  if (speedChanged && !input.candidateRegions.every(id => speeds?.regions?.find(region => region.id === id)
+    ?.speedOptions?.some(option => option.enabled && option.id === input.speedOptionId))) {
+    throw invalidSelection('速率')
+  }
+  if (ipChanged && !catalog?.ipOptions?.some(option => option.enabled && option.id === input.ipOptionId)) {
+    throw invalidSelection('并发 IP 选项')
+  }
+  return encrypted
+}
+
+async function writeTemplate(c: AdminContext, templateId: string, input: TemplateInput, prior?: CatalogTemplate) {
   const { db, actor } = writeContext(c)
   if (input.billingMode === 'payg' && !input.poolBudgetCents) {
     throw apiError(400, 'INVALID_PROVIDER_INPUT', '按量模板需要设置月预算上限')
@@ -72,12 +120,14 @@ async function writeTemplate(c: AdminContext, templateId: string, input: Templat
     throw missing('plan')
   }
 
+  const encrypted = await validateSelections(c.env, input, prior)
   const now = new Date(Math.max(Date.now(), prior ? Date.parse(prior.updated_at) + 1 : 0)).toISOString()
   const values = [input.planId, input.accountId, input.name, input.billingMode, input.slotsPerPool, input.slotTrafficBytes,
     input.slotDeviceLimit, JSON.stringify(input.candidateRegions), input.protocolId, input.speedOptionId, input.ipOptionId,
     input.poolBudgetCents, Number(input.enabled), now] as const
   const statements = [
-    requireInBatch(db, 'EXISTS (SELECT 1 FROM provider_accounts WHERE id=?)', input.accountId),
+    requireInBatch(db, 'EXISTS (SELECT 1 FROM provider_accounts WHERE id=? AND (? IS NULL OR api_key_encrypted=?))',
+      input.accountId, encrypted ?? null, encrypted ?? null),
     requireInBatch(db, '? IS NULL OR EXISTS (SELECT 1 FROM plan_definitions WHERE id=?)', input.planId, input.planId),
   ]
   if (prior) {
@@ -94,9 +144,16 @@ async function writeTemplate(c: AdminContext, templateId: string, input: Templat
       slot_traffic_bytes, slot_device_limit, candidate_regions, protocol_id, speed_option_id, ip_option_id, pool_budget_cents,
       enabled, updated_at, created_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values, now, templateId))
   }
+  if (input.trafficPlanNumber) {
+    statements.push(db.prepare(`INSERT INTO provider_template_traffic_plans (template_id, traffic_plan_number)
+      VALUES (?, ?) ON CONFLICT (template_id) DO UPDATE SET traffic_plan_number=excluded.traffic_plan_number`)
+      .bind(templateId, input.trafficPlanNumber))
+  } else if (prior?.traffic_plan_number) {
+    statements.push(db.prepare('DELETE FROM provider_template_traffic_plans WHERE template_id=?').bind(templateId))
+  }
   statements.push(auditStatement(db, actor, `${prior ? 'put' : 'post'}.providers.templates`, 'provider_template', templateId, {}, now))
   await commit(db, statements, conflict)
-  return audited(c, c.json({ template: templateView((await readTemplate(db, templateId))!) }, prior ? 200 : 201))
+  return audited(c, c.json({ template: templateView((await db.prepare(templateSelect + ' WHERE t.id=?').bind(templateId).first<CatalogTemplate>())!) }, prior ? 200 : 201))
 }
 
 function poolOperation(action: 'pause' | 'resume' | 'close') {
@@ -200,18 +257,19 @@ function slotOperation(kind: SlotOperation) {
 
 export const providerPoolRoutes = new Hono<AppEnv>()
   .get('/templates', async c => {
-    const { results } = await c.env.DB.prepare('SELECT * FROM provider_templates ORDER BY created_at, id').all<Template>()
+    const { results } = await c.env.DB.prepare(templateSelect + ' ORDER BY t.created_at, t.id').all<CatalogTemplate>()
     return c.json({ templates: results.map(templateView) })
   })
   .post('/templates', async c => writeTemplate(c, crypto.randomUUID(), await body(c, templateCreate)))
   .put('/templates/:id', async c => {
-    const prior = await readTemplate(c.env.DB, c.req.param('id'))
+    const prior = await c.env.DB.prepare(templateSelect + ' WHERE t.id=?').bind(c.req.param('id')).first<CatalogTemplate>()
     if (!prior) throw missing('template')
     const changes = await body(c, templateUpdate)
     const { id: _id, estimatedMonthlyCostCents: poolBudgetCents, ...fields } = templateView(prior)
     return writeTemplate(c, prior.id, {
-      ...fields, poolBudgetCents, protocolId: prior.protocol_id, speedOptionId: prior.speed_option_id,
-      ipOptionId: prior.ip_option_id, ...changes,
+      ...fields, poolBudgetCents, ...changes,
+      trafficPlanNumber: changes.trafficPlanNumber !== undefined ? changes.trafficPlanNumber
+        : changes.billingMode === 'payg' ? null : fields.trafficPlanNumber,
     }, prior)
   })
   .delete('/templates/:id', async c => {

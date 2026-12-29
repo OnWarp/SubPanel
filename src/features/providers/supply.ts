@@ -12,6 +12,7 @@ export type Template = {
   id: string; accountId: string; planId: string | null; name: string; billingMode: 'plan' | 'payg'
   slotsPerPool: number; slotTrafficBytes: number; slotDeviceLimit: number; candidateRegions: string[]
   estimatedMonthlyCostCents: number; enabled: boolean
+  protocolId: string; speedOptionId: string; ipOptionId: string; trafficPlanNumber: string | null
 }
 export type Pool = {
   id: string; templateId: string; workspaceNumber: string | null; status: string; billingMode: string
@@ -28,18 +29,20 @@ export type Summary = {
   slots: (Usage & { slotId: string })[]
 }
 
-export function useSupply<T>(path: string, version = 0): { data?: T; error?: string } {
+const readSupply = <T,>(path: string, signal: AbortSignal) => api<T>(path.startsWith('/api/') ? path : root + path, { signal })
+
+export function useSupply<T>(path: string, version = 0, read = readSupply<T>): { data?: T; error?: string } {
   const key = path + ':' + version
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
     const { signal } = controller
-    void api<T>((path === '-accounts' ? '/api/admin/provider-accounts' : root + path), { signal }).then(
+    void read(path, signal).then(
       data => { if (!signal.aborted) setResult({ key, data }) },
       cause => { if (!signal.aborted) setResult({ key, error: failure(cause) }) },
     )
     return () => controller.abort()
-  }, [path, key])
+  }, [path, key, read])
   return result?.key === key ? result : {}
 }
