@@ -26,7 +26,7 @@ const pages: Array<{
   { path: '/delivery/migration', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/tickets', title: '工单', tabs: '用户管理子页', filter: filters },
   { path: '/operations/notices', title: '公告', tabs: '系统设置导航', actions: ['刷新', '新建公告'] },
-  { path: '/kb/manage', title: '知识库', tabs: '系统设置导航', actions: ['新建文章'], filter: filters },
+  { path: '/kb/manage', title: '知识库', tabs: '系统设置导航', actions: ['新建'], filter: filters },
   { path: '/catalog/apps', title: '客户端下载', tabs: '系统设置导航', actions: ['查看用户端', '添加客户端'], filter: filters },
   { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },

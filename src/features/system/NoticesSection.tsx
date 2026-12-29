@@ -8,8 +8,8 @@ import { DataTable } from '../../ui/DataTable'
 import { RowActions } from '../../ui/RowActions'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Input, Textarea, DateTimeInput } from '../../ui/Controls'
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
@@ -56,20 +56,21 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
   const [pendingDelete, setPendingDelete] = useState<Notice | null>(null)
   const toast = useToast()
 
+  const loadedPath = useRef(!loading ? '/api/admin/notices' : '')
   const load = useCallback(async () => {
-    setLoading(peekApi<{ notices: Notice[] }>('/api/admin/notices') === undefined)
+    setLoading(loadedPath.current !== '/api/admin/notices')
     setLoadError('')
     try {
-      await watchApi<{ notices: Notice[] }>('/api/admin/notices', (result) => {
-        setItems(result.notices)
-      })
+      const next = await api<{ notices: Notice[] }>('/api/admin/notices')
+      loadedPath.current = '/api/admin/notices'
+      setItems(next.notices)
     } catch (cause) {
-      setItems([])
-      setLoadError(errorMessage(cause, '加载公告失败'))
+      if (loadedPath.current === '/api/admin/notices') toast.notifyError(errorMessage(cause, '加载公告失败'))
+      else setLoadError(errorMessage(cause, '加载公告失败'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -102,9 +103,11 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
     const title = form.title.trim()
     const body = form.body.trim()
     if (!title || !body) {
-      setFormError('请填写标题和正文')
+      setFormError(!title ? '请填写标题' : '请填写正文')
+      document.getElementById(!title ? 'ntc-title' : 'ntc-body')?.focus()
       return
     }
+    setFormError('')
     const parsedOrder = Number.parseInt(form.sortOrder, 10)
     const payload: Record<string, unknown> = {
       title,
@@ -115,18 +118,25 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
     if (form.publishedAt) payload.publishedAt = new Date(form.publishedAt).toISOString()
 
     setBusy(true)
+    const task = 'notice-save'
+    if (toast.start) toast.start(task, '正在保存公告')
+    else toast.notify('正在保存公告')
     try {
       if (editingId === null) {
         await api('/api/admin/notices', { method: 'POST', body: jsonBody(payload) })
-        toast.notify('公告已发布')
+        if (toast.succeed) toast.succeed(task, '公告已发布')
+        else toast.notify('公告已发布')
       } else {
         await api(`/api/admin/notices/${editingId}`, { method: 'PUT', body: jsonBody(payload) })
-        toast.notify('公告已更新')
+        if (toast.succeed) toast.succeed(task, '公告已更新')
+        else toast.notify('公告已更新')
       }
       await load()
       resetForm()
     } catch (cause) {
-      setFormError(errorMessage(cause, '保存公告失败'))
+      const reason = errorMessage(cause, editingId === null ? '公告发布失败' : '公告更新失败')
+      if (toast.fail) toast.fail(task, reason)
+      else toast.notifyError(reason)
     } finally {
       setBusy(false)
     }
@@ -143,7 +153,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
       setItems((current) => current.map((item) => item.id === result.notice.id ? result.notice : item))
       toast.notify(visible ? '公告已显示' : '公告已隐藏')
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '更新公告失败'))
+      toast.notifyError(errorMessage(cause, '公告更新失败'))
     } finally {
       setBusy(false)
     }
@@ -183,7 +193,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
         <DataTable
           rows={results}
           rowKey={(notice) => notice.id}
-          empty={needle ? "暂无匹配公告" : "暂无公告"}
+          empty={needle ? "无匹配公告" : "暂无公告"}
           summary={`共 ${results.length} 条`}
           rowActions={(notice) => (
             <RowActions label={`管理公告 ${notice.title}`} actions={[
@@ -205,11 +215,12 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
         dirty={JSON.stringify(form) !== JSON.stringify(baseline)} onClose={resetForm}
         footer={(cancel) => <>
           <button className="button secondary" type="button" disabled={busy} onClick={cancel}>取消</button>
-          <button className="button primary" form="notice-editor" type="submit" disabled={busy}>{busy ? '保存中' : editingId === null ? '发布公告' : '保存修改'}</button>
+          <button className="button primary" form="notice-editor" type="submit" disabled={busy}>{editingId === null ? '发布' : '保存'}</button>
         </>}>
         <form id="notice-editor" className="form-stack" onSubmit={save} noValidate>
           <FormField label="标题" htmlFor="ntc-title">
             <Input
+              aria-invalid={formError === '请填写标题'} aria-describedby="ntc-title-error"
               id="ntc-title"
               type="text"
               maxLength={120}
@@ -218,9 +229,11 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
               disabled={busy}
               onChange={(event) => setForm({ ...form, title: event.currentTarget.value })}
             />
+            <div id="ntc-title-error" role={formError === "请填写标题" && formError ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{formError === "请填写标题" && formError}</div>
           </FormField>
           <FormField label="正文" htmlFor="ntc-body">
             <Textarea
+              aria-invalid={formError === '请填写正文'} aria-describedby="ntc-body-error"
               id="ntc-body"
               rows={5}
               maxLength={20_000}
@@ -229,6 +242,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
               disabled={busy}
               onChange={(event) => setForm({ ...form, body: event.currentTarget.value })}
             />
+            <div id="ntc-body-error" role={formError === "请填写正文" && formError ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{formError === "请填写正文" && formError}</div>
           </FormField>
           <div className="sys-grid">
             <FormField label="排序" htmlFor="ntc-sort" hintTip="越小越靠前">
@@ -262,7 +276,10 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
               />
             </FormField>
           </div>
-          {formError && <p role="alert">{formError}</p>}
+          <details><summary>预览</summary>
+            <strong>{form.title}</strong>
+            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{form.body}</p>
+          </details>
         </form>
       </Dialog>
 

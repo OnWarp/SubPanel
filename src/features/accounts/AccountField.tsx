@@ -11,6 +11,6 @@ export function AccountField({ label, htmlFor, error, children }: {
   return <FormField label={label} htmlFor={htmlFor}>
     {children({ id: htmlFor, 'aria-invalid': Boolean(error), 'aria-describedby': description })}
     <span id={description} className={error ? 'sp-form-field-error' : undefined}
-      style={{ height: '1.5rem', overflow: 'auto', display: 'block' }} aria-live="polite">{error}</span>
+      style={{ height: '1.5rem', overflow: 'auto', display: 'block' }} role={error ? "alert" : undefined}>{error}</span>
   </FormField>
 }

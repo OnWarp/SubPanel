@@ -7,7 +7,7 @@ import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
@@ -18,7 +18,6 @@ import { LoadingState } from '../../ui/LoadingState'
 import { Button } from '../../ui/Button'
 import { SwitchRow } from '../../ui/Switch'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 
 type PlatformName = 'windows' | 'macos' | 'android' | 'ios' | 'linux'
@@ -129,24 +128,24 @@ function formFromApp(app: AdminApp): AppForm {
   }
 }
 
-function validateForm(form: AppForm): string {
-  if (!form.name.trim()) return '请填写 APP 名称'
+function validateForm(form: AppForm) {
+  if (!form.name.trim()) return { id: 'app-name', message: '请填写 APP 名称' }
   const appSort = Number(form.sortOrder)
-  if (form.sortOrder.trim() === '' || !Number.isInteger(appSort) || appSort < 0 || appSort > 1_000_000) return '排序必须是 0 到 1000000 的整数'
-  if (form.platforms.length === 0) return '至少配置一个平台'
+  if (form.sortOrder.trim() === '' || !Number.isInteger(appSort) || appSort < 0 || appSort > 1_000_000) return { id: 'app-sort', message: '排序必须是 0 到 1000000 的整数' }
+  if (form.platforms.length === 0) return { id: 'app-add-platform', message: '至少配置一个平台' }
   const seen = new Set<PlatformName>()
-  for (const row of form.platforms) {
-    if (seen.has(row.platform)) return '同一 APP 不能重复配置相同平台'
+  for (const [index, row] of form.platforms.entries()) {
+    if (seen.has(row.platform)) return { id: `app-platform-${index}`, message: '同一 APP 不能重复配置相同平台' }
     seen.add(row.platform)
-    if (!isInstallUrl(row.downloadUrl.trim())) return `${PLATFORM_LABEL.get(row.platform)} 的下载链接必须是 https 安装包，或 iOS 安装清单 itms-services 链接`
+    if (!isInstallUrl(row.downloadUrl.trim())) return { id: `app-download-${index}`, message: `${PLATFORM_LABEL.get(row.platform)} 的下载链接必须是 https 安装包，或 iOS 安装清单 itms-services 链接` }
     const doc = row.documentationUrl.trim()
-    if (doc && !isHttpsUrl(doc)) return `${PLATFORM_LABEL.get(row.platform)} 的文档链接必须是 https 链接`
+    if (doc && !isHttpsUrl(doc)) return { id: `app-doc-${index}`, message: `${PLATFORM_LABEL.get(row.platform)} 的文档链接必须是 https 链接` }
     if (row.sortOrder.trim() !== '') {
       const value = Number(row.sortOrder)
-      if (!Number.isInteger(value) || value < 0 || value > 1_000_000) return '平台排序必须是 0 到 1000000 的整数'
+      if (!Number.isInteger(value) || value < 0 || value > 1_000_000) return { id: `app-platform-sort-${index}`, message: '平台排序必须是 0 到 1000000 的整数' }
     }
   }
-  return ''
+  return null
 }
 
 export function AppsPage() {
@@ -159,26 +158,27 @@ export function AppsPage() {
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [form, setForm] = useState<AppForm>(emptyForm)
   const [baseline, setBaseline] = useState(form)
-  const [editorError, setEditorError] = useState('')
+  const [editorError, setEditorError] = useState<ReturnType<typeof validateForm>>(null)
+  const field = (id: string) => ({ id, 'aria-invalid': editorError?.id === id, 'aria-describedby': 'app-editor-error' })
   const [pendingDelete, setPendingDelete] = useState<AdminApp | null>(null)
   const [busy, setBusy] = useState(false)
   const createButton = useRef<HTMLButtonElement>(null)
   const toast = useToast()
 
+  const loadedPath = useRef(catalog ? '/api/admin/apps' : '')
   const load = useCallback(async () => {
     setError('')
     try {
-      await watchApi<AppsResponse>('/api/admin/apps', (next) => {
-        setCatalog(next)
-        return next
-      })
+      const next = await api<AppsResponse>('/api/admin/apps')
+      loadedPath.current = '/api/admin/apps'
+      setCatalog(next)
     } catch (cause) {
-      setError(errorMessage(cause, '加载 APP 失败'))
-      return null
+      if (loadedPath.current === '/api/admin/apps') toast.notifyError(errorMessage(cause, '加载客户端失败'))
+      else setError(errorMessage(cause, '加载客户端失败'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -204,7 +204,7 @@ export function AppsPage() {
     const draft = emptyForm()
     setBaseline(draft)
     setForm(draft)
-    setEditorError('')
+    setEditorError(null)
     setEditor({ mode: 'create' })
   }
 
@@ -212,14 +212,14 @@ export function AppsPage() {
     const draft = formFromApp(app)
     setBaseline(draft)
     setForm(draft)
-    setEditorError('')
+    setEditorError(null)
     setEditor({ mode: 'edit', app })
   }
 
   const closeEditor = () => {
     if (busy) return
     setEditor(null)
-    setEditorError('')
+    setEditorError(null)
   }
 
   const updateRow = (index: number, patch: Partial<PlatformFormRow>) => {
@@ -248,6 +248,7 @@ export function AppsPage() {
     const problem = validateForm(form)
     if (problem) {
       setEditorError(problem)
+      document.getElementById(problem.id)?.focus()
       return
     }
     const body = {
@@ -263,7 +264,7 @@ export function AppsPage() {
       })),
     }
     setBusy(true)
-    setEditorError('')
+    setEditorError(null)
     try {
       if (editor?.mode === 'edit') {
         await api(`/api/admin/apps/${editor.app.id}`, { method: 'PUT', body: jsonBody(body) })
@@ -276,7 +277,6 @@ export function AppsPage() {
       await load()
     } catch (cause) {
       const message = errorMessage(cause, '保存客户端失败')
-      setEditorError(message)
       toast.notifyError(message)
     } finally {
       setBusy(false)
@@ -290,7 +290,7 @@ export function AppsPage() {
       toast.notify(`客户端「${app.name}」${app.enabled ? '已停用' : '已启用'}`)
       await load()
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '切换启用状态失败'))
+      toast.notifyError(errorMessage(cause, '无法更新状态'))
     } finally {
       setBusy(false)
     }
@@ -392,17 +392,17 @@ export function AppsPage() {
         dirty={JSON.stringify(form) !== JSON.stringify(baseline)}
         footer={(cancel) => <>
           <button className="button secondary" type="button" disabled={busy} onClick={cancel}>取消</button>
-          <button className="button primary" form="app-editor" type="submit" disabled={busy}>{busy ? '保存中' : editor?.mode === 'create' ? '保存客户端' : '保存修改'}</button>
+          <button className="button primary" form="app-editor" type="submit" disabled={busy}>保存</button>
         </>}
       >
         <form id="app-editor" className="app-form" autoComplete="off" onSubmit={saveApp}>
-          {editorError ? <StatusMessage tone="error">{editorError}</StatusMessage> : null}
+          <div id="app-editor-error" role={editorError?.message ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{editorError?.message}</div>
           <div className="app-form-grid">
             <FormField label="名称" htmlFor="app-name">
-              <Input id="app-name" value={form.name} maxLength={128} disabled={busy} onChange={(event) => setForm({ ...form, name: event.currentTarget.value })} />
+              <Input {...field("app-name")} value={form.name} maxLength={128} disabled={busy} onChange={(event) => setForm({ ...form, name: event.currentTarget.value })} />
             </FormField>
             <FormField label="排序" htmlFor="app-sort">
-              <Input id="app-sort" inputMode="numeric" value={form.sortOrder} disabled={busy} onChange={(event) => setForm({ ...form, sortOrder: event.currentTarget.value })} />
+              <Input {...field("app-sort")} inputMode="numeric" value={form.sortOrder} disabled={busy} onChange={(event) => setForm({ ...form, sortOrder: event.currentTarget.value })} />
             </FormField>
             <FormField label="简介" htmlFor="app-description">
               <Textarea id="app-description" rows={3} maxLength={8000} value={form.description} disabled={busy} onChange={(event) => setForm({ ...form, description: event.currentTarget.value })} />
@@ -413,24 +413,24 @@ export function AppsPage() {
           <div className="app-platforms">
             <div className="app-platforms-heading">
               <div className="sp-hint-row"><h3>平台配置</h3><HintTip text="每个平台配置一个下载链接：https 安装包，或 iOS 安装清单 itms-services 链接；文档链接可选，必须是 https 链接" /></div>
-              <button className="button secondary" type="button" disabled={busy || form.platforms.length >= PLATFORM_OPTIONS.length} onClick={addRow}><Plus aria-hidden="true" size={15} />添加平台</button>
+              <button {...field("app-add-platform")} className="button secondary" type="button" disabled={busy || form.platforms.length >= PLATFORM_OPTIONS.length} onClick={addRow}><Plus aria-hidden="true" size={15} />添加平台</button>
             </div>
             <div className="app-platform-list">
               {form.platforms.map((row, index) => (
                 <div className="app-platform-card app-platform-fields" key={index}>
                   <FormField label="平台" htmlFor={`app-platform-${index}`}>
-                    <FormSelect id={`app-platform-${index}`} value={row.platform} disabled={busy} onChange={(event) => updateRow(index, { platform: event.currentTarget.value as PlatformName })}>
+                    <FormSelect {...field(`app-platform-${index}`)} value={row.platform} disabled={busy} onChange={(event) => updateRow(index, { platform: event.currentTarget.value as PlatformName })}>
                       {PLATFORM_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                     </FormSelect>
                   </FormField>
                   <FormField label="下载链接" htmlFor={`app-download-${index}`}>
-                    <Input id={`app-download-${index}`} className="app-url-input" value={row.downloadUrl} placeholder="https://… 或 itms-services://?action=download-manifest&url=https://…" disabled={busy} onChange={(event) => updateRow(index, { downloadUrl: event.currentTarget.value })} />
+                    <Input {...field(`app-download-${index}`)} className="app-url-input" value={row.downloadUrl} placeholder="https://… 或 itms-services://?action=download-manifest&url=https://…" disabled={busy} onChange={(event) => updateRow(index, { downloadUrl: event.currentTarget.value })} />
                   </FormField>
                   <FormField label="文档链接（可选）" htmlFor={`app-doc-${index}`}>
-                    <Input id={`app-doc-${index}`} value={row.documentationUrl} placeholder="https://…" disabled={busy} onChange={(event) => updateRow(index, { documentationUrl: event.currentTarget.value })} />
+                    <Input {...field(`app-doc-${index}`)} value={row.documentationUrl} placeholder="https://…" disabled={busy} onChange={(event) => updateRow(index, { documentationUrl: event.currentTarget.value })} />
                   </FormField>
                   <FormField label="排序" htmlFor={`app-platform-sort-${index}`}>
-                    <Input id={`app-platform-sort-${index}`} inputMode="numeric" value={row.sortOrder} disabled={busy} onChange={(event) => updateRow(index, { sortOrder: event.currentTarget.value })} />
+                    <Input {...field(`app-platform-sort-${index}`)} inputMode="numeric" value={row.sortOrder} disabled={busy} onChange={(event) => updateRow(index, { sortOrder: event.currentTarget.value })} />
                   </FormField>
                   <button className="icon-button danger" type="button" aria-label="移除平台配置" title="移除" disabled={busy} onClick={() => removeRow(index)}><Trash2 aria-hidden="true" size={16} /></button>
                 </div>

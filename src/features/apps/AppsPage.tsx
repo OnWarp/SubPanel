@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { AppWindow, Download } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { errorMessage, api } from '../../app/api'
@@ -5,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { HintTip } from '../../ui/HintTip'
-import { LoadingState } from '../../ui/LoadingState'
+import { Skeleton } from '../../ui/LoadingState'
 import { PageHeader } from '../../ui/PageHeader'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 
@@ -47,6 +48,7 @@ const PLATFORM_TABS: Array<{ value: PlatformName; label: string }> = [
 
 
 export function AppsPage({ embedded = false }: { embedded?: boolean }) {
+  const toast = useToast()
   const [response, setResponse] = useState<AppsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -88,7 +90,10 @@ export function AppsPage({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className="page-stack appu-page">
       {embedded ? tabs : <PageHeader title="客户端下载" actions={tabs} />}
-      {loading ? <LoadingState label="正在加载客户端" /> : null}
+      <div style={{ minHeight: 180 }}>
+      {loading ? <div className="appu-grid" role="status" aria-label="正在加载客户端">
+        {[1, 2, 3].map(key => <div key={key} className="appu-item"><Skeleton /><Skeleton /></div>)}
+      </div> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !error && response && !response.downloadsEnabled ? (
         <EmptyState icon={AppWindow} title="下载暂未开放" />
@@ -114,7 +119,25 @@ export function AppsPage({ embedded = false }: { embedded?: boolean }) {
                         <Download aria-hidden="true" size={16} />安装
                       </Button>
                     ) : (
-                      <Button variant="secondary" as="anchor" href={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
+                      <Button variant="secondary" as="anchor" href={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer"
+                        onClick={event => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                          event.preventDefault()
+                          const url = event.currentTarget.href
+                          const tab = window.open('about:blank', '_blank')
+                          if (!tab) return toast.notifyError('无法打开下载窗口')
+                          tab.opener = null
+                          // Check the same-origin redirect without fetching the installer.
+                          void fetch(url, { redirect: 'manual', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) })
+                            .then(result => {
+                              if (result.type !== 'opaqueredirect') throw new Error('Missing download redirect')
+                              if (!tab.closed) tab.location.replace(url)
+                            })
+                            .catch(() => {
+                              tab.close()
+                              toast.notifyError('无法发起下载')
+                            })
+                        }}>
                         <Download aria-hidden="true" size={16} />下载
                       </Button>
                     )}
@@ -128,10 +151,11 @@ export function AppsPage({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
           ) : (
-            <EmptyState icon={AppWindow} title="暂无可用客户端" />
+            <EmptyState icon={AppWindow} title="暂无客户端" />
           )}
         </>
       ) : null}
+      </div>
     </div>
   )
 }

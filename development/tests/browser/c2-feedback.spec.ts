@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test'
+
+for (const width of [390, 768, 1280, 1920]) {
+  test(`login fields keep their positions and distinguish failures at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let attempts = 0
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/bootstrap') return route.fulfill({ json: { initialized: true, mailConfigured: true, user: null } })
+      if (path === '/api/register/config') return route.fulfill({ json: { mode: 'open' } })
+      if (path === '/api/login') {
+        attempts++
+        return attempts === 1
+          ? route.fulfill({ status: 401, json: { error: { code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' } } })
+          : route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: '登录服务暂不可用' } } })
+      }
+      return route.fulfill({ json: {} })
+    })
+    await page.goto('/login')
+    await expect(page.getByRole('link', { name: '注册' })).toBeVisible()
+    const submit = page.getByRole('button', { name: '登录', exact: true })
+    const top = () => submit.evaluate(node => node.getBoundingClientRect().top)
+    const start = await top()
+    await submit.click()
+    await expect(page.locator('#login-username')).toBeFocused()
+    await expect(page.locator('#login-username')).toHaveAttribute('aria-invalid', 'true')
+    expect(Math.abs(await top() - start)).toBeLessThanOrEqual(1)
+    await page.locator('#login-username').fill('reader')
+    await page.locator('#login-password').fill('local-test-password')
+    await submit.click()
+    await expect(page.locator('form [role="alert"]')).toHaveText('用户名或密码错误')
+    expect(Math.abs(await top() - start)).toBeLessThanOrEqual(1)
+    await submit.click()
+    await expect(page.locator('.sp-toast-message')).toHaveText('登录服务暂不可用')
+    await expect(page.locator('form [role="alert"]')).toHaveCount(0)
+    await page.getByRole('button', { name: '忘记密码' }).click()
+    await page.locator('#recovery-email').fill('reader@example.test')
+    await page.getByRole('button', { name: '发送验证码' }).click()
+    await page.locator('#recovery-code').fill('123456')
+    await page.locator('#recovery-password').fill('local-new-password')
+    await page.getByRole('button', { name: '重置密码' }).click()
+    await expect(page.locator('.sp-toast-message')).toHaveText('密码已重置')
+    await expect(page.locator('#login-username')).toBeFocused()
+  })
+}
