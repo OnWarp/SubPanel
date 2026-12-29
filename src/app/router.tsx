@@ -50,6 +50,11 @@ function RootRedirect() {
   return <Navigate to={user ? home : signedOut} replace />
 }
 
+function AdminAlias({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={to + search + hash} replace />
+}
+
 export function AppRouter() {
   const location = useLocation()
   const { initialized, loading, user, bootstrapError, retryBootstrap } = useSession()
@@ -86,11 +91,14 @@ export function AppRouter() {
       <Route path="/login" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <LoginPage />} />
       <Route path="/activity-events/:id?" element={user?.role === 'admin' ? shell(<ActivityPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/audit-logs" element={user?.role === 'admin' ? shell(<AuditLogsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/admin" element={user?.role === 'admin' ? <AdminAlias to="/dashboard" /> : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/catalog" element={user?.role === 'admin' ? <AdminAlias to="/catalog/nodes" /> : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/operations" element={user?.role === 'admin' ? <AdminAlias to="/operations/providers" /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/delivery/templates" element={user?.role === 'admin' ? <Navigate to="/plans" replace /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/delivery/templates" element={user?.role === 'admin' ? <AdminAlias to="/plans" /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
       <Route path="/plans" element={user?.role === 'admin' ? shell(<PlansPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/plans/:id" element={user?.role === 'admin' ? shell(<PlanDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />

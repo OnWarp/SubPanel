@@ -5,65 +5,40 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdminOverview } from '../../../shared/admin-overview'
 import { ApiClientError, api, peekSessionApi } from '../../../src/app/api'
 import { readRegistrationConfig, registrationErrorField } from '../../../src/features/accounts/registration-api'
-import { OverviewSummary } from '../../../src/features/dashboard/DashboardPage'
+import { DistributionSummary } from '../../../src/features/dashboard/DistributionSummary'
 import { refreshHomeNotices } from '../../../src/features/user/home-notices'
 import type { Notice } from '../../../src/features/notices/types'
 
 const collectedAt = '2026-12-01T10:00:00.000Z'
 
-function summary(sourceFailures: number | null, expiringPlans: number, refreshing = false,
-  systemStatuses: AdminOverview['systemStatuses'] = []) {
+function summary(sourceFailures: number | null, expiringPlans: number) {
   const overview: AdminOverview = {
     generatedAt: collectedAt,
     availability: 'available',
     metrics: { collectedAt, availability: 'available', enabledNodes: 0, enabledSources: 0, enabledUsers: 2, expiringPlans: 3 },
     nodeRefresh: { collectedAt, availability: 'unavailable', data: null },
     attentionItems: { collectedAt, availability: sourceFailures === null ? 'partial' : 'available', sourceFailures, expiringPlans },
-    systemStatuses,
+    systemStatuses: [],
     subscriptionAccess: { collectedAt, availability: 'no_data' },
   }
   return renderToStaticMarkup(createElement(MemoryRouter, null,
-    createElement(OverviewSummary, { overview, refreshing, onRetry: vi.fn() })))
+    createElement(DistributionSummary, { overview, revision: 0 })))
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PR 1 overview', () => {
-  it.each([
-    ['unconfigured', '未配置'],
-    ['awaiting_delivery', '已配置尚无投递'],
-    ['sent', '最近成功'],
-    ['failed', '存在失败'],
-    ['unavailable', '读取失败'],
-  ] as const)('renders notification status %s and links to details', (notificationState, label) => {
-    const html = summary(0, 0, false, [
-      { id: 'notifications', state: 'no_data', availability: 'no_data', collectedAt, notificationState },
-    ])
-    expect(html).toContain(label)
-    expect(html).toContain('/system/notifications')
-  })
-
-  it('hides empty attention and uncollected subscription access', () => {
+  it('renders the active-user destination and waits for the exception queue', () => {
     const html = summary(0, 0)
-    expect(html).not.toContain('待处理事项')
-    expect(html).not.toContain('最近订阅访问')
-    expect(html).toContain('/users?expiry=plans-7d')
+    expect(html).toContain('href="/users?status=enabled"')
+    expect(html).toContain('正在读取异常')
+    expect(html).not.toContain('暂无待处理异常')
   })
 
-  it('shows a first-load failure alongside a zero count', () => {
-    const html = summary(null, 0)
-    expect(html).toContain('暂时无法读取')
-    expect(html).toContain('重试')
-    expect(html).not.toContain('0 个套餐')
-  })
-
-  it('retains the prior timestamp during refresh and renders a partial refresh failure independently', () => {
-    const during = summary(1, 3, true)
-    expect(during).toContain(collectedAt)
-    expect(during).toContain('正在刷新')
-    const after = summary(null, 3)
-    expect(after).toContain('暂时无法读取')
-    expect(after).toContain('3 个套餐将在 24 小时内到期')
+  it('keeps a known attention item when another count is unavailable', () => {
+    const html = summary(null, 3)
+    expect(html).toContain('3 个套餐将在 24 小时内到期')
+    expect(html).not.toContain('0 个来源')
   })
 })
 

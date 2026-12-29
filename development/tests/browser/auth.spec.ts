@@ -78,7 +78,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
     await expect(page.locator('.workspace-topbar')).toHaveCSS('min-height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
     await page.getByRole('link', { name: '账户安全' }).click()
@@ -159,14 +159,14 @@ test.describe.serial('SubPanel account shell', () => {
     expect((await api('/api/login', { username: user.username, password })).status()).toBe(401)
   })
 
-  test('shows the administrator drawer trigger on a phone without horizontal page overflow', async ({ page }) => {
+  test('shows five administrator destinations on a phone without horizontal page overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page.getByRole('button', { name: '打开管理菜单' })).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByRole('dialog', { name: '管理菜单', exact: true })).toBeHidden()
+    await expect(page.getByRole('navigation', { name: '管理快捷入口' }).getByRole('link'))
+      .toHaveText(['概览', '套餐', '用户', '上游', '设置'])
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
@@ -189,22 +189,19 @@ test.describe.serial('SubPanel account shell', () => {
     await verifyAccountTheme(page, menu, 'topbar-1440')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const openDrawer = async () => {
-      await page.getByRole('button', { name: '打开管理菜单' }).click()
-      await page.locator('.admin-account-drawer summary').click()
-    }
-    await openDrawer()
-    await verifyAccountTheme(page, menu, 'drawer-390')
+    const openMobileAccount = () => page.locator('.admin-account-mobile summary').click()
+    await openMobileAccount()
+    await verifyAccountTheme(page, menu, 'mobile-avatar-390')
 
     await menu.getByRole('button', { name: '浅色', exact: true }).click()
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    await openDrawer()
+    await openMobileAccount()
     await expect(menu.getByRole('button', { name: '浅色', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await menu.getByRole('button', { name: '跟随系统' }).click()
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await openDrawer()
+    await openMobileAccount()
     await expect(menu.getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
   })
 

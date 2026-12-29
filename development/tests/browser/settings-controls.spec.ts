@@ -192,6 +192,7 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   })
 
   await page.goto('/dashboard')
+  await page.locator('.admin-overview-more > summary').click()
   const start = page.getByRole('button', { name: '立即拉取节点' })
   await expect(start).toBeEnabled()
   await page.keyboard.press('Tab')

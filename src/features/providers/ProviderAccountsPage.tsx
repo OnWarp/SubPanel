@@ -10,16 +10,13 @@ import { root } from './supply'
 import './supply.css'
 import type { ProviderAccount } from '../../../shared/provider-accounts'
 import { api } from '../../app/api'
-import { adminDomains } from '../../app/navigation'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Input } from '../../ui/Controls'
 import { DetailList } from '../../ui/DetailList'
 import { FormActions, FormField } from '../../ui/FormField'
-import { ModuleTabs } from '../../ui/SectionTabs'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
-const opsNav = adminDomains.find(domain => domain.to === '/delivery/tickets')?.section
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
@@ -47,7 +44,7 @@ export function ProviderAccountsPage() {
     })
   }
 
-  return <SettingsPage title="上游供应" width="list" navigation={opsNav && <ModuleTabs {...opsNav} />}>
+  return <SettingsPage title="上游供应" width="list">
     <div className="content-stack">
       {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
       {!error && accounts === null && <p role="status">正在加载供应账户</p>}

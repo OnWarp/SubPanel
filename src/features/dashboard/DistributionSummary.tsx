@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import type { AdminOverview } from '../../../shared/admin-overview'
 import { api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { HintTip } from '../../ui/HintTip'
+import { Skeleton } from '../../ui/LoadingState'
 import { targetUrl } from '../providers/provider-links'
-import { labels, parseOverview, parseExceptions, priority, type Overview } from './distribution'
+import { labels, parseOverview, parseExceptions, priority } from './distribution'
 
-function useDistribution<T>(path: string, parse: (value: unknown) => T | null) {
+function useDistribution<T>(path: string, parse: (value: unknown) => T | null, revision: number) {
   const [data, setData] = useState<T | null>()
   useEffect(() => {
     const controller = new AbortController()
@@ -14,60 +17,59 @@ function useDistribution<T>(path: string, parse: (value: unknown) => T | null) {
     void api<unknown>('/api/admin/distribution/' + path, { signal })
       .then(parse).catch(() => null).then(result => { if (!signal.aborted) setData(result) })
     return () => controller.abort()
-  }, [path, parse])
+  }, [path, parse, revision])
   return data
 }
 
-const amount = (minor: number | null) => minor === null ? '—' : '$' + (minor / 100).toFixed(2)
+const attentionLinks = [
+  { key: 'sourceFailures', label: '来源刷新失败', suffix: '个来源刷新失败', to: '/catalog/sources?status=error' },
+  { key: 'expiringPlans', label: '24 小时内到期套餐', suffix: '个套餐将在 24 小时内到期', to: '/users?expiry=plans-24h' },
+] as const
 
-function Metrics({ data }: { data: Overview }) {
+export function DistributionSummary({ overview, revision }: { overview: AdminOverview | null | undefined; revision: number }) {
+  const data = useDistribution('overview', parseOverview, revision)
+  const queue = useDistribution('exceptions', parseExceptions, revision)
+  const balance = data?.balanceMinor
+  const fillRate = data?.pools.fillRate
   const metrics = [
-    ['在售套餐', data.onSalePlans], ['活跃实例', data.activeInstances],
-    ['池填充率', data.pools.total ? data.pools.fillRate.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 2 }) : '—'],
-    ['空槽', data.pools.freeSlots], ['余额', amount(data.balanceMinor)],
-    ['本月成本', data.dataReady === false ? '—' : amount(data.monthCostMinor)], ['本月收入', amount(data.monthRevenueMinor)],
+    ['余额', data === undefined ? undefined : balance == null ? null : '$' + (balance / 100).toFixed(2), '/operations/providers'],
+    ['在售套餐', data === undefined ? undefined : data?.onSalePlans ?? null, '/plans'],
+    ['活跃用户', overview === undefined ? undefined : overview?.metrics.enabledUsers ?? null, '/users?status=enabled'],
+    ['池填充率', data === undefined ? undefined : fillRate == null ? null
+      : fillRate.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 2 }), '/operations/providers'],
   ] as const
-  return <dl className="admin-overview-metrics distribution-metrics">
-    {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-  </dl>
-}
+  const attention = overview?.attentionItems
+  const issues = attentionLinks.filter(({ key }) => (attention?.[key] ?? 0) > 0)
+  const loading = queue === undefined || overview === undefined
+  const unavailable = queue === null || overview === null || (attention != null && attention.availability !== 'available')
 
-export function DistributionSummary() {
-  const data = useDistribution('overview', parseOverview)
-  const queue = useDistribution('exceptions', parseExceptions)
-  const counts = data?.exceptions ?? {}
   return <>
-    <section>
-      <h2 className="sp-hint-row">分发概览<HintTip text="池填充率为已占槽位占总槽位的比例，本月成本来自当月用量快照" /></h2>
-      {data === undefined ? <p>正在读取分发数据</p> : data ? <>
-        <Metrics data={data} />
-        {data.dataReady === false && <div className="distribution-row">暂无供应账户，池与余额数据待接入后显示
-          <Button as="link" to="/operations/providers">上游供应</Button>
-        </div>}
-      </> :
-        <div className="distribution-row">暂无分发数据，可先检查供应账户
-          <Button as="link" to="/operations/providers">上游供应</Button>
-        </div>}
-    </section>
-    <section>
-      <h2 className="sp-hint-row">待处理异常{queue && <StatusBadge tone={queue.length ? 'warning' : 'muted'}>{queue.length}</StatusBadge>}
-        <HintTip text="子额度用量达到 85% 时提醒，提前 7 天提醒到期" /></h2>
-      <div className="distribution-counts">
-        {Object.entries(labels).map(([key, label]) => {
-          const type = key as keyof typeof labels
-          const count = counts[type] ?? queue?.filter(item => item.type === type).length
-          return count ? <StatusBadge key={key} tone="muted">{label} {count}</StatusBadge> : null
-        })}
-      </div>
-      {queue === undefined ? <p>正在读取异常</p> : queue === null ? <p>暂无异常数据，请稍后刷新</p> :
-        !queue.length ? <p>暂无待处理异常</p> : <div className="distribution-queue">
-          {queue.map(({ type, severity, title, detail, target, actionLabel }, index) =>
-            <div className="distribution-row" key={index}>
-              <StatusBadge tone={priority(severity) >= 3 ? 'danger' : priority(severity) === 2 ? 'warning' : 'info'}>{labels[type]}</StatusBadge>
-              <div><strong>{title}</strong><p>{detail}</p></div>
-              <Button as="link" to={targetUrl(target)}>{actionLabel}</Button>
-            </div>)}
-        </div>}
+    <nav className="admin-overview-metrics" aria-label="资源概览">
+      {metrics.map(([label, value, to]) => <Link key={label} to={to}
+        aria-label={value === undefined ? label : `${label} ${value ?? '—'}`}
+        className="admin-overview-metric">
+        <span>{label}</span>
+        <strong>{value === undefined ? <Skeleton /> : value ?? '—'}</strong>
+      </Link>)}
+    </nav>
+    <section aria-labelledby="overview-exceptions-title" aria-busy={loading}>
+      <h2 id="overview-exceptions-title">待处理异常
+        <HintTip text="池填充率为已占槽位占总槽位的比例。分发异常在子额度用量达到 85% 或距到期 7 天时提醒。" />
+      </h2>
+      {(Boolean(queue?.length) || issues.length > 0) && <ul className="distribution-queue">
+        {queue?.map(({ type, severity, title, detail, target, actionLabel }, index) =>
+          <li className="distribution-row" key={index}>
+            <StatusBadge tone={priority(severity) >= 3 ? 'danger' : priority(severity) === 2 ? 'warning' : 'info'}>{labels[type]}</StatusBadge>
+            <div className="sp-hint-row"><strong>{title}</strong>{detail && <HintTip text={detail} />}</div>
+            <Button as="link" variant="secondary" to={targetUrl(target)}>{actionLabel}</Button>
+          </li>)}
+        {issues.map(({ key, suffix, to }) => <li className="distribution-row" key={key}>
+          <strong>{attention?.[key]} {suffix}</strong>
+          <Button as="link" variant="secondary" to={to}>查看</Button>
+        </li>)}
+      </ul>}
+      {loading ? <p role="status">正在读取异常</p> : unavailable ? <p role="status">部分异常数据暂不可用</p>
+        : !queue?.length && !issues.length && <p>暂无待处理异常</p>}
     </section>
   </>
 }

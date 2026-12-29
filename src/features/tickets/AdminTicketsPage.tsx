@@ -14,7 +14,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { formatTicketTime, levelLabel, ticketState, ticketTime, type Ticket } from './types'
 
 const PAGE_SIZE = 20
-const opsNav = adminDomains.find((domain) => domain.to === '/delivery/tickets')?.section
+const opsNav = adminDomains.find((domain) => domain.to === '/users')?.section
 type StatusFilter = 'all' | 'open' | 'closed'
 
 

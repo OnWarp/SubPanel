@@ -10,29 +10,34 @@ test.describe.serial('Administrator frontend', () => {
   }
 
   const sidebar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
-  async function openNodeSection(page: Page, label: string) {
-    await sidebar(page).getByRole('link', { name: '节点管理', exact: true }).click()
-    await page.getByRole('navigation', { name: '节点管理导航' }).getByRole('link', { name: label, exact: true }).click()
+  async function openMoreSetting(page: Page, name: string) {
+    await sidebar(page).getByRole('link', { name: '设置', exact: true }).click()
+    await page.locator('.admin-settings-more > summary').click()
+    await page.getByRole('navigation', { name: '更多设置' }).getByRole('link', { name, exact: true }).click()
   }
+
+  const openNodeSection = (page: Page, label: string) => openMoreSetting(page, label === '来源' ? '来源管理' : '节点目录')
 
   test('opens the administrator dashboard and exposes the core navigation', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: '初始化管理员' })).toBeVisible()
-    await page.getByLabel('管理员用户名').fill('Admin')
-    await page.getByLabel('管理员密码').fill('correct horse battery staple')
-    await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
-    await page.getByRole('button', { name: '创建管理员' }).click()
+    if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
+      await expect(page.getByRole('heading', { name: '初始化管理员' })).toBeVisible()
+      await page.getByLabel('管理员用户名').fill('Admin')
+      await page.getByLabel('管理员密码').fill('correct horse battery staple')
+      await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
+      await page.getByRole('button', { name: '创建管理员' }).click()
 
-    await expect(page).toHaveURL(/\/login$/)
+      await expect(page).toHaveURL(/\/login$/)
+    }
     await loginAdmin(page)
 
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
-    await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '节点管理', '套餐管理', '用户管理', '操作记录', '通知中心', '运营管理', '系统设置'])
-    await sidebar(page).getByRole('link', { name: '节点管理', exact: true }).click()
+    await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
+    await openNodeSection(page, '节点')
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
-    await expect(page.getByRole('navigation', { name: '节点管理导航' }).getByRole('link')).toHaveText(['节点', '来源'])
+    await expect(sidebar(page).getByRole('link', { name: '设置', exact: true })).toHaveAttribute('aria-current', 'location')
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -60,7 +65,7 @@ test.describe.serial('Administrator frontend', () => {
         }
         if (layout === 'mobile') {
           await page.setViewportSize({ width: 390, height: 844 })
-          await expect(page.getByRole('button', { name: '打开管理菜单' })).toBeVisible()
+          await expect(page.getByRole('navigation', { name: '管理快捷入口' })).toBeVisible()
         }
 
         for (const [path, heading] of [['/dashboard', '管理员总览'], ['/catalog/nodes', '节点']]) {
@@ -107,9 +112,17 @@ test.describe.serial('Administrator frontend', () => {
       metrics: { enabledNodes: 1, enabledSources: 2, enabledUsers: 1, expiringPlans: 0 },
       nodeRefresh: { data: { current: null, lastCompleted: null, lastAttempt: null, lastAllSucceededAt: null } },
       systemStatuses: [{ id: 'notifications', state: 'disabled' }],
-      attentionItems: { sourceFailures: 0, expiringPlans: 0 },
+      attentionItems: { availability: 'available', sourceFailures: 0, expiringPlans: 2 },
       subscriptionAccess: { availability: 'no_data' },
     } }))
+    await page.route('**/api/admin/distribution/overview', route => route.fulfill({ json: {
+      onSalePlans: 3, activeInstances: 2, pools: { total: 4, fillRate: 0.5, freeSlots: 2 },
+      balanceMinor: 1234, monthCostMinor: 0, monthRevenueMinor: null, exceptions: { low_balance: 1 },
+    } }))
+    await page.route('**/api/admin/distribution/exceptions', route => route.fulfill({ json: [{
+      type: 'low_balance', severity: 'warning', title: '上游余额不足', detail: '余额低于阈值',
+      target: { kind: 'account', id: 'test-account' }, actionLabel: '查看上游账户',
+    }] }))
     await page.route('**/api/admin/catalog/refresh-jobs', route => {
       expect(route.request().method()).toBe('POST')
       expect(route.request().postDataJSON().requestId).toMatch(/^[\da-f-]{36}$/u)
@@ -126,6 +139,15 @@ test.describe.serial('Administrator frontend', () => {
       throw new Error('The dashboard must not advance refresh jobs')
     })
     await loginAdmin(page)
+    const metrics = page.getByRole('navigation', { name: '资源概览' })
+    await expect(metrics.getByRole('link')).toHaveText(['余额$12.34', '在售套餐3', '活跃用户1', '池填充率50%'])
+    const exceptions = page.getByRole('region', { name: '待处理异常' })
+    await expect(exceptions.getByText('上游余额不足')).toBeVisible()
+    await expect(exceptions.getByText('2 个套餐将在 24 小时内到期')).toBeVisible()
+    await expect(exceptions.getByRole('link', { name: '查看上游账户' })).toHaveAttribute('href', /\/operations\/providers/)
+    const more = page.locator('.admin-overview-more > summary')
+    await expect(page.getByRole('button', { name: '立即拉取节点' })).toBeHidden()
+    await more.click()
     await expect(page.getByText('尚未执行', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: '' }).getByText('未启用')).toBeVisible()
     await page.getByRole('button', { name: '立即拉取节点' }).click()
@@ -134,10 +156,11 @@ test.describe.serial('Administrator frontend', () => {
     await expect.poll(() => reads).toBeGreaterThan(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('progressbar')).toBeVisible()
-    const metric = page.locator('.admin-overview-metrics').getByRole('link', { name: '启用来源 2', exact: true })
-    await expect(metric).toHaveAttribute('href', '/catalog/sources?status=enabled')
+    await more.click()
+    const metric = metrics.getByRole('link', { name: '活跃用户 1', exact: true })
+    await expect(metric).toHaveAttribute('href', '/users?status=enabled')
     await metric.click()
-    await expect(page.getByLabel('来源状态')).toHaveText('正常')
+    await expect(page).toHaveURL(/\/users\?status=enabled$/)
   })
 
   test('shows the latest source retry independently of the attempt history', async ({ page }) => {
@@ -172,6 +195,7 @@ test.describe.serial('Administrator frontend', () => {
       json: { attempts: [], nextCursor: null },
     }))
     await loginAdmin(page)
+    await page.locator('.admin-overview-more > summary').click()
     await page.getByRole('button', { name: '来源结果', exact: true }).click()
     await page.getByRole('button', { name: '重试来源', exact: true }).click()
     await expect(page.getByText('重试成功', { exact: false })).toBeVisible()
@@ -184,7 +208,7 @@ test.describe.serial('Administrator frontend', () => {
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {
     await loginAdmin(page)
     await expect(page).toHaveURL(/\/dashboard$/)
-    await sidebar(page).getByRole('link', { name: '操作记录', exact: true }).click()
+    await openMoreSetting(page, '操作记录')
     await expect(page.getByRole('heading', { name: '操作记录', exact: true })).toBeVisible()
     const tabs = page.getByRole('navigation', { name: '操作记录分类' })
     await expect(tabs.getByRole('link')).toHaveText(['订阅拉取', '账号操作', '管理操作'])
@@ -423,7 +447,7 @@ test.describe.serial('Administrator frontend', () => {
 
   test('filters nodes and batch disables a selected node', async ({ page }) => {
     await loginAdmin(page)
-    await sidebar(page).getByRole('link', { name: '节点管理', exact: true }).click()
+    await openNodeSection(page, '节点')
     await expect(page).toHaveURL(/\/catalog\/nodes$/)
     await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     const nodeSection = page.locator('section[aria-labelledby="nodes-title"]')
@@ -492,7 +516,7 @@ test.describe.serial('Administrator frontend', () => {
 
   test('adds invite-code batch controls while keeping the administrator from being disabled', async ({ page }) => {
     await loginAdmin(page)
-    await sidebar(page).getByRole('link', { name: '用户管理', exact: true }).click()
+    await sidebar(page).getByRole('link', { name: '用户', exact: true }).click()
     await expect(page).toHaveURL(/\/users$/)
     const topbar = page.locator('.workspace-topbar')
     const header = page.locator('.sp-filter-bar')

@@ -14,7 +14,7 @@ async function signIn(page: Page, username: string, secret = password) {
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
-test('publishes from the phone drawer, handles a stale tab and preserves the user directory and desktop sidebar', async ({ page, browser, baseURL }) => {
+test('publishes from mobile settings, handles a stale tab and preserves the user directory and desktop sidebar', async ({ page, browser, baseURL }) => {
   test.setTimeout(60_000)
   const origin = new URL(baseURL!).origin
   const headers = { origin }
@@ -32,8 +32,8 @@ test('publishes from the phone drawer, handles a stale tab and preserves the use
   if (JSON.stringify(first.items) !== JSON.stringify(defaults)) {
     expect((await put({ expectedRevision: first.revision, items: defaults })).ok()).toBe(true)
   }
-  await page.getByRole('button', { name: '打开管理菜单' }).click()
-  await page.getByRole('dialog').getByRole('link', { name: '系统设置' }).click()
+  await page.getByRole('navigation', { name: '管理快捷入口' }).getByRole('link', { name: '设置' }).click()
+  await page.getByRole('navigation', { name: '系统设置导航' }).getByRole('link', { name: '用户端设置' }).click()
   // The legacy entry redirects to the navigation section of the unified page.
   await page.goto('/system/user-navigation')
   await expect(page).toHaveURL(/\/system\/user-settings#user-settings-navigation$/)
@@ -162,7 +162,7 @@ test('protects newer configurations, restores damaged settings and warns before 
   await page.reload()
   await expect(page.getByText('模块停用，用户暂不可见')).toBeVisible()
   await editor.getByRole('button', { name: '恢复默认' }).click()
-  await page.getByRole('link', { name: '系统设置', exact: true }).click()
+  await page.getByRole('link', { name: '设置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '离开用户导航设置？' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '继续编辑' }).click()

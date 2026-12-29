@@ -124,7 +124,8 @@ test('real local API covers authorization, redemption, delivery and shell checks
     await step('distribution', '订阅分发设置可打开', ['login'], async () => {
       await page.goto('/system/distribution')
       await expect(page.getByRole('heading', { name: '订阅分发' })).toBeVisible()
-      await expect(page.getByRole('navigation', { name: '运营管理导航' }).getByRole('link', { name: '订阅分发' })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置', exact: true }))
+        .toHaveAttribute('aria-current', 'location')
       await expect(page.getByRole('heading', { name: '订阅域名' })).toBeVisible()
     })
 
@@ -452,15 +453,11 @@ test('real local API covers authorization, redemption, delivery and shell checks
         await page.setViewportSize({ width, height })
         await page.goto('/dashboard')
         await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
-        const trigger = page.getByRole('button', { name: '打开管理菜单' })
-        if (width < 768) {
-          await expect(trigger).toBeVisible()
-          await trigger.click()
-        } else {
-          await expect(trigger).toBeHidden()
-        }
+        const dock = page.getByRole('navigation', { name: '管理快捷入口' })
+        if (width < 768) await expect(dock).toBeVisible()
+        else await expect(dock).toBeHidden()
         const metrics = await page.evaluate((currentWidth) => {
-          const selector = currentWidth < 768 ? '.admin-drawer :is(a, button), .admin-drawer-toggle' : 'a, button'
+          const selector = currentWidth < 768 ? '.admin-mobile-dock a, .admin-account-mobile summary' : 'a, button'
           const targets = Array.from(document.querySelectorAll(selector))
             .filter(element => element.getClientRects().length > 0)
             .map(element => {
@@ -475,8 +472,6 @@ test('real local API covers authorization, redemption, delivery and shell checks
         if (metrics.overflow > 1) throw new Error(`${width}px 横向溢出 ${metrics.overflow}px`)
         if (width < 768) {
           if (metrics.minTarget < 44) throw new Error(`${width}px 触控目标只有 ${metrics.minTarget}px`)
-          await page.keyboard.press('Escape')
-          await expect(trigger).toHaveAttribute('aria-expanded', 'false')
         }
         const contrast = await contrastOf(page, '.workspace-topbar, .admin-desktop-topbar, h1')
         if (contrast < 4.5) throw new Error(`${width}px 标题对比度 ${contrast.toFixed(2)}`)

@@ -337,8 +337,6 @@
   margin-inline-start: auto;
 }
 
-.admin-sidebar-nav .admin-directory-chevron { display: none; }
-
 @media (width < 768px) {
   .admin-layout .workspace-content {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
@@ -349,8 +347,6 @@
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Same flush full-width bar as the user dock; items are the shared
-     expanding capsules in components.css. */
   .admin-mobile-dock {
     position: fixed;
     inset: auto 0 0 0;
@@ -370,48 +366,25 @@
     backdrop-filter: blur(12px);
   }
 
-  .sp-dialog.admin-directory[data-size] {
-    inset: 0 auto 0 0;
-    width: min(260px, 80vw);
-    max-width: 80vw;
-    height: 100dvh;
-    margin: 0;
-    translate: none;
+  .admin-layout .admin-mobile-dock a {
+    flex-grow: 1;
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 0;
+    font-size: var(--font-xs);
   }
 
-  .admin-directory .sp-dialog-panel {
-    max-height: none;
-    height: 100dvh;
-    border: 0;
-    border-right: 1px solid var(--color-border);
-    border-radius: 0;
-    --dialog-padding: 16px;
+  .admin-layout .admin-mobile-dock a span {
+    max-width: none;
+    margin-inline-start: 0;
+    opacity: 1;
+    transform: none;
   }
 
-  .admin-directory .sp-dialog-body { padding-top: var(--space-1); }
-  .admin-directory .sidebar-nav { overflow: visible; }
-  .admin-directory .sidebar-nav a { flex-basis: 44px; height: 44px; }
+  .admin-layout .admin-account-mobile { padding: 0; }
+  .admin-account-mobile .admin-account-info,
+  .admin-account-mobile .account-chevron { display: none; }
 
-  .admin-directory .admin-sidebar-nav .admin-directory-chevron {
-    display: block;
-    margin-inline-start: auto;
-    color: var(--color-text-muted);
-  }
-
-  .admin-directory .admin-account-drawer {
-    margin-top: var(--space-3);
-    padding: var(--space-3) 0 0;
-  }
-
-  .admin-directory .admin-account-drawer summary {
-    min-height: var(--size-touch-target);
-  }
-
-  .admin-directory .admin-account-drawer nav[aria-label='管理员账号菜单'] {
-    left: 0;
-    right: 0;
-    bottom: calc(100% + var(--space-2));
-  }
 }
 
 /* Account rows sit at the sidebar bottom on every page (admin and user):
@@ -440,7 +413,7 @@
   }
 
   .admin-account-topbar summary:hover,
-  .admin-directory .admin-account summary:hover {
+  .admin-account-mobile summary:hover {
     background: var(--color-surface-subtle);
   }
 }
@@ -479,3 +452,39 @@
 .sidebar .sidebar-nav a { height: 42px; flex-basis: 42px; border-radius: var(--radius-pill); }
 .section-tabs a { gap: 6px; }
 .section-tabs a svg { flex: none; }
+
+.admin-settings-more {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.admin-settings-more summary {
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  font-weight: var(--weight-heading);
+}
+
+.admin-settings-more nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.admin-settings-more h2 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+
+.admin-settings-more ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-settings-more a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  color: var(--color-accent-text);
+}

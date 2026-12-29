@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import type { AdminOverview } from '../../../shared/admin-overview'
-import { OverviewSummary } from '../../../src/features/dashboard/DashboardPage'
+import { DistributionSummary } from '../../../src/features/dashboard/DistributionSummary'
 import { RowActions } from '../../../src/ui/RowActions'
 import { StatusMessage } from '../../../src/ui/StatusMessage'
 
@@ -23,20 +23,20 @@ const overview: AdminOverview = {
 }
 
 describe('PR 4 page layout', () => {
-  it.each([false, true])('prioritizes the appropriate summary (active: %s)', active => {
+  it('renders four linked metrics and combines attention into the exception list', () => {
     const html = renderToStaticMarkup(<MemoryRouter>
-      <OverviewSummary overview={overview} refreshing={false} onRetry={() => {}} active={active}
-        refreshSummary={<h2>上次全局节点拉取</h2>} />
+      <DistributionSummary overview={overview} revision={0} />
     </MemoryRouter>)
-    const attention = html.indexOf('待处理事项')
-    const metrics = html.indexOf('资源概览')
-    expect(active ? attention : metrics).toBeLessThan(active ? metrics : attention)
-    expect(html.indexOf('来源刷新失败')).toBeLessThan(html.indexOf('个套餐将在 24 小时内到期'))
-    expect(html).toContain(longError)
-    expect(html).toContain(longDomain)
-    expect(html).toContain('最近结果：')
+    expect(html.match(/class="admin-overview-metric"/g)).toHaveLength(4)
+    expect(html).toContain('aria-label="活跃用户 1"')
+    expect(html).toContain('href="/users?status=enabled"')
+    expect(html).toContain('href="/operations/providers"')
+    expect(html).toContain('href="/plans"')
+    expect(html.match(/待处理异常/g)).toHaveLength(1)
+    expect(html).toContain('1 个来源刷新失败')
+    expect(html).toContain('1 个套餐将在 24 小时内到期')
+    expect(html).not.toContain(longError)
     expect(overviewStyles).toContain('overflow-wrap: anywhere')
-    expect(overviewStyles).toContain('.admin-overview-recent { grid-column: 1 / -1; }')
   })
 
   it('wires the native keyboard popover for an instance with a long name', () => {

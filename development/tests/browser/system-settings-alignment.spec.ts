@@ -1,5 +1,4 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { join } from 'node:path'
 
 const tabs = [
   { name: '注册设置', file: 'registration', ready: '#sys-domain-input' },
@@ -8,7 +7,6 @@ const tabs = [
   { name: '订阅分发', file: 'distribution', ready: '.dom-platform-row' },
 ]
 
-const screenshotDir = join(import.meta.dirname, '../../screenshots/system-settings-alignment')
 const settingsFields = [
   '.content-section h2',
   '.content-section h3',
@@ -107,22 +105,19 @@ for (const width of [390, 1440]) {
       for (const tab of tabs) {
         await test.step(tab.name, async () => {
           const errorsBefore = testInfo.errors.length
-          const distribution = tab.file === 'distribution'
-          const section = distribution ? page.getByRole('navigation', { name: '运营管理导航' }) : nav
-          const link = section.getByRole('link', { name: tab.name, exact: true })
-          if (distribution) await page.goto('/operations/distribution')
-          else await link.click()
-          await expect(link).toHaveAttribute('aria-current', 'page')
+          if (tab.file === 'distribution' || tab.file === 'audit-logs') {
+            await page.goto('/system/registration')
+            await page.locator('.admin-settings-more > summary').click()
+            await page.getByRole('navigation', { name: '更多设置' })
+              .getByRole('link', { name: tab.name, exact: true }).click()
+            await expect(page.getByRole('heading', { name: tab.name, exact: true })).toBeVisible()
+          } else {
+            const link = nav.getByRole('link', { name: tab.name, exact: true })
+            await link.click()
+            await expect(link).toHaveAttribute('aria-current', 'page')
+          }
           await expect(content.locator(tab.ready).first()).toBeVisible()
 
-          if (tab.file === 'notifications') {
-            await content.getByRole('button', { name: '渠道连接', exact: true }).click()
-            await expect(content.getByRole('textbox', { name: '连接名称', exact: true }).first()).toBeVisible()
-          }
-          if (tab.file === 'audit-logs') {
-            await content.getByText('更多筛选', { exact: true }).click()
-            await expect(content.getByLabel('开始时间')).toBeVisible()
-          }
           if (tab.file === 'mail') {
             await expect(content.getByRole('heading', { name: '群发邮件' })).toBeVisible()
             const mail = content.getByRole('region', { name: '到期提醒', exact: true })
@@ -181,7 +176,7 @@ for (const width of [390, 1440]) {
           if (testInfo.errors.length === errorsBefore) {
             await page.locator('.workspace-content').evaluate(element => { element.scrollTop = 0 })
             await page.screenshot({
-              path: join(screenshotDir, `${width}-${tab.file}.png`),
+              path: testInfo.outputPath(`${width}-${tab.file}.png`),
               fullPage: true,
               animations: 'disabled',
               // The admin shell scrolls the workspace independently of the document.

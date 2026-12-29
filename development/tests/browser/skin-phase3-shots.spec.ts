@@ -5,12 +5,12 @@ import { join } from 'node:path'
 const outDir = join(process.cwd(), 'development', 'screenshots', process.env.SKIN_SHOTS_DIR || 'skin-phase3-before')
 mkdirSync(outDir, { recursive: true })
 
-type Layout = 'sidebar' | 'drawer' | 'topbar' | 'floating' | 'inset' | 'desktop'
+type Layout = 'sidebar' | 'mobile' | 'topbar' | 'floating' | 'inset' | 'desktop'
 const shots = [
   ['admin', 'sidebar', 1440, 'light'],
   ['admin', 'sidebar', 1440, 'dark'],
-  ['admin', 'drawer', 390, 'light'],
-  ['admin', 'drawer', 390, 'dark'],
+  ['admin', 'mobile', 390, 'light'],
+  ['admin', 'mobile', 390, 'dark'],
   ['admin', 'topbar', 1440, 'light'],
   ['user', 'floating', 390, 'light'],
   ['user', 'floating', 390, 'dark'],
@@ -73,7 +73,7 @@ for (const [role, layout, width, colorScheme] of shots) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
 
     if (role === 'admin') {
-      await expect(page.getByRole('region', { name: '上次全局节点拉取' })).toBeVisible()
+      await expect(page.getByRole('region', { name: '待处理异常' })).toBeVisible()
     } else {
       await expect(page.getByRole('heading', { name: '服务摘要', exact: true })).toBeVisible()
       await expect(page.getByRole('region', { name: '需要处理的事' }).getByText('待激活', { exact: true })).toBeVisible()
@@ -83,13 +83,9 @@ for (const [role, layout, width, colorScheme] of shots) {
       await page.locator('.sidebar .admin-account summary').click()
       await page.getByRole('button', { name: '顶部导航', exact: true }).click()
       await expect(page.locator('.admin-desktop-topbar .admin-top-navigation a.active')).toHaveText('概览')
-    } else if (layout === 'drawer') {
-      const trigger = page.getByRole('button', { name: '打开管理菜单' })
-      await trigger.click()
-      await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-      const drawer = page.getByRole('dialog', { name: '管理菜单' })
-      await expect(drawer).toBeVisible()
-      await expect(drawer.getByRole('link', { name: '概览' })).toHaveAttribute('aria-current', 'page')
+    } else if (layout === 'mobile') {
+      const dock = page.getByRole('navigation', { name: '管理快捷入口' })
+      await expect(dock.getByRole('link', { name: '概览' })).toHaveAttribute('aria-current', 'location')
     } else if (layout === 'floating' || layout === 'inset') {
       await expect(page.locator('.app-layout')).toHaveAttribute('data-mobile-bar', layout)
       const dock = page.getByRole('navigation', { name: '快捷导航' })
