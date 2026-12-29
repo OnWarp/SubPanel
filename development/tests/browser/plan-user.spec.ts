@@ -13,13 +13,6 @@ const userEmail = `${username}@example.com`
 const sourceName = `Phase 6 source ${suffix}`
 const planName = `阶段六套餐 ${suffix}`
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-}
-
-// Reports whether a plan's expiry boundary reads the same way in the UI and in
-// the API: the card must never call a not-yet-started grant active and must
-// never present an expired one as valid.
 async function expectNoHorizontalOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
@@ -41,7 +34,7 @@ async function expectCatalogOnD1(page: Page) {
     'The browser test requires a test server with its D1 catalog ready').toBe('d1')
 }
 
-test.describe.serial('Phase 6 user plans', () => {
+test.describe.serial('User plans and nodes', () => {
   let instanceId = ''
   let redeemCode = ''
 
@@ -101,11 +94,9 @@ test.describe.serial('Phase 6 user plans', () => {
   })
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`renders the empty personal center at 390px and desktop in ${theme}`, async ({ page }) => {
+    test('shows the empty plans page on mobile and desktop in ' + theme, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.emulateMedia({ colorScheme: theme })
-      // Phase 6: the default theme is light; seed an explicit dark
-      // preference so this test keeps asserting the dark rendering.
       if (theme === 'dark') {
         await page.addInitScript(() => {
           localStorage.setItem('subpanel.theme', 'dark')
@@ -113,120 +104,90 @@ test.describe.serial('Phase 6 user plans', () => {
         })
       }
       await login(page, username, userPassword)
-      await expect(page).toHaveURL(/\/home$/)
-      await page.goto('/me')
-      await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
-      await expect(page.getByRole('region', { name: '套餐概览' })).toBeVisible()
-      await expect(page.getByRole('link', { name: /我的套餐/u })).toBeVisible()
-      // No plan yet: the card says 暂无套餐 and the settings list still works.
-      await expect(page.getByRole('region', { name: '套餐概览' }).getByText('暂无套餐').first()).toBeVisible()
-      await expect(page.getByRole('navigation', { name: '设置' })).toBeVisible()
+      await expect(page).toHaveURL(/\/me\/plans$/)
+      const dock = page.getByRole('navigation', { name: '快捷导航' })
+      await expect(dock.getByRole('link')).toHaveText(['我的套餐', '节点'])
+      await expect(page.getByText('暂无套餐', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: '兑换套餐', exact: true })).toHaveCount(1)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await expectNoHorizontalOverflow(page)
 
-      await page.getByRole('link', { name: /我的套餐/u }).click()
-      await expect(page).toHaveURL(/\/me\/plans$/)
-      await expect(page.getByRole('heading', { name: '我的套餐' })).toBeVisible()
-      await expect(page.getByRole('button', { name: /兑换套餐/u }).first()).toBeVisible()
-      await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.getByText('暂无套餐', { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: /兑换套餐/u })).toHaveCount(2)
-      await expectNoHorizontalOverflow(page)
-
+      await dock.getByRole('link', { name: '节点' }).click()
+      await expect(page).toHaveURL(/\/nodes$/)
+      await expect(page.getByRole('heading', { name: '节点' })).toBeVisible()
+      await page.getByRole('main').getByRole('link', { name: '我的套餐' }).click()
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.reload()
-      await expect(page.getByRole('heading', { name: '我的套餐' })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['我的套餐', '节点'])
       await expectNoHorizontalOverflow(page)
     })
   }
 
-  test('redeems a plan and shows the instance on /me and /me/plans', async ({ page }) => {
+  test('redeems and locates the same card from former detail and subscription links', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await login(page, username, userPassword)
-    await expect(page).toHaveURL(/\/home$/)
-
-    await page.goto('/me/plans')
-    await page.getByRole('button', { name: /兑换套餐/u }).first().click()
+    await expect(page).toHaveURL(/\/me\/plans$/)
+    await page.getByRole('button', { name: '兑换套餐', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '兑换套餐' })
-    await expect(dialog).toBeVisible()
     await dialog.getByLabel('兑换码').fill(redeemCode)
     await dialog.getByRole('button', { name: '预览兑换', exact: true }).click()
     await dialog.getByRole('button', { name: '确认兑换', exact: true }).click()
     await expect(dialog.getByText('兑换成功')).toBeVisible()
-    await expect(dialog.getByText(planName)).toBeVisible()
-    await dialog.getByRole('button', { name: '完成', exact: true }).click()
+    await dialog.getByRole('button', { name: '查看套餐', exact: true }).click()
     await expect(dialog).toBeHidden()
 
-    // The list refreshed to include the new instance.
-    const card = page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })
-    await expect(card).toBeVisible()
-    const stats = page.locator('.upd-plans-stats')
-    await expect(stats.locator('div').filter({ hasText: '有效套餐' }).locator('dd')).toHaveText('1')
-    await expect(stats.locator('div').filter({ hasText: '全部套餐' }).locator('dd')).toHaveText('1')
+    const card = page.getByRole('article', { name: planName })
+    await expect(card).toContainText('有效')
+    await expect(card).toContainText('到期')
+    await expect(card.getByRole('button', { name: '复制订阅链接' })).toBeVisible()
+    await expect(card.getByRole('link')).toHaveCount(0)
+    instanceId = new URL(page.url()).searchParams.get('subscription')!
+    expect(instanceId).toBeTruthy()
+    for (const path of ['/me/plans/' + instanceId, '/subscriptions?subscription=' + instanceId]) {
+      await page.goto(path)
+      await expect(page).toHaveURL('/me/plans?subscription=' + instanceId)
+      await expect(card).toHaveClass(/is-focused/)
+    }
+    await card.getByRole('button', { name: '更多操作' }).click()
+    await card.getByRole('button', { name: '下载客户端' }).click()
+    await expect(page.getByRole('dialog', { name: '客户端下载' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL('/me/plans?subscription=' + instanceId)
     await expectNoHorizontalOverflow(page)
-
-    await card.click()
-    await expect(page).toHaveURL(/\/me\/plans\/[^/]+$/)
-    instanceId = new URL(page.url()).pathname.split('/').pop()!
-    await expect(page.getByRole('heading', { name: planName })).toBeVisible()
-    await expect(page.getByText('包含节点 (1)')).toBeVisible()
-    await expect(page.getByRole('link', { name: /查看此套餐订阅/u })).toBeVisible()
-    await expectNoHorizontalOverflow(page)
-
-    await page.getByRole('link', { name: /查看此套餐订阅/u }).click()
-    await expect(page).toHaveURL(new RegExp(`/subscriptions\\?subscription=${instanceId}$`))
-    await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '订阅', exact: true })).toHaveAttribute('aria-current', 'page')
-
-    await page.getByRole('link', { name: '我的', exact: true }).first().click()
-    await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
-    await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('订阅有效期至')
-    await expect(page.getByRole('region', { name: '套餐概览' })).toContainText('1 个有效')
-    await expect(page.getByRole('link', { name: /我的套餐/u })).toBeVisible()
-    await page.getByRole('link', { name: /我的套餐/u }).click()
-    await expect(page).toHaveURL(/\/me\/plans$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
   })
 
-  test('shows a failed redeem without losing the input and keeps filtering server-side', async ({ page }) => {
+  test('shows a failed redeem without losing the input or hiding the plan behind a filter', async ({ page }) => {
     await login(page, username, userPassword)
-    await expect(page).toHaveURL(/\/home$/)
-    await page.goto('/me/plans')
-    await page.getByRole('button', { name: /兑换套餐/u }).first().click()
+    await expect(page).toHaveURL(/\/me\/plans$/)
+    await page.getByRole('button', { name: '兑换套餐', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '兑换套餐' })
     await dialog.getByLabel('兑换码').fill('ZZZZ-ZZZZ-ZZZZ')
     await dialog.getByRole('button', { name: '预览兑换', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('兑换码无效')
     await expect(dialog.getByLabel('兑换码')).toHaveValue('ZZZZ-ZZZZ-ZZZZ')
     await page.keyboard.press('Escape')
-
-    // Filter tabs: the active bucket holds the instance, the expired bucket is empty.
-    await page.getByRole('button', { name: '有效', exact: true }).click()
-    await expect(page).toHaveURL(/status=active$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
-    await page.getByRole('button', { name: '已过期', exact: true }).click()
-    await expect(page).toHaveURL(/status=expired$/)
-    await expect(page.getByText('当前筛选下没有套餐')).toBeVisible()
-    await page.getByRole('button', { name: '返回全部', exact: true }).click()
-    await expect(page).toHaveURL(/\/me\/plans$/)
-    await expect(page.getByRole('link', { name: new RegExp(`${escapeRegExp(planName)} 有效`, 'u') })).toBeVisible()
+    await expect(page.getByRole('article', { name: planName })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '套餐筛选' })).toHaveCount(0)
   })
 
-  test('keeps the subscription page readable on a phone in dark mode', async ({ page }) => {
+  test('lists nodes with API-backed search, region and missing latency on a phone in dark mode', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'dark' })
-    // Phase 6: the default theme is light; seed an explicit dark preference
-    // so this test keeps asserting the dark rendering.
     await page.addInitScript(() => {
       localStorage.setItem('subpanel.theme', 'dark')
       localStorage.setItem('subpanel:layout:guest:theme', 'dark')
     })
     await login(page, username, userPassword)
-    await expect(page).toHaveURL(/\/home$/)
-    await page.goto('/subscriptions')
-    await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
+    await expect(page).toHaveURL('/me/plans')
+    await page.getByRole('navigation', { name: '快捷导航' }).getByRole('link', { name: '节点' }).click()
+    await expect(page.getByRole('heading', { name: '节点' })).toBeVisible()
+    const table = page.getByRole('table')
+    await expect(table.locator('thead th')).toHaveText(['节点', '地区', '协议', '状态', '延迟'])
+    await expect(table.locator('tr').filter({ hasText: 'P6Node' }).locator('td[data-label="延迟"]')).toHaveText('—')
+    await expect(page.getByLabel('按地区筛选')).toBeVisible()
+    await page.getByRole('searchbox', { name: '搜索节点' }).fill('无匹配')
+    await expect(page.getByText('没有匹配的节点')).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(page.getByRole('region', { name: '我的套餐', exact: true })).toContainText(planName)
     await expectNoHorizontalOverflow(page)
   })
 })

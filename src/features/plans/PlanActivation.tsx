@@ -32,7 +32,7 @@ export function PlanActivation({ instanceId, activation, regions, onActivated }:
     }
   }
   return <div>
-    <p>待激活 · 截止 {formatPlanTime(activation.activationDeadline ?? null)}</p>
+    {activation.activationDeadline != null && <p>激活截止 {formatPlanTime(activation.activationDeadline)}</p>}
     {regions && regions.length > 0 && <RegionField id={`activate-region-${instanceId}`}
       regions={regions} value={region} onChange={setRegion} disabled={busy} />}
     <Button disabled={busy} onClick={() => void activate()}>{busy ? '激活中' : '激活套餐'}</Button>

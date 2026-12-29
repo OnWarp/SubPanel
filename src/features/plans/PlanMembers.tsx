@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { errorText, formatInstant } from './model'
+import { HintTip } from '../../ui/HintTip'
+import { RowActions } from '../../ui/RowActions'
 import { Input } from '../../ui/Controls'
 
 type Membership = {
@@ -20,7 +22,7 @@ const auditLabels: Record<string, string> = {
   admin_remove: '管理员移除', expire: '邀请过期', instance_revoke: '套餐撤销',
 }
 
-export function PlanMembers({ instanceId, admin = false }: { instanceId: string; admin?: boolean }) {
+export function PlanMembers({ instanceId, admin = false, embedded = false }: { instanceId: string; admin?: boolean; embedded?: boolean }) {
   const [data, setData] = useState<Members | null>(null)
   const [member, setMember] = useState('')
   const [reason, setReason] = useState('')
@@ -50,14 +52,14 @@ export function PlanMembers({ instanceId, admin = false }: { instanceId: string;
   }
 
   return <section className="form-stack" aria-label="成员">
-    <h2>成员</h2>
+    {!embedded && <h2>成员</h2>}
     {error && <p role="alert">{error}</p>}
     {data && <>
       {!admin && (data.sharingAllowed
         ? <form onSubmit={event => { event.preventDefault(); void mutate(endpoint, 'POST', { memberUserId: member.trim() }) }}>
-          <label>成员账号 ID<Input value={member} onChange={event => setMember(event.target.value)} required maxLength={512} /></label>
+          <label>成员账号标识<Input value={member} onChange={event => setMember(event.target.value)} required maxLength={512} /></label>
           <button className="button secondary" disabled={busy || !member.trim()} type="submit">邀请成员</button>
-          <p>有效期 7 天，最多 5 人，共用流量额度</p>
+          <HintTip text="邀请有效期 7 天，最多 5 人，共用流量额度" />
         </form>
         : <p>此套餐版本未开放共享</p>)}
       {data.members.length === 0 && <p>暂无成员</p>}
@@ -126,20 +128,25 @@ export function SharedPlans() {
 
   if (!items.length && !feedback.text) return null
   return <section className="form-stack" aria-label="受邀／共享给我">
-    <h2>受邀／共享给我</h2>
     {feedback.text && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {items.map(item => <article className="upd-plan-card" key={item.membershipId}>
       <strong>{item.name}</strong><span>{labels[item.status]}</span>
       {item.status === 'invited' && <>
         <p>邀请截止 {formatInstant(item.inviteExpiresAt)}</p>
-        <button className="button primary" type="button" disabled={busy} onClick={() => void act(item, 'accept')}>接受</button>
-        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'decline')}>拒绝</button>
+        <RowActions actions={[
+          { label: '接受', disabled: busy, onClick: () => void act(item, 'accept') },
+          { label: '拒绝', disabled: busy, onClick: () => void act(item, 'decline') },
+        ]} />
       </>}
       {item.status === 'active' && <>
-        <p>{item.expiresAt === null ? '长期有效' : `到期 ${formatInstant(item.expiresAt)}`} · 共用主套餐流量额度记录</p>
-        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'nodes')}>查看节点</button>
-        <button className="button secondary" type="button" disabled={busy} onClick={() => void act(item, 'subscription-link')}>复制我的链接</button>
-        <button className="button danger" type="button" disabled={busy} onClick={() => void act(item, 'leave')}>退出共享</button>
+        <p>{item.expiresAt === null ? '长期有效' : `到期 ${formatInstant(item.expiresAt)}`}</p>
+        <div className="upd-import-actions">
+          <button className="button primary" type="button" disabled={busy} onClick={() => void act(item, 'subscription-link')}>复制订阅链接</button>
+          <RowActions actions={[
+            { label: '查看节点', disabled: busy, onClick: () => void act(item, 'nodes') },
+            { label: '退出共享', danger: true, disabled: busy, onClick: () => void act(item, 'leave') },
+          ]} />
+        </div>
         {nodes?.id === item.membershipId && (nodes.items.length
           ? <ul>{nodes.items.map((node, index) => <li key={index}>{node.displayName} · {node.protocol}</li>)}</ul>
           : <p>暂无可用节点</p>)}

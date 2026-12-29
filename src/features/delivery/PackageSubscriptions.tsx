@@ -7,6 +7,7 @@ import { Input } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
 import { HintTip } from '../../ui/HintTip'
+import { RowActions, type RowAction } from '../../ui/RowActions'
 import { LoadingState } from '../../ui/LoadingState'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { Pagination } from '../../ui/Pagination'
@@ -23,7 +24,7 @@ import { subscriptionError, type PlanSubscriptionPackage, type SubscriptionPrese
 
 type MaskedLink = { subscriptionUrl: string | null; issued: boolean; copyable: boolean; nodeCount: number }
 type Package = Omit<PlanSubscriptionPackage, 'status' | 'permanent' | 'bucket'> & MaskedLink & { status: MyPlanStatus }
-type PackagesResponse = {
+export type PackagesResponse = {
   plans: PlanSummary
   aggregate: MaskedLink & { name?: string | null; activationRequired: boolean; domainConfigured: boolean; activeCount: number }
   packages: Package[]
@@ -37,7 +38,7 @@ function requestPackageUrl(instanceId: string | null) {
 
 function linkError(cause: unknown) {
   if (cause instanceof ApiClientError) {
-    if (cause.code === 'ACTIVATION_REQUIRED') return '请先在套餐详情中激活套餐'
+    if (cause.code === 'ACTIVATION_REQUIRED') return '请先激活套餐'
     if (cause.code === 'TOKEN_RESET_REQUIRED') return '订阅链接无法恢复，请联系管理员处理'
     if (cause.status === 404) return '订阅已不可用，请刷新后重试'
   }
@@ -50,12 +51,17 @@ type CopyFeedback = {
   onCopyStart: () => void
 }
 
-function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCopySuccess, onCopyStart, onCopied, maskedLink, children }: {
+export function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCopySuccess, onCopyStart, onCopied, maskedLink, children,
+  copyLabel, menuActions, copyInMenu = false, requestUrl = requestPackageUrl }: {
   instanceId: string | null
   canImport: boolean
   platforms: SubscriptionPresentation['importPlatforms']
   disabled: boolean
   maskedLink?: string | null
+  copyLabel?: string
+  menuActions?: readonly RowAction[]
+  copyInMenu?: boolean
+  requestUrl?: (instanceId: string | null) => Promise<{ subscriptionUrl: string | null }>
   children?: ReactNode
   onCopied?: () => void
 } & CopyFeedback) {
@@ -72,7 +78,7 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
     setMessage(undefined)
     onCopyStart()
     try {
-      const { subscriptionUrl: url } = await requestPackageUrl(instanceId)
+      const { subscriptionUrl: url } = await requestUrl(instanceId)
       if (!url) { setMessage('未配置订阅主域，请联系管理员'); return }
       onCopied?.()
       if (action === 'import') { setDialog({ kind: 'import', url }); return }
@@ -88,15 +94,25 @@ function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCop
       setPending(undefined)
     }
   }
-  const copy = <Button variant="secondary" loading={pending === 'copy'} disabled={disabled || Boolean(pending)}
-    onClick={(event) => { triggerRef.current = event.currentTarget; void run('copy') }}>
-    {instanceId === null ? '复制聚合链接' : '复制单独链接'}
-  </Button>
+  const label = copyLabel ?? (instanceId === null ? '复制聚合链接' : '复制单独链接')
+  const invoke = (action: 'copy' | 'import', trigger: HTMLButtonElement | null) => {
+    triggerRef.current = trigger
+    void run(action)
+  }
+  const copy = <Button variant={copyLabel ? 'primary' : 'secondary'} loading={pending === 'copy'} disabled={disabled || Boolean(pending)}
+    onClick={event => invoke('copy', event.currentTarget)}>{label}</Button>
+  const importAction: RowAction | undefined = canImport && platforms.length > 0
+    ? { label: '导入客户端', disabled: disabled || Boolean(pending), onClick: trigger => invoke('import', trigger) }
+    : undefined
+  const actions = [...(copyInMenu ? [{ label, disabled: disabled || Boolean(pending), onClick: (trigger: HTMLButtonElement | null) => invoke('copy', trigger) }] : []),
+    ...(importAction ? [importAction] : []), ...(menuActions ?? [])]
   return <>
     {maskedLink && <div className="del-link-line"><code className="del-link-text">{maskedLink}</code>{copy}</div>}
     <div className="upd-import-actions">
-      {!maskedLink && copy}
-      {canImport && platforms.length > 0 && <Button variant="secondary" loading={pending === 'import'} disabled={disabled || Boolean(pending)} onClick={(event) => { triggerRef.current = event.currentTarget; void run('import') }}>导入客户端</Button>}
+      {!maskedLink && !copyInMenu && copy}
+      {menuActions ? actions.length > 0 && <RowActions actions={actions} />
+        : importAction && <Button variant="secondary" loading={pending === 'import'} disabled={importAction.disabled}
+          onClick={event => importAction.onClick(event.currentTarget)}>{importAction.label}</Button>}
       {children}
     </div>
     <StatusMessage tone={copied ? 'success' : 'warning'}>{message ?? (copied ? '链接已复制' : '')}</StatusMessage>
@@ -210,7 +226,7 @@ export function PackageSubscriptions({ presentation, management }: {
             {aggregate.name && <strong>{aggregate.name}</strong>}
             <span>{aggregate.activeCount} 份有效订阅 · {aggregate.nodeCount} 个去重节点</span>
           </div>
-          {aggregate.activationRequired ? <StatusMessage tone="warning">请先在套餐详情中激活套餐</StatusMessage>
+          {aggregate.activationRequired ? <StatusMessage tone="warning">请先激活套餐</StatusMessage>
             : !aggregate.domainConfigured ? <StatusMessage tone="warning">未配置订阅主域，请联系管理员</StatusMessage>
             : !aggregate.copyable ? <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>
             : aggregate.nodeCount === 0 && <p>{aggregate.activeCount ? '套餐有效，暂无可用节点' : '暂无有效套餐'}</p>}

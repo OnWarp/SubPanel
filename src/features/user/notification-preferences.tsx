@@ -1,3 +1,4 @@
+import { HintTip } from '../../ui/HintTip'
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage as failure, api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
@@ -88,20 +89,20 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
   return <div key="telegram" className="profile-hint">
     <p>
       Telegram：{bound
-        ? `已绑定${detail?.username ? ` @${detail.username}` : ''}（chat ${detail?.chatId ?? binding.address}）`
+        ? `已绑定${detail?.username ? ` @${detail.username}` : ''}`
         : '未绑定'}
       {!binding.enabled ? '（管理员未启用该渠道）' : ''}
     </p>
-    {detail?.configured === false && <StatusMessage tone="warning">未配置 Telegram Bot</StatusMessage>}
+    {detail?.configured === false && <StatusMessage tone="warning">Telegram 暂未开放</StatusMessage>}
     {detail?.configured && link ? (
       <p role="status">
-        绑定凭证（一次性）：
-        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">{link.url}</a> : <>请向站点 Bot 发送 <code>/start {link.token}</code></>}
-        <br />过期时间：{new Date(link.expiresAt).toLocaleString()}
+        一次性绑定凭证
+        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">打开 Telegram</a> : <>请向站点 Bot 发送 <code>/start {link.token}</code></>}
+        <br />有效期至 {new Date(link.expiresAt).toLocaleString()}
       </p>
     ) : null}
     <div className="sys-test-row">
-      <Button variant="secondary" loading={busy === 'bind'} disabled={!detail?.configured || busy !== ''} onClick={() => { void generate() }}>生成绑定链接</Button>
+      <Button variant="secondary" loading={busy === 'bind'} disabled={!detail?.configured || busy !== ''} onClick={() => { void generate() }}>生成绑定凭证</Button>
       {bound ? <Button variant="secondary" loading={busy === 'unbind'} disabled={busy !== ''} onClick={() => { void unbind() }}>解绑</Button> : null}
     </div>
     {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
@@ -191,32 +192,31 @@ export function NotificationPreferences() {
   if (!bindings || !items) return null
 
   return <>
-    <h3>渠道绑定状态</h3>
+    <h3>通知渠道</h3>
     {bindings.filter(binding => binding.channelId !== 'inapp').map(binding => binding.channelId === 'telegram'
       ? <TelegramBindingPanel key={binding.channelId} binding={binding} onChanged={load} />
       : (
         <p key={binding.channelId} className="profile-hint">
-          {channelLabels[binding.channelId] ?? binding.channelId}：
+          {channelLabels[binding.channelId] ?? '其他渠道'}：
           {binding.bound ? `已绑定 ${binding.address}` : '未绑定'}
           {!binding.enabled ? '（管理员未启用该渠道）' : ''}
         </p>
       ))}
-    <h3>通知偏好</h3>
-    {items.length === 0 ? <p className="profile-hint">管理员未开放任何通知项</p> : null}
+    {items.some(item => item.effective === 'required') && <HintTip text="必达通知无法关闭" />}
+    {items.length === 0 ? <p className="profile-hint">暂无可设置的通知</p> : null}
     {items.filter(item => item.channelId !== 'inapp').map(item => {
       const key = `${item.eventId}:${item.channelId}`
       const serverChecked = item.effective === 'on' || item.effective === 'required'
       return (
         <SwitchRow
           key={key}
-          label={`${item.title} · ${channelLabels[item.channelId] ?? item.channelId}`}
+          label={`${item.title} · ${channelLabels[item.channelId] ?? '其他渠道'}`}
           checked={key in drafts ? drafts[key] : serverChecked}
           disabled={!item.canEdit || busy === key}
           onChange={checked => { void changePreference(item, checked) }}
         />
       )
     })}
-    {items.length > 0 ? <p className="profile-hint">必达项不可关闭</p> : null}
     <FormField label="通知语言" htmlFor="notification-locale">
       <FormSelect id="notification-locale" value={locale} disabled={busy === 'locale'}
         onChange={event => { void changeLocale(event.currentTarget.value) }}>
