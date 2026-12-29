@@ -1,69 +1,71 @@
-import { Bell, History, Home, type LucideIcon, LayoutDashboard, Megaphone, Network, Rss, Layers3, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import { Home, type LucideIcon, LayoutDashboard, Network, Rss, Layers3, Server, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
-type AdminDomain = NavItem & { shortLabel?: string; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
+type AdminDomain = NavItem & {
+  matchPrefixes: string[]
+  section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean }
+}
+
+export const adminSettingsGroups = [
+  { label: '节点与来源', links: [
+    { to: '/catalog/nodes', label: '节点目录' },
+    { to: '/catalog/sources', label: '来源管理' },
+  ] },
+  { label: '内容与分发', links: [
+    { to: '/operations/notices', label: '公告' },
+    { to: '/kb/manage', label: '知识库' },
+    { to: '/catalog/apps', label: '客户端下载' },
+    { to: '/operations/distribution', label: '订阅分发' },
+  ] },
+  { label: '记录与通知', links: [
+    { to: '/notifications', label: '通知中心' },
+    { to: '/activity-events', label: '操作记录' },
+    { to: '/audit-logs', label: '审计日志' },
+  ] },
+]
 
 export const adminDomains: AdminDomain[] = [
-  { to: '/dashboard', label: '概览', icon: LayoutDashboard },
+  { to: '/dashboard', label: '概览', icon: LayoutDashboard, matchPrefixes: ['/dashboard'] },
   {
-    to: '/catalog/nodes', label: '节点管理', shortLabel: '节点', icon: Network,
-    section: { label: '节点管理导航', tabs: [
-      { to: '/catalog/nodes', label: '节点' },
-      { to: '/catalog/sources', label: '来源' },
-    ] },
-  },
-  {
-    to: '/plans', label: '套餐管理', shortLabel: '套餐', icon: Layers3,
+    to: '/plans', label: '套餐', icon: Layers3, matchPrefixes: ['/plans', '/delivery/redemptions'],
     section: { label: '套餐管理导航', tabs: [
       { to: '/plans', label: '套餐', includeChildren: true },
       { to: '/delivery/redemptions', label: '兑换码' },
     ] },
   },
   {
-    to: '/users', label: '用户管理', shortLabel: '用户', icon: Users,
+    to: '/users', label: '用户', icon: Users, matchPrefixes: ['/users', '/invites', '/delivery/tickets'],
     section: { label: '用户管理子页', preserveSearch: true, tabs: [
       { to: '/users', label: '用户', includeChildren: true },
       { to: '/invites', label: '邀请' },
       { to: '/users/recycle-bin', label: '回收站' },
-    ] },
-  },
-  { to: '/activity-events', label: '操作记录', shortLabel: '记录', icon: History },
-  { to: '/notifications', label: '通知中心', shortLabel: '通知', icon: Bell },
-  {
-    to: '/delivery/tickets', label: '运营管理', shortLabel: '运营', icon: Megaphone,
-    section: { label: '运营管理导航', tabs: [
       { to: '/delivery/tickets', label: '工单', includeChildren: true },
-      { to: '/operations/notices', label: '公告' },
-      { to: '/kb/manage', label: '知识库' },
-      { to: '/catalog/apps', label: '客户端下载' },
-      { to: '/system/user-settings', label: '用户端设置' },
-      { to: '/operations/distribution', label: '订阅分发' },
-      { to: '/operations/providers', label: '上游供应' },
     ] },
   },
+  { to: '/operations/providers', label: '上游', icon: Server, matchPrefixes: ['/operations/providers'] },
   {
-    to: '/system/registration', label: '系统设置', shortLabel: '设置', icon: SlidersHorizontal,
+    to: '/system/registration', label: '设置', icon: SlidersHorizontal,
+    matchPrefixes: ['/system', ...adminSettingsGroups.flatMap(group => group.links.map(link => link.to))],
     section: { label: '系统设置导航', preserveSearch: true, tabs: [
       { to: '/system/registration', label: '注册设置' },
       { to: '/system/mail', label: '邮件设置' },
       { to: '/system/site', label: '站点设置' },
+      { to: '/system/user-settings', label: '用户端设置' },
       { to: '/system/agent', label: 'MCP' },
-      { to: '/audit-logs', label: '审计日志' },
     ] },
   },
 ]
 
 export function matchesSectionTab(tab: SectionTab, path: string) {
-  if (tab.to === '/users' && path === '/users/recycle-bin') return false
+  if (tab.to === '/users' && matchPath('/users/recycle-bin', path)) return false
   return Boolean(matchPath({ path: tab.to, end: !tab.includeChildren }, path))
 }
 
 export function adminDomainForPath(path: string) {
-  return adminDomains.find(({ to, section }) => section
-    ? section.tabs.some(tab => matchesSectionTab(tab, path))
-    : matchPath({ path: to, end: false }, path))
+  return adminDomains.find(({ matchPrefixes }) =>
+    matchPrefixes.some(prefix => matchPath({ path: prefix, end: false }, path)))
 }
 
 export const userSidebar: NavItem[] = [

@@ -23,7 +23,7 @@ import { renderMarkdown } from './markdown'
 import { formatKbTime, type KbArticle, type KbArticleSummary, type KbCategory } from './types'
 
 const PAGE_SIZE = 20
-const opsNav = adminDomains.find((domain) => domain.to === '/delivery/tickets')?.section
+const opsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
 
 type PublishedFilter = 'all' | 'true' | 'false'
 

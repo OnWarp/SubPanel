@@ -63,7 +63,7 @@ for (const [name, path, width] of shots) {
     await mockShell(page)
     await page.goto(path)
     if (name === 'dashboard') {
-      await expect(page.getByRole('region', { name: '上次全局节点拉取' })).toBeVisible()
+      await expect(page.getByRole('region', { name: '待处理异常' })).toBeVisible()
     } else if (name === 'nodes') {
       await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     } else {

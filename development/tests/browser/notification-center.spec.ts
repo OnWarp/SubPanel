@@ -35,6 +35,8 @@ for (const width of [1440, 390]) {
     await expect(settingsPanel(page)).toBeHidden()
     await page.goto('/notifications')
     await expect(page).toHaveURL('/notifications')
+    const shellNav = page.getByRole('navigation', { name: width < 768 ? '管理快捷入口' : '主导航', exact: true })
+    await expect(shellNav.getByRole('link', { name: '设置', exact: true })).toHaveAttribute('aria-current', 'location')
     await expect(page.getByRole('heading', { name: '通知中心', exact: true })).toBeVisible()
     await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
@@ -47,7 +49,11 @@ for (const width of [1440, 390]) {
     await expect(header.locator('.theme-control')).toHaveCount(0)
     const title = (await header.locator('.topbar-title-slot').boundingBox())!
     const frame = (await header.boundingBox())!
-    expect(frame.x + frame.width - button.x - button.width).toBeLessThan(40)
+    const rightInset = await header.evaluate(element => {
+      const style = getComputedStyle(element)
+      return parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
+    })
+    expect(frame.x + frame.width - button.x - button.width).toBeCloseTo(rightInset, 0)
     if (width === 390) {
       expect(button.y).toBeGreaterThanOrEqual(title.y + title.height)
     } else {

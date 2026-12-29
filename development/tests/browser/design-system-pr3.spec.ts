@@ -129,9 +129,9 @@ for (const width of [320, 767, 768, 1440]) {
   test(`patterns fit the actual workspace and keep actions reachable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await openExample(page, 'list')
-    const drawer = page.getByRole('button', { name: '打开管理菜单' })
-    if (width < 768) await expect(drawer).toBeVisible()
-    else await expect(drawer).toHaveCount(0)
+    const dock = page.getByRole('navigation', { name: '管理快捷入口' })
+    if (width < 768) await expect(dock).toBeVisible()
+    else await expect(dock).toHaveCount(0)
     await expectNoOverflow(page)
     await page.getByRole('button', { name: '创建通知规则' }).click()
     await expect(page.getByText('已创建通知规则')).toBeVisible()

@@ -337,6 +337,7 @@ for (const [scenario, job] of [['partial', completed], ['zero', noCounts], ['non
       jobs: [{ ...completed, status: 'running', finishedAt: null }],
     } }))
     await page.goto('/dashboard')
+    await page.locator('.admin-overview-more > summary').click()
     const section = page.getByRole('region', { name: '上次全局节点拉取' })
     await expect(section).toBeVisible()
     const chart = section.locator('.admin-overview-refresh-counts')

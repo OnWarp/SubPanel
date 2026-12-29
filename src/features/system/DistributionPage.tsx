@@ -3,7 +3,7 @@ import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 
-const opsNav = adminDomains.find((domain) => domain.to === '/delivery/tickets')?.section
+const opsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
 
 export function DistributionPage() {
   return (

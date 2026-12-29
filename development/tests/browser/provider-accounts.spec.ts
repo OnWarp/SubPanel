@@ -17,10 +17,10 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await page.goto('/operations/distribution')
-  const operations = page.getByRole('navigation', { name: '运营管理导航' })
-  await operations.getByRole('link', { name: '上游供应' }).click()
+  const upstream = page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '上游', exact: true })
+  await upstream.click()
   await expect(page.getByRole('heading', { name: '上游供应', exact: true })).toBeVisible()
-  await expect(operations.getByRole('link', { name: '上游供应' })).toHaveAttribute('aria-current', 'page')
+  await expect(upstream).toHaveAttribute('aria-current', 'page')
 
   const add = page.locator('section').filter({ has: page.getByRole('heading', { name: '添加 Mitce 账户' }) })
   await add.getByLabel('账户名称').fill('供应测试')
