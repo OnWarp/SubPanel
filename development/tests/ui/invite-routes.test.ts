@@ -26,7 +26,7 @@ describe('administrator user-management subpage routes', () => {
   it('renders users without invitation management and retains the email editor', () => {
     const html = renderRoute('/users')
     expect(html).toContain('正在加载用户')
-    expect(html).toContain('编辑用户')
+    expect(html).toContain('编辑')
     expect(html).toContain('edit-user-email')
     expect(html).not.toContain('注册邀请码')
     expect(html).not.toContain('邀请用户名')

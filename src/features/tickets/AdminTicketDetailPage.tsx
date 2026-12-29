@@ -10,7 +10,6 @@ import { FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { DetailPage } from '../../ui/patterns/DetailPage'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import { TicketThread } from './TicketThread'
 import { ticketState, type Ticket, type TicketReply, type TicketThreadData } from './types'
@@ -34,19 +33,21 @@ export function AdminTicketDetailPage() {
     try {
       await watchApi<TicketThreadData>(`/api/admin/tickets/${id}`, setThread)
     } catch (cause) {
+      if (peekApi(`/api/admin/tickets/${id}`)) return toast.notifyError(errorMessage(cause, '刷新工单失败'))
       setThread(null)
       setLoadError(errorMessage(cause, '加载工单失败'))
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, toast])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const body = reply.trim()
-    if (!body || busy) return
+    if (busy) return
+    if (!body) return setActionError('请填写回复正文')
     setBusy(true)
     setActionError('')
     try {
@@ -58,7 +59,7 @@ export function AdminTicketDetailPage() {
       setReply('')
       toast.notify(result.reopened ? '回复已发送，工单已重开' : '回复已发送')
     } catch (cause) {
-      setActionError(errorMessage(cause, '发送回复失败'))
+      toast.notifyError(errorMessage(cause, '回复失败'))
     } finally {
       setBusy(false)
     }
@@ -74,7 +75,7 @@ export function AdminTicketDetailPage() {
       setCloseOpen(false)
       toast.notify('工单已关闭')
     } catch (cause) {
-      setActionError(errorMessage(cause, '关闭工单失败'))
+      toast.notifyError(errorMessage(cause, '关闭工单失败'))
     } finally {
       setBusy(false)
     }
@@ -90,7 +91,7 @@ export function AdminTicketDetailPage() {
       setReopenOpen(false)
       toast.notify('工单已重开')
     } catch (cause) {
-      setActionError(errorMessage(cause, '重开工单失败'))
+      toast.notifyError(errorMessage(cause, '重开工单失败'))
     } finally {
       setBusy(false)
     }
@@ -120,7 +121,7 @@ export function AdminTicketDetailPage() {
 
       {loading && !thread ? <LoadingState label="正在加载工单" /> : null}
       {!loading && loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : null}
-      {actionError && !reopenOpen && !closeOpen ? <StatusMessage tone="error">{actionError}</StatusMessage> : null}
+
 
       {thread ? (
         <>
@@ -134,26 +135,27 @@ export function AdminTicketDetailPage() {
                   rows={4}
                   maxLength={5_000}
                   placeholder="输入处理结果或需要用户补充的信息"
-                  value={reply}
+                  aria-describedby="reply-error" aria-invalid={!!actionError} value={reply}
                   disabled={busy}
-                  onChange={(event) => setReply(event.currentTarget.value)}
+                  onChange={(event) => { setActionError(''); setReply(event.currentTarget.value) }}
                 />
               </FormField>
+              <div id="reply-error" style={{height: '2lh', overflow: 'auto'}} role={actionError ? 'alert' : undefined}>{actionError}</div>
               <div className="tk-form-actions form-actions">
-                <button className="button primary" type="submit" disabled={busy || reply.trim() === ''}>{busy ? '发送中' : '发送回复'}</button>
+                <button className="button primary" type="submit" disabled={busy}>{busy ? '发送中' : '发送回复'}</button>
               </div>
             </form>
           </section>
         </>
       ) : null}
 
-      <Dialog open={reopenOpen} appearance="content" title="重开工单" size="m" busy={busy} onClose={() => { setReopenOpen(false); setActionError('') }}
+      <Dialog open={reopenOpen} appearance="content" title="重开" size="m" busy={busy} onClose={() => { setReopenOpen(false); setActionError('') }}
         footer={cancel => <>
           <button className="button secondary" type="button" disabled={busy} onClick={cancel}>取消</button>
           <button className="button primary" type="button" disabled={busy} onClick={() => { void reopenTicket() }}>确认重开</button>
         </>}>
         <p>重开后用户可以继续回复</p>
-        {actionError && <StatusMessage tone="error">{actionError}</StatusMessage>}
+
       </Dialog>
       <ConfirmDialog
         open={closeOpen}
@@ -166,7 +168,7 @@ export function AdminTicketDetailPage() {
         onClose={() => setCloseOpen(false)}
         onConfirm={() => { closeTicket().catch(() => undefined) }}
       >
-        {actionError && <StatusMessage tone="error">{actionError}</StatusMessage>}
+
       </ConfirmDialog>
     </DetailPage>
   )

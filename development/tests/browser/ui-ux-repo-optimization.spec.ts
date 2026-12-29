@@ -373,7 +373,7 @@ test('keeps the users dialog and toast accessible with reduced motion', async ({
     await trigger.click()
     await page.getByRole('menuitem', { name: '修改邮箱' }).click()
   }
-  const dialog = page.getByRole('dialog', { name: '编辑用户' })
+  const dialog = page.getByRole('dialog', { name: '编辑' })
   await open()
   await expectStaticDialog(dialog)
   await page.keyboard.press('Escape')

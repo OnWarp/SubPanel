@@ -37,8 +37,8 @@ function UserOperationLogs({ userId }: { userId: string }) {
     setResult(undefined)
     setRetry(value => value + 1)
   }} />
-  if (!result) return <LoadingState label="正在加载操作日志" />
-  return <DataTable rows={result} rowKey={row => row.id} empty="暂无操作日志"
+  if (!result) return <LoadingState label="加载记录" />
+  return <DataTable rows={result} rowKey={row => row.id} empty="暂无操作记录"
     columns={[
       { key: 'action', header: '操作', render: row => row.action },
       { key: 'createdAt', header: '时间', render: row => new Date(row.createdAt).toLocaleString() },
