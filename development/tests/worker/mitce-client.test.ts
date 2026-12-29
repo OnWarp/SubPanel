@@ -86,6 +86,18 @@ describe('Mitce client', () => {
     expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.getAll('regionId')).toEqual(['asia/1', 'eu&2'])
   })
 
+  it('enforces the 4 MiB JSON response budget in bytes without a Content-Length header', async () => {
+    const { client, fetcher } = setup()
+    const fixture = JSON.stringify('é'.repeat(2 * 1024 * 1024 - 1))
+    fetcher.mockResolvedValueOnce(new Response(fixture))
+    fetcher.mockResolvedValueOnce(new Response(`${fixture} `))
+
+    const accepted = await client.getCatalog()
+    expect(accepted.notModified).toBe(false)
+    const oversized = await client.getCatalog().then(() => null, (error: unknown) => error)
+    expect(oversized).toMatchObject({ code: 'INVALID_RESPONSE', status: 200 })
+  })
+
   it('maps a fetch deadline to a timeout without exposing the underlying error', async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
       await new Promise((_resolve, reject) => {
