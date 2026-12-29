@@ -102,13 +102,20 @@ describe('navigation ownership and route compatibility', () => {
     expect(dock(render(path, 'admin', true))).toMatch(active)
   })
 
-  it('keeps provider routes under the upstream domain without tabs', () => {
-    const html = render('/operations/providers')
+  it.each([
+    ['', 'Mitce'],
+    ['?view=mitce&tab=account&focus=example', 'Mitce'],
+    ['?view=sources&status=error', '远程订阅'],
+    ['?view=unknown', 'Mitce'],
+    ['?status=error#subscription-sources', '远程订阅'],
+  ])('selects the upstream panel for %s', (suffix, label) => {
+    const html = render('/operations/providers' + suffix)
     expect(html).toContain('<h1>上游</h1>')
+    expect(html).toContain('aria-label="上游标签页"')
+    expect(html).toContain(`aria-pressed="true">${label}</button>`)
     expect(html).toContain('id="subscription-sources"')
-    expect(html).toContain('>订阅来源</h2>')
-    expect(html).toContain('>Mitce</h2>')
-    expect(html).not.toContain('section-tabs')
+    expect(html).not.toContain('>订阅来源</h2>')
+    expect(html).not.toContain('>Mitce</h2>')
     expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/operations\/providers")(?=[^>]*aria-current="page")/)
     expect(adminDomainForPath('/operations/providers/account_1')?.to).toBe('/operations/providers')
   })
@@ -151,7 +158,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/user-settings?keep=1')
   })
   it.each([
-    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/operations/providers', '订阅来源'], ['/plans', '套餐'], ['/users/usr_2', '用户详情'],
+    ['/dashboard', '管理员总览'], ['/catalog/nodes', '节点'], ['/operations/providers', '远程订阅'], ['/plans', '套餐'], ['/users/usr_2', '用户详情'],
     ['/delivery/tickets', '工单'], ['/delivery/tickets/tkt_1', '工单'], ['/kb/manage', '知识库'],
     ['/catalog/apps', '客户端下载'], ['/operations/notices', '公告'], ['/audit-logs', '审计日志'], ['/account', '账户安全'],
   ])('keeps administrator route %s reachable', (path, marker) => {
@@ -170,7 +177,8 @@ describe('navigation ownership and route compatibility', () => {
   it.each([
     ['/system', '/system/registration'],
     ['/admin?keep=1#tab', '/dashboard?keep=1#tab'],
-    ['/catalog/sources?q=remote&status=error', '/operations/providers?q=remote&status=error#subscription-sources'],
+    ['/catalog/sources?q=remote&status=error', '/operations/providers?q=remote&status=error&view=sources'],
+    ['/catalog/sources?view=mitce&q=remote', '/operations/providers?view=sources&q=remote'],
     ['/catalog?keep=1#tab', '/catalog/nodes?keep=1#tab'],
     ['/operations?keep=1#tab', '/operations/providers?keep=1#tab'],
     ['/delivery/templates?keep=1#tab', '/plans?keep=1#tab'],

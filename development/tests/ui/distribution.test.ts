@@ -35,6 +35,7 @@ describe('分发运营台', () => {
     for (const [kind, tab] of [['pool', '供应池'], ['slot', '槽位'], ['account', '账户']] as const) {
       const url = new URL(targetUrl({ kind, id }), 'https://local.test')
       expect(url.pathname).toBe('/operations/providers')
+      expect(url.searchParams.get('view')).toBe('mitce')
       expect(providerSelection(url.searchParams)).toEqual({ tab, focus: id })
     }
     expect(targetUrl({ kind: 'user', id: 'a/b' })).toBe('/users/a%2Fb')

@@ -16,7 +16,10 @@ test.describe.serial('Administrator frontend', () => {
     await page.getByRole('navigation', { name: '更多设置' }).getByRole('link', { name, exact: true }).click()
   }
 
-  const openSources = (page: Page) => sidebar(page).getByRole('link', { name: '上游', exact: true }).click()
+  const openSources = async (page: Page) => {
+    await sidebar(page).getByRole('link', { name: '上游', exact: true }).click()
+    await page.getByRole('group', { name: '上游标签页' }).getByRole('button', { name: '远程订阅' }).click()
+  }
 
   test('opens the administrator dashboard and exposes the core navigation', async ({ page }) => {
     await page.goto('/')
@@ -112,7 +115,7 @@ test.describe.serial('Administrator frontend', () => {
       metrics: { enabledNodes: 1, enabledSources: 2, enabledUsers: 1, expiringPlans: 0 },
       nodeRefresh: { data: { current: null, lastCompleted: null, lastAttempt: null, lastAllSucceededAt: null } },
       systemStatuses: [{ id: 'notifications', state: 'disabled' }],
-      attentionItems: { availability: 'available', sourceFailures: 0, expiringPlans: 2 },
+      attentionItems: { availability: 'available', sourceFailures: 1, expiringPlans: 2 },
       subscriptionAccess: { availability: 'no_data' },
     } }))
     await page.route('**/api/admin/distribution/overview', route => route.fulfill({ json: {
@@ -161,6 +164,12 @@ test.describe.serial('Administrator frontend', () => {
     await expect(metric).toHaveAttribute('href', '/users?status=enabled')
     await metric.click()
     await expect(page).toHaveURL(/\/users\?status=enabled$/)
+    await page.goto('/dashboard')
+    await page.getByRole('listitem').filter({ hasText: '1 个来源刷新失败' }).getByRole('link', { name: '查看' }).click()
+    await expect(page).toHaveURL(/\/operations\/providers\?status=error&view=sources$/)
+    const sources = page.getByRole('region', { name: '远程订阅', exact: true })
+    await expect(sources).toBeVisible()
+    await expect(sources.getByRole('combobox', { name: '来源状态' })).toHaveText('需处理')
   })
 
   test('shows the latest source retry independently of the attempt history', async ({ page }) => {
@@ -240,9 +249,8 @@ test.describe.serial('Administrator frontend', () => {
   test('previews and saves a source, then keeps the edit drawer open on backdrop clicks', async ({ page }) => {
     await loginAdmin(page)
     await openSources(page)
-    await expect(page).toHaveURL(/\/operations\/providers$/)
-    await expect(page.getByRole('heading', { name: '订阅来源', exact: true })).toBeVisible()
-    const card = page.getByRole('region', { name: '订阅来源', exact: true })
+    await expect(page).toHaveURL(/\/operations\/providers\?view=sources$/)
+    const card = page.getByRole('region', { name: '远程订阅', exact: true })
     await expect(page.getByRole('button', { name: '添加来源' })).toBeVisible()
     await expect(card.getByText('暂无来源')).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('button', { name: '退出登录' })).toHaveCount(0)
@@ -277,7 +285,7 @@ test.describe.serial('Administrator frontend', () => {
   test('keeps an edit drawer open when Escape is pressed during save', async ({ page }) => {
     await loginAdmin(page)
     await openSources(page)
-    await page.route('**/api/admin/catalog/sources/*/preview-diff', (route) => route.fulfill({
+    await page.route('**/api/admin/catalog/sources/*/refresh', (route) => route.fulfill({
       status: 422, json: { error: { code: 'REMOTE_FETCH_FAILED', message: '远程来源请求失败' } },
     }))
     let finishSave!: () => void
@@ -320,8 +328,8 @@ test.describe.serial('Administrator frontend', () => {
     await loginAdmin(page)
     await page.setViewportSize({ width: 800, height: 800 })
     await openSources(page)
-    await expect(page).toHaveURL(/\/operations\/providers$/)
-    const section = page.locator('section[aria-labelledby="sources-title"]')
+    await expect(page).toHaveURL(/\/operations\/providers\?view=sources$/)
+    const section = page.getByRole('region', { name: '远程订阅', exact: true })
     await expect(page.getByLabel('搜索来源')).toBeVisible()
     await expect(section.locator('.catalog-filters').getByLabel('来源状态')).toBeVisible()
     await expect(page.locator('.workspace-topbar')).not.toContainText('个节点')
@@ -346,7 +354,7 @@ test.describe.serial('Administrator frontend', () => {
     await loginAdmin(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/catalog/sources')
-    const section = page.locator('section[aria-labelledby="sources-title"]')
+    const section = page.getByRole('region', { name: '远程订阅', exact: true })
     await section.getByRole('checkbox', { name: /选择来源/ }).first().check()
     await expect(section.getByRole('checkbox', { name: /选择来源/ }).first()).toBeChecked()
     const toolbar = section.getByRole('toolbar', { name: '批量操作' })
@@ -356,29 +364,41 @@ test.describe.serial('Administrator frontend', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
-  test('reports a failed batch refresh preview without confirming it', async ({ page }) => {
+  test('continues batch refresh after failure and timeout, keeping the previous nodes', async ({ page }) => {
     await loginAdmin(page)
-    const now = new Date().toISOString()
-    let finishRefresh!: () => void
-    const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve })
-    await page.route('**/api/admin/catalog/sources/src_1/preview-diff', async (route) => {
-      await refreshGate
-      await route.fulfill({ status: 422, json: { error: { code: 'REMOTE_HTTP_ERROR', message: '来源返回 HTTP 错误' } } })
+    const names = ['Unavailable source', 'Slow source', 'Healthy source']
+    const sources = names.map((name, index) => ({
+      id: `remote-${index}`, name, type: 'remote', enabled: true, warnings: [], lastErrorCode: '',
+    }))
+    const nodes = sources.map(source => ({ id: source.id, displayName: 'Last good', sourceIds: [source.id] }))
+    const requests: string[] = []
+    await page.route('**/api/admin/catalog/sources/*/refresh', async route => {
+      const id = new URL(route.request().url()).pathname.split('/').at(-2)
+      const source = sources.find(item => item.id === id)!
+      requests.push(source.name)
+      if (source.name === names[2]) {
+        nodes.push({ id: 'new-node', displayName: 'New node', sourceIds: [source.id] })
+        await route.fulfill({ json: { success: true, source } })
+      } else {
+        source.lastErrorCode = source.name === names[0] ? 'REMOTE_HTTP_ERROR' : 'REMOTE_TIMEOUT'
+        await route.fulfill({ json: { success: false, source } })
+      }
     })
-    await page.route('**/api/admin/catalog', (route) => route.fulfill({ json: {
-      schemaVersion: 2, revision: 1, updatedAt: now,
-      sources: [{ id: 'src_1', name: 'Remote source', type: 'remote', enabled: true, refreshIntervalMinutes: 60, warnings: [], updatedAt: now, createdAt: now }],
-      nodes: [], groups: [],
-    } }))
+    await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources, nodes, groups: [] } }))
     await page.goto('/catalog/sources')
-    const section = page.locator('section[aria-labelledby="sources-title"]')
-    await section.getByRole('checkbox', { name: '选择来源 Remote source' }).check()
+    const section = page.getByRole('region', { name: '远程订阅', exact: true })
+    await section.getByRole('checkbox', { name: '选择全部来源' }).check()
     await section.getByRole('toolbar', { name: '批量操作' }).getByRole('button', { name: '刷新' }).click()
-    const drawer = page.getByRole('dialog', { name: '同步差异预览' })
-    await expect(drawer.getByRole('button', { name: '确认同步' })).toBeDisabled()
-    finishRefresh()
-    await expect(drawer.getByRole('alert')).toContainText('来源返回 HTTP 错误')
-    await expect(drawer.getByRole('button', { name: '确认同步' })).toBeDisabled()
+    await expect(page.getByText('刷新成功 1 个 · 失败 2 个')).toBeVisible()
+    await expect(section.getByText(/Unavailable source：来源返回错误.*Slow source：请求超时/)).toBeVisible()
+    expect(requests).toEqual(names)
+    for (const name of names.slice(0, 2)) {
+      const row = section.getByRole('row', { name: new RegExp(name) })
+      await expect(row).toContainText('需处理')
+      await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible()
+    }
+    await expect(section.getByRole('row', { name: /Healthy source/ }).getByRole('cell', { name: '2', exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
   test('allows safe edits to remote source settings without exposing stored secrets', async ({ page }) => {
@@ -415,7 +435,7 @@ test.describe.serial('Administrator frontend', () => {
     })
   })
 
-  test('keeps the remote source settings after the first preview fails', async ({ page }) => {
+  test('keeps the remote source settings after the automatic first refresh fails', async ({ page }) => {
     await loginAdmin(page)
     const now = new Date().toISOString()
     const source = { id: 'src_43', name: 'Failing remote', type: 'remote', enabled: true, refreshIntervalMinutes: 60, warnings: [], updatedAt: now, createdAt: now }
@@ -424,7 +444,7 @@ test.describe.serial('Administrator frontend', () => {
       created = true
       await route.fulfill({ status: 201, json: { success: true, source } })
     })
-    await page.route('**/api/admin/catalog/sources/src_43/preview-diff', (route) => route.fulfill({
+    await page.route('**/api/admin/catalog/sources/src_43/refresh', (route) => route.fulfill({
       status: 422, json: { error: { code: 'REMOTE_FETCH_FAILED', message: '远程来源请求失败' } },
     }))
     await page.route('**/api/admin/catalog', (route) => route.fulfill({ json: {
@@ -436,10 +456,8 @@ test.describe.serial('Administrator frontend', () => {
     await drawer.getByLabel('来源名称').fill('Failing remote')
     await drawer.getByLabel('远程 URL').fill('https://remote.example.com/source')
     await drawer.getByRole('button', { name: '保存来源' }).click()
-    const preview = page.getByRole('dialog', { name: '同步差异预览' })
-    await expect(preview.getByRole('alert')).toContainText('远程来源请求失败')
-    await expect(preview.getByRole('button', { name: '确认同步' })).toBeDisabled()
-    await preview.getByRole('button', { name: '取消' }).click()
+    await expect(page.getByRole('region', { name: '远程订阅', exact: true }).getByText(/Failing remote：远程来源请求失败/)).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('row', { name: /Failing remote/ })).toBeVisible()
   })
 

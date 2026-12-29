@@ -289,7 +289,9 @@ export const refreshCatalogSourceAction = defineAdminAction({
   output: catalogResult,
   async handler(context, { sourceId, refreshJobId }) {
     requireCatalogScope(context)
-    const result = await refreshCatalogSource(context.env, sourceId, refreshJobId, { clientIp: webClientIp(context) })
+    const result = await refreshCatalogSource(context.env, sourceId, refreshJobId, {
+      clientIp: webClientIp(context), previewOnly: Boolean(context.grantId),
+    })
     await auditCatalog(context, 'catalog.source.refresh', 'catalog_source', sourceId, { pending: Boolean(result && typeof result === 'object' && 'pending' in result && result.pending) })
     return result
   },

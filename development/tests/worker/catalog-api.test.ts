@@ -24,6 +24,7 @@ async function createUserCookie(_adminCookie: string): Promise<string> {
 beforeEach(async () => {
   await resetData()
   await enableD1Modules()
+  await env.DB.prepare('DELETE FROM catalog_sync_runs').run()
   await setupAdmin()
 })
 
@@ -264,19 +265,50 @@ describe('administrator Catalog APIs', () => {
     )
     const remoteBody = await remote.json() as { source: { id: string }; warning?: string }
     expect(remoteBody.warning).toBeUndefined()
-    const preview = await exports.default.fetch(
+    const refreshed = await exports.default.fetch(
       `${TEST_ORIGIN}/api/admin/catalog/sources/${remoteBody.source.id}/refresh`,
       jsonRequest({}, withCookie(cookie)),
     )
-    const { id: previewId } = await preview.json() as { id: string }
-    const refreshed = await exports.default.fetch(
-      `${TEST_ORIGIN}/api/admin/catalog/sources/${remoteBody.source.id}/confirm-sync`,
-      jsonRequest({ previewId }, withCookie(cookie)),
-    )
+    expect(refreshed.status).toBe(200)
     expect((await refreshed.json() as { warning?: string }).warning).toBeUndefined()
   })
 
 
+
+  it('applies direct refresh and retains the exact nodes on upstream failure or timeout', async () => {
+    const cookie = await login()
+    const request = (path: string, body: object = {}) =>
+      exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog${path}`, jsonRequest(body, withCookie(cookie)))
+    const created = await request('/sources', {
+      type: 'remote', name: 'Remote', url: 'https://feed.example.com/config', refreshIntervalMinutes: 15,
+    })
+    expect(created.status).toBe(201)
+    const { source: { id } } = await created.json<{ source: { id: string } }>()
+    const refresh = () => request(`/sources/${id}/refresh`)
+    const fetcher = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetcher)
+    fetcher.mockImplementationOnce(async () => new Response(ssLine('Original')))
+    expect(await (await refresh()).json()).toMatchObject({ success: true })
+    fetcher.mockImplementationOnce(async () => new Response(ssLine('Updated')))
+    const updated = await refresh()
+    expect(updated.status).toBe(200)
+    expect(await updated.json()).toMatchObject({ success: true })
+    const good = await readCatalog(env)
+    expect(good.nodes.map(node => node.displayName)).toEqual(['Updated'])
+
+    fetcher.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+    fetcher.mockImplementationOnce(async () => { throw new DOMException('upstream request timed out', 'AbortError') })
+    for (const code of ['REMOTE_HTTP_ERROR', 'REMOTE_TIMEOUT']) {
+      const failed = await refresh()
+      expect(failed.status).toBe(200)
+      expect(await failed.json()).toMatchObject({ success: false, source: { lastErrorCode: code } })
+      const after = await readCatalog(env)
+      expect(after.nodes).toEqual(good.nodes)
+      expect(after.sources[0].encryptedContent).toEqual(good.sources[0].encryptedContent)
+      expect(after.sources[0].lastSuccessAt).toBe(good.sources[0].lastSuccessAt)
+    }
+    expect(fetcher).toHaveBeenCalledTimes(4)
+  })
 
   it('previews without applying, confirms the captured response once, and rejects stale previews', async () => {
     const cookie = await login()

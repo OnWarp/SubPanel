@@ -64,13 +64,13 @@ async function loginAdmin(page: Page) {
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-  test(`places subscription source controls below the heading at ${viewport.width}px`, async ({ page }) => {
+  test(`places subscription source controls below the tabs at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await loginAdmin(page)
     await page.goto('/catalog/sources')
-    await expect(page).toHaveURL(/\/operations\/providers#subscription-sources$/)
-    const section = page.getByRole('region', { name: '订阅来源' })
-    const heading = await position(section.getByRole('heading', { level: 2 }))
+    await expect(page).toHaveURL(/\/operations\/providers\?view=sources$/)
+    const section = page.getByRole('region', { name: '远程订阅' })
+    const heading = await position(page.getByRole('group', { name: '上游标签页' }))
     const toolbar = section.getByRole('group', { name: '筛选' })
     const filter = await position(toolbar.getByRole('combobox', { name: '来源状态' }))
     const action = await position(toolbar.getByRole('button', { name: '添加来源' }))

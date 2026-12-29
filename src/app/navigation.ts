@@ -11,7 +11,13 @@ type AdminDomain = NavItem & {
 
 export const upstreamPath = '/operations/providers'
 export const sourcesAnchor = '#subscription-sources'
-export const sourcesPath = upstreamPath + sourcesAnchor
+export const sourcesPath = upstreamSourcesPath()
+
+export function upstreamSourcesPath(search = '') {
+  const params = new URLSearchParams(search)
+  params.set('view', 'sources')
+  return upstreamPath + '?' + params.toString()
+}
 
 export const adminSettingsGroups = [
   { label: '节点', links: [

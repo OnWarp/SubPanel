@@ -173,7 +173,8 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await expect(card).toHaveCount(0)
 })
 
-test('opens subscription sources from both navigation layouts and confirms manual sync', async ({ page }) => {
+test('switches upstream panels in both layouts and applies refresh directly', async ({ page }) => {
+  test.setTimeout(120_000)
   const password = 'correct horse battery staple'
   const origin = new URL((await page.request.get('/')).url()).origin
   if (!(await (await page.request.get('/api/bootstrap')).json()).initialized) {
@@ -189,6 +190,8 @@ test('opens subscription sources from both navigation layouts and confirms manua
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
 
+  await page.route('**/api/admin/provider-accounts', route => route.fulfill({ json: { accounts: [] } }))
+
   let synced = false
   let removed = false
   const source = { id: 'test-remote', type: 'remote', name: 'Test subscription', enabled: true, warnings: [] }
@@ -198,12 +201,8 @@ test('opens subscription sources from both navigation layouts and confirms manua
     groups: [],
   } }))
   const endpoint = '**/api/admin/catalog/sources/test-remote'
-  await page.route(`${endpoint}/preview-diff`, route => route.fulfill({ json: {
-    id: 'test-preview', format: 'mihomo',
-    diff: { added: 1, updated: 0, missing: 0, duplicates: 0, skipped: 0, parseFailed: 0 },
-  } }))
-  await page.route(`${endpoint}/confirm-sync`, async route => {
-    expect(route.request().postDataJSON()).toEqual({ previewId: 'test-preview' })
+  await page.route(`${endpoint}/refresh`, async route => {
+    expect(route.request().method()).toBe('POST')
     synced = true
     await route.fulfill({ json: { success: true } })
   })
@@ -219,33 +218,64 @@ test('opens subscription sources from both navigation layouts and confirms manua
     await route.fulfill({ json: { success: true } })
   })
 
-  const sources = page.getByRole('region', { name: '订阅来源' })
+  const sources = page.getByRole('region', { name: '远程订阅', exact: true })
   const row = sources.getByRole('row', { name: /Test subscription/ })
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '上游' }).click()
-  await expect(sources).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Mitce', exact: true })).toBeVisible()
+  const mitce = page.getByRole('region', { name: 'Mitce', exact: true })
+  const tabs = page.getByRole('group', { name: '上游标签页' })
+  const search = sources.getByRole('searchbox', { name: '搜索来源' })
+  const filter = sources.getByRole('combobox', { name: '来源状态' })
+  const checkbox = row.getByRole('checkbox')
+  const order = sources.getByRole('combobox', { name: '排序' })
+  const accountName = mitce.getByLabel('账户名称')
+  for (const [layout, width] of [['desktop', 1440], ['mobile', 390]] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/operations/providers?view=mitce&tab=account&focus=example')
+    await expect(mitce).toBeVisible()
+    await expect(sources).toBeHidden()
+    await expect(page.getByRole('searchbox', { name: '搜索来源' })).toBeHidden()
+    await accountName.fill('未保存账户')
+    await tabs.getByRole('button', { name: '远程订阅' }).click()
+    await expect(sources).toBeVisible()
+    await expect(mitce).toBeHidden()
+    await search.fill('Test')
+    await filter.click()
+    await page.getByRole('option', { name: '正常', exact: true }).click()
+    await order.click()
+    await page.getByRole('option', { name: '名称降序' }).click()
+    await checkbox.check()
 
-  await page.setViewportSize({ width: 390, height: 844 })
-  const dock = page.getByRole('navigation', { name: '管理快捷入口' })
-  await dock.getByRole('link', { name: '设置' }).click()
-  await page.locator('.admin-settings-more > summary').click()
-  const settings = page.getByRole('navigation', { name: '更多设置' })
-  await expect(settings.getByRole('link', { name: '节点目录' })).toBeVisible()
-  await expect(settings.getByRole('link', { name: '来源管理' })).toHaveCount(0)
-  await dock.getByRole('link', { name: '上游' }).click()
+    await tabs.getByRole('button', { name: 'Mitce' }).click()
+    await expect(mitce).toBeVisible()
+    await expect(accountName).toHaveValue('未保存账户')
+    await expect(sources).toBeHidden()
+    await expect(page).toHaveURL(/view=mitce&tab=account&focus=example&q=Test&status=enabled$/)
+    await tabs.getByRole('button', { name: '远程订阅' }).click()
+    await expect(search).toHaveValue('Test')
+    await expect(filter).toHaveText('正常')
+    await expect(checkbox).toBeChecked()
+    await expect(order).toHaveText('名称降序')
+    await checkbox.uncheck()
+    if (process.env.UPSTREAM_SHOTS) {
+      await page.screenshot({ path: `${process.env.UPSTREAM_SHOTS}/${layout}.png` })
+    }
+  }
+
+  await page.goto('/operations/providers?view=sources')
   await expect(sources).toBeVisible()
+  await page.goto('/operations/providers?status=enabled#subscription-sources')
+  await expect(sources).toBeVisible()
+  await tabs.getByRole('button', { name: 'Mitce' }).click()
+  await expect(page).toHaveURL(/status=enabled&view=mitce$/)
+  await expect(mitce).toBeVisible()
 
   await page.goto('/catalog/sources?q=Test&status=enabled')
-  await expect(page).toHaveURL(/\/operations\/providers\?q=Test&status=enabled#subscription-sources$/)
-  await expect(sources.getByRole('heading')).toBeInViewport()
-  await expect(page.getByRole('searchbox', { name: '搜索来源' })).toHaveValue('Test')
+  await expect(page).toHaveURL(/\/operations\/providers\?q=Test&status=enabled&view=sources$/)
+  await expect(search).toHaveValue('Test')
   await expect(row).toContainText('正常')
   await row.getByRole('button', { name: '更多操作' }).click()
   await row.getByRole('button', { name: '刷新' }).click()
-  const preview = page.getByRole('dialog', { name: '同步差异预览' })
-  await expect(preview.getByRole('region', { name: '同步差异' })).toContainText(/新增\s*1/)
-  expect(synced).toBe(false)
-  await preview.getByRole('button', { name: '确认同步' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('来源「Test subscription」已刷新')).toBeVisible()
   await expect(row.getByRole('cell', { name: /^(节点\s*)?1$/ })).toBeVisible()
 
   await row.getByRole('button', { name: '更多操作' }).click()

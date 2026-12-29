@@ -1,3 +1,5 @@
+import { upstreamPath } from '../../app/navigation'
+
 export const tabs = { account: '账户', pool: '供应池', slot: '槽位', template: '供应模板', usage: '用量与成本' }
 
 export function providerSelection(params: URLSearchParams) {
@@ -11,5 +13,5 @@ export function providerSelection(params: URLSearchParams) {
 
 export function targetUrl({ kind, id }: { kind: 'account' | 'pool' | 'slot' | 'user'; id: string }) {
   return kind === 'user' ? '/users/' + encodeURIComponent(id)
-    : '/operations/providers?' + new URLSearchParams({ tab: kind, focus: id })
+    : upstreamPath + '?' + new URLSearchParams({ view: 'mitce', tab: kind, focus: id })
 }

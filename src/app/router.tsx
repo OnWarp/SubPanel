@@ -21,7 +21,7 @@ import { DistributionPage } from '../features/system/DistributionPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { AppsPage as UserAppsPage } from '../features/apps/AppsPage'
 import { AppsPage } from '../features/catalog/AppsPage'
-import { sourcesAnchor, upstreamPath } from './navigation'
+import { upstreamPath, upstreamSourcesPath } from './navigation'
 import { NodesPage } from '../features/catalog/NodesPage'
 import { AdminKbPage } from '../features/kb/AdminKbPage'
 import { AdminTicketDetailPage } from '../features/tickets/AdminTicketDetailPage'
@@ -91,7 +91,7 @@ export function AppRouter() {
       <Route path="/catalog" element={user?.role === 'admin' ? <AdminAlias to="/catalog/nodes" /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/operations" element={user?.role === 'admin' ? <AdminAlias to="/operations/providers" /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/catalog/sources" element={user?.role === 'admin' ? <Navigate to={{ pathname: upstreamPath, search: location.search, hash: sourcesAnchor }} replace /> : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/catalog/sources" element={user?.role === 'admin' ? <Navigate to={upstreamSourcesPath(location.search)} replace /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/delivery/templates" element={user?.role === 'admin' ? <AdminAlias to="/plans" /> : <Navigate to={user ? home : signedOut} replace />} />

@@ -36,7 +36,7 @@ describe('admin resource list cards', () => {
     const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><SourcesPage /></ToastProvider></MemoryRouter>)
     expect(html).not.toMatch(/<h1\b/)
     expect(html).toContain('id="subscription-sources"')
-    expect(html).toContain('<h2 id="sources-title" class="upstream-section-title">订阅来源</h2>')
+    expect(html).toContain('aria-label="远程订阅"')
     const filters = html.split('class="sp-filter-bar catalog-filters sources-toolbar"')[1]
     expect(filters).toContain('添加来源</button>')
     expect(filters).toContain('aria-label="搜索来源"')

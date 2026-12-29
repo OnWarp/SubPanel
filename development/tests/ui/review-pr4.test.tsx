@@ -34,7 +34,7 @@ describe('PR 4 page layout', () => {
     expect(html).toContain('href="/plans"')
     expect(html.match(/待处理异常/g)).toHaveLength(1)
     expect(html).toContain('1 个来源刷新失败')
-    expect(html).toContain('href="/operations/providers?status=error#subscription-sources"')
+    expect(html).toContain('href="/operations/providers?status=error&amp;view=sources"')
     expect(html).toContain('1 个套餐将在 24 小时内到期')
     expect(html).not.toContain(longError)
     expect(overviewStyles).toContain('overflow-wrap: anywhere')

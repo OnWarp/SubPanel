@@ -1,14 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const editHint = '同步失败时保留上次成功导入的节点'
-const syncHint = '失效节点会保留 24 小时，在后续成功同步时清理'
 const timestamp = '2026-12-01T10:00:00.000Z'
 const source = {
   id: 'hint-remote', name: '定位测试来源', type: 'remote', enabled: true, keepOnFailure: true,
   remoteHost: 'source.example.test', refreshIntervalMinutes: 60, warnings: [],
   createdAt: timestamp, updatedAt: timestamp,
 }
-const diff = { added: 1, updated: 0, missing: 0, duplicates: 0, skipped: 0, parseFailed: 0 }
 
 async function openSources(page: Page) {
   await page.route('**/api/bootstrap', route => route.fulfill({ json: {
@@ -17,10 +15,6 @@ async function openSources(page: Page) {
   await page.route('**/api/admin/catalog', route => route.fulfill({ json: {
     schemaVersion: 2, revision: 1, updatedAt: timestamp, sources: [source], nodes: [], groups: [],
   } }))
-  await page.route('**/api/admin/catalog/sources/hint-remote/preview-diff', route => route.fulfill({ json: {
-    id: 'hint-preview', format: 'uri-list', diff, warnings: [],
-  } }))
-  await page.route('**/api/admin/catalog/sources/hint-remote/cancel-sync', route => route.fulfill({ json: { success: true } }))
   await page.goto('/catalog/sources')
   await page.getByRole('button', { name: '更多操作' }).click()
 }
@@ -98,18 +92,4 @@ test('editor hint stays clear of its trigger and footer and closes when nested s
   })
   expect(anchorClipped, 'anchor should be off the inner scrollport while still inside the window').toBe(true)
   await expect(bubble, 'a clipped anchor must close or hide its bubble').toBeHidden()
-})
-
-test('sync preview hint fits within a short viewport and clears nearby controls', async ({ page }) => {
-  await openSources(page)
-  await page.getByRole('group', { name: '行操作' }).getByRole('button', { name: '刷新' }).tap()
-  const dialog = page.getByRole('dialog', { name: '同步差异预览' })
-  const trigger = dialog.getByRole('button', { name: syncHint })
-  await trigger.focus()
-  const bubble = dialog.locator('.sp-hint-bubble')
-  await assertVisibleAndClear(bubble, dialog.getByRole('button'))
-  await page.keyboard.press('Escape')
-  await expect(bubble).toBeHidden()
-  await expect(dialog).toBeVisible()
-  await expect(trigger).toBeFocused()
 })

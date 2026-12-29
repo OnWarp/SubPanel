@@ -74,10 +74,7 @@ async function setup(page: Page) {
       case '/api/admin/catalog/sources/source':
         Object.assign(sources[1], body())
         return json({ source: sources[1] })
-      case '/api/admin/catalog/sources/remote/preview-diff':
-        return json({ id: 'preview', format: 'uri-list', diff: { added: 2, updated: 0, missing: 0, duplicates: 0, skipped: 0, parseFailed: 0 } })
-      case '/api/admin/catalog/sources/remote/confirm-sync':
-      case '/api/admin/catalog/sources/remote/cancel-sync': return json({ success: true })
+      case '/api/admin/catalog/sources/remote/refresh': return json({ success: true })
       case '/api/admin/catalog/nodes':
         nodes.push({ ...body(), id: 'node', sourceIds: [], createdAt: date, updatedAt: date })
         return json({ node: nodes.at(-1) }, 201)
@@ -172,11 +169,8 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByRole('row').filter({ hasText: '已编辑来源' })).toBeVisible()
 
       await rowAction(page, '远程来源', '刷新')
-      const sync = page.getByRole('dialog', { name: '同步差异预览' })
-      await expect(sync.getByRole('button', { name: '确认同步' })).toBeEnabled()
-      await checkDialog(page, sync, 'l', width, 'source-sync')
-      await sync.getByRole('button', { name: '确认同步' }).click()
-      await expect(sync).toBeHidden()
+      await expect(page.getByText('来源「远程来源」已刷新')).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
 
       await page.goto('/catalog/nodes')
       await expect(page.getByText('导入节点甲')).toBeVisible()

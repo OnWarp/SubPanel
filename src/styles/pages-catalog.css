@@ -104,8 +104,6 @@
   overflow: auto;
 }
 
-.catalog-sync-form { align-content: start; }
-
 @media (min-width: 641px) {
   .phase3-catalog .content-dialog[data-size="l"] {
     --dialog-size-l: 840px;
@@ -144,9 +142,4 @@
 @media (width < 640px) {
   .plan-node-actions { margin-inline-start: 0; }
   .node-rule-row { flex-wrap: wrap; }
-}
-
-.upstream-section-title {
-  margin: 0;
-  font-size: var(--font-section);
 }

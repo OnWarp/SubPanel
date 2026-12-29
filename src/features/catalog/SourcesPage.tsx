@@ -22,7 +22,6 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { PasswordInput } from '../../ui/PasswordInput'
 import { Dialog } from '../../ui/Dialog'
-import { HintTip } from '../../ui/HintTip'
 import { useToast } from '../../ui/Toast'
 import { formatDate, formatLabel, matchesText, sourceStatus, sourceTypeLabel } from './catalog-utils'
 import { FilterSwitch, KeywordEditor, RenameRuleEditor, cleanRenameRule, emptyRenameRule } from './node-rules'
@@ -42,16 +41,16 @@ function ImportWarnings({ warnings }: { warnings: PreviewWarning[] }) {
 
 type PreviewResult = {
   format: string
-  diff?: SyncPreview['diff']
+  diff?: ImportDiff
   nodes: Array<{ protocol: string; displayName: string; server: string; port: number }>
   warnings: PreviewWarning[]
 }
 
-type SyncPreview = { id: string; format: string; warnings?: PreviewWarning[]; diff: Record<'added' | 'updated' | 'missing' | 'duplicates' | 'skipped' | 'parseFailed', number> }
+type ImportDiff = Record<'added' | 'updated' | 'missing' | 'duplicates' | 'skipped' | 'parseFailed', number>
 const diffLabels = [['added', '新增'], ['updated', '更新'], ['missing', '失效'], ['duplicates', '重复'],
   ['skipped', '跳过'], ['parseFailed', '解析失败']] as const
 
-function DiffCounts({ diff }: { diff: SyncPreview['diff'] }) {
+function DiffCounts({ diff }: { diff: ImportDiff }) {
   return <dl className="catalog-sync-diff">{diffLabels.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{diff[key]}</dd></div>)}</dl>
 }
 
@@ -153,7 +152,25 @@ function egressLabel(egress: CatalogSource['egress']): string {
   return egress.mode === 'node' ? '指定节点' : '用户访问节点'
 }
 
-export function SourcesPage() {
+const refreshReasons: Record<string, string> = {
+  REMOTE_TIMEOUT: '请求超时',
+  REMOTE_HTTP_ERROR: '来源返回错误，请检查地址与鉴权',
+  REMOTE_TARGET_BLOCKED: '订阅地址不可访问',
+  REMOTE_REDIRECT_INVALID: '来源重定向地址无效',
+  REMOTE_TOO_MANY_REDIRECTS: '来源重定向次数过多',
+  REMOTE_BODY_INVALID: '订阅响应无效',
+  REMOTE_URL_INVALID: '订阅地址无效',
+  REMOTE_HEADERS_INVALID: '请求头无效',
+  REMOTE_EGRESS_UNAVAILABLE: '抓取出口不可用',
+  REMOTE_BODY_TOO_LARGE: '订阅内容超出大小限制',
+  REMOTE_CANCELLED: '刷新已取消',
+  UNSUPPORTED_IMPORT_FORMAT: '订阅格式不受支持',
+  REMOTE_FETCH_FAILED: '远程来源请求失败',
+  IMPORT_ZERO_NODES: '未检测到可导入节点',
+  CATALOG_NODE_LIMIT: '节点数量超出上限',
+}
+
+export function SourcesPage({ active = true }: { active?: boolean }) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(() => peekApi<CatalogResponse>('/api/admin/catalog') ?? null)
   const [loading, setLoading] = useState(() => catalog === null)
   const [busy, setBusy] = useState(false)
@@ -186,13 +203,6 @@ export function SourcesPage() {
   const [previewWarnings, setPreviewWarnings] = useState<PreviewWarning[]>([])
   const [previewContent, setPreviewContent] = useState('')
   const [preview, setPreview] = useState<PreviewResult | null>(null)
-  const syncRequest = useRef(0)
-  const syncQueue = useRef<CatalogSource[]>([])
-  const [syncRemaining, setSyncRemaining] = useState(0)
-  const [syncSource, setSyncSource] = useState<CatalogSource | null>(null)
-  const [syncPreview, setSyncPreview] = useState<SyncPreview | null>(null)
-  const [syncWarnings, setSyncWarnings] = useState<PreviewWarning[]>([])
-  const [syncError, setSyncError] = useState('')
   const [syncRuns, setSyncRuns] = useState<SyncRun[] | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
   const [editorError, setEditorError] = useState('')
@@ -369,7 +379,7 @@ export function SourcesPage() {
         setPreview(null)
         setPreviewWarnings([])
         await load()
-        if (form.type === 'remote' && result.source) void executeSingleRefresh(result.source)
+        if (form.type === 'remote' && result.source) await executeRefresh([result.source])
         else toast.notify(`来源「${form.name.trim()}」已添加`)
       } else {
         const sourceId = editor?.id
@@ -464,15 +474,8 @@ export function SourcesPage() {
     { key: 'disable', label: '停用', icon: XCircle, tone: 'danger', onClick: () => askBatch('disable') },
     { key: 'delete', label: '删除', icon: Trash2, tone: 'danger', onClick: () => askBatch('delete') },
     { key: 'refresh', label: '刷新', icon: RefreshCw, onClick: () => {
-      syncQueue.current = sources.filter((source) => selected.has(source.id) && source.type === 'remote')
-      const first = syncQueue.current.shift()
-      if (first) {
-        const skipped = selected.size - syncQueue.current.length - 1
-        setBatchError('')
-        setWarning(skipped > 0 ? `已跳过 ${skipped} 个非远程来源` : '')
-        void executeSingleRefresh(first)
-      }
-      else setBatchError('请选择远程订阅来源')
+      const remote = sources.filter((source) => selected.has(source.id) && source.type === 'remote')
+      void executeRefresh(remote, selected.size)
     } },
   ]
 
@@ -503,7 +506,7 @@ export function SourcesPage() {
         <ResourceRowActions actions={[
           { label: '编辑', disabled: busy, onClick: (trigger) => openEdit(source, trigger) },
           ...(source.type === 'remote' ? [
-            { label: '刷新', disabled: busy, onClick: (trigger: HTMLButtonElement | null) => { editorTrigger.current = trigger; syncQueue.current = []; return executeSingleRefresh(source) } },
+            { label: '刷新', disabled: busy, onClick: () => executeRefresh([source]) },
           ] : []),
           { label: '删除', danger: true, disabled: busy, onClick: () => { setSelected(new Set([source.id])); askBatch('delete') } },
         ]} />
@@ -513,17 +516,17 @@ export function SourcesPage() {
 
   return (
     <div className="page-stack resource-pages phase3-catalog sources-page">
-      <section ref={sectionRef} id={sourcesAnchor.slice(1)} className="catalog-data-section" aria-labelledby="sources-title">
-        <h2 id="sources-title" className="upstream-section-title">订阅来源</h2>
+      <section ref={sectionRef} id={sourcesAnchor.slice(1)} className="catalog-data-section" aria-label="远程订阅">
         <FilterBar actions={<Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
-          <SearchInput inputRef={searchRef} label="搜索来源" placeholder="搜索来源" value={query} onChange={q => updateFilters({ q })} />
+          <SearchInput placement="inline" inputRef={searchRef} label="搜索来源" placeholder="搜索来源" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
           <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
         {warning ? <StatusMessage tone="warning">{warning}</StatusMessage> : null}
         {batchError && <ErrorState message={batchError} />}
+        {batchProgress && !selected.size && <p role="status">{batchProgress}</p>}
         <BatchToolbar compact selectedCount={selected.size} totalCount={filteredSources.length} onSelectAll={() => setSelected(new Set(filteredSources.map((source) => source.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={batchActions} busy={busy} progress={batchProgress} />
         {!catalog && error ? null : !loading && sources.length === 0 ? (
           <EmptyState title="暂无来源" />
@@ -533,7 +536,7 @@ export function SourcesPage() {
         )}
       </section>
 
-      <Dialog appearance="content" open={editor !== null} title={editor === 'create' ? '添加来源' : '编辑来源'} size="l" busy={busy || previewBusy} onClose={closeEditor} returnFocusRef={editorTrigger}
+      <Dialog appearance="content" open={active && editor !== null} title={editor === 'create' ? '添加来源' : '编辑来源'} size="l" busy={busy || previewBusy} onClose={closeEditor} returnFocusRef={editorTrigger}
         dirty={editor !== null && (JSON.stringify(form) !== JSON.stringify(editor === 'create' ? emptyForm() : sourceForm(editor))
           || (editor !== 'create' && inbound !== null && JSON.stringify(inbound) !== JSON.stringify(inboundDraftOf(editor))))}
         footer={(requestClose) => <>
@@ -628,29 +631,7 @@ export function SourcesPage() {
         </form>}
       </Dialog>
 
-      <Dialog appearance="content" open={syncSource !== null} title="同步差异预览" size="l" busy={busy} onClose={closeSync} returnFocusRef={editorTrigger}
-        footer={(requestClose) => <>
-            <button className="button secondary" type="button" disabled={busy} onClick={requestClose}>取消</button>
-            <button className="button primary" type="button" disabled={!syncPreview || busy} onClick={confirmSync}>确认同步</button>
-        </>}
-      >
-        <div className="form-stack catalog-sync-form">
-          <strong>{syncSource?.name}</strong>
-          {syncRemaining > 0 && <p>还有 {syncRemaining} 个远程来源待确认</p>}
-          {syncError && <StatusMessage tone="error">{syncError}</StatusMessage>}
-          <ImportWarnings warnings={syncWarnings} />
-          {syncPreview ? <section className="form-stack" aria-label="同步差异">
-            <span>识别格式 {formatLabel(syncPreview.format)}</span>
-            <div className="sp-hint-row">
-              <DiffCounts diff={syncPreview.diff} />
-              <HintTip text="失效节点会保留 24 小时，在后续成功同步时清理" />
-            </div>
-            <ImportWarnings warnings={syncPreview.warnings ?? []} />
-          </section> : !syncError && <p role="status">正在获取差异</p>}
-        </div>
-      </Dialog>
-
-      <ConfirmDialog appearance="content" open={pendingBatch !== null}
+      <ConfirmDialog appearance="content" open={active && pendingBatch !== null}
         title={pendingBatch ? `${batchEffects[pendingBatch].label}来源` : ''}
         description={pendingBatch ? `将${batchEffects[pendingBatch].label}选中的 ${selected.size} 个来源，${batchEffects[pendingBatch].impact}` : ''}
         confirmLabel={pendingBatch ? batchEffects[pendingBatch].label : '确认'} danger={pendingBatch !== 'enable'}
@@ -659,57 +640,44 @@ export function SourcesPage() {
     </div>
   )
 
-  async function executeSingleRefresh(source: CatalogSource) {
-    const request = ++syncRequest.current
-    setSyncSource(source)
-    setSyncRemaining(syncQueue.current.length)
-    setSyncWarnings([])
-    setSyncError('')
-    setSyncPreview(null)
-    try {
-      const result = await api<SyncPreview>(`/api/admin/catalog/sources/${source.id}/preview-diff`, { method: 'POST' })
-      if (request === syncRequest.current) setSyncPreview(result)
-    } catch (cause) {
-      if (request === syncRequest.current) {
-        if (cause instanceof ApiClientError && cause.code === 'IMPORT_ZERO_NODES' && Array.isArray(cause.details)) {
-          setSyncWarnings(cause.details)
-        }
-        setSyncError(errorMessage(cause, '刷新来源失败，请检查来源设置后重试'))
-        await load()
-      }
+  async function executeRefresh(remote: CatalogSource[], selectedCount?: number) {
+    setBatchError('')
+    const skipped = (selectedCount ?? remote.length) - remote.length
+    setWarning(skipped > 0 && remote.length > 0 ? `已跳过 ${skipped} 个非远程来源` : '')
+    if (!remote.length) {
+      setBatchError('请选择远程订阅来源')
+      return
     }
-  }
-
-  function closeSync() {
-    syncRequest.current++
-    syncQueue.current = []
-    if (syncSource && !syncError) {
-      void api(`/api/admin/catalog/sources/${syncSource.id}/cancel-sync`, {
-        method: 'POST', body: jsonBody({ previewId: syncPreview?.id }),
-      }).catch(() => undefined)
-    }
-    setSyncSource(null)
-  }
-
-  async function confirmSync() {
-    if (busy || !syncSource || !syncPreview) return
     setBusy(true)
-    setSyncError('')
+    const failures: string[] = []
     try {
-      await api(`/api/admin/catalog/sources/${syncSource.id}/confirm-sync`, {
-        method: 'POST', body: jsonBody({ previewId: syncPreview.id }),
-      })
-      const next = syncQueue.current.shift()
-      if (next) void executeSingleRefresh(next)
-      else setSyncSource(null)
+      for (const [index, source] of remote.entries()) {
+        setBatchProgress(`正在刷新 ${index + 1} / ${remote.length}`)
+        try {
+          const result = await api<{ success: boolean; source?: CatalogSource }>(
+            `/api/admin/catalog/sources/${source.id}/refresh`, { method: 'POST' },
+          )
+          if (!result.success) {
+            const code = result.source?.lastErrorCode
+            throw new Error((code && refreshReasons[code]) || '未能获取可用节点，请检查来源设置')
+          }
+        } catch (cause) {
+          failures.push(`${source.name}：${errorMessage(cause, '刷新失败')}`)
+        }
+      }
       await load()
-      toast.notify(`来源「${syncSource.name}」已刷新`)
-    } catch (cause) {
-      const message = errorMessage(cause, '同步失败，请手动重新预览')
-      setSyncError(message)
-      toast.notifyError(message)
+      const summary = selectedCount === undefined
+        ? failures.length ? `刷新失败 · ${failures[0]}` : `来源「${remote[0].name}」已刷新`
+        : `刷新成功 ${remote.length - failures.length} 个 · 失败 ${failures.length} 个`
+      if (failures.length) {
+        setBatchError(selectedCount === undefined ? summary : failures.join('；'))
+        toast.notifyError(summary)
+      } else {
+        toast.notify(summary)
+      }
     } finally {
       setBusy(false)
+      setBatchProgress('')
     }
   }
 }

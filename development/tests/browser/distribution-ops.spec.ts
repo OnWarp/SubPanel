@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
-
-const shots = '/data/workspace/distribution-ops-shots'
-mkdirSync(shots, { recursive: true })
-
-test('distribution ops console: empty state, metrics, exception deep link', async ({ page }) => {
+test('distribution ops console: empty state, metrics, exception deep link', async ({ page }, testInfo) => {
   const password = 'correct horse battery staple'
   const bootstrap = await (await page.request.get('/api/bootstrap')).json()
   if (!bootstrap.initialized) {
@@ -22,15 +17,10 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
 
-  // 后端已就绪且无供应账户：真实零值加待接入提示，无假数字，旧指标仍在
-  await expect(page.getByRole('heading', { name: /分发概览/ })).toBeVisible()
-  await expect(page.getByText(/暂无供应账户/)).toBeVisible()
-  await expect(page.getByText(/暂无待处理异常/)).toBeVisible()
-  await expect(page.getByRole('link', { name: /启用节点/ })).toBeVisible()
-  await page.screenshot({ path: `${shots}/dashboard-empty-1440.png`, fullPage: true })
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: `${shots}/dashboard-empty-390.png`, fullPage: true })
-  await page.setViewportSize({ width: 1440, height: 900 })
+  const metrics = page.getByRole('navigation', { name: '资源概览' })
+  await expect(metrics.getByRole('link', { name: '余额 —' })).toHaveAttribute('href', '/operations/providers')
+  await expect(metrics.getByRole('link', { name: '池填充率 0%' })).toBeVisible()
+  await expect(page.getByText('暂无待处理异常')).toBeVisible()
 
   // 契约形状 mock：指标与异常队列
   await page.route('**/api/admin/distribution/overview', route => route.fulfill({
@@ -48,14 +38,10 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
     ],
   }))
   await page.reload()
-  await expect(page.getByText('在售套餐')).toBeVisible()
-  await expect(page.getByText('75%')).toBeVisible()
-  await expect(page.getByText('23.45')).toBeVisible()
-  await expect(page.getByText('7.89')).toBeVisible()
-  // critical 排在 warning 前
-  const rows = page.locator('.distribution-row')
-  await expect(rows.first()).toContainText('供应池已满')
-  await page.screenshot({ path: `${shots}/dashboard-metrics-1440.png`, fullPage: true })
+  await expect(metrics.getByRole('link', { name: '在售套餐 3' })).toBeVisible()
+  await expect(metrics.getByRole('link', { name: '池填充率 75%' })).toBeVisible()
+  await expect(metrics.getByRole('link', { name: '余额 $123.45' })).toBeVisible()
+  await expect(page.locator('.distribution-row').first()).toContainText('供应池已满')
 
   // 一键直达供应池并定位高亮
   await page.route('**/api/admin/provider-accounts', route => route.fulfill({
@@ -73,10 +59,11 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
     },
   }))
   await page.getByRole('link', { name: '查看供应池' }).click()
-  await expect(page).toHaveURL(/\/operations\/providers\?tab=pool&focus=pool-1$/)
+  await expect(page).toHaveURL(/\/operations\/providers\?view=mitce&tab=pool&focus=pool-1$/)
+  await expect(page.getByRole('region', { name: 'Mitce', exact: true })).toBeVisible()
   await expect(page.locator('.supply-focus')).toBeVisible()
   await expect(page.locator('.supply-focus')).toContainText('槽位 2 / 2')
-  await page.screenshot({ path: `${shots}/pool-focus-1440.png`, fullPage: true })
+  await page.screenshot({ path: testInfo.outputPath('pool-focus-1440.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: `${shots}/pool-focus-390.png`, fullPage: true })
+  await page.screenshot({ path: testInfo.outputPath('pool-focus-390.png'), fullPage: true })
 })

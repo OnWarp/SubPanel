@@ -1,8 +1,10 @@
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { sourcesAnchor } from '../../app/navigation'
+import { SegmentedControl } from '../../ui/SegmentedControl'
 import { SourcesPage } from '../catalog/SourcesPage'
 import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
 import { ProviderCatalog } from './ProviderCatalog'
@@ -19,11 +21,37 @@ import { DetailList } from '../../ui/DetailList'
 import { FormActions, FormField } from '../../ui/FormField'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
+const views = [
+  { value: 'mitce', label: 'Mitce' },
+  { value: 'sources', label: '远程订阅' },
+] as const
+type UpstreamView = (typeof views)[number]['value']
+
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
   const [params] = useSearchParams()
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  const view = hash === sourcesAnchor || params.get('view') === 'sources' ? 'sources' : 'mitce'
+  const panel = useRef<HTMLDivElement>(null)
+  const scrollPositions = useRef({ mitce: 0, sources: 0 })
+  const switching = useRef(false)
+  useLayoutEffect(() => {
+    if (!switching.current) return
+    switching.current = false
+    panel.current?.closest('.workspace-content')?.scrollTo({ top: scrollPositions.current[view], behavior: 'instant' })
+  }, [view])
+
+  function selectView(next: UpstreamView) {
+    if (next === view) return
+    scrollPositions.current[view] = panel.current?.closest('.workspace-content')?.scrollTop ?? 0
+    switching.current = true
+    const search = new URLSearchParams(params)
+    search.set('view', next)
+    void navigate({ search: search.toString(), hash: hash === sourcesAnchor ? '' : hash }, { replace: true })
+  }
   const { tab, focus } = providerSelection(params)
   const [adding, setAdding] = useState(false)
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null)
@@ -47,24 +75,29 @@ export function ProviderAccountsPage() {
     })
   }
 
-  return <SettingsPage title="上游" width="list">
-    <SourcesPage />
-    <div className="content-stack" role="region" aria-labelledby="mitce-title">
-      <h2 id="mitce-title" className="upstream-section-title">Mitce</h2>
-      {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
-      {!error && accounts === null && <p role="status">正在加载供应账户</p>}
-      {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
-      {!!accounts?.length && <div className="supply-actions">
-        <Button variant={adding ? 'secondary' : 'primary'} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加账户'}</Button>
-      </div>}
-      <div className="supply-grid">
-        {accounts && (!accounts.length || adding) && <AccountCard onChange={next => { update(undefined, next); setAdding(false) }} />}
-        {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
-          <AccountCard account={account} onChange={next => update(account.id, next)} />
-        </SupplyFocus>)}
+  return <SettingsPage title="上游" width="list" navigation={
+    <SegmentedControl<UpstreamView> label="上游标签页" value={view} options={[...views]} onChange={selectView} />
+  }>
+    <div ref={panel} hidden={view !== 'mitce'} role="region" aria-label="Mitce">
+      <div className="content-stack">
+        {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
+        {!error && accounts === null && <p role="status">正在加载供应账户</p>}
+        {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
+        {!!accounts?.length && <div className="supply-actions">
+          <Button variant={adding ? 'secondary' : 'primary'} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加账户'}</Button>
+        </div>}
+        <div className="supply-grid">
+          {accounts && (!accounts.length || adding) && <AccountCard onChange={next => { update(undefined, next); setAdding(false) }} />}
+          {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
+            <AccountCard account={account} onChange={next => update(account.id, next)} />
+          </SupplyFocus>)}
+        </div>
+        {accounts && <SupplyPanel key={tab + focus} accounts={accounts}
+          focus={tab === '供应池' ? focus : undefined} slotId={tab === '槽位' ? focus : undefined} />}
       </div>
-      {accounts && <SupplyPanel key={tab + focus} accounts={accounts}
-        focus={tab === '供应池' ? focus : undefined} slotId={tab === '槽位' ? focus : undefined} />}
+    </div>
+    <div hidden={view !== 'sources'}>
+      <SourcesPage active={view === 'sources'} />
     </div>
   </SettingsPage>
 }

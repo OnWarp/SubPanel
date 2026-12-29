@@ -297,14 +297,15 @@ export async function deleteCatalogSource(env: Env, sourceId: string) {
   return { state: 'deleted' as const, sourceId: id.data }
 }
 
-export async function refreshCatalogSource(env: Env, sourceId: string, refreshJobId?: string, options: { clientIp?: string } = {}) {
+export async function refreshCatalogSource(env: Env, sourceId: string, refreshJobId?: string, options: { clientIp?: string; previewOnly?: boolean } = {}) {
   const id = sourceIdSchema.safeParse(sourceId)
   if (!id.success) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '来源不存在')
   if (refreshJobId !== undefined) {
     if (!z.uuid().safeParse(refreshJobId).success) throw apiError(400, 'REFRESH_JOB_INVALID', '拉取任务编号无效')
     return retryRefreshSource(env, refreshJobId, id.data, undefined, options.clientIp)
   }
-  return run(() => previewSourceSync(env, id.data, { clientIp: options.clientIp }))
+  if (options.previewOnly) return run(() => previewSourceSync(env, id.data, { clientIp: options.clientIp }))
+  return run(() => refreshSource(env, id.data, { clientIp: options.clientIp }))
 }
 
 export async function updateCatalogSourceEgress(env: Env, sourceId: string, egress: SourceEgress | null) {
