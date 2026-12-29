@@ -44,6 +44,7 @@ export default defineConfig({
             'development/tests/ui/navigation-structure.test.ts',
             'development/tests/ui/user-destinations.test.ts',
             'development/tests/ui/user-pages-style.test.tsx',
+            'development/tests/ui/toast.test.tsx',
           ],
         },
       }),

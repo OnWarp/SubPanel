@@ -364,6 +364,108 @@ test.describe.serial('Administrator frontend', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
+  for (const width of [1280, 390]) {
+    test(`keeps the source layout fixed during refresh at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const source = { id: 'toast-source', name: 'Controlled refresh', type: 'remote', enabled: true, warnings: [] }
+      await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources: [source], nodes: [], groups: [] } }))
+      let finishRefresh!: () => void
+      const refreshGate = new Promise<void>(resolve => { finishRefresh = resolve })
+      let requests = 0
+      await page.route('**/api/admin/catalog/sources/toast-source/refresh', async route => {
+        requests++
+        await refreshGate
+        await route.fulfill({ json: { success: true, source } })
+      })
+      await loginAdmin(page)
+      await expect(page).toHaveURL(/dashboard$/)
+      await page.goto('/catalog/sources')
+
+      const section = page.getByRole('region', { name: '远程订阅', exact: true })
+      const row = section.getByRole('row', { name: /Controlled refresh/ })
+      const title = page.getByRole('heading', { name: '上游', exact: true }).filter({ visible: true }).first()
+      const filter = section.locator('.sources-toolbar')
+      const coordinates = () => Promise.all([title, filter, row].map(locator =>
+        locator.evaluate(element => {
+          const { x, y, width, height } = element.getBoundingClientRect()
+          return [x, y, width, height]
+        })))
+      const before = await coordinates()
+      const expectFixedLayout = async () => {
+        const after = await coordinates()
+        for (const [index, rect] of before.entries()) {
+          rect.forEach((coordinate, dimension) => expect(Math.abs(coordinate - after[index][dimension])).toBeLessThanOrEqual(1))
+        }
+      }
+
+      const stack = page.locator('.sp-toast-stack')
+      const toast = stack.locator('.sp-toast')
+      await row.getByRole('button', { name: '更多操作' }).click()
+      await row.getByRole('button', { name: '刷新', exact: true }).click()
+      try {
+        await expect(toast.getByRole('status')).toHaveText('刷新中 1/1')
+        await expect(toast.getByRole('button', { name: '关闭通知' })).toHaveCount(0)
+        await expect(section.getByRole('status')).toHaveCount(0)
+        await expectFixedLayout()
+        const bounds = (await stack.boundingBox())!
+        const dockTop = width < 768 ? (await page.locator('.admin-mobile-dock').boundingBox())!.y : 844
+        const inset = width < 768 ? 12 : 20
+        expect(Math.abs(width - bounds.x - bounds.width - inset)).toBeLessThanOrEqual(1)
+        expect(Math.abs(dockTop - bounds.y - bounds.height - inset)).toBeLessThanOrEqual(1)
+        expect(bounds.width).toBeLessThanOrEqual(Math.min(420, width - 2 * inset))
+        const inProgress = (await toast.elementHandle())!
+        finishRefresh()
+        await expect(toast.getByRole('status')).toHaveText('刷新完成 · 1 成功')
+        await expect(stack.locator('.sp-toast')).toHaveCount(1)
+        expect(await inProgress.evaluate(element => element.isConnected)).toBe(true)
+        expect(requests).toBe(1)
+        await expectFixedLayout()
+        await toast.getByRole('button', { name: '关闭通知' }).click()
+        await expect(toast).toHaveCount(0)
+        await expectFixedLayout()
+      } finally {
+        finishRefresh()
+      }
+    })
+  }
+
+  test('anchors the preview toast in the mobile modal and moves it back when the modal closes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    let finishPreview!: () => void
+    const previewGate = new Promise<void>(resolve => { finishPreview = resolve })
+    await page.route('**/api/admin/catalog/preview', async route => {
+      await previewGate
+      await route.fulfill({ status: 422, json: { error: { code: 'IMPORT_ZERO_NODES', message: '未检测到可导入节点' } } })
+    })
+    await loginAdmin(page)
+    await expect(page).toHaveURL(/dashboard$/)
+    await page.goto('/catalog/sources')
+    await page.getByRole('button', { name: '添加来源' }).click()
+    const drawer = page.getByRole('dialog', { name: '添加来源' })
+    await drawer.getByLabel('来源类型').click()
+    await drawer.getByRole('option', { name: '手动文本', exact: true }).click()
+    await drawer.getByLabel('来源内容').fill('invalid fixture')
+    await drawer.getByRole('button', { name: '预览' }).click()
+    try {
+      const toast = drawer.locator('.sp-toast')
+      await expect(toast.getByRole('status')).toHaveText('检测中')
+      const bounds = (await toast.boundingBox())!
+      const dock = (await page.locator('.admin-mobile-dock').boundingBox())!
+      expect(Math.abs(390 - bounds.x - bounds.width - 12)).toBeLessThanOrEqual(1)
+      expect(Math.abs(dock.y - bounds.y - bounds.height - 12)).toBeLessThanOrEqual(1)
+      finishPreview()
+      await expect(toast.getByRole('alert')).toHaveText('未检测到可导入节点')
+      await drawer.getByRole('button', { name: '取消', exact: true }).click()
+      await drawer.getByRole('button', { name: '放弃更改' }).click()
+      await expect(drawer).toHaveCount(0)
+      await expect(page.locator('body > .sp-toast-stack').getByRole('alert')).toHaveText('未检测到可导入节点')
+    } finally {
+      finishPreview()
+    }
+  })
+
   test('continues batch refresh after failure and timeout, keeping the previous nodes', async ({ page }) => {
     await loginAdmin(page)
     const names = ['Unavailable source', 'Slow source', 'Healthy source']
@@ -371,6 +473,8 @@ test.describe.serial('Administrator frontend', () => {
       id: `remote-${index}`, name, type: 'remote', enabled: true, warnings: [], lastErrorCode: '',
     }))
     const nodes = sources.map(source => ({ id: source.id, displayName: 'Last good', sourceIds: [source.id] }))
+    sources.push({ id: 'manual', name: 'Manual fixture', type: 'manual', enabled: true, warnings: [], lastErrorCode: '' })
+    await page.route('**/api/admin/catalog/sources/*/sync-runs', route => route.fulfill({ json: { runs: [] } }))
     const requests: string[] = []
     await page.route('**/api/admin/catalog/sources/*/refresh', async route => {
       const id = new URL(route.request().url()).pathname.split('/').at(-2)
@@ -389,8 +493,8 @@ test.describe.serial('Administrator frontend', () => {
     const section = page.getByRole('region', { name: '远程订阅', exact: true })
     await section.getByRole('checkbox', { name: '选择全部来源' }).check()
     await section.getByRole('toolbar', { name: '批量操作' }).getByRole('button', { name: '刷新' }).click()
-    await expect(page.getByText('刷新成功 1 个 · 失败 2 个')).toBeVisible()
-    await expect(section.getByText(/Unavailable source：来源返回错误.*Slow source：请求超时/)).toBeVisible()
+    await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 2 失败 · 1 跳过')
+    await expect(section.getByRole('alert')).toHaveCount(0)
     expect(requests).toEqual(names)
     for (const name of names.slice(0, 2)) {
       const row = section.getByRole('row', { name: new RegExp(name) })
@@ -399,6 +503,15 @@ test.describe.serial('Administrator frontend', () => {
     }
     await expect(section.getByRole('row', { name: /Healthy source/ }).getByRole('cell', { name: '2', exact: true })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    for (const [name, reason] of [[names[0], '来源返回错误，请检查地址与鉴权'], [names[1], '请求超时']]) {
+      const row = section.getByRole('row', { name: new RegExp(name) })
+      await row.getByRole('button', { name: '更多操作' }).click()
+      await row.getByRole('button', { name: '编辑' }).click()
+      const drawer = page.getByRole('dialog', { name: '编辑来源' })
+      await drawer.getByText('同步详情', { exact: true }).click()
+      await expect(drawer.getByText(`${name}：${reason}`)).toBeVisible()
+      await drawer.getByRole('button', { name: '取消', exact: true }).click()
+    }
   })
 
   test('allows safe edits to remote source settings without exposing stored secrets', async ({ page }) => {
@@ -456,7 +569,7 @@ test.describe.serial('Administrator frontend', () => {
     await drawer.getByLabel('来源名称').fill('Failing remote')
     await drawer.getByLabel('远程 URL').fill('https://remote.example.com/source')
     await drawer.getByRole('button', { name: '保存来源' }).click()
-    await expect(page.getByRole('region', { name: '远程订阅', exact: true }).getByText(/Failing remote：远程来源请求失败/)).toBeVisible()
+    await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新未完成 · 1 失败')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('row', { name: /Failing remote/ })).toBeVisible()
   })
