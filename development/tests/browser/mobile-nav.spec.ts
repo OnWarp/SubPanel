@@ -226,7 +226,7 @@ async function expectActiveItem(dock: Locator, label: string) {
   await expectRounded(active, 'selected item', 999)
 }
 
-test('ordinary user has four flush-bar links and a subtle selected item', async ({ page, browser, baseURL }) => {
+test('ordinary user has two flush-bar links and a subtle selected item', async ({ page, browser, baseURL }) => {
   await loginAdmin(page)
   const headers = { Origin: new URL(baseURL!).origin }
   // Invite registration still requires an email verification code.
@@ -261,13 +261,13 @@ test('ordinary user has four flush-bar links and a subtle selected item', async 
     // the explicit UI login below starts signed out, as the old flow did.
     await userPage.context().clearCookies()
     await login(userPage, username, userPassword)
-    await expect(userPage).toHaveURL(/\/home$/)
+    await expect(userPage).toHaveURL(/\/me\/plans$/)
     const dock = userPage.getByRole('navigation', { name: '快捷导航', exact: true })
-    await expect.soft(dock.getByRole('link')).toHaveText(['首页', '订阅', '节点', '我的'])
+    await expect.soft(dock.getByRole('link')).toHaveText(['我的套餐', '节点'])
     await expectFlushDock(dock)
-    await linkByName(dock, '订阅').click()
-    await expect(userPage).toHaveURL(/\/subscriptions$/)
-    await expectActiveItem(dock, '订阅')
+    await linkByName(dock, '节点').click()
+    await expect(userPage).toHaveURL(/\/nodes$/)
+    await expectActiveItem(dock, '节点')
   } finally {
     await userPage.close()
   }

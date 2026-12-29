@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { seedRegisterVerification } from './verification-fixture'
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = 'correct horse battery staple'
@@ -46,25 +47,28 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     const inviteResult = await post(page, '/api/admin/invitations', { type: 'batch', count: 1 })
     const inviteCode = String(inviteResult.invitations[0].code)
     expect(inviteCode).toBeTruthy()
+    const username = 'unified-browser-' + randomUUID().slice(0, 8)
+    const email = username + '@example.com'
     const redeemed = await post(page, '/api/register', {
-      username: 'unified-browser-user',
+      username,
       password: userPassword,
-      email: 'unified-browser-user@example.com',
+      email,
       inviteCode,
+      code: await seedRegisterVerification(email),
     })
     const userId = String(redeemed.user.id)
     await post(page, '/api/login', { username: 'admin', password: adminPassword })
 
-    const sourceResult = await post(page, '/api/admin/catalog/sources', {
+    await post(page, '/api/admin/catalog/sources', {
       type: 'manual',
-      name: 'User source',
+      name: 'Source ' + username,
       content: nodeLine,
     })
     const catalog = await page.evaluate(async () => (await fetch('/api/admin/catalog', { credentials: 'same-origin' })).json())
     const nodeId = String(catalog.nodes[0].id)
 
     const { plan } = await post(page, '/api/admin/plan-definitions', {
-      name: 'Unified browser authorization', durationSeconds: null,
+      name: 'Unified browser authorization ' + username, durationSeconds: null,
     })
     await post(page, `/api/admin/plan-definitions/${plan.id}/nodes`, { includedNodeIds: [nodeId] }, 'PUT')
     await post(page, `/api/admin/users/${userId}/plans`, {
@@ -72,162 +76,94 @@ test.describe.serial('Ordinary user subscription workspace', () => {
     })
 
     await post(page, '/api/admin/notices', {
-      title: '订阅服务公告', body: '可在订阅页复制聚合订阅链接', sortOrder: 0, visible: true,
+      title: '订阅服务公告', body: '可在我的套餐复制订阅链接', sortOrder: 0, visible: true,
     })
 
     await page.locator('.sidebar .admin-account summary').click()
     await page.getByRole('navigation', { name: '管理员账号菜单' }).getByRole('button', { name: '退出登录' }).click()
     await expect(page).toHaveURL(/\/login$/)
-    await login(page, 'unified-browser-user', userPassword)
-    await expect(page).toHaveURL(/\/home$/)
+    await login(page, username, userPassword)
+    await expect(page).toHaveURL('/me/plans')
 
-    const screenshots = 'screenshots/home-fix'
-    await mkdir(screenshots, { recursive: true })
     const desktop = page.viewportSize()!
-    const identity = page.getByRole('region', { name: '服务摘要' })
-    await page.addInitScript(() => {
-      localStorage.setItem('subpanel.theme', 'system')
-    })
-    for (const { device, viewport } of [
-      { device: 'desktop', viewport: desktop },
-      { device: 'mobile', viewport: { width: 390, height: 844 } },
-    ]) {
-      for (const theme of ['light', 'dark'] as const) {
-        await test.step(`首页 ${device} ${theme}`, async () => {
-          await page.setViewportSize(viewport)
-          await page.emulateMedia({ colorScheme: theme })
-          expect((await page.goto('/'))?.status()).toBe(200)
-          await expect(page).toHaveURL(/\/home$/)
-          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-          await expect(page.getByRole('link', { name: '订阅服务公告' })).toBeVisible()
-          await expect(identity.getByRole('button', { name: /有效订阅.*1/ })).toBeVisible()
-          await expect(identity.getByRole('button', { name: /可用节点.*1/ })).toBeVisible()
-          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-          await page.screenshot({ path: `${screenshots}/${device}-${theme}.png` })
-        })
-      }
+    const main = page.getByRole('main')
+    const card = main.getByRole('article', { name: 'Unified browser authorization ' + username })
+    for (const viewport of [desktop, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport)
+      await page.goto('/home')
+      await expect(page).toHaveURL('/me/plans')
+      await expect(page.getByRole('heading', { name: '我的套餐' })).toBeVisible()
+      await expect(main.getByRole('complementary', { name: '最新公告' })).toContainText('订阅服务公告')
+      await expect(card.getByRole('button', { name: '复制订阅链接' })).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     }
-    await page.setViewportSize(desktop)
-    await page.emulateMedia({ colorScheme: 'light' })
-    await page.getByRole('link', { name: '订阅服务公告' }).click()
-    await expect(page).toHaveURL(/\/notices\?notice=\d+$/)
-    await expect(page.getByRole('heading', { name: '订阅服务公告' })).toBeVisible()
 
-    const noticesPath = '**/api/notices'
-    await page.route(noticesPath, route => route.fulfill({ json: { notices: [] } }))
-    const [homeResponse] = await Promise.all([
-      page.goto('/home'),
-      page.waitForResponse(response => new URL(response.url()).pathname === '/api/notices' && response.ok()),
-    ])
-    expect(homeResponse?.status()).toBe(200)
-    await expect(identity).toBeVisible()
-    await expect(page.getByRole('region', { name: '公告', exact: true })).toHaveCount(0)
-    await page.unroute(noticesPath)
-
-    await page.getByRole('link', { name: '订阅', exact: true }).click()
-    await expect(page).toHaveURL(/\/subscriptions$/)
-    await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '订阅', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: '我的', exact: true })).toBeVisible()
-    const link = page.getByRole('region', { name: '聚合订阅' }).locator('.del-link-text')
-    await expect(link).toHaveText(/\/s\/••••••••$/u)
-    await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    await card.getByRole('button', { name: '复制订阅链接' }).click()
     await expect.poll(clipboard).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/u)
+    const packageLink = await clipboard()
+    const download = (url: string) => page.request.get(new URL(url).pathname + '/mihomo')
+    expect((await download(packageLink)).status()).toBe(200)
+
+    const aggregate = main.getByRole('region', { name: '聚合订阅' })
+    const aggregateAction = async (name: string) => {
+      await aggregate.getByRole('button', { name: '更多操作' }).click()
+      await aggregate.getByRole('button', { name, exact: true }).click()
+    }
+    await aggregateAction('复制订阅链接')
+    await expect.poll(clipboard).not.toBe(packageLink)
     const originalLink = await clipboard()
-    const download = (url: string) => page.request.get(`${new URL(url).pathname}/mihomo`)
-    expect((await download(originalLink)).status()).toBe(200)
-    // 聚合订阅下发文件名 = 品牌名.用户名。
-    expect((await download(originalLink)).headers()['content-disposition'])
-      .toBe(`attachment; filename="SubPanel.unified-browser-user"; filename*=UTF-8''SubPanel.unified-browser-user`)
-    await page.getByRole('region', { name: '聚合订阅' }).getByRole('button', { name: '导入客户端' }).click()
+    const exported = await download(originalLink)
+    expect(exported.status()).toBe(200)
+    expect(exported.headers()['content-disposition'])
+      .toBe('attachment; filename="SubPanel.' + username + '"; filename*=UTF-8\'\'SubPanel.' + username)
+    await card.getByRole('button', { name: '更多操作' }).click()
+    await card.getByRole('button', { name: '导入客户端' }).click()
     await expect(page.getByRole('link', { name: 'Mihomo', exact: true })).toHaveAttribute('href', /^clash:\/\/install-config\?url=/)
     await page.keyboard.press('Escape')
+    await expect(card.getByRole('button', { name: '更多操作' })).toBeFocused()
 
-    await page.getByRole('button', { name: '重置链接', exact: true }).click()
+    await aggregateAction('重置订阅链接')
     const resetDialog = page.getByRole('dialog', { name: '重置订阅链接' })
     await resetDialog.dispatchEvent('pointerdown')
     await expect(resetDialog).toBeVisible()
     await resetDialog.getByRole('button', { name: '重置', exact: true }).click()
     await expect(resetDialog).toBeHidden()
-    await expect(link).toBeVisible()
-    await page.getByRole('button', { name: '复制聚合链接', exact: true }).click()
+    await aggregateAction('复制订阅链接')
     await expect.poll(clipboard).not.toBe(originalLink)
-    const rotated = await clipboard()
     expect((await download(originalLink)).status()).toBe(404)
-    expect((await download(rotated)).status()).toBe(200)
+    expect((await download(await clipboard())).status()).toBe(200)
+    expect((await download(packageLink)).status()).toBe(200)
 
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.reload()
-    await expect(page.getByRole('heading', { name: '我的订阅' })).toBeVisible()
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-
-    const packages = page.locator('.upd-sub-package')
-    await expect(packages).toHaveCount(1)
-    await expect(packages.locator('.del-link-text')).toHaveText(/\/s\/••••••••$/u)
-    await expect(page.getByRole('navigation', { name: '分页' })).toHaveCount(0)
-
-    await page.route('**/api/me/subscriptions?view=account', async route => {
-      const response = await route.fetch()
-      const summary = await response.json()
-      const [example] = summary.packages
-      await route.fulfill({
-        response,
-        json: {
-          ...summary,
-          packages: Array.from({ length: 23 }, (_, index) => ({
-            ...example,
-            instanceId: `pagination-${index + 1}`,
-            name: `分页测试套餐 ${index + 1}`,
-            expiresAt: index + 1,
-          })),
-        },
-      })
+    const list = await (await page.request.get('/api/me/plans?limit=20&status=all')).json()
+    const [example] = list.items
+    await page.route(url => url.pathname === '/api/me/plans', route => {
+      const second = new URL(route.request().url()).searchParams.has('cursor')
+      const count = second ? 3 : 20
+      return route.fulfill({ json: {
+        ...list,
+        summary: { ...list.summary, total: 23, active: 23 },
+        items: Array.from({ length: count }, (_, index) => ({
+          ...example, instanceId: 'pagination-' + (index + (second ? 21 : 1)),
+          name: '分页测试套餐 ' + (index + (second ? 21 : 1)),
+        })),
+        nextCursor: second ? null : 'second',
+      } })
     })
-
-    const pagination = page.getByRole('navigation', { name: '分页' })
-    const focused = packages.filter({ hasText: '分页测试套餐 21' })
+    await page.route('**/api/me/plans/pagination-21', route => route.fulfill({ json: {
+      plan: { ...example, instanceId: 'pagination-21', name: '分页测试套餐 21' },
+    } }))
+    const pager = main.getByRole('navigation', { name: '套餐分页' })
+    const focused = main.getByRole('article', { name: '分页测试套餐 21' })
     await page.goto('/subscriptions?subscription=pagination-21')
-    await expect(packages).toHaveCount(3)
+    await expect(page).toHaveURL('/me/plans?subscription=pagination-21')
     await expect(focused).toHaveClass(/is-focused/)
-    await expect(pagination.getByRole('button', { name: '下一页' })).toBeDisabled()
-    await pagination.getByRole('button', { name: '上一页' }).click()
-    await expect(packages).toHaveCount(20)
-    await expect(focused).toHaveCount(0)
-    await expect(pagination.getByRole('button', { name: '上一页' })).toBeDisabled()
-    await pagination.getByRole('button', { name: '下一页' }).click()
-    await expect(focused).toHaveClass(/is-focused/)
-    await pagination.getByRole('button', { name: '1', exact: true }).click()
-    await expect(packages).toHaveCount(20)
-    await expect(page).toHaveURL(/subscription=pagination-21$/)
-
-    const packageSection = page.getByRole('region', { name: '我的套餐' })
-    for (const [device, viewport] of [
-      ['desktop', desktop],
-      ['mobile', { width: 390, height: 844 }],
-    ] as const) {
-      for (const theme of ['light', 'dark'] as const) {
-        await test.step(`套餐订阅 ${device} ${theme}`, async () => {
-          await page.setViewportSize(viewport)
-          await page.emulateMedia({ colorScheme: theme })
-          await page.goto('/subscriptions?subscription=pagination-21')
-          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-          await expect(packages).toHaveCount(3)
-          await expect(focused).toHaveClass(/is-focused/)
-          await expect(pagination.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
-          const layout = await packageSection.evaluate(section => {
-            const bounds = section.getBoundingClientRect()
-            const parent = section.parentElement!.getBoundingClientRect()
-            return { width: bounds.width, parentWidth: parent.width, centerOffset: bounds.left - parent.left - (parent.width - bounds.width) / 2 }
-          })
-          expect(layout.width).toBe(device === 'desktop' ? 720 : layout.parentWidth)
-          expect(Math.abs(layout.centerOffset)).toBeLessThan(1)
-          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-          await packageSection.scrollIntoViewIfNeeded()
-          await page.screenshot({ path: `screenshots/subsc-720-pagination/${device}-${theme}.png` })
-        })
-      }
-    }
+    await expect(pager.getByRole('button', { name: '上一页' })).toBeDisabled()
+    await pager.getByRole('button', { name: '下一页' }).click()
+    await expect(page).toHaveURL('/me/plans')
+    await expect(main.getByRole('article')).toHaveCount(3)
+    await expect(pager.getByRole('button', { name: '下一页' })).toBeDisabled()
+    await pager.getByRole('button', { name: '上一页' }).click()
+    await expect(main.getByRole('article')).toHaveCount(20)
   })
 })

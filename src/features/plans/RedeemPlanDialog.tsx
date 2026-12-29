@@ -1,3 +1,4 @@
+import { HintTip } from '../../ui/HintTip'
 import { GrantRegionField } from './GrantRegionField'
 import { formatQuotaBytes } from './traffic-model'
 import type { ActivationState } from './my-plan-model'
@@ -115,8 +116,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
     }
   }
 
-  return <Dialog open={open} onClose={close} title="兑换套餐" appearance="content" size="m" busy={busy}
-    description={result ? undefined : '输入兑换码查看用途和权益，再确认兑换'}>
+  return <Dialog open={open} onClose={close} title="兑换套餐" appearance="content" size="m" busy={busy}>
     {result ? <div className="upd-redeem-result">
       <StatusMessage tone={result.status === 'provisioning' ? 'warning' : 'success'}>{result.message ?? '兑换成功'}</StatusMessage>
       <dl className="upd-redeem-detail">
@@ -133,7 +133,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           : formatPlanDate(result.effect && 'afterExpiry' in result.effect ? result.effect.afterExpiry : result.instance.expiresAt)}</dd></div>
       </dl>
       <FormActions>
-        <button className="button primary" type="button" onClick={() => { close(); navigate(`/me/plans/${encodeURIComponent(result.instance.id)}`) }}>查看套餐详情</button>
+        <button className="button primary" type="button" onClick={() => { close(); navigate({ pathname: '/me/plans', search: new URLSearchParams({ subscription: result.instance.id }).toString() }) }}>查看套餐</button>
         <button className="button secondary" type="button" onClick={close}>完成</button>
       </FormActions>
     </div> : <form className="sp-form-stack" onSubmit={event => { void submit(event) }}>
@@ -159,7 +159,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
         setRegion(value)
         idempotencyKey.current = crypto.randomUUID()
       }} />
-      {preview?.activationWindowSeconds && <p>兑换后须在 {preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算</p>}
+      {preview?.activationWindowSeconds && <HintTip text={`兑换后须在 ${preview.activationWindowSeconds / 3600} 小时内且在套餐到期前激活。有效期从兑换时起算`} />}
       {preview && preview.purpose !== 'create' && (preview.candidates.length ? <>
         <FormField label={preview.purpose === 'traffic' ? '加额套餐' : '续期套餐'} htmlFor="redeem-plan-target">
           <FormSelect id="redeem-plan-target" value={target} disabled={busy} onChange={event => {
@@ -168,7 +168,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           }}>
             <option value="">选择套餐</option>
             {preview.candidates.map(item => <option key={item.id} value={item.id}>
-              {item.name} · {'beforeExpiry' in item ? formatPlanDate(item.beforeExpiry) : formatQuotaBytes(item.beforeQuotaBytes)} · {item.id.slice(-8)}
+              {item.name} · {'beforeExpiry' in item ? formatPlanDate(item.beforeExpiry) : formatQuotaBytes(item.beforeQuotaBytes)}
             </option>)}
           </FormSelect>
         </FormField>

@@ -4,6 +4,7 @@ import { errorMessage, api } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
+import { HintTip } from '../../ui/HintTip'
 import { LoadingState } from '../../ui/LoadingState'
 import { PageHeader } from '../../ui/PageHeader'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -45,7 +46,7 @@ const PLATFORM_TABS: Array<{ value: PlatformName; label: string }> = [
 ]
 
 
-export function AppsPage() {
+export function AppsPage({ embedded = false }: { embedded?: boolean }) {
   const [response, setResponse] = useState<AppsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -58,7 +59,7 @@ export function AppsPage() {
       setResponse(await api<AppsResponse>('/api/apps'))
     } catch (cause) {
       setResponse(null)
-      setError(errorMessage(cause, '加载 APP 列表失败'))
+      setError(errorMessage(cause, '加载客户端失败'))
       return null
     } finally {
       setLoading(false)
@@ -82,37 +83,38 @@ export function AppsPage() {
     return visible
   }, [response, platform])
 
+  const tabs = platform && response?.downloadsEnabled
+    ? <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} /> : undefined
   return (
     <div className="page-stack appu-page">
-      <PageHeader title="客户端下载" actions={platform && response?.downloadsEnabled
-        ? <SegmentedControl label="平台" value={platform} options={platforms} onChange={setPlatform} /> : undefined} />
-      {loading ? <LoadingState label="正在加载 APP" /> : null}
+      {embedded ? tabs : <PageHeader title="客户端下载" actions={tabs} />}
+      {loading ? <LoadingState label="正在加载客户端" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => { load().catch(() => undefined) }} /> : null}
       {!loading && !error && response && !response.downloadsEnabled ? (
-        <EmptyState icon={AppWindow} title="APP 下载暂未开放" />
+        <EmptyState icon={AppWindow} title="下载暂未开放" />
       ) : null}
       {!loading && !error && response?.downloadsEnabled ? (
         <>
           {entries.length ? (
             <div className="appu-grid">
               {entries.map(({ app, entry }) => (
-                <article className="object-card appu-item" key={app.id}>
+                <article className={embedded ? "appu-item" : "object-card appu-item"} key={app.id}>
                   <div className="appu-card-head">
                     <span className="appu-mark"><AppWindow aria-hidden="true" size={24} /></span>
                     <div className="appu-card-id">
                       <strong className="appu-name">{app.name}</strong>
                     </div>
                   </div>
-                  {app.description ? <p className="appu-copy">{app.description}</p> : null}
+                  {app.description && <HintTip text={app.description.trim().replace(/[。．]+$/u, '')} />}
                   <div className="appu-actions">
                     {isManifest(entry.downloadUrl) ? (
                       // The iOS installer only reacts to a real anchor press on the
                       // manifest URL itself, so this href is the stored value verbatim.
-                      <Button as="anchor" href={entry.downloadUrl}>
+                      <Button variant="secondary" as="anchor" href={entry.downloadUrl}>
                         <Download aria-hidden="true" size={16} />安装
                       </Button>
                     ) : (
-                      <Button as="link" to={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
+                      <Button variant="secondary" as="anchor" href={`/api/apps/${app.id}?download=${entry.id}`} target="_blank" rel="noopener noreferrer">
                         <Download aria-hidden="true" size={16} />下载
                       </Button>
                     )}
@@ -126,7 +128,7 @@ export function AppsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState icon={AppWindow} title="暂无可用的 APP" />
+            <EmptyState icon={AppWindow} title="暂无可用客户端" />
           )}
         </>
       ) : null}

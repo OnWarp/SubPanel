@@ -2,7 +2,7 @@ import { PageContainer } from '../../ui/PageContainer'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { TrafficLedger } from '../plans/TrafficLedger'
 import { Ticket } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
@@ -13,6 +13,7 @@ import { DetailList } from '../../ui/DetailList'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { Pagination } from '../../ui/Pagination'
+import type { RowAction } from '../../ui/RowActions'
 import { StatusPill } from '../../ui/StatusPill'
 import { StatusMessage } from '../../ui/StatusMessage'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
@@ -26,8 +27,9 @@ import { subscriptionError, subscriptionStatus, unifiedSubscriptionPath, useUnif
 
 const PAGE_SIZE = 20
 
-function SubscriptionManagement({ canReset, onReset, inline = false }: {
+export function SubscriptionManagement({ canReset, onReset, inline = false, renderActions }: {
   canReset: boolean; onReset: () => void; inline?: boolean
+  renderActions?: (actions: RowAction[]) => React.ReactNode
 }) {
   const [dialog, setDialog] = useState<'reset' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -50,15 +52,22 @@ function SubscriptionManagement({ canReset, onReset, inline = false }: {
     }
   }
 
-  const actions = <>
-    {canReset && <Button variant="secondary" onClick={() => { setDialog('reset'); setError(''); setNotice('') }}>重置链接</Button>}
-  </>
+  const trigger = useRef<HTMLElement | null>(null)
+  const resetAction: RowAction = {
+    label: '重置订阅链接', danger: true, onClick: button => {
+      trigger.current = button
+      setDialog('reset')
+      setError('')
+      setNotice('')
+    },
+  }
+  const actions = canReset && <Button variant="secondary" onClick={event => resetAction.onClick(event.currentTarget)}>重置链接</Button>
   return <>
-    {inline ? actions : <div className="upd-import-actions">{actions}</div>}
+    {renderActions ? renderActions(canReset ? [resetAction] : []) : inline ? actions : <div className="upd-import-actions">{actions}</div>}
     {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
     <ConfirmDialog open={dialog === 'reset'} appearance="content" title="重置订阅链接"
       description={error || '旧链接将立即失效，请重新导入客户端'}
-      confirmLabel="重置" danger busy={busy} onClose={close}
+      confirmLabel="重置" danger busy={busy} returnFocusRef={trigger} onClose={close}
       onConfirm={() => submit()} />
   </>
 }

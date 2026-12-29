@@ -133,7 +133,7 @@ test.describe.serial('SubPanel account shell', () => {
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()
     await page.goto('/home')
-    await expect(page).toHaveURL(/\/home$/)
+    await expect(page).toHaveURL(/\/me\/plans$/)
     await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
 
     await page.setViewportSize({ width: 1440, height: 1000 })

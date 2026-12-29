@@ -23,20 +23,12 @@ import { AppsPage as UserAppsPage } from '../features/apps/AppsPage'
 import { AppsPage } from '../features/catalog/AppsPage'
 import { SourcesPage } from '../features/catalog/SourcesPage'
 import { NodesPage } from '../features/catalog/NodesPage'
-import { NoticesPage } from '../features/notices/NoticesPage'
 import { AdminKbPage } from '../features/kb/AdminKbPage'
-import { KbAccess } from '../features/kb/KbAccess'
-import { KbArticlePage } from '../features/kb/KbArticlePage'
-import { KbPage } from '../features/kb/KbPage'
 import { AdminTicketDetailPage } from '../features/tickets/AdminTicketDetailPage'
 import { AdminTicketsPage } from '../features/tickets/AdminTicketsPage'
-import { TicketDetailPage } from '../features/tickets/TicketDetailPage'
-import { TicketsPage } from '../features/tickets/TicketsPage'
 import { SystemPage } from '../features/system/SystemPage'
 import { NotificationCenterPage } from '../features/notifications/NotificationCenterPage'
-import { MySubscriptionsPage } from '../features/delivery/MySubscriptionsPage'
-import { HomePage } from '../features/user/HomePage'
-import { MinePage, MineSettingsPage } from '../features/user/MinePage'
+import { MineSettingsPage } from '../features/user/MinePage'
 import { MyNodesPage } from '../features/user/MyNodesPage'
 import { AppShell } from './AppShell'
 import { useSession } from './session'
@@ -45,7 +37,7 @@ const PatternExamples = import.meta.env.DEV ? lazy(() => import('../ui/patterns/
 
 function RootRedirect() {
   const { initialized, user } = useSession()
-  const home = user?.role === 'admin' ? '/dashboard' : '/home'
+  const home = user?.role === 'admin' ? '/dashboard' : '/me/plans'
   const signedOut = initialized ? '/login' : '/setup'
   return <Navigate to={user ? home : signedOut} replace />
 }
@@ -78,9 +70,13 @@ export function AppRouter() {
     )
   }
 
-  const home = user?.role === 'admin' ? '/dashboard' : '/home'
+  const home = user?.role === 'admin' ? '/dashboard' : '/me/plans'
   const signedOut = initialized ? '/login' : '/setup'
   const shell = (content: ReactNode) => user ? <AppShell key={user.id}>{content}</AppShell> : <Navigate to={signedOut} replace />
+
+  const legacyPlans = <Navigate to={user?.role === 'user'
+    ? { pathname: home, search: location.search }
+    : user ? home : signedOut} replace />
 
   return (
     <Routes>
@@ -90,47 +86,42 @@ export function AppRouter() {
       <Route path="/register" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <RegisterPage />} />
       <Route path="/login" element={!initialized ? <Navigate to="/setup" replace /> : user ? <Navigate to={home} replace /> : <LoginPage />} />
       <Route path="/activity-events/:id?" element={user?.role === 'admin' ? shell(<ActivityPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/audit-logs" element={user?.role === 'admin' ? shell(<AuditLogsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/audit-logs" element={user?.role === 'admin' ? shell(<AuditLogsPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/admin" element={user?.role === 'admin' ? <AdminAlias to="/dashboard" /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/catalog" element={user?.role === 'admin' ? <AdminAlias to="/catalog/nodes" /> : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/operations" element={user?.role === 'admin' ? <AdminAlias to="/operations/providers" /> : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/delivery/templates" element={user?.role === 'admin' ? <AdminAlias to="/plans" /> : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
+      <Route path="/dashboard" element={user?.role === 'admin' ? shell(<DashboardPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/catalog/sources" element={user?.role === 'admin' ? shell(<SourcesPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/catalog/apps" element={user?.role === 'admin' ? shell(<AppsPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/catalog/nodes" element={user?.role === 'admin' ? shell(<NodesPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/delivery/templates" element={user?.role === 'admin' ? <AdminAlias to="/plans" /> : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/delivery/redemptions" element={user?.role === 'admin' ? shell(<RedeemCodesPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/plans" element={user?.role === 'admin' ? shell(<PlansPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/plans/:id" element={user?.role === 'admin' ? shell(<PlanDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/operations/providers" element={user?.role === 'admin' ? shell(<ProviderAccountsPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/delivery/tickets" element={user?.role === 'admin' ? shell(<AdminTicketsPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/delivery/tickets/:id" element={user?.role === 'admin' ? shell(<AdminTicketDetailPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/kb/manage" element={user?.role === 'admin' ? shell(<AdminKbPage />) : <Navigate to={user ? '/dashboard' : signedOut} replace />} />
-      <Route path="/users" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/users/:id" element={user?.role === 'admin' ? shell(<UserDetailPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/users/recycle-bin" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/invites" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/apps" element={user ? shell(<UserAppsPage />) : <Navigate to={signedOut} replace />} />
-      <Route path="/home" element={user?.role === 'user' ? shell(<HomePage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/delivery/tickets" element={user?.role === 'admin' ? shell(<AdminTicketsPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/delivery/tickets/:id" element={user?.role === 'admin' ? shell(<AdminTicketDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/kb/manage" element={user?.role === 'admin' ? shell(<AdminKbPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/users" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/users/:id" element={user?.role === 'admin' ? shell(<UserDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/users/recycle-bin" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/invites" element={user?.role === 'admin' ? shell(<UserManagementPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/apps" element={user?.role === 'admin' ? shell(<UserAppsPage />) : legacyPlans} />
+      {['/home', '/subscriptions', '/notices', '/kb', '/kb/:id', '/tickets', '/tickets/:id'].map(path =>
+        <Route key={path} path={path} element={legacyPlans} />)}
       <Route path="/me" element={user?.role === 'user' ? shell(<Outlet />) : <Navigate to={user ? home : signedOut} replace />}>
-        <Route index element={<MinePage />} />
+        <Route index element={legacyPlans} />
         <Route path="plans" element={<MyPlansPage />} />
         <Route path="plans/:instanceId" element={<MyPlanDetailPage />} />
         <Route path=":section" element={<MineSettingsPage />} />
       </Route>
-      <Route path="/subscriptions" element={user?.role === 'user' ? shell(<MySubscriptionsPage />) : <Navigate to={user ? home : signedOut} replace />} />
       <Route path="/nodes" element={user?.role === 'user' ? shell(<MyNodesPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/notices" element={user?.role === 'user' ? shell(<NoticesPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/kb" element={user?.role === 'user' ? shell(<KbAccess>{(categories) => <KbPage categories={categories} />}</KbAccess>) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/kb/:id" element={user?.role === 'user' ? shell(<KbAccess key={location.pathname}>{() => <KbArticlePage />}</KbAccess>) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/tickets" element={user?.role === 'user' ? shell(<TicketsPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/tickets/:id" element={user?.role === 'user' ? shell(<TicketDetailPage />) : <Navigate to={user ? home : signedOut} replace />} />
-      <Route path="/system" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/system/:section" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/notifications/:tab?" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/operations/distribution" element={user?.role === 'admin' ? shell(<DistributionPage />) : <Navigate to={user ? '/subscriptions' : signedOut} replace />} />
-      <Route path="/account" element={user?.role === 'user' ? <Navigate to="/me" replace /> : shell(<AccountPage />)} />
+      <Route path="/system" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/system/:section" element={user?.role === 'admin' ? shell(<SystemPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/notifications/:tab?" element={user?.role === 'admin' ? shell(<NotificationCenterPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/operations/notices" element={user?.role === 'admin' ? shell(<AdminNoticesPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/operations/distribution" element={user?.role === 'admin' ? shell(<DistributionPage />) : <Navigate to={user ? home : signedOut} replace />} />
+      <Route path="/account" element={user?.role === 'user' ? legacyPlans : shell(<AccountPage />)} />
       {PatternExamples && <Route path="/__examples/patterns/:pattern" element={shell(
         <Suspense fallback={null}><PatternExamples /></Suspense>,
       )} />}

@@ -330,7 +330,8 @@
 
 .upd-plan-card-head { font-size: var(--font-sm); color: var(--color-text-muted); }
 .upd-plan-value strong { font-size: var(--font-metric); font-variant-numeric: tabular-nums; }
-.upd-plan-card > strong {
+.upd-plan-card > strong,
+.upd-plan-card-head > strong {
   min-width: 0;
   font-size: var(--font-lg);
   font-weight: var(--weight-heading);
@@ -700,3 +701,8 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.upd-plan-card.is-focused { border-color: var(--color-accent); }
+.upd-plan-card-head > strong { color: var(--color-text); }
+.upd-plans-notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.upd-plans-notice .upd-import-actions { margin-inline-start: auto; }

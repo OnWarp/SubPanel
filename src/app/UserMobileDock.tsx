@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
-import { activeUserMobileDestination, type resolveUserNavigation } from './user-destinations'
+import { activeUserMobileDestination, type UserDestination } from './user-destinations'
 
 export function UserMobileDock({ dock, path = '/home', isMobile, preview = false }: {
-  dock: ReturnType<typeof resolveUserNavigation>['dock']; path?: string; isMobile?: boolean; preview?: boolean
+  dock: readonly UserDestination[]; path?: string; isMobile?: boolean; preview?: boolean
 }) {
   const current = activeUserMobileDestination(path, dock)
   return (

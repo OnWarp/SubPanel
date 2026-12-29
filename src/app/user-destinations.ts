@@ -1,11 +1,17 @@
-import { Bell, BookOpen, Download, Home, LifeBuoy, Network, Rss, UserRound } from 'lucide-react'
+import { Bell, BookOpen, Download, Home, Layers3, LifeBuoy, Network, Rss, UserRound } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 import {
   fixedUserMobileDestination, readUserMobileNavigation, userMobileDestinationIds, type UserMobileDestinationId,
 } from '../../shared/user-mobile-navigation'
 import type { NavItem } from './navigation'
 
-type UserDestination = NavItem & { id: UserMobileDestinationId }
+type LegacyUserDestination = NavItem & { id: UserMobileDestinationId }
+export type UserDestination = NavItem & { id: UserMobileDestinationId | 'plans' }
+
+export const userDestinations: UserDestination[] = [
+  { id: 'plans', to: '/me/plans', label: '我的套餐', icon: Layers3 },
+  { id: 'nodes', to: '/nodes', label: '节点', icon: Network },
+]
 
 export const userDestinationMap = {
   home: { to: '/home', label: '首页', icon: Home },
@@ -18,7 +24,7 @@ export const userDestinationMap = {
   me: { to: '/me', label: '我的', icon: UserRound },
 } satisfies Record<UserMobileDestinationId, NavItem>
 
-const destinations: UserDestination[] = userMobileDestinationIds.map(id => ({ id, ...userDestinationMap[id] }))
+const destinations: LegacyUserDestination[] = userMobileDestinationIds.map(id => ({ id, ...userDestinationMap[id] }))
 
 export type UserNavigationCapabilities = {
   knowledge: boolean

@@ -40,6 +40,11 @@ describe('distribution product model', () => {
     expect(isSupplyProduct(product)).toBe(true)
   })
 
+  it('keeps unsynced usage out of the progress bar and shows real zero usage', () => {
+    expect(usagePercent({ trafficGb: 100, usedGb: null })).toBeNull()
+    expect(usagePercent({ trafficGb: 100, usedGb: 0 })).toBe(0)
+  })
+
   it('offers nearest-auto plus named regions in the shared picker', () => {
     const html = renderToStaticMarkup(createElement(RegionField, {
       id: 'region', regions: ['jp', 'sg'], value: '', onChange: () => undefined,

@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 const adminPath = '/api/admin/system/user-navigation'
 const defaults = ['home', 'subscriptions', 'nodes', 'me']
 const labels = ['首页', '订阅', '节点', '我的']
+const userLabels = ['我的套餐', '节点']
 const published = ['tickets', 'subscriptions', 'me']
 const password = 'correct horse battery staple'
 
@@ -14,7 +15,7 @@ async function signIn(page: Page, username: string, secret = password) {
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
-test('publishes from mobile settings, handles a stale tab and preserves the user directory and desktop sidebar', async ({ page, browser, baseURL }) => {
+test('publishes from mobile settings, handles a stale tab and keeps the fixed user dock and desktop sidebar', async ({ page, browser, baseURL }) => {
   test.setTimeout(60_000)
   const origin = new URL(baseURL!).origin
   const headers = { origin }
@@ -80,21 +81,18 @@ test('publishes from mobile settings, handles a stale tab and preserves the user
     expect((await member.request.post('/api/account/logout', { headers, data: {} })).ok()).toBe(true)
     await signIn(member, user.username, user.password)
     const dock = member.getByRole('navigation', { name: '快捷导航' })
-    await expect(dock.getByRole('link')).toHaveText(['工单', '订阅', '我的'])
-    await dock.getByRole('link', { name: '我的' }).click()
-    await member.getByRole('navigation', { name: '常用功能' }).getByRole('link', { name: '节点' }).click()
+    await expect(dock.getByRole('link')).toHaveText(userLabels)
+    await dock.getByRole('link', { name: '节点' }).click()
     await expect(member).toHaveURL(/\/nodes$/)
     const revision = (await (await page.request.get(adminPath)).json()).revision
     expect((await member.request.put(adminPath, { headers, data: { expectedRevision: revision, items: defaults } })).status()).toBe(403)
 
     await memberContext.setOffline(true)
-    const offlineRead = member.waitForEvent('requestfailed', request => request.url().endsWith('/api/user/navigation'))
     await member.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await offlineRead
-    await expect(dock.getByRole('link')).toHaveText(['工单', '订阅', '我的'])
+    await expect(dock.getByRole('link')).toHaveText(userLabels)
     await memberContext.setOffline(false)
     await member.setViewportSize({ width: 1200, height: 900 })
-    await expect(member.getByRole('navigation', { name: '主导航', exact: true }).getByRole('link')).toHaveText(labels)
+    await expect(member.getByRole('navigation', { name: '主导航', exact: true }).getByRole('link')).toHaveText(userLabels)
   } finally {
     await memberContext.close()
   }
@@ -169,7 +167,7 @@ test('protects newer configurations, restores damaged settings and warns before 
   await expect(editor.getByRole('navigation', { name: '底栏预览' }).locator('.dock-item')).toHaveText(labels)
 })
 
-test('starts from defaults when navigation is unavailable and checks capabilities for each account', async ({ page }) => {
+test('keeps the fixed dock across account switches and endpoint availability', async ({ page }) => {
   const users = ['first', 'second'].map(id => ({ id, username: id, role: 'user', enabled: true }))
   let user: (typeof users)[number] | null = users[0]
   let unavailable = true
@@ -196,10 +194,10 @@ test('starts from defaults when navigation is unavailable and checks capabilitie
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/me')
   const dock = page.getByRole('navigation', { name: '快捷导航' }).getByRole('link')
-  await expect(dock).toHaveText(labels)
+  await expect(dock).toHaveText(userLabels)
   unavailable = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(dock).toHaveText(['知识库', '下载', '我的'])
+  await expect(dock).toHaveText(userLabels)
 
   await page.setViewportSize({ width: 1200, height: 900 })
   await page.locator('.sidebar .user-center summary').click()
@@ -207,6 +205,6 @@ test('starts from defaults when navigation is unavailable and checks capabilitie
   await expect(page).toHaveURL(/\/login$/)
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'second')
-  await expect(page).toHaveURL(/\/home$/)
-  await expect(dock).toHaveText(['首页', '我的'])
+  await expect(page).toHaveURL(/\/me\/plans$/)
+  await expect(dock).toHaveText(userLabels)
 })
