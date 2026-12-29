@@ -39,3 +39,34 @@
 .activity-settings button {
   justify-self: start;
 }
+
+.activity-field-error {
+  position: absolute;
+  inset: 100% 0 auto;
+  color: var(--danger);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.activity-filters {
+  row-gap: 2.25rem;
+  padding-bottom: 2rem;
+}
+
+.activity-filters label {
+  position: relative;
+}
+
+.activity-list-slot {
+  min-block-size: 13rem;
+}
+
+.activity-detail-slot {
+  min-block-size: 16rem;
+}
+
+.activity-detail-slot [role="status"] {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1rem;
+}

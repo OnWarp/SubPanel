@@ -8,7 +8,6 @@ import { EmptyState } from '../../../ui/EmptyState'
 import { ErrorState } from '../../../ui/ErrorState'
 import { FormField, FormGroup } from '../../../ui/FormField'
 import { HintTip } from '../../../ui/HintTip'
-import { InlineMessage } from '../../../ui/InlineMessage'
 import { Skeleton } from '../../../ui/LoadingState'
 import { RowActions } from '../../../ui/RowActions'
 import { Section } from '../../../ui/Section'
@@ -47,9 +46,11 @@ import {
   withKind,
 } from './utils'
 
+import { useContractToast } from '../../layout-feedback/toast-contract-c1'
 import { SectionAnchor } from '../../../ui/SectionAnchor'
 
 export function DomainSettingsSection({ showPlatforms = true, hideTitle = false, fixedKind, showRestriction = true }: { showPlatforms?: boolean; hideTitle?: boolean; fixedKind?: DomainKind; showRestriction?: boolean }) {
+  const toast = useContractToast()
   const { search, pathname } = useLocation()
   const kind: DomainKind = fixedKind ?? (new URLSearchParams(search).get('domainKind') === 'subscription' ? 'subscription' : 'panel')
   const [domains, setDomains] = useState<DomainsResponse | null>(() => {
@@ -59,18 +60,14 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   const [platforms, setPlatforms] = useState<PlatformItem[] | null>(() => peekApi<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms')?.platforms ?? null)
   const [loading, setLoading] = useState(() => peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
   const [loadError, setLoadError] = useState('')
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
-  const [restrictionFeedback, setRestrictionFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [restrictionBusy, setRestrictionBusy] = useState(false)
   const [platformSaving, setPlatformSaving] = useState(false)
   const [platformEditor, setPlatformEditor] = useState<PlatformEditor | null>(null)
   const [pendingPlatformDelete, setPendingPlatformDelete] = useState<PlatformItem | null>(null)
-  const [platformDeleteError, setPlatformDeleteError] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [noteId, setNoteId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<DomainItem | null>(null)
-  const [deleteError, setDeleteError] = useState('')
   const [detail, setDetail] = useState<DetailRequest | null>(null)
   const pendingFocus = useRef<string | null>(null)
   const verifyAbortRef = useRef<AbortController | null>(null)
@@ -114,7 +111,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   const platformEditingItem = platformEditor?.mode === 'edit' && platforms
     ? platforms.find((entry) => entry.platform === platformEditor.platform) ?? null
     : null
-  const busy = kindLock === kind
+  const busy = kindLock !== null
 
   const showDetail = (nextKind: DomainKind, id: string, refresh = false) => {
     setDetail((current) => {
@@ -135,8 +132,9 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     const previousItems = domains[kind]
     const previousPrimary = primaryIdOf(domains, kind)
     pendingFocus.current = `domain-primary-${item.id}`
+    const operation = `distribution-domain-primary-${item.id}`
     setKindLock(kind)
-    setFeedback(null)
+    toast.start(operation, '更新主链接中')
     setDomains((current) => current ? withKind(current, kind, current[kind].map((entry) => ({ ...entry, isPrimary: entry.id === item.id })), item.id) : current)
     try {
       const result = await api<{ domain?: DomainPayload }>(`/api/admin/system/domains/${kind}/${item.id}/primary`, { method: 'POST', body: jsonBody({}) })
@@ -147,11 +145,10 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         const items = replaceItem(current[kind], { ...next, isPrimary: true }).map((entry) => ({ ...entry, isPrimary: entry.id === item.id }))
         return withKind(current, kind, items, item.id)
       })
-      setFeedback({ tone: 'success', text: '主链接已更新' })
+      toast.succeed(operation, '主链接已更新')
     } catch (cause) {
       setDomains((current) => current ? withKind(current, kind, previousItems, previousPrimary) : current)
-      const text = errorText(cause)
-      if (text) setFeedback({ tone: 'error', text })
+      toast.fail(operation, errorText(cause) || '无法更新域名')
     } finally {
       setKindLock(null)
     }
@@ -162,8 +159,9 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     const previousItems = domains[kind]
     const previousPrimary = primaryIdOf(domains, kind)
     pendingFocus.current = `domain-enabled-${item.id}`
+    const operation = `distribution-domain-enabled-${item.id}`
     setKindLock(kind)
-    setFeedback(null)
+    toast.start(operation, '更新域名中')
     setDomains((current) => current ? withKind(current, kind, current[kind].map((entry) => entry.id === item.id ? { ...entry, enabled } : entry), primaryIdOf(current, kind)) : current)
     try {
       const result = await api<{ domain?: DomainPayload; warning?: string }>(`/api/admin/system/domains/${kind}/${item.id}`, { method: 'PATCH', body: jsonBody({ enabled }) })
@@ -175,19 +173,19 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         return withKind(current, kind, replaceItem(current[kind], { ...next, isPrimary: next.id === primaryId }), primaryId)
       })
       const clientsMustUpdate = !enabled && (kind === 'subscription' || result.warning === 'SUBSCRIPTION_CLIENTS_MAY_NEED_UPDATE')
-      setFeedback({ tone: 'success', text: enabled ? '域名已启用' : clientsMustUpdate ? '域名已停用，客户端可能需要更新订阅地址' : '域名已停用' })
+      toast.succeed(operation, enabled ? '域名已启用' : clientsMustUpdate ? '域名已停用，客户端可能需要更新订阅地址' : '域名已停用')
     } catch (cause) {
       setDomains((current) => current ? withKind(current, kind, previousItems, previousPrimary) : current)
-      const text = errorText(cause)
-      if (text) setFeedback({ tone: 'error', text })
+      toast.fail(operation, errorText(cause) || '无法更新域名')
     } finally {
       setKindLock(null)
     }
   }
 
   const saveNote = async (item: DomainItem, note: string): Promise<string | null> => {
+    const operation = `distribution-domain-note-${item.id}`
     setKindLock(kind)
-    setFeedback(null)
+    toast.start(operation, '保存备注中')
     try {
       const result = await api<{ domain?: DomainPayload }>(`/api/admin/system/domains/${kind}/${item.id}`, { method: 'PATCH', body: jsonBody({ note }) })
       setDomains((current) => {
@@ -198,21 +196,23 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         return withKind(current, kind, replaceItem(current[kind], { ...next, isPrimary: next.id === primaryId }), primaryId)
       })
       setNoteId(null)
-      setFeedback({ tone: 'success', text: '备注已保存' })
+      toast.succeed(operation, '备注已保存')
       return null
     } catch (cause) {
-      return errorText(cause) || '保存备注失败'
+      const message = errorText(cause) || '保存备注失败'
+      toast.fail(operation, message)
+      return message
     } finally {
       setKindLock(null)
     }
   }
 
   const removeDomain = async () => {
-    if (!pendingDelete || pendingDelete.isPrimary) return
+    if (busy || !pendingDelete || pendingDelete.isPrimary) return
     const item = pendingDelete
+    const operation = `distribution-domain-delete-${item.id}`
     setKindLock(kind)
-    setDeleteError('')
-    setFeedback(null)
+    toast.start(operation, '删除域名中')
     try {
       await api(`/api/admin/system/domains/${kind}/${item.id}`, { method: 'DELETE' })
       setDomains((current) => {
@@ -222,17 +222,15 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
       })
       if (detail?.id === item.id) setDetail(null)
       setPendingDelete(null)
-      setFeedback({ tone: 'success', text: '域名已删除' })
+      toast.succeed(operation, '域名已删除')
     } catch (cause) {
-      const text = errorText(cause)
-      if (text) setDeleteError(text)
+      toast.fail(operation, errorText(cause) || '无法删除域名')
     } finally {
       setKindLock(null)
     }
   }
 
   const addDomain = async (hostname: string, note: string) => {
-    setFeedback(null)
     const body: { hostname: string; note?: string } = { hostname }
     if (note) body.note = note
     const result = await api<{ domain?: DomainPayload }>(`/api/admin/system/domains/${kind}`, { method: 'POST', body: jsonBody(body) })
@@ -249,37 +247,37 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     } else {
       await reloadDomains()
     }
-    setFeedback({ tone: 'success', text: '域名已添加，请完成验证' })
     return true
   }
 
   const copyLink = async (item: DomainItem) => {
     try {
       await copyToClipboard(`https://${item.hostname}`)
-      setFeedback({ tone: 'success', text: '链接已复制' })
+      toast.notify('链接已复制')
     } catch {
-      setFeedback({ tone: 'error', text: '无法复制链接' })
+      toast.notifyError('无法复制链接')
     }
   }
 
-  const commitPlatforms = async (next: PlatformItem[]): Promise<string | null> => {
+  const commitPlatforms = async (next: PlatformItem[], success = '平台设置已保存'): Promise<string | null> => {
     if (!platforms) return '平台设置尚未加载'
+    const operation = 'distribution-platform-save'
     const previous = platforms
     setPlatforms(next)
     setPlatformSaving(true)
-    setFeedback(null)
+    toast.start(operation, '保存平台设置中')
     try {
       const result = await api<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms', {
         method: 'PUT',
         body: jsonBody(buildPlatformPayload(next)),
       })
       setPlatforms(result.platforms)
-      setFeedback({ tone: 'success', text: '平台设置已保存' })
+      toast.succeed(operation, success)
       return null
     } catch (cause) {
       setPlatforms(previous)
       const text = platformErrorText(cause)
-      setFeedback({ tone: 'error', text })
+      toast.fail(operation, text)
       return text
     } finally {
       setPlatformSaving(false)
@@ -303,31 +301,26 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   }
 
   const removePlatformRow = async () => {
-    if (!pendingPlatformDelete || !platforms) return
-    const message = await commitPlatforms(removePlatform(platforms, pendingPlatformDelete.platform))
-    if (message) {
-      setPlatformDeleteError(message)
-      return
-    }
-    setPendingPlatformDelete(null)
-    setPlatformDeleteError('')
-    setFeedback({ tone: 'success', text: '平台已删除' })
+    if (!pendingPlatformDelete || !platforms || platformSaving) return
+    const message = await commitPlatforms(removePlatform(platforms, pendingPlatformDelete.platform), '平台已删除')
+    if (!message) setPendingPlatformDelete(null)
   }
 
   const toggleRestriction = async (enabled: boolean) => {
     if (restrictionBusy) return
     const previous = domains?.restrictionEnabled ?? false
+    const operation = 'distribution-restriction-save'
     setRestrictionBusy(true)
-    setRestrictionFeedback(null)
+    toast.start(operation, '保存域名限制中')
     setDomains((current) => current ? { ...current, restrictionEnabled: enabled } : current)
     try {
       const result = await api<{ enabled?: boolean }>('/api/admin/system/domain-restriction', { method: 'PUT', body: jsonBody({ enabled }) })
       const next = typeof result.enabled === 'boolean' ? result.enabled : enabled
       setDomains((current) => current ? { ...current, restrictionEnabled: next } : current)
-      setRestrictionFeedback({ tone: 'success', text: next ? '域名限制已开启' : '域名限制已关闭' })
+      toast.succeed(operation, next ? '域名限制已开启' : '域名限制已关闭')
     } catch (cause) {
       setDomains((current) => current ? { ...current, restrictionEnabled: previous } : current)
-      setRestrictionFeedback({ tone: 'error', text: errorText(cause) || '保存域名限制开关失败' })
+      toast.fail(operation, errorText(cause) || '保存域名限制开关失败')
     } finally {
       setRestrictionBusy(false)
     }
@@ -345,7 +338,6 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         { to: domainTabTo('subscription', search, pathname), label: '订阅域名' },
       ]} />
     )}>
-      {feedback ? <InlineMessage tone={feedback.tone}>{feedback.text}</InlineMessage> : null}
       {domains && showRestriction ? (
         <FormGroup id="sys-domain-restriction-title" title="访问限制">
           <FormField label="域名限制">
@@ -354,13 +346,12 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
               <DomainHint label="域名限制说明">开启后，面板只接受已启用的面板域名访问，订阅只接受已启用的订阅域名访问；某一类没有已启用的域名时，该类不做限制，不会把任何人锁在门外</DomainHint>
             </span>
           </FormField>
-          {restrictionFeedback && <InlineMessage tone={restrictionFeedback.tone}>{restrictionFeedback.text}</InlineMessage>}
         </FormGroup>
       ) : null}
 
       <section className="sys-domain-panel" aria-label={KIND_LABEL[kind]}>
         <div className="sys-domain-panel-head">
-          <Button variant="primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />添加域名</Button>
+          <Button variant="primary" type="button" disabled={busy} onClick={() => setAddOpen(true)}><Plus aria-hidden="true" size={16} />{kind === 'panel' ? '添加域名' : '添加'}</Button>
         </div>
         {loading && !domains ? (
           <div className="sys-domain-skeleton" role="status" aria-label="正在加载域名">
@@ -416,7 +407,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
                             danger: true,
                             disabled: busy || item.isPrimary,
                             accessibleLabel: item.isPrimary ? `删除 ${item.hostname}，主链接不能删除，请先切换主链接` : `删除 ${item.hostname}`,
-                            onClick: () => { if (!item.isPrimary) { setDeleteError(''); setPendingDelete(item) } },
+                            onClick: () => { if (!item.isPrimary) setPendingDelete(item) },
                           },
                         ]} />
                       </span>
@@ -450,7 +441,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
                       <Switch checked={entry.enabled} disabled={platformSaving} ariaLabel={`${entry.displayName} 展示`} onChange={(enabled) => togglePlatform(entry.platform, enabled)} />
                       <RowActions label={`${entry.displayName} 更多操作`} actions={[
                         { label: '编辑', disabled: platformSaving, onClick: () => setPlatformEditor({ mode: 'edit', platform: entry.platform }) },
-                        { label: '删除', danger: true, disabled: platformSaving, onClick: () => { setPlatformDeleteError(''); setPendingPlatformDelete(entry) } },
+                        { label: '删除', danger: true, disabled: platformSaving, onClick: () => { setPendingPlatformDelete(entry) } },
                       ]} />
                     </span>
                   </li>
@@ -458,7 +449,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
               </ul>
               <div className="dom-platform-add">
                 <button className="button secondary" type="button" disabled={platformSaving} onClick={() => setPlatformEditor({ mode: 'add' })}>
-                  <Plus aria-hidden="true" size={16} />添加平台
+                  <Plus aria-hidden="true" size={16} />添加
                 </button>
               </div>
             </>
@@ -482,14 +473,13 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
         open={pendingPlatformDelete !== null}
         title="删除平台"
         description={pendingPlatformDelete ? `删除 ${pendingPlatformDelete.displayName} 后，该平台的订阅链接将不可用` : ''}
-        confirmLabel="确认删除"
+        confirmLabel="删除平台"
         danger
         busy={platformSaving}
         appearance="content"
-        onClose={() => { if (!platformSaving) { setPendingPlatformDelete(null); setPlatformDeleteError('') } }}
+        onClose={() => { if (!platformSaving) { setPendingPlatformDelete(null) } }}
         onConfirm={() => { removePlatformRow().catch(() => undefined) }}
       >
-        {platformDeleteError ? <StatusMessage tone="error">{platformDeleteError}</StatusMessage> : null}
       </ConfirmDialog>
       <NoteDialog item={noteItem} busy={busy} onClose={() => setNoteId(null)} onSave={saveNote} />
       <DomainDetail
@@ -507,25 +497,19 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
               .map((entry) => ({ ...entry, isPrimary: entry.id === primaryId }))
             return withKind(current, detail.kind, items, primaryId)
           })
-          const passed = domain.verificationStatus === 'verified'
-          setFeedback({
-            tone: passed ? 'success' : 'error',
-            text: passed ? (domain.enabled ? '验证已通过' : '验证已通过，启用需手动打开') : '验证未通过',
-          })
         }}
       />
       <ConfirmDialog
         open={pendingDelete !== null}
         title="删除域名"
         description={pendingDelete ? `删除 ${pendingDelete.hostname} 后，使用该域名的旧链接将停止服务。不会删除 Cloudflare 上的 DNS 或域名绑定` : ''}
-        confirmLabel="确认删除"
+        confirmLabel="删除域名"
         danger
         busy={busy}
         appearance="content"
-        onClose={() => { if (!busy) { setPendingDelete(null); setDeleteError('') } }}
+        onClose={() => { if (!busy) { setPendingDelete(null) } }}
         onConfirm={() => { removeDomain().catch(() => undefined) }}
       >
-        {deleteError ? <StatusMessage tone="error">{deleteError}</StatusMessage> : null}
       </ConfirmDialog>
   </>)
 }

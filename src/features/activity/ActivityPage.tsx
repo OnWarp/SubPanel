@@ -1,5 +1,5 @@
 import { ListPage } from '../../ui/patterns/ListPage'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../app/api'
 import { useMobileViewport } from '../../app/layout'
@@ -7,7 +7,7 @@ import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { DetailList } from '../../ui/DetailList'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorState } from '../../ui/ErrorState'
-import { LoadingState } from '../../ui/LoadingState'
+import { LoadingState, Skeleton } from '../../ui/LoadingState'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -15,6 +15,7 @@ import { Button } from '../../ui/Button'
 import { FormSelect, Input } from '../../ui/Controls'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { SectionTabs } from '../../ui/SectionTabs'
+import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import './activity.css'
 
 const endpoint = '/api/admin/activity-events'
@@ -78,8 +79,10 @@ function describePlan(event: EventRow) {
 
 function EventDetails({ id }: { id: string }) {
   const { data, error, retry } = useActivityData<{ event: EventRow }>(`${endpoint}/${encodeURIComponent(id)}`)
-  if (error) return <ErrorState message="加载操作记录详情失败" onRetry={retry} />
-  if (!data) return <LoadingState label="正在加载详情" />
+  if (!data) return <div className="activity-detail-slot">
+    {error ? <ErrorState message="无法加载详情" onRetry={retry} /> :
+      <div role="status" aria-label="加载详情">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} />)}</div>}
+  </div>
   const event = data.event
   const d = event.details
   const subscription = event.type === 'subscription.fetch'
@@ -111,23 +114,29 @@ function EventDetails({ id }: { id: string }) {
   return <DetailList items={fields.map(([label, value, mono]) => ({ id: label, label, value: mono && value != null ? <code>{value}</code> : value ?? '—' }))} />
 }
 
-function useActivityData<T>(path: string) {
-  const [result, setResult] = useState<{ path: string; data?: T; error?: boolean }>()
+function useActivityData<T>(path: string, readError = '无法加载记录', keepPrevious = false) {
+  const [result, setResult] = useState<{ path: string; data: T }>()
+  const latest = useRef<typeof result>(undefined)
+  const [failedPath, setFailedPath] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const toast = useContractToast()
+  const retry = () => setAttempt(value => value + 1)
   useEffect(() => {
     const controller = new AbortController()
+    setFailedPath('')
     void api<T>(path, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setResult({ path, data })
+      if (controller.signal.aborted) return
+      latest.current = { path, data }
+      setResult(latest.current)
     }).catch(() => {
-      if (!controller.signal.aborted) setResult({ path, error: true })
+      if (controller.signal.aborted) return
+      setFailedPath(path)
+      if (latest.current && (keepPrevious || latest.current.path === path)) toast.notifyError(readError)
     })
     return () => controller.abort()
-  }, [path, attempt])
-  return {
-    data: result?.path === path ? result.data : undefined,
-    error: result?.path === path && result.error,
-    retry: () => { setResult(undefined); setAttempt(value => value + 1) },
-  }
+  }, [path, attempt, keepPrevious, readError, toast])
+  const visible = keepPrevious || result?.path === path ? result : undefined
+  return { data: visible?.data, dataPath: visible?.path, error: !visible && failedPath === path, retry }
 }
 
 type Settings = { activity_log_enabled: boolean; activity_log_collect_ip: boolean }
@@ -136,37 +145,38 @@ const settingsPath = '/api/admin/activity-settings'
 function ActivitySettings({ onClose }: { onClose: () => void }) {
   const { data, error, retry } = useActivityData<Settings>(settingsPath)
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const toast = useContractToast()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
     const form = new FormData(event.currentTarget)
     setSaving(true)
-    setFailed(false)
+    const operation = 'activity-settings-save'
+    toast.start(operation, '保存中')
     try {
       await api<Settings>(settingsPath, { method: 'PUT', body: JSON.stringify({
         activity_log_enabled: form.has('enabled'),
         activity_log_collect_ip: form.has('collectIp'),
       }) })
+      toast.succeed(operation, '记录设置已保存')
       onClose()
     } catch {
-      setFailed(true)
+      toast.fail(operation, '保存设置失败')
     } finally {
       setSaving(false)
     }
   }
 
-  return <Dialog open title="记录设置" placement="end" onClose={onClose} busy={saving}
+  return <Dialog open title="设置" onClose={onClose} busy={saving}
     footer={data && !error && <SettingsActionBar>
-      <Button type="submit" form="activity-settings" variant="primary" loading={saving}>{saving ? '保存中' : '保存'}</Button>
+      <Button type="submit" form="activity-settings" variant="primary" loading={saving}>保存</Button>
     </SettingsActionBar>}>
     {error ? <ErrorState message="加载记录设置失败" onRetry={retry} /> : !data ? <LoadingState /> :
       <form id="activity-settings" className="activity-settings" onSubmit={submit}>
         <label><input type="checkbox" name="enabled" defaultChecked={data.activity_log_enabled} /> 启用操作记录</label>
         <label><input type="checkbox" name="collectIp" defaultChecked={data.activity_log_collect_ip} /> 采集完整 IP</label>
         <p>记录保留 30 天，完整 IP 保留 7 天</p>
-        {failed && <p role="alert">保存设置失败</p>}
       </form>}
   </Dialog>
 }
@@ -189,21 +199,43 @@ function ActivityFilters({ params, subscription, onApply }: {
   const [subscriptionType, setSubscriptionType] = useState(params.get('subscriptionType') ?? '')
   const [format, setFormat] = useState(params.get('format') ?? '')
   const [outcome, setOutcome] = useState(params.get('outcome') ?? '')
+  const errorId = useId()
+  const [rangeError, setRangeError] = useState(false)
+  const [userError, setUserError] = useState(false)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const from = String(fields.get('from'))
+    const to = String(fields.get('to'))
+    const userId = String(fields.get('userId')).trim()
+    const badRange = !!from && !!to && new Date(from) > new Date(to)
+    const badUser = !!userId && !/^usr_[0-9]+$/.test(userId)
+    setRangeError(badRange)
+    setUserError(badUser)
+    if (badRange || badUser) {
+      form.querySelector<HTMLElement>(badRange ? '[name=to]' : '[name=userId]')?.focus()
+      return
+    }
     const query = new URLSearchParams()
     const category = params.get('category')
     if (category) query.set('category', category)
-    for (const [key, value] of new FormData(event.currentTarget)) {
+    for (const [key, value] of fields) {
       if (typeof value !== 'string' || !value.trim()) continue
       query.set(key, key === 'from' || key === 'to' ? String(new Date(value).getTime()) : value.trim())
     }
     onApply(query)
   }
   return <form className="activity-filters" onSubmit={submit}>
-    <label>开始时间<Input name="from" type="datetime-local" defaultValue={localInput(params.get('from'))} /></label>
-    <label>结束时间<Input name="to" type="datetime-local" defaultValue={localInput(params.get('to'))} /></label>
-    <label>用户 ID<Input name="userId" pattern="usr_[0-9]+" placeholder="usr_123" defaultValue={params.get('userId') ?? ''} /></label>
+    <label>开始时间<Input name="from" type="datetime-local" defaultValue={localInput(params.get('from'))} onChange={() => setRangeError(false)} /></label>
+    <label>结束时间<Input name="to" type="datetime-local" defaultValue={localInput(params.get('to'))}
+      onChange={() => setRangeError(false)} aria-invalid={rangeError || undefined} aria-describedby={`${errorId}-range`} />
+      <span className="activity-field-error" id={`${errorId}-range`}>{rangeError && '结束时间须晚于或等于开始时间'}</span>
+    </label>
+    <label>用户 ID<Input name="userId" placeholder="usr_123" defaultValue={params.get('userId') ?? ''}
+      onChange={() => setUserError(false)} aria-invalid={userError || undefined} aria-describedby={`${errorId}-user`} />
+      <span className="activity-field-error" id={`${errorId}-user`}>{userError && '请输入有效的用户 ID'}</span>
+    </label>
     {subscription && <>
       <label>访问域名<Input name="host" maxLength={253} defaultValue={params.get('host') ?? ''} /></label>
       <label>订阅类型<FormSelect name="subscriptionType" value={subscriptionType} onChange={event => setSubscriptionType(event.target.value)}><Options options={subscriptions} /></FormSelect></label>
@@ -226,11 +258,17 @@ export function ActivityPage() {
   const mobile = useMobileViewport()
   const [settings, setSettings] = useState(false)
   const [previousCursors, setHistory] = useState<string[]>([])
-  const history = params.has('cursor') ? previousCursors : []
   const category = params.get('category') ?? 'subscription'
   const subscription = category === 'subscription'
   const search = params.toString()
-  const { data, error, retry } = useActivityData<EventPage>(`${endpoint}?${search}`)
+  const path = `${endpoint}?${search}`
+  const { data, dataPath, error, retry } = useActivityData<EventPage>(path, '无法加载记录', true)
+  const shownSearch = dataPath?.slice(endpoint.length + 1) ?? search
+  const shownParams = new URLSearchParams(shownSearch)
+  const shownCategory = shownParams.get('category') ?? 'subscription'
+  const shownSubscription = shownCategory === 'subscription'
+  const canPage = dataPath === path
+  const history = shownParams.has('cursor') ? previousCursors : []
   const close = () => void navigate({ pathname: pagePath, search }, { replace: true })
   const tabQuery = (key: string) => {
     const next = new URLSearchParams()
@@ -241,9 +279,9 @@ export function ActivityPage() {
   }
   const listColumns: DataTableColumn<EventRow>[] = [
     { key: 'time', header: '时间', sortDirection: 'descending', render: row => <Link className="activity-row-link"
-      to={{ pathname: `${pagePath}/${row.id}`, search }}><span className="sp-timeline-marker" data-kind={subscription ? 'read' : category === 'account' ? 'thinking' : 'edit'} aria-hidden="true" />{displayTime(row.occurred_at)}</Link> },
+      to={{ pathname: `${pagePath}/${row.id}`, search: shownSearch }}><span className="sp-timeline-marker" data-kind={shownSubscription ? 'read' : shownCategory === 'account' ? 'thinking' : 'edit'} aria-hidden="true" />{displayTime(row.occurred_at)}</Link> },
     { key: 'subject', header: '所属账号', render: row => row.subject_username ?? row.subject_user_id },
-    ...(subscription ? [
+    ...(shownSubscription ? [
       { key: 'subscription', header: '订阅对象', render: (row: EventRow) =>
         [mapped(subscriptions, row.details.subscriptionType), row.details.planName].filter(Boolean).join(' · ') },
       { key: 'client', header: '客户端与系统', render: (row: EventRow) =>
@@ -268,31 +306,31 @@ export function ActivityPage() {
   }
 
   if (id && mobile) return <PageContainer width="detail">
-    <PageHeader title="操作记录详情" leading={<Link to={{ pathname: pagePath, search }} replace>← 返回操作记录</Link>} />
+    <PageHeader title="记录详情" leading={<Link to={{ pathname: pagePath, search }} replace>返回记录</Link>} />
     <EventDetails id={id} />
   </PageContainer>
 
-  return <ListPage title="操作记录" header={{ actions: <Button onClick={() => setSettings(true)}>记录设置</Button> }}
+  return <ListPage title="操作记录" header={{ actions: <Button onClick={() => setSettings(true)}>设置</Button> }}
     navigation={<SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,
     }))} activeTo={`${pagePath}?${tabQuery(category)}`} />}>
     <ActivityFilters key={JSON.stringify([...params].filter(([key]) => key !== 'cursor'))}
       params={params} subscription={subscription} onApply={query => { setHistory([]); setParams(query) }} />
-    {error ? <ErrorState message="加载操作记录失败，请检查筛选条件" onRetry={retry} /> :
+    <div className="activity-list-slot">{error ? <ErrorState message="无法加载记录" onRetry={retry} /> :
       <DataTable rows={data?.events ?? []} columns={listColumns} rowKey={row => row.id}
-        flat className="activity-table" loadingLabel={data ? undefined : '正在加载操作记录'} empty="暂无操作记录" />}
-    {(history.length > 0 || data?.nextCursor) && <nav className="activity-pagination" aria-label="操作记录分页">
-      <button type="button" className="button secondary" disabled={!history.length} onClick={() => {
+        flat className="activity-table" loadingLabel={data ? undefined : '正在加载操作记录'} empty="暂无操作记录" />}</div>
+    <nav className="activity-pagination" aria-label="操作记录分页" style={{ visibility: history.length || data?.nextCursor ? undefined : 'hidden' }}>
+      <button type="button" className="button secondary" disabled={!canPage || !history.length} onClick={() => {
         move(history.at(-1))
         setHistory(history.slice(0, -1))
       }}>上一页</button>
-      <button type="button" className="button secondary" disabled={!data?.nextCursor} onClick={() => {
+      <button type="button" className="button secondary" disabled={!canPage || !data?.nextCursor} onClick={() => {
         if (!data?.nextCursor) return
         setHistory([...history, params.get('cursor') ?? ''])
         move(data.nextCursor)
       }}>下一页</button>
-    </nav>}
-    {id && <Dialog open placement="end" title="操作记录详情" onClose={close}><EventDetails id={id} /></Dialog>}
+    </nav>
+    {id && <Dialog open title="记录详情" onClose={close}><EventDetails id={id} /></Dialog>}
     {settings && <ActivitySettings onClose={() => setSettings(false)} />}
   </ListPage>
 }

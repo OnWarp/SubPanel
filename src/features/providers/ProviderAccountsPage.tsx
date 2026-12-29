@@ -4,7 +4,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl'
 import { SourcesPage } from '../catalog/SourcesPage'
 import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
 import { ProviderCatalog } from './ProviderCatalog'
@@ -17,8 +17,13 @@ import { RowActions } from '../../ui/RowActions'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Input } from '../../ui/Controls'
+import { Dialog } from '../../ui/Dialog'
+import { Skeleton } from '../../ui/LoadingState'
+import { EmptyState } from '../../ui/EmptyState'
+import { useContractToast } from '../layout-feedback/toast-contract-c1'
+import { MITCE_API_KEY_PATTERN } from '../../../shared/provider-accounts'
 import { DetailList } from '../../ui/DetailList'
-import { FormActions, FormField } from '../../ui/FormField'
+import { FormField } from '../../ui/FormField'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
 
 const views = [
@@ -28,7 +33,7 @@ const views = [
 type UpstreamView = (typeof views)[number]['value']
 
 const statusLabels = { untested: '未测试', connected: '已连接', failed: '连接失败' }
-const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
+const message = (error: unknown) => error instanceof Error ? error.message.trim().replace(/[。.]$/, '') : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
   const [params] = useSearchParams()
@@ -80,18 +85,26 @@ export function ProviderAccountsPage() {
   }>
     <div ref={panel} hidden={view !== 'mitce'} role="region" aria-label="Mitce">
       <div className="content-stack">
-        {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
-        {!error && accounts === null && <p role="status">正在加载供应账户</p>}
-        {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
-        {!!accounts?.length && <div className="supply-actions">
-          <Button variant={adding ? 'secondary' : 'primary'} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加账户'}</Button>
+        <div className="supply-actions">
+          <Button variant="primary" disabled={!accounts} onClick={() => setAdding(true)}>添加</Button>
+        </div>
+        {tab === '账户' && accounts && focus && <div className="supply-focus-result">
+          {!accounts.some(a => a.id === focus) && <EmptyState title="未找到指定账户" />}
         </div>}
-        <div className="supply-grid">
-          {accounts && (!accounts.length || adding) && <AccountCard onChange={next => { update(undefined, next); setAdding(false) }} />}
+        <div className="supply-grid supply-account-slot">
+          {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
+          {!error && accounts === null && <div className="supply-skeleton" role="status" aria-label="加载账户">
+            <Skeleton /><Skeleton /><Skeleton />
+          </div>}
+          {accounts?.length === 0 && <EmptyState title="暂无供应账户" />}
           {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
             <AccountCard account={account} onChange={next => update(account.id, next)} />
           </SupplyFocus>)}
         </div>
+        {adding && <AccountEditor open={view === 'mitce'} onClose={() => setAdding(false)} onSaved={next => {
+          update(undefined, next)
+          setAdding(false)
+        }} />}
         {accounts && <SupplyPanel key={tab + focus} accounts={accounts}
           focus={tab === '供应池' ? focus : undefined} slotId={tab === '槽位' ? focus : undefined} />}
       </div>
@@ -102,119 +115,163 @@ export function ProviderAccountsPage() {
   </SettingsPage>
 }
 
-function AccountCard({ account, onChange }: {
+function AccountEditor({ account, open = true, onClose, onSaved }: {
   account?: ProviderAccount
+  open?: boolean
+  onClose: () => void
+  onSaved: (account: ProviderAccount, keyChanged: boolean) => void
+}) {
+  const formId = useId()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState({ name: '', key: '' })
+  const toast = useContractToast()
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const name = String(fields.get('name')).trim()
+    const apiKey = String(fields.get('apiKey')).trim()
+    const nameError = name ? '' : '请输入账户名称'
+    const keyError = (!account || apiKey) && !MITCE_API_KEY_PATTERN.test(apiKey) ? '请输入有效的 Mitce 金钥' : ''
+    setError({ name: nameError, key: keyError })
+    if (nameError || keyError) {
+      form.querySelector<HTMLElement>(nameError ? '[name=name]' : '[name=apiKey]')?.focus()
+      return
+    }
+    const operation = `mitce-save-${account?.id ?? 'new'}`
+    setSaving(true)
+    toast.start(operation, '保存中')
+    try {
+      const result = await api<{ account: ProviderAccount }>(account ? accountPath(account.id) : endpoint, {
+        method: account ? 'PATCH' : 'POST',
+        body: JSON.stringify({ name, ...(apiKey && { apiKey }) }),
+      })
+      toast.succeed(operation, '账户已保存')
+      onSaved(result.account, !!apiKey)
+    } catch (cause) {
+      toast.fail(operation, message(cause))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <Dialog open={open} title={account ? '编辑 Mitce 账户' : '添加 Mitce 账户'} busy={saving} onClose={onClose}
+    footer={<Button type="submit" form={formId} variant="primary" loading={saving}>保存</Button>}>
+    <form className="sp-form-stack" id={formId} noValidate onSubmit={save}>
+      <FormField label="账户名称">{control => <>
+        <Input {...control} name="name" defaultValue={account?.name} maxLength={80} required
+          aria-invalid={!!error.name || undefined} aria-describedby={`${control.id}-validation`}
+          onChange={() => setError(current => ({ ...current, name: '' }))} />
+        <p className="supply-field-error" id={`${control.id}-validation`}>{error.name}</p>
+      </>}</FormField>
+      <FormField label="Mitce 金钥" hintTip={account ? '留空保留已保存的金钥，填写新金钥可替换' : '在 Mitce 控制台创建 API 金钥后填入此处'}>
+        {control => <>
+          <Input {...control} name="apiKey" type="password" autoComplete="new-password" maxLength={68} required={!account}
+            aria-invalid={!!error.key || undefined} aria-describedby={`${control.id}-validation`}
+            onChange={() => setError(current => ({ ...current, key: '' }))} />
+          <p className="supply-field-error" id={`${control.id}-validation`}>{error.key}</p>
+        </>}
+      </FormField>
+    </form>
+  </Dialog>
+}
+
+function AccountCard({ account, onChange }: {
+  account: ProviderAccount
   onChange: (account: ProviderAccount | null) => void
 }) {
   const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [toggle, setToggle] = useState<boolean | null>(null)
   const [editing, setEditing] = useState(false)
+  const [showCatalog, setShowCatalog] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
-  const path = account ? accountPath(account.id) : endpoint
+  const toast = useContractToast()
+  const path = accountPath(account.id)
 
-  async function run(action: string, work: () => Promise<void>) {
+  async function run(action: string, progress: string, work: () => Promise<string>, retry?: () => void) {
+    if (busy) return
+    const operation = `mitce-${action}-${account.id}`
     setBusy(action)
-    setError('')
-    setNotice('')
+    toast.start(operation, progress)
     try {
-      await work()
+      toast.succeed(operation, await work())
     } catch (cause) {
-      setError(message(cause))
+      toast.fail(operation, message(cause), retry && { retry })
     } finally {
       setBusy('')
     }
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const name = String(fields.get('name')).trim()
-    const apiKey = String(fields.get('apiKey')).trim()
-    void run('save', async () => {
-      const result = await api<{ account: ProviderAccount }>(path, {
-        method: account ? 'PATCH' : 'POST',
-        body: JSON.stringify({ name, ...(apiKey && { apiKey }) }),
-      })
-      form.reset()
-      if (apiKey) setCatalogVersion(version => version + 1)
-      onChange(result.account)
-      setNotice('已保存')
-      setEditing(false)
-    })
-  }
-
   function testConnection() {
-    void run('test', async () => {
+    void run('test', '测试连接中', async () => {
       try {
         const result = await api<{ account: ProviderAccount }>(`${path}/test`, { method: 'POST' })
         onChange(result.account)
+        return '连接成功'
       } catch (cause) {
         const data = await api<{ accounts: ProviderAccount[] }>(endpoint).catch(() => null)
-        const current = data?.accounts.find(item => item.id === account?.id)
+        const current = data?.accounts.find(item => item.id === account.id)
         if (current) onChange(current)
         throw cause
       }
-    })
+    }, testConnection)
   }
 
-  return <SettingsSection title={account?.name ?? '添加 Mitce 账户'}>
-    {account && <DetailList variant="summary" items={[
+  return <SettingsSection title={account.name}>
+    {<DetailList variant="summary" items={[
       { id: 'key', label: '金钥', value: account.apiKeyConfigured ? `已配置 ${account.apiKeyMasked}` : '未配置' },
       { id: 'status', label: '状态', value: statusLabels[account.status] },
       { id: 'balance', label: '余额', value: account.balanceMicroUsd === null ? '—' : amount(account.balanceMicroUsd) },
       { id: 'workspaces', label: '工作区', value: account.workspaceCount ?? '—' },
       { id: 'last-test', label: '最近测试', value: account.lastTestedAt ? new Date(account.lastTestedAt).toLocaleString('zh-CN') : '—' },
+      { id: 'last-test-result', label: '测试结果', value: <span className="supply-test-result">{account.lastTestMessage?.replace(/[。.]$/, '') || '—'}</span> },
     ]} />}
 
-      {account && <FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
+      {<FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
         {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
       </FormField>}
-      {account && <div className="supply-actions">
+      {<div className="supply-actions">
         <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
         <RowActions label="账户操作" actions={[
-          { label: editing ? '取消编辑' : '编辑账户', disabled: !!busy, onClick: () => setEditing(!editing) },
+          { label: '编辑', disabled: !!busy, onClick: () => setEditing(true) },
           { label: '删除账户', danger: true, disabled: !!busy, onClick: () => setConfirmDelete(true) },
         ]} />
       </div>}
-      {(!account || editing) && <form className="sp-form-stack" onSubmit={save}>
-      <FormField label="账户名称">{control => <Input {...control} name="name" defaultValue={account?.name} maxLength={80} required />}</FormField>
-      <FormField label="Mitce 金钥" hintTip={account ? '留空保留已保存的金钥，填写新金钥可替换' : '在 Mitce 控制台创建 API 金钥后填入此处'}>
-        {control => <Input {...control} name="apiKey" type="password" autoComplete="new-password" maxLength={68} required={!account} />}
-      </FormField>
-      <FormActions>
-        <Button type="submit" variant={account ? 'secondary' : 'primary'} loading={busy === 'save'} disabled={!!busy}>保存账户</Button>
-      </FormActions>
-    </form>}
-    {error ? <p role="alert">{error}</p> : (notice || account?.lastTestMessage) && <p role="status">{notice || account?.lastTestMessage}</p>}
-    {account && <>
+      {editing && <AccountEditor account={account} onClose={() => setEditing(false)} onSaved={(next, keyChanged) => {
+        if (keyChanged) setCatalogVersion(version => version + 1)
+        onChange(next)
+        setEditing(false)
+      }} />}
       <ConfirmDialog open={toggle !== null} title={toggle ? '开启自动开通' : '关闭自动开通'}
         description={toggle ? '开启后会真实开通上游服务，可能产生费用' : '关闭后新分配仅记录任务'}
         confirmLabel={toggle ? '确认开启' : '确认关闭'} danger={!!toggle} busy={busy === 'toggle'}
-        onClose={() => setToggle(null)} onConfirm={() => void run('toggle', async () => {
+        onClose={() => setToggle(null)} onConfirm={() => void run('toggle', '更新自动开通中', async () => {
           const enabled = !!toggle
           try {
             await api(root + '/' + encodeURIComponent(account.id) + '/auto-provision', { method: 'PUT', body: JSON.stringify({ enabled }) })
             onChange({ ...account, autoProvisionEnabled: enabled })
-            setNotice(enabled ? '已开启自动开通' : '已关闭自动开通')
+            return enabled ? '已开启自动开通' : '已关闭自动开通'
           } finally {
             setToggle(null)
           }
         })} />
-      <details><summary>目录方案</summary><ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} /></details>
+      <Button onClick={() => setShowCatalog(true)}>目录方案</Button>
+      {showCatalog && <Dialog open title="目录方案" size="l" onClose={() => setShowCatalog(false)}>
+        <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} accountId={account.id} path={path} status={account.status} />
+      </Dialog>}
       <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
-        confirmLabel="确认删除" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
-        onConfirm={() => void run('delete', async () => {
+        confirmLabel="删除账户" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
+        onConfirm={() => void run('delete', '删除账户中', async () => {
           try {
             await api(path, { method: 'DELETE' })
             onChange(null)
+            return '账户已删除'
           } finally {
             setConfirmDelete(false)
           }
         })} />
-    </>}
   </SettingsSection>
 }
