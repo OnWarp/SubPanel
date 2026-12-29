@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Inspect local D1 exports without opening a database or executing SQL."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import sqlite3
+
+KEY_TABLES = {
+    # d1-backup.py
+    "users", "sources", "nodes", "plan_definitions", "user_plans", "audit_logs",
+    # 0081_provider_accounts
+    "provider_accounts",
+    # 0082_provider_pools
+    "provider_templates", "provider_pools", "provider_slots", "provider_jobs",
+    # 0083_provider_delivery
+    "provider_node_cache", "provider_usage_snapshots",
+}
+TOKEN = re.compile(r"""--[^\n]*|/\*.*?(?:\*/|\Z)|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|\S""", re.S)
+
+
+def unquote(token):
+    if token[0] in "'\"`[":
+        return token[1:-1].replace(token[0] * 2, token[0])
+    return token
+
+
+def statements(sql):
+    # SQLite's lexical completeness check keeps trigger bodies together.
+    tokens = []
+    start = 0
+    for match in TOKEN.finditer(sql):
+        token = match.group()
+        if token.startswith(("--", "/*")):
+            if token.startswith("/*") and not token.endswith("*/"):
+                raise ValueError("unclosed comment")
+            continue
+        if token == ";" and sqlite3.complete_statement(sql[start:match.end()]):
+            if tokens:
+                yield tokens
+            tokens = []
+            start = match.end()
+        else:
+            tokens.append(token)
+    if tokens:
+        raise ValueError("incomplete SQL statement")
+
+
+def tuples(tokens, index):
+    while True:
+        if tokens[index] != "(":
+            raise ValueError
+        depth = 1
+        fields = []
+        start = index + 1
+        for index in range(start, len(tokens)):
+            token = tokens[index]
+            depth += (token == "(") - (token == ")")
+            if depth == 0 or (depth == 1 and token == ","):
+                fields.append(tokens[start:index])
+                start = index + 1
+            if depth == 0:
+                yield fields
+                break
+        else:
+            raise ValueError
+        index += 1
+        if index == len(tokens):
+            return
+        if tokens[index] != ",":
+            raise ValueError
+        index += 1
+
+
+def parse(tokens, report):
+    words = [t.upper() for t in tokens]
+    rows = report["insert_rows_estimate"]
+    if words[:2] == ["CREATE", "TABLE"]:
+        pos = 5 if words[2:5] == ["IF", "NOT", "EXISTS"] else 2
+        table = unquote(tokens[pos]).lower()
+        if tokens[pos + 1] != "(":
+            raise ValueError
+        report["tables"].append(table)
+        rows.setdefault(table, 0)
+        return
+    if words[0] not in ("INSERT", "REPLACE"):
+        if words[0] not in ("CREATE", "PRAGMA", "BEGIN", "COMMIT", "END", "DELETE"):
+            raise ValueError
+        return
+    pos = words.index("INTO") + 1
+    table = unquote(tokens[pos]).lower()
+    values = words.index("VALUES", pos + 1)
+    columns = [unquote(t).lower() for t in tokens[pos + 2:values - 1] if t != ","]
+    for fields in tuples(tokens, values + 1):
+        rows[table] = rows.get(table, 0) + 1
+        if table == "d1_migrations":
+            # Wrangler's implicit column order is id, name, applied_at.
+            field = fields[columns.index("name") if columns else int(len(fields) > 1)]
+            if len(field) != 1 or field[0][0] not in "'\"":
+                raise ValueError
+            report["migrations"].append(unquote(field[0]))
+
+
+def inspect(path, expected):
+    errors, warnings = [], []
+    report = dict(file=str(path), size_kb=None, modified_utc=None, sha256=None,
+                  checksum="missing", tables=[], insert_rows_estimate={}, migrations=[],
+                  errors=errors, warnings=warnings)
+    try:
+        if not path.is_file():
+            raise ValueError("not a regular file")
+        data = path.read_bytes()
+        report.update(size_kb=round(len(data) / 1024, 3),
+                      modified_utc=datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
+                      sha256=hashlib.sha256(data).hexdigest())
+        sidecar = Path(str(path) + ".sha256")
+        if sidecar.is_file():
+            parts = sidecar.read_bytes().split(maxsplit=1)
+            match = parts and parts[0].lower() == report["sha256"].encode()
+            report["checksum"] = "match" if match else "mismatch"
+        if report["checksum"] != "match":
+            errors.append("checksum " + report["checksum"])
+        if not data.strip():
+            errors.append("empty file")
+        for tokens in statements(data.decode("utf-8-sig")):
+            try:
+                parse(tokens, report)
+            except (ValueError, IndexError):
+                warnings.append("unsupported statement, estimates may be incomplete")
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        errors.append(str(exc))
+    report["tables"] = sorted(set(report["tables"]))
+    if not report["tables"]:
+        errors.append("no CREATE TABLE")
+    names = set(report["migrations"])
+    if len(names) != len(report["migrations"]):
+        errors.append("duplicate migration")
+    if "d1_migrations" not in report["tables"]:
+        errors.append("missing d1_migrations table")
+    report.update(missing_key_tables=sorted(KEY_TABLES.difference(report["tables"])),
+                  missing_migrations=sorted(expected - names), extra_migrations=sorted(names - expected))
+    for key in ("missing_key_tables", "missing_migrations", "extra_migrations"):
+        if report[key]:
+            errors.append(key)
+    report["result"] = "FAIL" if errors else "PASS"
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path)
+    parser.add_argument("files", nargs="*", type=Path, metavar="FILE.sql")
+    parser.add_argument("--migrations-dir", type=Path, default=Path(__file__).resolve().parents[2] / "migrations")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    if not args.directory and not args.files:
+        parser.error("provide --directory or FILE.sql")
+    errors = []
+    files = list(args.files)
+    expected = set()
+    try:
+        expected = {p.name for p in args.migrations_dir.iterdir()
+                    if re.fullmatch(r"[0-9]{4}_.*\.sql", p.name) and p.is_file()}
+        if not expected:
+            errors.append("no numbered migrations")
+    except OSError as exc:
+        errors.append(str(exc))
+    if args.directory:
+        try:
+            found = sorted(p for p in args.directory.iterdir() if p.name.endswith(".sql"))
+            if not found:
+                errors.append("no SQL files in directory")
+            files.extend(found)
+        except OSError as exc:
+            errors.append(str(exc))
+    reports = [inspect(path, expected) for path in dict.fromkeys(files)]
+    failed = bool(errors or any(r["errors"] for r in reports))
+    result = "FAIL" if failed else "PASS"
+    if args.json:
+        print(json.dumps(dict(files=reports, errors=errors, result=result)))
+    else:
+        for report in reports:
+            for key, value in report.items():
+                print(f"{key}: {value}")
+        print(f"errors: {errors}\n{result}")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

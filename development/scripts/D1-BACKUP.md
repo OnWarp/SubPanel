@@ -1,5 +1,7 @@
 # D1 backup and restore on hwsg
 
+See the [periodic restore drill](../../docs/backup-restore-drill.md) for preflight, acceptance and cutover decisions.
+
 Run from the SubPanel checkout with Python 3.11+, Wrangler, and AWS CLI if using R2. Store the D1 export and checksum in a private directory on hwsg. Restrict access to the exported data independently of the Worker.
 
 ## Install after coordinator approval
