@@ -69,9 +69,9 @@ test('mobile user topbar shows the two page titles in the same position and type
     await page.goto(path)
     await expect(topbar.getByRole('heading', { name: title, exact: true })).toBeVisible()
     const measured = await measureTopbar(page)
-    expect(measured.mode).toBe('page')
-    expect(measured.brandText).toBeNull()
-    expect(measured.heading?.text).toBe(title)
+    expect(measured.mode).toBe(path === '/home' ? 'brand' : 'page')
+    if (path === '/home') expect(measured.brandText?.text).toBe('SubPanel')
+    else expect(measured.heading?.text).toBe(title)
     all.push(measured)
     await page.screenshot({ path: testInfo.outputPath('mobile-' + (title === '节点' ? 'nodes' : 'plans') + '-390.png'), animations: 'disabled' })
   }
@@ -79,12 +79,12 @@ test('mobile user topbar shows the two page titles in the same position and type
   for (const x of titleX) expect(Math.abs(x - titleX[0])).toBeLessThanOrEqual(1)
   for (const m of all) {
     const title = (m.brandText ?? m.heading)!
-    expect(title.fontSize).toBe('21px')
+    expect(title.fontSize).toBe('20px')
     expect(title.fontWeight).toBe('650')
     expect(m.logo?.width).toBe(30)
     // The user account stays in the first row at the right edge.
     expect(m.account!.y).toBeLessThan(m.topbar!.y + 16)
-    expect(Math.abs(m.account!.right - (m.topbar!.right - 12))).toBeLessThanOrEqual(1)
+    expect(Math.abs(m.account!.right - (m.topbar!.right - 16))).toBeLessThanOrEqual(1)
     expect(m.themeButtons).toBe(0)
     expect(m.overflowX).toBeLessThanOrEqual(1)
   }
@@ -118,7 +118,7 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(users.themeButtons).toBe(0)
   expect(users.capsule!.y).toBeLessThan(users.heading!.bottom)
   expect(users.capsule!.bottom).toBeGreaterThan(users.heading!.y)
-  expect(Math.abs(users.capsule!.right - (users.topbar!.right - 12))).toBeLessThanOrEqual(2)
+  expect(Math.abs(users.capsule!.right - (users.topbar!.right - 16))).toBeLessThanOrEqual(2)
   expect(users.overflowX).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('mobile-users-390.png'), animations: 'disabled' })
 })

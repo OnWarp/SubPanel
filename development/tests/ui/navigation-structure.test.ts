@@ -79,7 +79,8 @@ describe('navigation ownership and route compatibility', () => {
 
   it('keeps the directory closed by default and links every settings destination', () => {
     const html = render('/system/registration')
-    expect(html).toContain('<details class="admin-settings-more"><summary>更多</summary>')
+    expect(html).toContain('aria-haspopup="dialog">更多</button>')
+    expect(html).toMatch(/<dialog(?![^>]* open)[^>]*admin-settings-more/)
     const directory = nav(html, '更多设置')
     expect([...directory.matchAll(/<h2>([^<]*)<\/h2>/g)].map(match => match[1])).toEqual(['节点', '内容与分发', '记录与通知'])
     expect(links(directory)).toEqual([

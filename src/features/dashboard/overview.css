@@ -33,11 +33,7 @@
   .admin-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.admin-overview-more > summary {
-  cursor: pointer;
-  width: fit-content;
-  padding: var(--space-2) 0;
-}
+.admin-overview-more { justify-self: start; }
 
 .admin-overview-more-content {
   display: grid;
@@ -47,21 +43,6 @@
 }
 
 .admin-overview-more-content .admin-overview-operations { width: 100%; }
-
-.admin-overview-progress progress {
-  display: block;
-  width: min(100%, 22rem);
-  height: 4px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-subtle);
-  accent-color: var(--color-primary);
-  margin-block: .45rem;
-}
-.admin-overview-progress progress::-webkit-progress-bar { background: var(--color-surface-subtle); border-radius: var(--radius-pill); }
-.admin-overview-progress progress::-webkit-progress-value { background: var(--color-accent); border-radius: var(--radius-pill); }
-.admin-overview-progress progress::-moz-progress-bar { background: var(--color-accent); border-radius: var(--radius-pill); }
 
 .admin-overview-status {
   width: 100%;

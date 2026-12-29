@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { HintTip } from './HintTip'
 
 type FormFieldProps = {
@@ -14,11 +14,19 @@ type FormFieldProps = {
 
 export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide = false }: FormFieldProps) {
   const id = useId()
+  const row = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const field = row.current
+    if (!field || !error) return
+    const scope = field.closest('form, dialog, main') ?? field.parentElement
+    if (scope?.querySelector('.sp-form-field[data-invalid]') !== field) return
+    field.querySelector<HTMLElement>('input:not([type=hidden], :disabled), textarea, select, [role=combobox]')?.focus()
+  }, [error])
   const controlId = htmlFor ?? id
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   const labelNode = <label className="sp-form-field-label" htmlFor={typeof children === 'function' ? controlId : htmlFor}>{label}</label>
   return (
-    <div className={`sp-form-field${wide ? ' sp-form-field-wide' : ''}`}>
+    <div ref={row} data-invalid={error ? true : undefined} className={`sp-form-field${wide ? ' sp-form-field-wide' : ''}`}>
       {hintTip ? <div className="sp-form-field-label-row">{labelNode}<HintTip text={hintTip} /></div> : labelNode}
       {typeof children === 'function' ? children({
         id: controlId,
@@ -26,7 +34,7 @@ export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide =
         'aria-invalid': error ? true : undefined,
       }) : children}
       {hint ? <p className="sp-form-hint" id={`${id}-hint`}>{hint}</p> : null}
-      {error ? <p className="sp-form-field-error" id={`${id}-error`} role="alert">{error}</p> : null}
+      <p className="sp-form-field-error" id={`${id}-error`} role={error ? 'alert' : undefined} tabIndex={error ? 0 : undefined}>{error}</p>
     </div>
   )
 }

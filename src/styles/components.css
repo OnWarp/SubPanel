@@ -126,7 +126,7 @@
   font-size: var(--font-sm);
   line-height: var(--leading-body);
 }
-.sp-form-field:has(.sp-form-field-error) :where(input, select, textarea) { border-color: var(--color-danger); }
+.sp-form-field:has(.sp-form-field-error:not(:empty)) :where(input, select, textarea) { border-color: var(--color-danger); }
 
 /* SearchInput ------------------------------------------------------------ */
 .sp-search {
@@ -552,16 +552,6 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 }
 @media (pointer: coarse) {
   .sp-dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: max(16px, 1em); }
-}
-@media (width < 768px) {
-  .sp-dialog[data-size]:not([data-placement], .admin-drawer) {
-    inset: calc(var(--dialog-viewport-top, 0px) + var(--dialog-safe-top) + var(--dialog-available-height))
-      auto auto calc(var(--dialog-viewport-left, 0px) + var(--dialog-safe-left) + var(--dialog-available-width) / 2);
-    translate: -50% -100%;
-  }
-  .sp-dialog[data-size]:not([data-placement], .admin-drawer) .sp-dialog-panel {
-    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sp-dialog:modal .sp-dialog-panel { animation: sp-dialog-enter var(--motion-enter); }
@@ -1160,4 +1150,28 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .resource-card-actions button {
     min-height: 44px;
   }
+}
+
+.sp-form-field > .sp-form-field-error {
+  height: 2lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.sp-table-wrap:has(> .sp-table) { position: relative; }
+.sp-table-wrap > .sp-table-loading-label {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: 1;
+  background: var(--color-surface);
+  pointer-events: none;
+}
+.sp-table-wrap:has(> .sp-table-pagination) {
+  display: grid;
+  grid-template-rows: minmax(calc(var(--size-table-head) + 3 * var(--size-table-row)), auto) auto;
+  align-items: start;
+}
+.sp-table-wrap > .sp-table-pagination { grid-row: 2; }
+@media (width < 768px) {
+  .sp-table-wrap:has(> .sp-table-pagination) { grid-template-rows: minmax(200px, auto) auto; }
+  .sp-table tr[aria-hidden=true]:has(.sp-table-placeholder):not(:first-child) { display: none; }
 }

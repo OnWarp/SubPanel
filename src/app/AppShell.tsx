@@ -163,7 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? '/activity-events' : location.pathname
   const visibleUserSidebar = userSidebar
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
-  const isMobileHome = isMobile && isAdmin && Boolean(matchPath('/dashboard', location.pathname))
+  const isMobileHome = isMobile && Boolean(matchPath(isAdmin ? '/dashboard' : '/me/plans', location.pathname))
 
   const hasAdminMobileNav = isAdmin && isMobile
   const main = useRef<HTMLElement>(null)

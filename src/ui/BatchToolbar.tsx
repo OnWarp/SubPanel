@@ -33,7 +33,7 @@ export function BatchToolbar({
   const id = useId()
   const popup = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  if (selectedCount === 0) return null
+  if (selectedCount === 0) return <div className="batch-anchor" aria-hidden="true" />
 
   const renderActions = (inPopover: boolean) => actions.map(({ key, label, icon: Icon, tone, onClick }) => (
     <button key={key} type="button" className={`button ${tone === 'danger' ? 'danger' : 'secondary'}`} disabled={busy} onClick={() => {
@@ -49,6 +49,7 @@ export function BatchToolbar({
   ))
 
   return (
+    <div className="batch-anchor">
     <div className={`batch-toolbar${compact ? ' batch-toolbar-compact' : ''}`} role="toolbar" aria-label="批量操作">
       <strong role="status">已选择 {selectedCount} 项</strong>
       {selectedCount < totalCount && <button type="button" className="button secondary" onClick={onSelectAll} disabled={busy}>全选当前结果</button>}
@@ -65,6 +66,7 @@ export function BatchToolbar({
         </div>
       )}
       {progress && <span className="batch-progress" role="status">{progress}</span>}
+    </div>
     </div>
   )
 }

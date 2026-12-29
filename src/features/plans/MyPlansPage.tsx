@@ -7,7 +7,8 @@ import { Dialog } from '../../ui/Dialog'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { HintTip } from '../../ui/HintTip'
-import { LoadingState } from '../../ui/LoadingState'
+import { useRetainedResult } from '../../ui/use-retained-result'
+import { LoadingState, Skeleton } from '../../ui/LoadingState'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions, type RowAction } from '../../ui/RowActions'
 import { AppsPage } from '../apps/AppsPage'
@@ -219,7 +220,9 @@ export function MyPlansPage() {
     .map(product => [product.instanceId, product]))
   const metadata = subscriptions.state.kind === 'ready' ? subscriptions.state.data : undefined
   const packages = new Map(metadata?.packages?.map(item => [item.instanceId, item]))
-  const { items = [], nextCursor, summary } = state.kind === 'ready' ? state.data : {}
+  const pending = state.kind === 'loading'
+  const result = useRetainedResult(state.kind === 'ready' ? state.data : undefined, pending)
+  const { items = [], nextCursor, summary } = result ?? {}
   const empty = state.kind === 'ready' && summary?.total === 0
   const reminder = summary && reminderEnabled(user?.id) ? expiringSoonLabel(summary) : null
   const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
@@ -233,7 +236,9 @@ export function MyPlansPage() {
       <LatestNotice />
       {reminder && <p role="status">{reminder}</p>}
       {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
-        : state.kind === 'loading' ? <LoadingState label="正在加载套餐" />
+        : pending && !result ? <div className="upd-plan-list upd-plan-skeleton" role="status" aria-label="正在加载套餐">
+          <div className="upd-plan-card"><Skeleton /></div>
+        </div>
         : <>
           {empty && <EmptyState title="暂无套餐">{redeemAction}</EmptyState>}
           <div className="upd-plan-list">
@@ -242,9 +247,9 @@ export function MyPlansPage() {
             {items.map(plan => renderCard(plan))}
           </div>
           {(pageIndex > 0 || nextCursor) && <nav className="upd-plan-pager" aria-label="套餐分页">
-            <button type="button" disabled={pageIndex === 0} onClick={() => setPageIndex(pageIndex - 1)}>上一页</button>
+            <button type="button" disabled={pending || pageIndex === 0} onClick={() => setPageIndex(pageIndex - 1)}>上一页</button>
             <span>第 {pageIndex + 1} 页</span>
-            <button type="button" disabled={!nextCursor} onClick={() => {
+            <button type="button" disabled={pending || !nextCursor} onClick={() => {
               if (!nextCursor) return
               setCursors([...cursors.slice(0, pageIndex + 1), nextCursor])
               setPageIndex(pageIndex + 1)

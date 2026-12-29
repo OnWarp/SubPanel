@@ -26,7 +26,7 @@
 }
 input.sp-checkbox:disabled { opacity: .55; cursor: default; }
 .sp-input[aria-invalid='true'], .sp-textarea[aria-invalid='true'], .sp-select-trigger[aria-invalid='true'],
-.sp-form-field:has(.sp-form-field-error) .sp-select-trigger { border-color: var(--color-danger); }
+.sp-form-field:has(.sp-form-field-error:not(:empty)) .sp-select-trigger { border-color: var(--color-danger); }
 input.sp-checkbox {
   appearance: none;
   width: 16px;

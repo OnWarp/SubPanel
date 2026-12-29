@@ -294,11 +294,11 @@ export function UserSettingsSection() {
       </SettingsSection>
       </SectionAnchor>
     ))}
-    {dirty.length > 0 ? <SettingsActionBar sticky>
+    <SettingsActionBar sticky hidden={!dirty.length}>
       <p>已修改 {dirty.length} 项</p>
       <Button type="button" disabled={pending} onClick={discard}>放弃更改</Button>
       <Button variant="primary" type="button" loading={pending} onClick={() => void save()}>保存更改</Button>
-    </SettingsActionBar> : null}
+    </SettingsActionBar>
     <SettingsConfirmation open={blocker.state === 'blocked'}
       title={homeGuarded ? '离开首页快捷入口设置？' : '离开用户端设置？'}
       description={homeGuarded ? '未保存的草稿将丢失' : '未保存的修改将丢失'}

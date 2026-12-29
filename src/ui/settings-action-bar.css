@@ -7,8 +7,13 @@
 
 .settings-action-bar-sticky {
   position: sticky;
-  z-index: 1;
-  bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 2;
+  bottom: calc(var(--mobile-bar-height, 0px) + env(safe-area-inset-bottom, 0px) + 8px);
+  min-height: 72px;
+  justify-content: flex-end;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   padding-block: var(--space-3);
   background: var(--color-surface);
 }
@@ -18,4 +23,10 @@
     width: var(--size-touch-target);
     height: var(--size-touch-target);
   }
+}
+
+.settings-action-bar-sticky[hidden] {
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
 }

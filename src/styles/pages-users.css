@@ -15,7 +15,7 @@
 .usr-filter .sp-search { width: min(280px, 100%); }
 .usr-filter :is(.sp-search, .sp-select-trigger) { min-height: var(--size-input); }
 
-.usr-batch { padding: 0 var(--space-5) var(--space-3); }
+.usr-batch { display: contents; }
 .usr-batch .batch-toolbar { overflow: visible; height: auto; flex-wrap: wrap; }
 
 .usr-select-all-narrow { display: none; }

@@ -234,7 +234,7 @@
 }
 
 /* My plans list. */
-.upd-plans.page-stack { width: 100%; max-width: 760px; margin-inline: auto; gap: var(--space-4); }
+.upd-plans.page-stack { width: 100%; max-width: var(--size-content-max); margin-inline: auto; gap: var(--space-4); }
 
 .upd-plans-stats {
   display: grid;
@@ -298,6 +298,7 @@
 
 .upd-plan-list {
   display: grid;
+  max-width: 1112px;
   grid-template-columns: repeat(auto-fill, min(100%, 360px));
   gap: 16px;
   min-width: 0;

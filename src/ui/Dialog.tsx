@@ -76,6 +76,8 @@ export function Dialog({
   appearance, placement = 'center', sensitive = false, closeOnBackdrop = true, className, returnFocusRef,
   readReturnFocusOnClose = false, headerStatus, headerActions, discardCopy, focusStep,
 }: DialogProps) {
+  const rejectOpen = useRef(onClose)
+  useLayoutEffect(() => { rejectOpen.current = onClose }, [onClose])
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const stayButton = useRef<HTMLButtonElement>(null)
@@ -91,6 +93,11 @@ export function Dialog({
     const element = dialog.current
     if (!open || !element) return
 
+    // Count native modals across sibling React trees, including portals.
+    if (document.querySelectorAll('dialog:modal').length >= 3) {
+      rejectOpen.current()
+      return
+    }
     const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement : null
     const scrollPositions = new Map<Element, { top: number; left: number }>()
@@ -163,6 +170,7 @@ export function Dialog({
   }
 
   const trapTab = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.target instanceof Element && event.target.closest('dialog') !== event.currentTarget) return
     if (event.key !== 'Tab' || event.defaultPrevented) return
     const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
       'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]',

@@ -16,7 +16,7 @@
 :is(.content-page, .content-dialog) {
   --content-panel-radius: 16px;
   color: var(--content-text-primary);
-  font-size: 14px;
+  font-size: var(--font-body);
   line-height: 20px;
 }
 
@@ -331,7 +331,7 @@
 }
 .topbar-title-slot { display: flex; align-items: center; min-width: 0; }
 .topbar-context .topbar-page-title { flex: 0 1 auto; min-width: 0; }
-.topbar-context h1 { font-size: 26px; font-weight: var(--weight-display); line-height: 1.2; }
+.topbar-context h1 { font-size: var(--shell-title); font-weight: var(--weight-display); line-height: 1.2; }
 /* The one page search box sits beside the title in the topbar, same
    height and pill shape as every other control. */
 .topbar-search-slot { display: flex; flex: 0 1 300px; min-width: 0; }
@@ -373,7 +373,7 @@
     grid-column: 1;
     grid-row: 1;
     align-self: start;
-    margin-top: 7px;
+    min-height: 44px;
   }
   .workspace-topbar .topbar-context {
     grid-column: 2;
@@ -418,12 +418,13 @@
       grid-template-columns: auto minmax(0, 1fr) fit-content(46%);
     }
     &:has(> .mobile-user-center) {
-      grid-template-columns: auto minmax(0, 1fr) fit-content(42%) auto;
+      grid-template-columns: auto minmax(0, 1fr) auto fit-content(42%);
     }
-    > .mobile-user-center { grid-column: 4; }
+    > .mobile-user-center { grid-column: 3; }
+    &:has(> .mobile-user-center) .topbar-right-group { grid-column: 4; }
   }
   .topbar-context h1, .mobile-topbar-title {
-    font-size: 21px;
+    font-size: var(--shell-title);
     font-weight: var(--weight-display);
     letter-spacing: var(--tracking-title);
     line-height: 1.2;
@@ -498,7 +499,7 @@
 @media (width >= 768px) {
   .workspace .breadcrumb-slot,
   .workspace .workspace-topbar,
-  .workspace .workspace-content:has(.content-page) { padding-inline: max(clamp(32px, 3vw, 40px), (100% - var(--size-content-max)) / 2); }
+  .workspace .workspace-content:has(.content-page) { padding-inline: var(--shell-edge); }
   .workspace .workspace-content:has(.content-page) { padding-top: 24px; }
   .workspace:has(> .breadcrumb-slot:not(:empty)) { grid-template-rows: auto auto minmax(0, 1fr); }
   .breadcrumb-slot:not(:empty) { display: block; min-width: 0; padding-top: 12px; }
@@ -514,4 +515,84 @@
 }
 @media (width < 1280px) {
   .topbar-page-title p { display: none; }
+}
+
+/* Content tiers and the navigation breakpoint are independent. */
+.app-layout {
+  --shell-edge: 16px;
+  --shell-title: 20px;
+  --font-metric: 22px;
+  --size-content-max: 100%;
+  --detail-max: 100%;
+}
+@media (width > 640px) {
+  .app-layout {
+    --shell-edge: 24px;
+    --shell-title: 22px;
+    --font-metric: 24px;
+    --size-content-max: 880px;
+    --detail-max: 880px;
+  }
+}
+@media (width > 1024px) {
+  .app-layout {
+    --shell-edge: 32px;
+    --shell-title: 24px;
+    --font-metric: 26px;
+    --size-content-max: 1080px;
+    --detail-max: 1200px;
+  }
+}
+@media (width > 1440px) {
+  .app-layout {
+    --shell-edge: 40px;
+    --shell-title: 26px;
+    --font-metric: 28px;
+    --font-body: 15px;
+    --font-sm: 13px;
+    --font-xs: 13px;
+    --size-content-max: 1320px;
+    --detail-max: 1320px;
+    font-size: var(--font-body);
+  }
+  .content-page { gap: 24px; }
+}
+.app-layout .workspace .workspace-topbar,
+.app-layout .workspace .workspace-content:has(.content-page) { padding-inline: var(--shell-edge); }
+.content-page[data-width='detail'] { max-width: var(--detail-max); }
+@media (width < 768px) {
+  .workspace-topbar .topbar-page-title h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-layout .workspace-content {
+    margin-bottom: calc(var(--mobile-bar-height) + var(--mobile-bar-safe-bottom));
+    padding-bottom: 16px;
+    scroll-padding-bottom: 16px;
+  }
+  .app-layout .settings-action-bar-sticky { bottom: 8px; }
+  .workspace :is(input:not([type=checkbox],[type=radio]), select, textarea) { font-size: 16px; }
+  .workspace :is(.button, .icon-button, .sp-select-trigger, .sp-input, .sp-search, .section-tabs a) { min-height: 44px; }
+}
+
+.batch-anchor {
+  position: sticky;
+  top: 0;
+  height: 0;
+  min-width: 0;
+  z-index: 3;
+}
+.batch-anchor .batch-toolbar {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+  padding: 4px 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+@media (width < 768px) {
+  .batch-anchor .batch-toolbar > .button.batch-clear { display: inline-flex; }
+  .batch-anchor .batch-actions { display: none; }
 }

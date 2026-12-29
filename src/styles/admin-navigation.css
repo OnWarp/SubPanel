@@ -453,17 +453,7 @@
 .section-tabs a { gap: 6px; }
 .section-tabs a svg { flex: none; }
 
-.admin-settings-more {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.admin-settings-more summary {
-  padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  font-weight: var(--weight-heading);
-}
+.settings-more-button { justify-self: start; }
 
 .admin-settings-more nav {
   display: grid;
