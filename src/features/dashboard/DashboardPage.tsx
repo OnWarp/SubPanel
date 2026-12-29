@@ -405,16 +405,16 @@ export function DashboardPage() {
       if (toast.fail) toast.fail(id, message, { retry: () => reread(current) })
       else toast.notifyError(message)
     }
+    if (unreadable) {
+      fail('无法读取拉取进度')
+      return
+    }
     if (!isActive(current)) {
       tracking.current = null
       const message = '拉取' + jobLabels[current.status] + ' · 成功 ' + current.succeeded + ' / 失败 ' + current.failed + ' / 跳过 ' + current.skipped
       if (current.status !== 'success' && current.status !== 'empty') fail(message)
       else if (toast.succeed) toast.succeed(id, message)
       else toast.notify(message)
-      return
-    }
-    if (unreadable) {
-      fail('无法读取拉取进度')
       return
     }
     const message = '拉取中 ' + current.completed + '/' + current.total
@@ -470,14 +470,14 @@ export function DashboardPage() {
   const retryOverview = () => {
     if (!refreshing) setRevision(n => n + 1)
   }
-  return <ListPage title="管理员总览" header={{ actions:
-      <Button variant="primary" type="button" loading={refreshing} onClick={retryOverview}>刷新概览</Button>
-    }}>
+  return <ListPage title="管理员总览" header={{ actions: <>
+      <Button variant="primary" type="button" className="overview-refresh" loading={refreshing} onClick={retryOverview}>刷新概览</Button>
+      <Button variant="secondary" type="button" aria-haspopup="dialog" className="admin-overview-more"
+        onClick={() => { setMore(true); void loadRuntime() }}>更多</Button>
+    </> }}>
     <div className="admin-overview">
       {!overview && loadError ? <p role="alert">{loadError} <Button onClick={retryOverview}>重试</Button></p>
         : <DistributionSummary overview={overview ?? undefined} revision={revision} />}
-      <Button variant="secondary" type="button" aria-haspopup="dialog" className="admin-overview-more"
-        onClick={() => { setMore(true); void loadRuntime() }}>更多</Button>
       <Dialog open={more} title="更多" size="l" onClose={() => setMore(false)}>
         <div className="admin-overview-more-content">
           <Button variant="secondary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}

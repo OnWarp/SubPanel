@@ -68,7 +68,7 @@ test.describe.serial('Administrator frontend', () => {
         }
         if (layout === 'mobile') {
           await page.setViewportSize({ width: 390, height: 844 })
-          await expect(page.getByRole('navigation', { name: '管理快捷入口' })).toBeVisible()
+          await expect(page.getByRole('button', { name: '打开导航' })).toBeVisible()
         }
 
         for (const [path, heading] of [['/dashboard', '管理员总览'], ['/catalog/nodes', '节点']]) {

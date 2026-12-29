@@ -11,7 +11,7 @@ const session = vi.hoisted(() => ({ role: 'admin', mobile: false }))
 vi.mock('../../../src/app/session', () => ({
   useSession: () => ({ initialized: true, loading: false, user: { id: 'usr_1', username: 'test', role: session.role }, logout: async () => undefined }),
 }))
-vi.mock('../../../src/app/layout', () => ({ useMobileViewport: () => session.mobile }))
+vi.mock('../../../src/app/layout', () => ({ useMobileViewport: () => session.mobile, useTabletSidebar: () => false }))
 vi.mock('../../../src/theme/ThemeProvider', () => ({
   useTheme: () => ({ mode: 'light', preference: 'system', setPreference: () => undefined }),
 }))
@@ -40,14 +40,14 @@ function nav(html: string, label: string) {
   return html.match(new RegExp(`<nav[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)</nav>`))?.[1] ?? ''
 }
 function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]) }
-const dock = (html: string) => nav(html, '管理快捷入口')
+const drawerNav = (html: string) => nav(html.match(/<dialog[^>]*admin-drawer[\s\S]*?<\/dialog>/)?.[0] ?? '', '主导航')
 const destinations = ['/dashboard', '/plans', '/users', '/operations/providers', '/system/registration']
 const labels = ['概览', '套餐', '用户', '上游', '设置']
 
 describe('navigation ownership and route compatibility', () => {
   it('renders the same five destinations in order on desktop and mobile', () => {
     const sidebar = nav(render('/invites'), '主导航')
-    const mobile = dock(render('/invites', 'admin', true))
+    const mobile = drawerNav(render('/invites', 'admin', true))
     expect(links(sidebar)).toEqual(destinations)
     expect(links(mobile)).toEqual(destinations)
     expect(sidebar.match(/aria-label="([^"]+)"/g)).toEqual(labels.map(label => `aria-label="${label}"`))
@@ -100,7 +100,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(adminDomainForPath(path)?.to).toBe('/system/registration')
     const active = /<a(?=[^>]*href="\/system\/registration")(?=[^>]*aria-current="location")/
     expect(nav(html, '主导航')).toMatch(active)
-    expect(dock(render(path, 'admin', true))).toMatch(active)
+    expect(drawerNav(render(path, 'admin', true))).toMatch(active)
   })
 
   it.each([
@@ -128,7 +128,7 @@ describe('navigation ownership and route compatibility', () => {
       expect(adminDomainForPath(path)?.to).toBe(owner)
       const tab = adminDomainForPath(path)?.section?.tabs.find(tab => matchesSectionTab(tab, path))
       expect(tab?.includeChildren).toBe(true)
-      expect(dock(render(path, 'admin', true))).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
+      expect(drawerNav(render(path, 'admin', true))).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
     }
     for (const path of ['/users/recycle-bin', '/users/recycle-bin/']) {
       expect(adminDomainForPath(path)?.section?.tabs.filter(tab => matchesSectionTab(tab, path)).map(tab => tab.to))
@@ -270,10 +270,10 @@ describe('navigation ownership and route compatibility', () => {
     expect(menu).toContain('深色')
     expect(html).not.toContain('theme-control')
   })
-  it('keeps a single account menu in the mobile topbar with account actions', () => {
+  it('keeps a single account menu below the mobile navigation with account actions', () => {
     const html = render('/users', 'admin', true)
-    expect(html).toContain('admin-account-mobile')
-    expect(html).toMatch(/<header class="workspace-topbar"[^>]*>[\s\S]*?admin-account-mobile[\s\S]*?<\/header>/)
+    expect(html).not.toContain('admin-mobile-dock')
+    expect(html).toMatch(/<dialog[^>]*admin-drawer[\s\S]*?admin-sidebar-nav[\s\S]*?admin-account-sidebar[\s\S]*?<\/dialog>/)
     expect(html.match(/aria-label="管理员账号菜单"/g)).toHaveLength(1)
     const menu = nav(html, '管理员账号菜单')
     expect(links(menu)).toEqual(['/account'])
@@ -315,7 +315,7 @@ describe('navigation ownership and route compatibility', () => {
   it('shows one mobile topbar title on user pages and retains administrator title behavior', () => {
     for (const [path, role] of [['/me/plans', 'user'], ['/nodes', 'user'], ['/users', 'admin']] as const) {
       const html = render(path, role, true)
-      expect(html).toContain('site-mobile-brand')
+      expect(html).toContain(role === 'admin' ? 'admin-menu-trigger' : 'site-mobile-brand')
       expect(html).toContain('data-mobile-title="page"')
       expect(html).not.toContain('mobile-topbar-title')
     }

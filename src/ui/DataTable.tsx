@@ -108,7 +108,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
             ))}
           </tbody>
         </table>
-        {(pagination || summary) ? <div className="sp-table-pagination">{summary ? <span className="sp-table-summary">{summary}</span> : null}{pagination ? <Pagination {...pagination} /> : null}</div> : null}
+        {(pagination || summary) ? <div className="sp-table-pagination" inert={busy}>{summary ? <span className="sp-table-summary">{summary}</span> : null}{pagination ? <Pagination {...pagination} /> : null}</div> : null}
       </div>
     </>
   )

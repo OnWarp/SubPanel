@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileTitle, children }: {
+export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileAdmin, mobileTitle, children }: {
   path: string
+  mobileAdmin?: boolean
   /** Mobile only: 'brand' shows the site name as the topbar title and
    * visually hides the page heading; 'page' shows the page title. */
   mobileTitle?: 'brand' | 'page'
@@ -18,7 +19,7 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileT
   const [trailing, setTrailing] = useState<HTMLDivElement | null>(null)
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
-  const slots = useMemo(() => ({ path, breadcrumb, title, search, trailing, navigation, actions }), [path, breadcrumb, title, search, trailing, navigation, actions])
+  const slots = useMemo(() => ({ path, mobileAdmin, breadcrumb, title, search, trailing, navigation, actions }), [path, mobileAdmin, breadcrumb, title, search, trailing, navigation, actions])
 
   return (
     <PageHeaderSlots value={slots}>

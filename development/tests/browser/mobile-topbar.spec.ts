@@ -69,9 +69,9 @@ test('mobile user topbar shows the two page titles in the same position and type
     await page.goto(path)
     await expect(topbar.getByRole('heading', { name: title, exact: true })).toBeVisible()
     const measured = await measureTopbar(page)
-    expect(measured.mode).toBe(path === '/home' ? 'brand' : 'page')
-    if (path === '/home') expect(measured.brandText?.text).toBe('SubPanel')
-    else expect(measured.heading?.text).toBe(title)
+    expect(measured.mode).toBe('page')
+    expect(measured.brandText).toBeNull()
+    expect(measured.heading?.text).toBe(title)
     all.push(measured)
     await page.screenshot({ path: testInfo.outputPath('mobile-' + (title === '节点' ? 'nodes' : 'plans') + '-390.png'), animations: 'disabled' })
   }
@@ -90,7 +90,7 @@ test('mobile user topbar shows the two page titles in the same position and type
   }
 })
 
-test('mobile admin topbar shows the site name on the overview and the page title with search and capsule on users', async ({ page }, testInfo) => {
+test('mobile admin topbar shows the site name on the overview and the page title with user actions and upstream capsule', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApis(page, admin)
 
@@ -113,14 +113,19 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(users.heading!.fontSize).toBe(dashboard.brandText!.fontSize)
   expect(users.heading!.fontWeight).toBe(dashboard.brandText!.fontWeight)
   expect(users.search).not.toBeNull()
-  expect(users.capsule).not.toBeNull()
-  expect(users.search!.y).toBeGreaterThan(users.capsule!.bottom)
+  const actions = await topbar.locator('.topbar-page-actions').boundingBox()
+  expect(actions!.x).toBe(16)
+  expect(actions!.y).toBeGreaterThan(users.heading!.bottom)
+  expect(users.search!.y).toBeGreaterThan(actions!.y + actions!.height)
   expect(users.themeButtons).toBe(0)
-  expect(users.capsule!.y).toBeLessThan(users.heading!.bottom)
-  expect(users.capsule!.bottom).toBeGreaterThan(users.heading!.y)
-  expect(Math.abs(users.capsule!.right - (users.topbar!.right - 16))).toBeLessThanOrEqual(2)
   expect(users.overflowX).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('mobile-users-390.png'), animations: 'disabled' })
+  await page.goto('/operations/providers')
+  await expect(topbar.locator('.sp-segmented')).toBeVisible()
+  const upstream = await measureTopbar(page)
+  expect(upstream.capsule!.y).toBeLessThan(upstream.heading!.bottom)
+  expect(upstream.capsule!.bottom).toBeGreaterThan(upstream.heading!.y)
+  expect(Math.abs(upstream.capsule!.right - (upstream.topbar!.right - 16))).toBeLessThanOrEqual(1)
 })
 
 test('keeps the desktop sidebar brand, plans title and redeem action', async ({ page }, testInfo) => {
@@ -152,12 +157,18 @@ for (const width of [390, 1440]) {
     await page.goto('/plans')
     const row = page.locator('.sp-table tbody tr').first()
     await expect(row.locator('[data-label="名称"] .content-skeleton')).toBeVisible()
+    const pager = page.locator('.sp-table-pagination')
+    await expect(pager).toBeVisible()
     const before = await row.boundingBox()
+    const pagerBefore = await pager.boundingBox()
     await page.screenshot({ path: testInfo.outputPath('loading.png') })
     release()
     await expect(row.getByText('示例套餐')).toBeVisible()
     const after = await row.boundingBox()
-    expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(after![key] - before![key]), key).toBeLessThanOrEqual(1)
+    }
+    expect(Math.abs((await pager.boundingBox())!.y - pagerBefore!.y)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('ready.png') })
   })
 }

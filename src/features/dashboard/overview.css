@@ -33,7 +33,7 @@
   .admin-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.admin-overview-more { justify-self: start; }
+.topbar-page-actions .overview-refresh { min-width: 8em; }
 
 .admin-overview-more-content {
   display: grid;

@@ -15,7 +15,8 @@ const adminEntries = [
 ] as const
 
 const linkByName = (nav: Locator, name: string) => nav.getByRole('link', { name, exact: true })
-const dock = (page: Page) => page.getByRole('navigation', { name: '管理快捷入口', exact: true })
+const drawer = (page: Page) => page.locator('.admin-drawer').getByRole('navigation', { name: '主导航', exact: true })
+const openDrawer = (page: Page) => page.getByRole('button', { name: '打开导航' }).click()
 
 async function login(page: Page, username: string, password: string) {
   await page.goto('/login')
@@ -39,8 +40,10 @@ async function loginAdmin(page: Page) {
 }
 
 async function expectCurrentDomain(page: Page, label: string) {
-  await expect(dock(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(dock(page), label)).toHaveAttribute('aria-current', 'location')
+  await openDrawer(page)
+  await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['概览', '上游'].includes(label) ? 'page' : 'location')
+  await page.keyboard.press('Escape')
 }
 
 test.describe('Administrator mobile navigation', () => {
@@ -51,7 +54,8 @@ test.describe('Administrator mobile navigation', () => {
   for (const [label, path] of adminEntries) {
     test(`navigates to ${path} and highlights only ${label}`, async ({ page }) => {
       if (path === '/dashboard') await page.goto('/catalog/nodes')
-      const link = linkByName(dock(page), label)
+      await openDrawer(page)
+      const link = linkByName(drawer(page), label)
       await expect(link).toHaveAttribute('href', path)
       await link.click()
       await expect(page).toHaveURL(url => url.pathname === path && !url.search && !url.hash)
@@ -152,18 +156,19 @@ test.describe('Administrator mobile navigation', () => {
   })
 
   for (const width of [320, 390, 767]) {
-    test(`fits the five-entry dock at ${width}px and switches to desktop at 768px`, async ({ page }) => {
+    test(`fits the five-entry drawer at ${width}px and switches to desktop at 768px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 390 })
-      await expect(dock(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
+      await openDrawer(page)
+      await expect(drawer(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
       const main = page.locator('main.workspace-content')
-      await expect(main).toHaveCSS('padding-bottom', '72px')
-      for (const link of await dock(page).getByRole('link').all()) {
+      await expect(main).toHaveCSS('padding-bottom', '16px')
+      for (const link of await drawer(page).getByRole('link').all()) {
         await expect(link).toBeInViewport({ ratio: 1 })
         await expect(link).toHaveCSS('height', '44px')
         expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44)
       }
       await page.setViewportSize({ width: 768, height: 844 })
-      await expect(dock(page)).toBeHidden()
+      await expect(drawer(page)).toBeHidden()
       await expect(page.locator('.sidebar').getByRole('navigation', { name: '主导航' })).toBeVisible()
       await expect(main).toHaveCSS('overflow-y', 'auto')
     })

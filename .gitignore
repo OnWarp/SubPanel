@@ -8,6 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+.vite-b/
 .worktrees/
 dist
 dist-ssr

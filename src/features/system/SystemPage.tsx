@@ -429,6 +429,7 @@ export function SystemPage() {
   const title = pageNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
   return (
     <SettingsPage title={title} width="form" className="system-settings-page"
+      actions={<button className="button secondary settings-more-button" type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>更多</button>}
       navigation={pageNav && <SettingsTabs {...pageNav} />}>
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
@@ -444,7 +445,6 @@ export function SystemPage() {
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
         </>}
-        <button className="button secondary settings-more-button" type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>更多</button>
         <Dialog open={more} title="更多设置" className="admin-settings-more" onClose={() => setMore(false)}>
           <nav aria-label="更多设置">
             {adminSettingsGroups.map(({ label, links }) => <div key={label}>

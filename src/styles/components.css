@@ -611,6 +611,9 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     overflow-wrap: anywhere;
     white-space: normal;
   }
+  /* Reserve the same line and action heights in skeleton and result cards. */
+  .sp-table-wrap:not(.sp-table-flat) .sp-table td:not(.empty-row) { min-height: 40px; }
+  .sp-table-wrap:not(.sp-table-flat) .sp-table td[data-label="操作"] { min-height: 60px; }
   .sp-table td::before {
     content: attr(data-label);
     color: var(--color-text-muted);
@@ -754,7 +757,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
    together; the global reduced-motion rule collapses the durations. The
    label stays in the DOM (collapsed, not display:none) so every item keeps
    its accessible name. */
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) {
+.nav-dock .dock-item {
   position: relative;
   display: flex;
   flex: 1 1 0;
@@ -778,12 +781,12 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     background-color 240ms var(--ease-out),
     color 240ms var(--ease-out);
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) svg {
+.nav-dock .dock-item svg {
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) span {
+.nav-dock .dock-item span {
   display: block;
   max-width: 0;
   margin-inline-start: 0;
@@ -796,19 +799,13 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     opacity 180ms var(--ease-out),
     transform 340ms var(--ease-out);
 }
-:is(
-  .nav-dock .dock-item.active,
-  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
-) {
+.nav-dock .dock-item.active {
   flex-grow: 1.7;
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font-weight: var(--weight-semibold);
 }
-:is(
-  .nav-dock .dock-item.active,
-  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
-) span {
+.nav-dock .dock-item.active span {
   max-width: 4em;
   margin-inline-start: 7px;
   opacity: 1;
@@ -816,15 +813,12 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   transition-delay: 0s, 0s, 70ms, 0s;
 }
 @media (hover: hover) {
-  :is(
-    .nav-dock .dock-item:not(.active),
-    .admin-mobile-dock :is(a:not([aria-current]), button:not([aria-expanded="true"]))
-  ):hover {
+  .nav-dock .dock-item:not(.active):hover {
     background: var(--color-surface-subtle);
     color: var(--color-text);
   }
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)):focus-visible {
+.nav-dock .dock-item:focus-visible {
   outline-offset: -3px;
 }
 
