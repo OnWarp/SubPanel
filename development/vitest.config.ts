@@ -23,6 +23,7 @@ export default defineConfig({
           include: [
             'development/tests/controls/controls.test.tsx',
             'development/tests/controls/design-v2-p2.test.tsx',
+            'development/tests/ui/backup-drill-dry-run.test.ts',
             'development/tests/ui/hint-tip-position.test.ts',
             'development/tests/ui/page-patterns.test.tsx',
             'development/tests/ui/distribution.test.ts',
