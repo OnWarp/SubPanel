@@ -96,14 +96,16 @@ async function setup(page: Page) {
         if (method === 'PATCH') member = { ...member, email: String(body().email) }
         return json({ user: member })
       case '/api/admin/plan-definitions': return json({ plans: [plan] })
-      case userPlansPath:
+      case '/api/admin/distribution/grant':
         if (method === 'POST') {
           expect(body()).toEqual({
-            planId: plan.id, durationMode: 'permanent', idempotencyKey: expect.any(String), remark: null,
+            userId: member.id, planId: plan.id, durationMode: 'permanent', idempotencyKey: expect.any(String), remark: null,
           })
           assigned = true
-          return json({}, 201)
+          return json({ status: 'active' }, 201)
         }
+        throw new Error('Expected POST')
+      case userPlansPath:
         return json({
           total: assigned ? 1 : 0, page: 1, pageSize: 50,
           aggregate: { issued: rotatedUrl !== null, copyable: true, subscriptionUrl: null, nodeCount: 0 },
@@ -213,7 +215,8 @@ for (const width of [1440, 1024, 390]) {
       await expect(menu).toBeFocused()
       await menu.click()
       await page.getByRole('menuitem', { name: '套餐', exact: true }).click()
-      await expect(page).toHaveURL(/\/users\/member\?tab=subscription$/u)
+      await expect(page).toHaveURL(/\/users$/u)
+      await expect(page.getByRole('region', { name: '用户详情' })).toBeVisible()
       await expect(page.getByText('暂无套餐')).toBeVisible()
       const assign = page.getByRole('button', { name: '分配套餐', exact: true })
       await assign.click()
@@ -230,13 +233,16 @@ for (const width of [1440, 1024, 390]) {
       await expect(row.getByText('有效', { exact: true })).toBeVisible()
       await expect(row.getByText(/永久/)).toBeVisible()
 
+      const menuTrigger = page.getByRole('button', { name: '聚合订阅操作' })
+      await menuTrigger.click()
       const reset = page.getByRole('button', { name: '重置链接', exact: true })
       await reset.click()
       const confirmation = page.getByRole('dialog', { name: '重置链接' })
       await expect(confirmation).toHaveAttribute('data-size', 's')
       await expect(confirmation.getByText('该账号的聚合订阅旧链接立即失效')).toBeVisible()
       await confirmation.getByRole('button', { name: '取消' }).click()
-      await expect(reset).toBeFocused()
+      await expect(menuTrigger).toBeFocused()
+      await menuTrigger.click()
       expect(rotatedUrl()).toBeNull()
       await reset.click()
       await confirmation.getByRole('button', { name: '重置链接', exact: true }).click()
@@ -260,7 +266,7 @@ for (const width of [1440, 1024, 390]) {
         await expect(editor).toBeVisible()
         await expect(page.getByText(codes[0], { exact: true })).toHaveCount(0)
         await choose(editor, '兑换套餐', plan.name)
-        await editor.getByLabel('生成数量').fill(String(quantity))
+        await choose(editor, '生成数量', String(quantity))
         await editor.getByLabel('兑换码备注').fill('测试批次')
         await checkDialog(page, editor, 'l', width, quantity > 1 ? 'redemption-create' : undefined)
         const original = await editor.elementHandle()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { labels, parseExceptions, parseOverview } from '../../../src/features/dashboard/distribution'
+import { slotCost } from '../../../src/features/providers/supply'
 import { providerSelection, targetUrl } from '../../../src/features/providers/provider-links'
 
 describe('分发运营台', () => {
@@ -21,7 +22,15 @@ describe('分发运营台', () => {
     expect(parseExceptions(rows)).toEqual([rows[1], rows[3], rows[2], rows[0]])
     expect(Object.values(labels)).toEqual(['开通失败', '额度将满', '低余额', '到期将至', '池满', '金钥失效'])
   })
-  it('目标链接能还原页签和定位参数', () => {
+  it('按每池槽数与套餐时长分摊成本，缺少报价时不猜测', () => {
+    expect(slotCost(500, 3, 7 * 86400)).toBe(39)
+    expect(slotCost(500, 4, null)).toBe(125)
+    expect(slotCost(500, 4, 90 * 86400)).toBe(375)
+    expect(slotCost(undefined, 4)).toBeNull()
+    expect(slotCost(0, 4)).toBeNull()
+    expect(slotCost(500, 0)).toBeNull()
+  })
+  it('兼容原有上游定位参数', () => {
     const id = 'a&b +1'
     for (const [kind, tab] of [['pool', '供应池'], ['slot', '槽位'], ['account', '账户']] as const) {
       const url = new URL(targetUrl({ kind, id }), 'https://local.test')

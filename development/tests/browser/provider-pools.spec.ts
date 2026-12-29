@@ -6,7 +6,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500, protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip' }
   const pool = { id: 'p', templateId: 't', workspaceNumber: '7', status: 'active', billingMode: 'plan', slotsUsed: 1,
     slotCapacity: 4, fillRate: 0.25, allowanceBytes: 2 ** 33, usedBytes: 0, monthlyCostCents: 500, renewStatus: 'auto' }
-  const slot = { id: 's', poolId: 'p', templateId: 't', userLabel: '小林', region: '日本', status: 'active',
+  const slot = { id: 's', poolId: 'p', templateId: 't', userId: 'u', userLabel: '小林', region: '日本', status: 'active',
     trafficQuotaBytes: 2 ** 30, usedBytes: 0, deviceLimit: 2, costCents: 100 }
   const writes: unknown[] = []
   const data: Record<string, unknown> = {
@@ -29,7 +29,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   data[account + '/catalog/speed-options'] = { regions: ['日本', '韩国'].map(id => ({
     id, speedOptions: [{ id: 'speed', value: 50, enabled: true }],
   })) }
-  data[account + '/traffic-plans'] = { plans: [{ number: 'tier', name: '起步方案' }], workspaces: [] }
+  data[account + '/traffic-plans'] = { plans: [{ number: 'tier', name: '起步方案', monthlyPrice: 3210000 }], workspaces: [] }
   await page.route('**/api/**', route => {
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/^\/api\/admin\/providers\//, '/')
@@ -43,6 +43,8 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   })
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   async function action(name: string, path: string, body: unknown = null) {
+    if (path.startsWith('/pools/')) await click('供应池操作')
+    if (path.startsWith('/slots/s/')) await click('槽位操作')
     await click(name)
     await click('确认操作')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -60,51 +62,58 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await click('确认开启')
   await expect(toggle).toBeChecked()
   expect(writes.at(-1)).toEqual(['PUT', '/a/auto-provision', { enabled: true }])
-  await click('供应模板')
-  await click('新建模板')
-  await page.getByLabel('模板名称').fill('新线路')
-  await page.getByLabel('每池槽位').fill('3')
-  await page.getByLabel('每槽流量', { exact: true }).fill('2')
-  await page.getByLabel('设备上限').fill('4')
+  await expect(page.getByRole('button', { name: '供应模板' })).toHaveCount(0)
+  await page.goto('/plans/basic')
+  await click('编辑')
   async function select(label: string, option: string | RegExp) {
     await page.getByRole('combobox', { name: label, exact: true }).click()
     await page.getByRole('option', { name: option }).click()
   }
+  await select('供应来源', /测试账户/)
+  await select('切分槽数', /^3 槽$/)
+  await select('每槽流量', /^2 GiB$/)
+  await select('设备上限', /^4 台$/)
   await select('添加地区', '日本 · 东京')
   await select('添加地区', '韩国 · 首尔')
   await select('流量方案', '起步方案')
   await select('协议', 'Shadowsocks')
   await select('速率选项', /50 Mbps/)
   await select('并发 IP 选项', /3 个/)
-  await page.getByLabel('资源池月预算（美分）').fill('321')
-  await click('保存模板')
-  await expect(page.getByText('模板已保存')).toBeVisible()
+  await expect(page.getByText(/预估成本 \$1.07 · 毛利 \$7.93/)).toBeVisible()
+  await click('保存套餐')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes.at(-1)).toEqual(['POST', '/templates', expect.objectContaining({
     slotsPerPool: 3, slotTrafficBytes: 2 ** 31, candidateRegions: ['日本', '韩国'],
     protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip', poolBudgetCents: 321,
   })])
-  await click('编辑模板')
-  await page.getByLabel('模板名称').fill('东亚线路')
-  await click('保存模板')
-  await expect(page.getByRole('button', { name: '编辑模板' })).toBeVisible()
-  expect(writes.at(-1)).toEqual(['PUT', '/templates/t', expect.objectContaining({ name: '东亚线路', slotTrafficBytes: 2 ** 30 })])
+  await click('编辑')
+  await select('供应来源', '东京线路')
+  await select('设备上限', /^4 台$/)
+  await click('保存套餐')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(writes.at(-1)).toEqual(['PUT', '/templates/t', expect.objectContaining({ name: '东京线路', slotDeviceLimit: 4, slotTrafficBytes: 2 ** 30 })])
+  await page.goto('/operations/providers')
+  await click('供应池管理')
+  await click('管理供应来源')
+  await click('东京线路 的操作')
   await action('创建供应池', '/a/pools', { templateId: 't' })
-  await click('供应池')
   await expect(page.getByText(/填充率 25%/)).toBeVisible()
   await action('暂停', '/pools/p/pause')
   await action('恢复', '/pools/p/resume')
+  await click('供应池操作')
   await click('关闭')
   await click('确认操作')
   await expect(page.getByText('请先释放槽位')).toBeVisible()
   await click('取消')
   await click('查看详情')
-  await expect(page.getByText('小林')).toBeVisible()
-  await click('槽位')
+  await expect(page.getByText('小林', { exact: true })).toBeVisible()
   await action('暂停', '/slots/s/pause')
   await action('恢复', '/slots/s/resume')
-  await action('迁移', '/slots/s/migrate', { region: '韩国' })
+  await action('换地区', '/slots/s/migrate', { region: '韩国' })
   await action('轮替', '/slots/s/rotate')
   await action('释放', '/slots/s/release')
+  await click('返回池列表')
+  await click('供应池管理')
   await click('手动分配')
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   await page.getByText('选择用户', { exact: true }).click()
@@ -112,16 +121,15 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await page.getByText('自动选择', { exact: true }).click()
   await page.getByRole('option', { name: '日本' }).click()
   await action('分配槽位', '/slots/allocate', { templateId: 't', userId: 'u', region: '日本' })
-  await click('用量与成本')
+  await click('查看详情')
   await expect(page.getByText(/成本 \$3.21/)).toBeVisible()
   await expect(page.getByRole('heading', { name: '小林 · 日本 · 供应池 1' })).toBeVisible()
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   await page.goto('/plans/basic')
   await click('编辑')
-  await page.getByText('选择模板', { exact: true }).click()
-  await page.getByRole('option', { name: '东京线路' }).click()
-  await expect(page.getByText(/预估成本 \$5.00/)).toBeVisible()
-  await click('关联模板')
-  await expect(page.getByText('已关联模板')).toBeVisible()
+  await select('供应来源', '东京线路')
+  await expect(page.getByText(/预估成本 \$1.25/)).toBeVisible()
+  await click('保存套餐')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes.at(-1)).toEqual(['PUT', '/templates/t', { planId: 'basic' }])
 })

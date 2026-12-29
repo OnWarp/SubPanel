@@ -3,18 +3,15 @@ import { FormSelect } from '../../ui/Controls'
 import { FilterBar } from '../../ui/FilterBar'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { adminDomains } from '../../app/navigation'
 import { errorMessage, peekApi, watchApi } from '../../app/api'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { ListPage } from '../../ui/patterns/ListPage'
-import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { formatTicketTime, levelLabel, ticketState, ticketTime, type Ticket } from './types'
 
 const PAGE_SIZE = 20
-const opsNav = adminDomains.find((domain) => domain.to === '/users')?.section
 type StatusFilter = 'all' | 'open' | 'closed'
 
 
@@ -107,7 +104,7 @@ export function AdminTicketsPage() {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   return (
-    <ListPage title="工单" navigation={opsNav && <ModuleTabs {...opsNav} />}>
+    <ListPage title="工单">
       <FilterBar>
         <label className="filter-field">
           <span>工单状态</span>

@@ -6,7 +6,7 @@ const externalURL = process.env.ADMIN_LIST_ACTIONS_BASE_URL
 if (externalURL) test.use({ baseURL: externalURL })
 
 const filters = '.sp-filter-bar'
-const userActions = ['批量任务', '邀请用户']
+const userActions = ['用户管理操作']
 const pages: Array<{
   path: string
   destination?: string
@@ -15,11 +15,11 @@ const pages: Array<{
   actions?: string[]
   filter?: string
 }> = [
-  { path: '/users', title: '用户', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/users', title: '用户', tabs: '用户管理子页', actions: [...userActions, '发放套餐'], filter: filters },
   { path: '/invites', title: '邀请', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
   { path: '/users/recycle-bin', title: '回收站', tabs: '用户管理子页', actions: userActions, filter: filters },
   { path: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
-  { path: '/delivery/redemptions', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
+  { path: '/delivery/redemptions', destination: '/users?panel=codes', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
   { path: '/catalog/nodes', title: '节点', tabs: '系统设置导航', actions: ['添加节点'], filter: filters },
   { path: '/catalog/sources', title: '来源', tabs: '系统设置导航', actions: ['添加来源'], filter: filters },
   { path: '/delivery/subscriptions', destination: '/dashboard', title: '管理员总览', tabs: '' },
@@ -97,7 +97,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         }
         const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
         if (!entry.tabs) return
-        const tabs = await position(page.getByRole('navigation', { name: entry.tabs, exact: true }))
+        const merged = ['用户管理子页', '套餐管理导航'].includes(entry.tabs)
+        const nav = page.getByRole('navigation', { name: entry.tabs, exact: true })
+        if (merged) await expect(nav).toHaveCount(0)
+        const tabs = merged ? title : await position(nav)
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
         const actions = []
         for (const name of entry.actions ?? []) {
@@ -119,11 +122,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await page.screenshot({ path: join(directory, `${name}-${viewport.width}-${phase}.png`), fullPage: true })
         }
 
-        if (viewport.width >= 768) {
+        if (!merged && viewport.width >= 768) {
           // 页签是顶栏右端的页面选择器，与标题同行、位于标题右侧。
           expect.soft(tabs.y, `${entry.path} tabs share the title row`).toBeLessThan(title.y + title.height)
           expect.soft(tabs.x, `${entry.path} tabs to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
-        } else {
+        } else if (!merged) {
           // 移动端选择器在标题行下方。
           expect.soft(tabs.y, `${entry.path} tabs below the title row`).toBeGreaterThanOrEqual(title.y + title.height - 1)
         }

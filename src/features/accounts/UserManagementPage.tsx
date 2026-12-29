@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { SubscriptionBatchJobs } from '../delivery/SubscriptionBatchJobs'
-import { Button } from '../../ui/Button'
-import { UserPlus } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { adminDomains } from '../../app/navigation'
+import { RedeemCodes } from '../plans/RedeemCodesPage'
+import { RowActions } from '../../ui/RowActions'
 import { ListPage } from '../../ui/patterns/ListPage'
-import { ModuleTabs } from '../../ui/SectionTabs'
 import { InvitesPage } from './InvitesPage'
 import { UsersPage } from './UsersPage'
 
@@ -18,17 +16,17 @@ export function UserManagementPage() {
   const expiry = new URLSearchParams(search).get('expiry')
   const title = pathname === '/users' && (expiry === 'plans-7d' || expiry === 'plans-24h')
     ? '有套餐即将到期的用户' : invite ? '邀请' : trash ? '回收站' : '用户'
-  const section = adminDomains.find((domain) => domain.to === '/users')?.section
-  const actions = <>
-    <Button onClick={() => setJobs(true)}>批量任务</Button>
-    <Button variant="primary" size="page" onClick={() => navigate(`/invites${search}`)}>
-      <UserPlus aria-hidden="true" size={18} />
-      邀请用户
-    </Button>
-  </>
+  if (pathname === '/users' && new URLSearchParams(search).get('panel') === 'codes') return <RedeemCodes />
+  const actions = <RowActions label="用户管理操作" actions={[
+    { label: '兑换码', onClick: () => navigate('/users?panel=codes') },
+    { label: '批量任务', onClick: () => setJobs(true) },
+    { label: '邀请用户', onClick: () => navigate('/invites') },
+    { label: '回收站', onClick: () => navigate('/users/recycle-bin') },
+    { label: '工单', onClick: () => navigate('/delivery/tickets') },
+    ...(invite || trash ? [{ label: '返回用户', onClick: () => navigate('/users') }] : []),
+  ]} />
   return (
-    <ListPage title={title} header={{ showDescription: title === '用户', description: '账户与套餐分配' }} navigation={section && <ModuleTabs {...section} />}
-      actions={invite ? actions : undefined}>
+    <ListPage title={title} actions={invite ? actions : undefined}>
       {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} toolbarActions={actions} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}
         historyOpen onCloseHistory={() => setJobs(false)} onClear={() => undefined}

@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { tabs, providerSelection } from './provider-links'
+import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
@@ -10,6 +10,7 @@ import { root } from './supply'
 import './supply.css'
 import type { ProviderAccount } from '../../../shared/provider-accounts'
 import { api } from '../../app/api'
+import { RowActions } from '../../ui/RowActions'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Input } from '../../ui/Controls'
@@ -21,8 +22,9 @@ const statusLabels = { untested: '未测试', connected: '已连接', failed: '�
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const { tab, focus } = providerSelection(params)
+  const [adding, setAdding] = useState(false)
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -44,22 +46,22 @@ export function ProviderAccountsPage() {
     })
   }
 
-  return <SettingsPage title="上游供应" width="list">
+  return <SettingsPage title="上游" width="list">
     <div className="content-stack">
       {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
       {!error && accounts === null && <p role="status">正在加载供应账户</p>}
-      {accounts && <div className="supply-actions">
-        {Object.entries(tabs).map(([key, label]) =>
-          <Button key={label} aria-pressed={tab === label} variant={tab === label ? 'primary' : 'secondary'} onClick={() => setParams({ tab: key })}>{label}</Button>)}
-      </div>}
-      {accounts && tab !== '账户' && <SupplyPanel key={tab + ':' + focus} tab={tab} focus={focus} accounts={accounts} />}
       {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
-      {tab === '账户' && <div className="supply-grid">
+      {!!accounts?.length && <div className="supply-actions">
+        <Button variant={adding ? 'secondary' : 'primary'} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加账户'}</Button>
+      </div>}
+      <div className="supply-grid">
+        {accounts && (!accounts.length || adding) && <AccountCard onChange={next => { update(undefined, next); setAdding(false) }} />}
         {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
           <AccountCard account={account} onChange={next => update(account.id, next)} />
         </SupplyFocus>)}
-        {accounts !== null && <AccountCard onChange={next => update(undefined, next)} />}
-      </div>}
+      </div>
+      {accounts && <SupplyPanel key={tab + focus} accounts={accounts}
+        focus={tab === '供应池' ? focus : undefined} slotId={tab === '槽位' ? focus : undefined} />}
     </div>
   </SettingsPage>
 }
@@ -72,6 +74,7 @@ function AccountCard({ account, onChange }: {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [toggle, setToggle] = useState<boolean | null>(null)
+  const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const path = account ? accountPath(account.id) : endpoint
@@ -104,6 +107,7 @@ function AccountCard({ account, onChange }: {
       if (apiKey) setCatalogVersion(version => version + 1)
       onChange(result.account)
       setNotice('已保存')
+      setEditing(false)
     })
   }
 
@@ -129,22 +133,26 @@ function AccountCard({ account, onChange }: {
       { id: 'workspaces', label: '工作区', value: account.workspaceCount ?? '—' },
       { id: 'last-test', label: '最近测试', value: account.lastTestedAt ? new Date(account.lastTestedAt).toLocaleString('zh-CN') : '—' },
     ]} />}
-    <form className="sp-form-stack" onSubmit={save}>
+
       {account && <FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
         {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
       </FormField>}
+      {account && <div className="supply-actions">
+        <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
+        <RowActions label="账户操作" actions={[
+          { label: editing ? '取消编辑' : '编辑账户', disabled: !!busy, onClick: () => setEditing(!editing) },
+          { label: '删除账户', danger: true, disabled: !!busy, onClick: () => setConfirmDelete(true) },
+        ]} />
+      </div>}
+      {(!account || editing) && <form className="sp-form-stack" onSubmit={save}>
       <FormField label="账户名称">{control => <Input {...control} name="name" defaultValue={account?.name} maxLength={80} required />}</FormField>
       <FormField label="Mitce 金钥" hintTip={account ? '留空保留已保存的金钥，填写新金钥可替换' : '在 Mitce 控制台创建 API 金钥后填入此处'}>
         {control => <Input {...control} name="apiKey" type="password" autoComplete="new-password" maxLength={68} required={!account} />}
       </FormField>
       <FormActions>
-        <Button type="submit" variant="primary" loading={busy === 'save'} disabled={!!busy}>保存账户</Button>
-        {account && <>
-          <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
-          <Button onClick={() => setConfirmDelete(true)} disabled={!!busy}>删除账户</Button>
-        </>}
+        <Button type="submit" variant={account ? 'secondary' : 'primary'} loading={busy === 'save'} disabled={!!busy}>保存账户</Button>
       </FormActions>
-    </form>
+    </form>}
     {error ? <p role="alert">{error}</p> : (notice || account?.lastTestMessage) && <p role="status">{notice || account?.lastTestMessage}</p>}
     {account && <>
       <ConfirmDialog open={toggle !== null} title={toggle ? '开启自动开通' : '关闭自动开通'}
@@ -160,7 +168,7 @@ function AccountCard({ account, onChange }: {
             setToggle(null)
           }
         })} />
-      <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} />
+      <details><summary>目录方案</summary><ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} /></details>
       <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
         confirmLabel="确认删除" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
         onConfirm={() => void run('delete', async () => {

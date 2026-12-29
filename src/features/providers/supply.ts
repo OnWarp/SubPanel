@@ -3,6 +3,12 @@ import { api } from '../../app/api'
 
 export const root = '/api/admin/providers'
 export const money = (cents: number) => cents == null ? '—' : '$' + (cents / 100).toFixed(2)
+// Same rounding as worker/plans/service.ts. A spending cap is not a quote.
+export function slotCost(monthlyCents: number | undefined, slots: number, seconds?: number | null) {
+  if (!monthlyCents || monthlyCents < 0 || !Number.isSafeInteger(slots) || slots <= 0) return null
+  return Math.ceil(monthlyCents / slots * ((seconds ?? 30 * 86400) / 86400) / 30)
+}
+
 export const rate = (n: number) => (n * 100).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + '%'
 export const gib = 2 ** 30
 export const traffic = (n: number) => n >= gib ? (n / gib).toFixed(2) + ' GiB' : (n / 2 ** 20).toFixed(2) + ' MiB'
@@ -20,7 +26,7 @@ export type Pool = {
   monthlyCostCents: number; renewStatus: 'auto' | 'manual' | 'cancelled'; cycleEndAt: string | null
 }
 export type Slot = {
-  id: string; poolId: string; templateId: string; userLabel: string; region: string; status: string
+  id: string; poolId: string; templateId: string; userLabel: string; userId: string; expiresAt: string | null; region: string; status: string
   trafficQuotaBytes: number; usedBytes: number; deviceLimit: number; costCents: number
 }
 type Usage = { usedBytes: number; costCents: number }

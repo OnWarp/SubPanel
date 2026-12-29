@@ -406,13 +406,13 @@ for (const width of [1440, 1024, 390]) {
         '/api/admin/plan-definitions': async (route: Route) => {
           if (route.request().method() === 'POST') {
             expect(route.request().postDataJSON()).toEqual({
-              name, description: '', durationSeconds: 7 * 86_400, remark: null, enabled: true,
+              name, description: '', durationSeconds: 30 * 86_400, remark: null, enabled: true,
             })
             created = true
             return route.fulfill({ status: 201, json: {} })
           }
           await route.fulfill({ json: { plans: created ? [{
-            id: 'plan', name, nodeCount: 0, duration_seconds: 7 * 86_400, userCount: 0, instanceCount: 0, status: 'enabled', version: 1,
+            id: 'plan', name, nodeCount: 0, duration_seconds: 30 * 86_400, userCount: 0, instanceCount: 0, status: 'enabled', version: 1,
           }] : [], total: created ? 1 : 0, limit: 50, offset: 0 } })
         },
       })
@@ -426,15 +426,14 @@ for (const width of [1440, 1024, 390]) {
       await expect(dialog.getByText('请填写套餐名称')).toBeVisible()
       expect(created).toBe(false)
       await dialog.getByLabel('套餐名称').fill(name)
-      await expect(dialog.getByText('创建后在套餐详情的「节点」页选节点')).toBeVisible()
-      await dialog.getByLabel('默认时长').click()
-      await dialog.getByRole('option', { name: '7 天', exact: true }).click()
+      await expect(dialog.getByLabel('供应来源')).toHaveText('静态节点')
+      await expect(dialog.getByLabel('默认时长')).toHaveCount(0)
       await save.click()
       await expect(dialog).toBeHidden()
       const row = page.getByRole('row').filter({ hasText: name })
       await expect(row.locator('td[data-label="节点"]')).toHaveText('0 个')
       await expect(row.locator('td[data-label="用户数"]')).toHaveText('0')
-      await expect(row.locator('td[data-label="默认时长"]')).toHaveText('7 天')
+      await expect(row.locator('td[data-label="默认时长"]')).toHaveText('30 天')
     })
   })
 }

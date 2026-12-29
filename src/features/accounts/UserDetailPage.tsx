@@ -10,6 +10,7 @@ import { DetailPage } from '../../ui/patterns/DetailPage'
 import { DetailTabs } from '../../ui/SectionTabs'
 import { StatusPill } from '../../ui/StatusPill'
 import { UserProfileSettings } from './UserProfileSettings'
+import { SupplyPanel } from '../providers/SupplyPanel'
 import { UserPlansPanel } from '../plans/UserPlansPanel'
 
 type UserOperation = { id: string; action: string; createdAt: string }
@@ -44,14 +45,14 @@ function UserOperationLogs({ userId }: { userId: string }) {
     ]} />
 }
 
-function UserDetail({ id }: { id: string }) {
+export function UserDetail({ id, embedded }: { id: string; embedded?: boolean }) {
   const [params] = useSearchParams()
   const [user, setUser] = useState<AdminUserDetail['user']>()
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const [assigning, setAssigning] = useState(false)
   const [plansRevision, setPlansRevision] = useState(0)
-  const tab = params.get('tab')
+  const tab = embedded ? null : params.get('tab')
   const base = `/users/${encodeURIComponent(id)}`
   const tabs = [
     { to: `${base}?tab=subscription`, label: '套餐' },
@@ -67,16 +68,23 @@ function UserDetail({ id }: { id: string }) {
     return () => controller.abort()
   }, [id, revision])
   return <DetailPage title={user?.email || user?.username || '用户详情'}
-      back={<Link to="/users">← 返回用户管理</Link>}
+      back={!embedded && <Link to="/users">← 返回用户管理</Link>}
       actions={user && <>
         <Link to={`/activity-events?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>
         <Button variant="primary" onClick={() => setAssigning(true)}>分配套餐</Button>
       </>}
       status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>}
-      navigation={<DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />}>
+      navigation={!embedded && <DetailTabs label="用户详情" tabs={tabs} activeTo={activeTab} />}>
     {error ? <ErrorState message="加载用户失败" onRetry={() => { setError(false); setRevision(value => value + 1) }} />
       : !user ? <LoadingState label="正在加载用户" /> : <>
-        {tab !== 'profile' && tab !== 'logs' ? <UserPlansPanel userId={user.id} assignRevision={plansRevision} />
+        {tab !== 'profile' && tab !== 'logs' ? <>
+          <UserPlansPanel userId={user.id} assignRevision={plansRevision} />
+          <SupplyPanel key={plansRevision} accounts={[]} userId={user.id} onChanged={() => setPlansRevision(v => v + 1)} />
+          {embedded && <>
+            <details><summary>基本信息</summary><UserProfileSettings user={user} onSaved={setUser} /></details>
+            <details><summary>操作日志</summary><UserOperationLogs userId={user.id} /></details>
+          </>}
+        </>
           : tab === 'logs' ? <UserOperationLogs userId={user.id} />
             : <UserProfileSettings user={user} onSaved={setUser} />}
         {assigning && <AssignPlanDialog targets={[{ id: user.id, label: user.username }]}

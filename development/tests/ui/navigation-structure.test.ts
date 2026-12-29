@@ -55,8 +55,6 @@ describe('navigation ownership and route compatibility', () => {
   })
 
   it.each([
-    ['套餐管理导航', '/plans', ['/plans', '/delivery/redemptions']],
-    ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin', '/delivery/tickets']],
     ['系统设置导航', '/system/registration', ['/system/registration', '/system/mail', '/system/site', '/system/user-settings', '/system/agent']],
   ] as const)('keeps %s visible across its routes and highlights the current tab', (label, owner, paths) => {
     for (const path of paths) {
@@ -64,6 +62,16 @@ describe('navigation ownership and route compatibility', () => {
       expect(links(tabs)).toEqual(paths)
       expect(tabs.match(/aria-current="page"/g)).toHaveLength(1)
       expect(tabs).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
+      expect(adminDomainForPath(path)?.to).toBe(owner)
+    }
+  })
+
+  it.each([
+    ['套餐管理导航', '/plans', ['/plans']],
+    ['用户管理子页', '/users', ['/users', '/invites', '/users/recycle-bin', '/delivery/tickets']],
+  ] as const)('keeps %s routes under their domain without a tab row', (label, owner, paths) => {
+    for (const path of paths) {
+      expect(nav(render(path), label)).toBe('')
       expect(adminDomainForPath(path)?.to).toBe(owner)
     }
   })
@@ -95,7 +103,7 @@ describe('navigation ownership and route compatibility', () => {
 
   it('keeps provider routes under the upstream domain without tabs', () => {
     const html = render('/operations/providers')
-    expect(html).toContain('<h1>上游供应</h1>')
+    expect(html).toContain('<h1>上游</h1>')
     expect(html).not.toContain('section-tabs')
     expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/operations\/providers")(?=[^>]*aria-current="page")/)
     expect(adminDomainForPath('/operations/providers/account_1')?.to).toBe('/operations/providers')
@@ -134,10 +142,8 @@ describe('navigation ownership and route compatibility', () => {
     if (settingsOpen) expect(nav(html, '通知设置分区')).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
   })
 
-  it('keeps user and settings tab queries on navigation', () => {
-    expect(links(nav(render('/invites/?keep=1'), '用户管理子页'))).toEqual(
-      ['/users?keep=1', '/invites?keep=1', '/users/recycle-bin?keep=1', '/delivery/tickets?keep=1'],
-    )
+  it('keeps settings tab queries on navigation', () => {
+    expect(nav(render('/invites/?keep=1'), '用户管理子页')).toBe('')
     expect(links(nav(render('/system/mail?keep=1'), '系统设置导航'))).toContain('/system/user-settings?keep=1')
   })
   it.each([

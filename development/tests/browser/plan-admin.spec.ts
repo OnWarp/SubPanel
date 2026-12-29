@@ -43,7 +43,7 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await page.keyboard.press('Escape')
 
   await page.goto('/delivery/redemptions')
-  await expect(page).toHaveURL(/\/delivery\/redemptions$/)
+  await expect(page).toHaveURL(/\/users\?panel=codes$/)
   await expect(page.getByRole('heading', { name: '兑换码', exact: true })).toBeVisible()
   const generate = page.getByRole('button', { name: '生成兑换码', exact: true })
   await expect(generate).toBeVisible()

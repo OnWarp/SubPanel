@@ -96,7 +96,7 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
       const result = await response.json()
       await route.fulfill({ response, json: { ...result, aggregate: { ...result.aggregate, subscriptionUrl: `https://${longDomain}/s/••••••••` } } })
     })
-    await adminPage.route(`**${usersPath}`, route => route.request().method() === 'POST'
+    await adminPage.route('**/api/admin/distribution/grant', route => route.request().method() === 'POST'
       ? route.fulfill({ status: 409, json: { error: { code: 'ASSIGNMENT_CONFLICT', message: '模拟分配失败' } } })
       : route.fallback())
     const sizes = [{ width: 390, height: 844 }, { width: 768, height: 900 }, { width: 1440, height: 1000 }]
@@ -171,13 +171,13 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           const view = row.getByRole('button', { name: `查看 ${planName}` })
           const more = row.getByRole('button', { name: `${planName} 的操作` })
           await expect(adminPage.getByText(`https://${longDomain}/s/••••••••`)).toHaveCSS('overflow-wrap', 'anywhere')
-          await withinViewport(adminPage, view)
           await withinViewport(adminPage, more)
           await screenshot(adminPage, 'account')
           await more.focus()
           await adminPage.keyboard.press('Enter')
           const actions = row.getByRole('group', { name: '行操作' })
           await expect(actions).toBeVisible()
+          await withinViewport(adminPage, view)
           await adminPage.keyboard.press('Tab')
           await expect(actions.getByRole('button', { name: '复制链接' })).toBeFocused()
           await adminPage.keyboard.press('Escape')
@@ -197,12 +197,13 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
             await assignment.getByRole('option', { name: planName, exact: true }).click()
             await assignment.getByLabel('分配时长').click()
             await assignment.getByRole('option', { name: '自定义天数' }).click()
-            await assignment.getByLabel('分配天数').fill('45')
+            await assignment.getByLabel('分配天数').click()
+            await assignment.getByRole('option', { name: '45', exact: true }).click()
             await assignment.getByRole('button', { name: '分配套餐', exact: true }).click()
             await expect(assignment.getByRole('list', { name: '分配结果' })).toHaveAttribute('aria-live', 'polite')
             await expect(assignment.getByRole('list', { name: '分配结果' })).toContainText('分配失败')
             await expect(assignment.getByLabel('选择套餐')).toHaveText(planName)
-            await expect(assignment.getByLabel('分配天数')).toHaveValue('45')
+            await expect(assignment.getByLabel('分配天数')).toHaveText('45')
           }
 
           await page.goto('/subscriptions')

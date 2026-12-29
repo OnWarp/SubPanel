@@ -133,11 +133,11 @@ describe('users directory', () => {
 })
 
 describe('user management shell', () => {
-  it('puts the invite action beside the filters above the users list', () => {
+  it('puts grants and the user menu beside the filters above the users list', () => {
     const html = shell('/users')
     expect(html).toContain('content-page')
     expect(html).toContain('<h1>用户</h1>')
-    expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*邀请用户/)
+    expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*发放套餐.*用户管理操作.*兑换码.*批量任务.*邀请用户/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')
     expect(html).toContain('编辑用户')
