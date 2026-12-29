@@ -1,33 +1,41 @@
-import { useState, type FormEvent } from 'react'
-import { api, errorMessage, jsonBody } from '../../app/api'
+import { useRef, useState, type FormEvent, type RefObject } from 'react'
+import { api, ApiClientError, errorMessage, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { PasswordInput } from '../../ui/PasswordInput'
 import { StatusMessage } from '../../ui/StatusMessage'
+import { useToast } from '../../ui/Toast'
+import { AuthBrand, validateAuthFields, type AuthErrors } from './AuthLayout'
 
-export function PasswordRecovery({ mailConfigured }: { mailConfigured: boolean }) {
+export function PasswordRecovery({ mailConfigured, loginInput }: {
+  mailConfigured: boolean
+  loginInput?: RefObject<HTMLInputElement | null>
+}) {
+  const { notify, notifyError } = useToast()
+  const returnFocus = useRef<HTMLInputElement | null>(null)
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [codeSent, setCodeSent] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [reset, setReset] = useState(false)
+  const [errors, setErrors] = useState<AuthErrors>({})
 
   const start = () => {
+    returnFocus.current = null
     setEmail('')
     setCodeSent(false)
-    setError('')
-    setReset(false)
+    setErrors({})
     setOpen(true)
   }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!mailConfigured || busy) return
+    const invalid = validateAuthFields(event.currentTarget)
+    setErrors(invalid)
+    if (Object.keys(invalid).length) return
     setBusy(true)
-    setError('')
     const data = new FormData(event.currentTarget)
     const path = codeSent ? 'reset' : 'forgot'
     const body = codeSent
@@ -35,10 +43,22 @@ export function PasswordRecovery({ mailConfigured }: { mailConfigured: boolean }
       : { email }
     try {
       await api(`/api/password/${path}`, { method: 'POST', body: jsonBody(body) })
-      if (codeSent) setReset(true)
-      else setCodeSent(true)
+      if (codeSent) {
+        returnFocus.current = loginInput?.current ?? null
+        setOpen(false)
+        notify('密码已重置')
+      } else {
+        setCodeSent(true)
+        notify('若邮箱已绑定，验证码将发送至该邮箱')
+      }
     } catch (cause) {
-      setError(errorMessage(cause, codeSent ? '重置失败，请重试' : '发送失败，请重试'))
+      const message = errorMessage(cause, codeSent ? '重置失败，请重试' : '发送失败，请重试')
+      if (codeSent && cause instanceof ApiClientError && ['INVALID_CODE', 'CODE_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(cause.code)) {
+        setErrors({ code: message })
+        document.getElementById('recovery-code')?.focus()
+      } else {
+        notifyError(message)
+      }
     } finally {
       setBusy(false)
     }
@@ -46,30 +66,28 @@ export function PasswordRecovery({ mailConfigured }: { mailConfigured: boolean }
 
   return <>
     <Button className="forgot-password" onClick={start}>忘记密码</Button>
-    <Dialog title="找回密码" size="s" open={open} onClose={() => setOpen(false)} busy={busy}
-      focusStep={reset ? 'done' : codeSent ? 'code' : 'email'}>
-      {!mailConfigured ? <StatusMessage tone="warning">邮件未配置，请联系管理员重置密码</StatusMessage>
-        : reset ? <StatusMessage tone="success">密码已重置，请登录</StatusMessage>
-        : <form className="form-stack" onSubmit={submit}>
+    <Dialog title="找回密码" headerStatus={<AuthBrand />} className="auth-recovery" size="s" open={open}
+      onClose={() => setOpen(false)} busy={busy} focusStep={codeSent ? 'code' : 'email'}
+      returnFocusRef={returnFocus} readReturnFocusOnClose>
+      {!mailConfigured ? <StatusMessage tone="warning">邮件服务未配置，请联系管理员</StatusMessage>
+        : <form className="form-stack" noValidate onSubmit={submit}>
           {codeSent ? <>
-            <StatusMessage tone="success">{`若邮箱已绑定，验证码将发送至 ${email}`}</StatusMessage>
-            <FormField label="验证码" htmlFor="recovery-code">
-              <Input id="recovery-code" name="code" inputMode="numeric" autoComplete="one-time-code"
-                pattern="[0-9]{6}" maxLength={6} required />
+            <FormField label="验证码" htmlFor="recovery-code" error={errors.code}>
+              {control => <Input {...control} name="code" inputMode="numeric" autoComplete="one-time-code"
+                pattern="[0-9]{6}" maxLength={6} required />}
             </FormField>
-            <FormField label="新密码（至少 12 字符）" htmlFor="recovery-password">
-              <PasswordInput id="recovery-password" name="newPassword" autoComplete="new-password"
-                minLength={12} maxLength={128} required />
+            <FormField label="新密码（至少 12 字符）" htmlFor="recovery-password" error={errors.newPassword}>
+              {control => <PasswordInput {...control} name="newPassword" autoComplete="new-password"
+                minLength={12} maxLength={128} required />}
             </FormField>
-          </> : <FormField label="已绑定邮箱" htmlFor="recovery-email">
-            <Input id="recovery-email" type="email" autoComplete="email" value={email}
-              onChange={event => setEmail(event.currentTarget.value)} maxLength={320} required />
+          </> : <FormField label="已绑定邮箱" htmlFor="recovery-email" error={errors.email}>
+            {control => <Input {...control} name="email" type="email" autoComplete="email" value={email}
+              onChange={event => setEmail(event.currentTarget.value)} maxLength={320} required />}
           </FormField>}
-          {error && <StatusMessage tone="error">{error}</StatusMessage>}
           <Button variant="primary" type="submit" loading={busy}>{codeSent ? '重置密码' : '发送验证码'}</Button>
           {codeSent && <Button disabled={busy} onClick={() => {
             setCodeSent(false)
-            setError('')
+            setErrors({})
           }}>返回邮箱</Button>}
         </form>}
     </Dialog>

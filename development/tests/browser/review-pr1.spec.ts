@@ -92,7 +92,7 @@ test('registration retries config, focuses username conflicts and preserves form
   await expect(username).toHaveAttribute('aria-invalid', 'true')
   serviceDown = true
   await register.click()
-  await expect(page.locator('form').getByRole('alert')).toHaveText('注册暂不可用')
+  await expect(page.locator('.sp-toast-error').getByRole('alert')).toHaveText('注册暂不可用')
   await expect(password).not.toHaveAttribute('aria-invalid', 'true')
   await expect(password).toHaveValue('fixture password')
   await expect(username).toHaveValue('fixture')

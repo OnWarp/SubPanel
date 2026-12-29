@@ -10,8 +10,42 @@ export function AuthBrand({ linked = false }: { linked?: boolean }) {
     : <span className="brand">{content}</span>
 }
 
-export function AuthFormError({ message }: { message: string }) {
-  return <div className="auth-form-error" role="alert">{message}</div>
+export function AuthFormError({ id, message }: { id?: string; message: string }) {
+  return <div id={id} className="auth-form-error" role="alert">{message}</div>
+}
+
+export type AuthErrors = Record<string, string>
+
+function fieldError(input: HTMLInputElement): string {
+  const value = input.type === 'password' || input.autocomplete.endsWith('password')
+    ? input.value
+    : input.value.trim()
+  if (input.required && !value) return '请填写此项'
+  if (!value) return ''
+  if (input.type === 'email' && (input.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value))) {
+    return '请输入有效的邮箱'
+  }
+  if (input.validity.patternMismatch) {
+    return input.name === 'code' ? '请输入 6 位数字验证码' : '请使用字母、数字或 . _ -'
+  }
+  if (input.minLength >= 0 && value.length < input.minLength) return `至少输入 ${input.minLength} 个字符`
+  if (input.maxLength >= 0 && value.length > input.maxLength) return `最多输入 ${input.maxLength} 个字符`
+  return ''
+}
+
+// eslint-disable-next-line react/only-export-components -- Authentication pages share these field rules.
+export function validateAuthFields(form: HTMLFormElement, only?: string): AuthErrors {
+  const errors: AuthErrors = {}
+  let firstInvalid: HTMLInputElement | undefined
+  for (const input of form.elements) {
+    if (!(input instanceof HTMLInputElement) || !input.name || input.disabled || (only && input.name !== only)) continue
+    const error = fieldError(input)
+    if (!error) continue
+    errors[input.name] = error
+    firstInvalid ??= input
+  }
+  firstInvalid?.focus()
+  return errors
 }
 
 export function AuthLayout({ title, children, className = '' }: {

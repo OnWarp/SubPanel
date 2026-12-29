@@ -9,13 +9,14 @@ import { Button } from '../../ui/Button'
 import { FormField } from '../../ui/FormField'
 import { PasswordRecovery } from './PasswordRecovery'
 import { useToast } from '../../ui/Toast'
-import { AuthFormError, AuthLayout } from './AuthLayout'
+import { AuthFormError, AuthLayout, validateAuthFields, type AuthErrors } from './AuthLayout'
 
 export function LoginPage() {
   const navigate = useNavigate()
   const { login, mailConfigured } = useSession()
   const { notifyError } = useToast()
   const username = useRef<HTMLInputElement>(null)
+  const [fieldErrors, setFieldErrors] = useState<AuthErrors>({})
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [registrationOpen, setRegistrationOpen] = useState(false)
@@ -33,6 +34,9 @@ export function LoginPage() {
     event.preventDefault()
     if (submitting) return
     setError('')
+    const errors = validateAuthFields(event.currentTarget)
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) return
     setSubmitting(true)
     const form = new FormData(event.currentTarget)
     try {
@@ -52,14 +56,15 @@ export function LoginPage() {
 
   return (
     <AuthLayout className="upd-auth login-page" title="登录">
-      <form className="form-stack content-scope" onSubmit={submit}>
-        <FormField label="用户名" htmlFor="login-username">
-          <Input id="login-username" ref={username} name="username" autoComplete="username" maxLength={320} required />
+      <form className="form-stack content-scope" noValidate onSubmit={submit}>
+        <FormField label="用户名" htmlFor="login-username" error={fieldErrors.username}>
+          {control => <Input {...control} ref={username} name="username" autoComplete="username" maxLength={320} required />}
         </FormField>
-        <FormField label="密码" htmlFor="login-password">
-          <PasswordInput id="login-password" name="password" autoComplete="current-password" aria-describedby={error ? 'login-error' : undefined} required />
+        <FormField label="密码" htmlFor="login-password" error={fieldErrors.password}>
+          {control => <PasswordInput {...control} name="password" autoComplete="current-password"
+            aria-describedby={error ? 'login-error' : control['aria-describedby']} minLength={12} maxLength={128} required />}
         </FormField>
-        <div id="login-error"><AuthFormError message={error} /></div>
+        <AuthFormError id="login-error" message={error} />
         <Button variant="primary" type="submit" loading={submitting}>
           {!submitting && <LogIn aria-hidden="true" size={16} />}
           {submitting ? '正在登录' : '登录'}

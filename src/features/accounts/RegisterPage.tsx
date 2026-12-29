@@ -3,31 +3,32 @@ import { PasswordInput } from '../../ui/PasswordInput'
 import { UserPlus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { api, ApiClientError, jsonBody } from '../../app/api'
+import { api, ApiClientError, errorMessage, jsonBody } from '../../app/api'
 import { useSession } from '../../app/session'
 import { FormField } from '../../ui/FormField'
-import { AuthLayout } from './AuthLayout'
-import { readRegistrationConfig, registrationErrorField, type RegistrationField, type RegistrationMode } from './registration-api'
+import { useToast } from '../../ui/Toast'
+import { AuthFormError, AuthLayout, validateAuthFields, type AuthErrors } from './AuthLayout'
+import { readRegistrationConfig, registrationErrorField, type RegistrationMode } from './registration-api'
 
 export function RegisterPage({ initialMode = null }: { initialMode?: RegistrationMode | null } = {}) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [inviteCode, setInviteCode] = useState(params.get('inviteCode') ?? '')
   const { refresh } = useSession()
+  const { notify, notifyError } = useToast()
   const [mode, setMode] = useState<RegistrationMode | null>(initialMode)
   const invited = mode === 'invite' || inviteCode.trim() !== ''
-  const [configError, setConfigError] = useState('')
+  const [configFailed, setConfigFailed] = useState(false)
   const [email, setEmail] = useState('')
   const [countdown, setCountdown] = useState(0)
   const [sending, setSending] = useState(false)
-  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [errorField, setErrorField] = useState<RegistrationField | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<AuthErrors>({})
   const [submitting, setSubmitting] = useState(false)
 
   const [configAttempt, setConfigAttempt] = useState(0)
   const loadConfig = () => {
-    setConfigError('')
+    setConfigFailed(false)
     setMode(null)
     setConfigAttempt(attempt => attempt + 1)
   }
@@ -36,18 +37,26 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
     const controller = new AbortController()
     void readRegistrationConfig(controller.signal).then(result => {
       if (controller.signal.aborted) return
-      if (result.mode === null) setConfigError('注册状态读取失败')
-      else setMode(result.mode)
+      if (result.mode === null) {
+        setConfigFailed(true)
+        notifyError('注册状态读取失败')
+      } else setMode(result.mode)
     })
     return () => controller.abort()
-  }, [configAttempt])
+  }, [configAttempt, notifyError])
 
-  function showError(cause: unknown, action: 'submit' | 'sendCode') {
+  function showError(cause: unknown, action: 'submit' | 'sendCode', form: HTMLFormElement) {
     const field = registrationErrorField(cause, action)
-    const input = field ? document.querySelector<HTMLInputElement>(`[name="${field}"]`) : null
-    setErrorField(input ? field : null)
-    setError(cause instanceof ApiClientError ? cause.message : action === 'submit' ? '注册失败' : '验证码发送失败')
-    input?.focus()
+    const input = field ? form.elements.namedItem(field) : null
+    const message = errorMessage(cause, action === 'submit' ? '注册失败' : '验证码发送失败')
+    if (field && input instanceof HTMLInputElement) {
+      setFieldErrors(errors => ({ ...errors, [field]: message }))
+      input.focus()
+    } else if (cause instanceof ApiClientError && cause.code === 'REGISTRATION_CONFLICT') {
+      setError(message)
+    } else {
+      notifyError(message)
+    }
   }
 
   useEffect(() => {
@@ -56,16 +65,18 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
     return () => clearTimeout(timer)
   }, [countdown])
 
-  const sendCode = async () => {
-    setError('')
-    setNotice('')
+  const sendCode = async (form: HTMLFormElement) => {
+    if (sending || countdown > 0) return
+    const { email: emailError } = validateAuthFields(form, 'email')
+    setFieldErrors(errors => ({ ...errors, email: emailError }))
+    if (emailError) return
     setSending(true)
     try {
       await api('/api/register/send-code', { method: 'POST', body: jsonBody({ email }) })
-      setNotice('验证码已发送，请查看邮箱')
+      notify('验证码已发送')
       setCountdown(60)
     } catch (cause) {
-      showError(cause, 'sendCode')
+      showError(cause, 'sendCode', form)
     } finally {
       setSending(false)
     }
@@ -73,12 +84,16 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
     setError('')
-    const form = new FormData(event.currentTarget)
+    const element = event.currentTarget
+    const errors = validateAuthFields(element)
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) return
+    const form = new FormData(element)
     const password = String(form.get('password'))
     if (password !== String(form.get('confirmPassword'))) {
-      setErrorField('confirmPassword')
-      setError('两次输入的密码不一致')
+      setFieldErrors({ confirmPassword: '两次输入的密码不一致' })
       document.getElementById('register-confirm-password')?.focus()
       return
     }
@@ -99,17 +114,16 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
       await refresh()
       navigate('/', { replace: true })
     } catch (cause) {
-      showError(cause, 'submit')
+      showError(cause, 'submit', element)
     } finally {
       setSubmitting(false)
     }
   }
 
-  if (configError) {
+  if (configFailed) {
     return (
       <AuthLayout className="upd-auth" title="注册">
         <div className="content-scope">
-          <p className="form-message error" role="alert">{configError}</p>
           <button className="button" type="button" onClick={loadConfig}>重新加载</button>
           <p className="form-message"><Link to="/login">返回登录</Link></p>
         </div>
@@ -136,43 +150,37 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
 
   return (
     <AuthLayout className="upd-auth" title="注册">
-      <form className="form-stack content-scope" onSubmit={submit}>
-        {error && !errorField && <p className="form-message error" role="alert">{error}</p>}
-        <FormField label="用户名" htmlFor="register-username" error={errorField === 'username' ? error : undefined}>
-          {control => <>
-            <Input {...control} name="username" autoComplete="username" minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoFocus required />
-            <p className="profile-hint">3 至 32 位字母、数字或 . _ -</p>
-          </>}
+      <form className="form-stack content-scope" noValidate onSubmit={submit}>
+        <FormField label="用户名" htmlFor="register-username" error={fieldErrors.username} hint="3 至 32 位字母、数字或 . _ -">
+          {control => <Input {...control} name="username" autoComplete="username" minLength={3} maxLength={32} pattern="[A-Za-z0-9._\-]+" required />}
         </FormField>
-        <FormField label="邮箱" htmlFor="register-email" error={errorField === 'email' ? error : undefined}>
+        <FormField label="邮箱" htmlFor="register-email" error={fieldErrors.email}>
           {control => <Input {...control} name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />}
         </FormField>
-        <FormField label="验证码" htmlFor="register-code" error={errorField === 'code' ? error : undefined}>
-          {control => <Input {...control} name="code" inputMode="numeric" autoComplete="one-time-code" required />}
+        <FormField label="验证码" htmlFor="register-code" error={fieldErrors.code}>
+          {control => <Input {...control} name="code" pattern="[0-9]{6}" maxLength={6} inputMode="numeric" autoComplete="one-time-code" required />}
         </FormField>
-        <button className="button" type="button" disabled={sending || countdown > 0 || email === ''} onClick={sendCode}>
+        <button className="button auth-send-code" type="button" disabled={sending || countdown > 0} onClick={event => {
+          if (event.currentTarget.form) void sendCode(event.currentTarget.form)
+        }}>
           {countdown > 0 ? `${countdown} 秒后可重新发送` : sending ? '正在发送' : '发送验证码'}
         </button>
-        <FormField label={mode === 'invite' ? "邀请码" : "邀请码（选填）"} htmlFor="register-invite-code" error={errorField === 'inviteCode' ? error : undefined}>
-          {control => <Input {...control} name="inviteCode" autoComplete="off" required={mode === 'invite'} value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} />}
+        <FormField label={mode === 'invite' ? "邀请码" : "邀请码（选填）"} htmlFor="register-invite-code" error={fieldErrors.inviteCode}>
+          {control => <Input {...control} name="inviteCode" autoComplete="off" maxLength={128} required={mode === 'invite'} value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} />}
         </FormField>
-        {invited ? <p className="profile-hint">邮箱仍需验证码确认</p> : null}
-        <FormField label="密码" htmlFor="register-password" error={errorField === 'password' ? error : undefined}>
-          {control => <>
-            <PasswordInput {...control} name="password" autoComplete="new-password" minLength={12} maxLength={128} required />
-            <p className="profile-hint">密码长度为 12 至 128 个字符</p>
-          </>}
+        <FormField label="密码" htmlFor="register-password" error={fieldErrors.password} hint="密码长度为 12 至 128 个字符">
+          {control => <PasswordInput {...control} name="password" autoComplete="new-password" minLength={12} maxLength={128} required />}
         </FormField>
-        <FormField label="确认密码" htmlFor="register-confirm-password" error={errorField === 'confirmPassword' ? error : undefined}>
+        <FormField label="确认密码" htmlFor="register-confirm-password" error={fieldErrors.confirmPassword}>
           {control => <PasswordInput {...control} name="confirmPassword" autoComplete="new-password" minLength={12} maxLength={128} required />}
         </FormField>
-        {notice ? <p className="form-message" role="status">{notice}</p> : null}
+        <AuthFormError message={error} />
         <button className="button primary" type="submit" disabled={submitting}>
           <UserPlus aria-hidden="true" size={17} />
           {submitting ? '正在注册' : '注册'}
         </button>
-        <p className="form-message">已有账号？<Link to="/login">直接登录</Link></p>
       </form>
+      <div className="auth-links"><p>已有账号？<Link to="/login">直接登录</Link></p></div>
     </AuthLayout>
   )
 }
