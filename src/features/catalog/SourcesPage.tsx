@@ -388,15 +388,14 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
             }
           : { type: form.type, name: form.name, content: form.content, enabled: form.enabled }
         const result = await api<{ success?: boolean; source?: CatalogSource }>('/api/admin/catalog/sources', { method: 'POST', body: jsonBody(payload) })
+        const remoteSource = form.type === 'remote' ? result.source : undefined
+        const reloadFailure = remoteSource ? null : await load(true)
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        if (form.type === 'remote' && result.source) await refreshSources([result.source])
-        else {
-          const reloadFailure = await load(true)
-          if (reloadFailure) toast.notifyError(`来源已添加 · 列表更新失败：${reloadFailure}`)
-          else toast.notify(`来源「${form.name.trim()}」已添加`)
-        }
+        if (remoteSource) await refreshSources([remoteSource])
+        else if (reloadFailure) toast.notifyError(`来源已添加 · 列表更新失败：${reloadFailure}`)
+        else toast.notify(`来源「${form.name.trim()}」已添加`)
       } else {
         const sourceId = editor?.id
         if (!sourceId) throw new Error('来源编辑状态已失效')
@@ -427,10 +426,10 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
             body: jsonBody({ filter: inbound.filter, rename: cleanRenameRule(inbound.rename) }),
           })
         }
+        const reloadFailure = await load(true)
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        const reloadFailure = await load(true)
         if (reloadFailure) toast.notifyError(`来源已更新 · 列表更新失败：${reloadFailure}`)
         else toast.notify(`来源「${form.name.trim()}」已更新`)
       }
