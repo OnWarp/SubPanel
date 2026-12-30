@@ -87,7 +87,7 @@ export function BatchAssignment({ planId, onAssigned }: { planId: string; onAssi
       }
     }
     void refresh()
-    return () => { controller.abort(); window.clearTimeout(timer); if (started && toast.start) toast.dismiss(id) }
+    return () => { controller.abort(); window.clearTimeout(timer); if (started) toast.dismiss(id) }
   }, [jobId, onAssigned])
 
   async function run(action: () => Promise<void>) {

@@ -34,7 +34,6 @@ export function SetupPage() {
           setupSecret: form.get('setupSecret'),
         }),
       })
-      toast.notify('管理员已创建')
       await refresh()
       navigate('/login', { replace: true })
       notify('管理员已创建')

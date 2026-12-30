@@ -25,8 +25,8 @@ test('shows supplier usage and the merged node list', async ({ page }) => {
         return route.fulfill({ json: { plans, aggregate: { activeCount: 1, nodeCount: 2, domainConfigured: true, copyable: true },
           packages: [{ instanceId: 'instance', name: '混合套餐', status: 'active', nodeCount: 2, expiresAt: null,
             copyable: true, providerUsage: { usedBytes: 250, quotaBytes: 1000, capturedAt: Date.UTC(2026, 11, 1) } }] } })
-      case '/api/user/nodes':
-        return route.fulfill({ json: { hasActiveSubscription: true, total: 2, regionOptions: [{ id: 'jp', name: '日本' }, { id: 'sg', name: '新加坡' }],
+      case '/api/user/subscription/node-browser':
+        return route.fulfill({ json: { hasActiveSubscription: true, total: 2, matched: 2, groups: [], regions: ['jp', 'sg'], protocols: ['shadowsocks'],
           nodes: [
             { id: 'node_1', name: '静态节点', protocol: 'shadowsocks', regionLabel: 'jp', subscriptions: [] },
             { id: 'provider:slot:node', name: '供应节点', protocol: 'shadowsocks', regionLabel: 'sg', latencyMs: 17, subscriptions: [] },
@@ -36,11 +36,11 @@ test('shows supplier usage and the merged node list', async ({ page }) => {
   })
 
   await page.goto('/subscriptions')
-  await expect(page).toHaveURL('/me/plans')
+  await expect(page.getByRole('progressbar', { name: '供应流量用量' })).toHaveAttribute('value', '250')
+  await page.goto('/me/plans')
   const card = page.getByRole('article', { name: '混合套餐' })
   await expect(card).toContainText('25 GB / 100 GB')
   await expect(card.getByRole('progressbar', { name: '流量用量' })).toHaveAttribute('aria-valuenow', '25')
-  await card.getByRole('button', { name: '更多操作' }).click()
   await card.getByRole('button', { name: '换地区' }).click()
   const dialog = page.getByRole('dialog', { name: '换地区' })
   await dialog.getByRole('combobox', { name: '目标地区' }).click()
@@ -53,6 +53,8 @@ test('shows supplier usage and the merged node list', async ({ page }) => {
   await expect(page.getByText('静态节点', { exact: true })).toBeVisible()
   await expect(page.getByText('供应节点', { exact: true })).toBeVisible()
   const table = page.getByRole('table')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(table.getByText('shadowsocks').first()).toBeVisible()
   await expect(table.locator('tr').filter({ hasText: '静态节点' }).locator('td[data-label="延迟"]')).toHaveText('—')
   await expect(table.locator('tr').filter({ hasText: '供应节点' }).locator('td[data-label="延迟"]')).toHaveText('17 ms')
 })
@@ -85,15 +87,11 @@ test('selects the activation region and refreshes the card on the same page', as
   })
   await page.goto('/me/plans')
   const card = page.getByRole('article', { name: '待激活套餐' })
-  await expect(card.getByRole('button', { name: '复制订阅链接' })).toBeDisabled()
-  await card.getByRole('button', { name: '更多操作' }).click()
-  await card.getByRole('button', { name: '激活套餐' }).click()
-  const dialog = page.getByRole('dialog', { name: '激活套餐' })
-  await dialog.getByRole('combobox', { name: '地区' }).click()
-  await dialog.getByRole('option', { name: '日本' }).click()
-  await dialog.getByRole('button', { name: '激活套餐' }).click()
-  await expect(dialog).toBeHidden()
+  await expect(card.getByRole('link', { name: '订阅链接' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: '地区' }).click()
+  await page.getByRole('option', { name: '日本' }).click()
+  await page.getByRole('button', { name: '激活套餐' }).click()
   await expect(card).toContainText('日本')
-  await expect(card.getByRole('button', { name: '复制订阅链接' })).toBeEnabled()
+  await expect(card.getByRole('link', { name: '订阅链接' })).toBeVisible()
   await expect(page).toHaveURL('/me/plans')
 })

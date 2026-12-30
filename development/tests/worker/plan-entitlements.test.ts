@@ -666,6 +666,7 @@ it('browses deduplicated nodes and instance matches with stable, scoped cursors 
   const next = await browse({ q: 'sAmE', limit: '1', cursor: first.nextCursor! })
   expect(next.nextCursor).toBeNull()
   expect([...first.nodes, ...next.nodes].map(node => node.id).sort()).toEqual(nodeIds.slice(0, 2).sort())
+  expect(await browse({ region: 'missing' })).toMatchObject({ total: 3, matched: 0, nodes: [] })
   expect(await browse({ q: 'missing' })).toMatchObject({ hasActiveSubscription: true, total: 3, matched: 0, nodes: [] })
   const searchGroups = await browse({ view: 'subscriptions', q: 'Third' })
   expect(searchGroups.groups.find(group => group.id === a.instance.id)?.count).toBe(0)

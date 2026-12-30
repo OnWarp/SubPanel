@@ -147,7 +147,7 @@ describe('navigation ownership and route compatibility', () => {
     expect(adminDomainForPath(path)?.to).toBe('/system/registration')
     expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/system\/registration")(?=[^>]*aria-current="location")/)
     expect(html).toContain('<h1>通知中心</h1>')
-    expect(html).toContain('正在加载投递记录')
+    expect(html).toContain('加载投递记录')
     expect(html).toContain(`aria-expanded="${settingsOpen}"`)
     expect(nav(html, '通知中心导航')).toBe('')
     expect(Boolean(nav(html, '通知设置分区'))).toBe(settingsOpen)
@@ -229,8 +229,8 @@ describe('navigation ownership and route compatibility', () => {
     for (const field of ['操作', '管理员 ID', '开始时间', '结束时间']) {
       expect(html).toContain(`<label class="filter-field"><span>${field}</span><input`)
     }
-    expect(html).toContain('共 0 条')
-    expect(html).toContain('1 / 1 页')
+    expect(html).toContain('加载审计日志')
+    expect(html).not.toContain('共 0 条')
   })
   it('renders the count and bounded previous and next controls', () => {
     const html = renderToStaticMarkup(createElement(OperationsFooter, {
@@ -287,51 +287,78 @@ describe('navigation ownership and route compatibility', () => {
     expect(html).not.toContain('site-mobile-brand')
     expect(html.match(/<header class="workspace-topbar".*?<\/header>/s)?.[0]).not.toContain('admin-account')
   })
-  it.each(['/me/plans', '/nodes'])('renders %s with the same two desktop and mobile destinations', path => {
-    expect(userSidebar.map(item => item.label)).toEqual(['我的套餐', '节点'])
-    for (const [mobile, label] of [[false, '主导航'], [true, '快捷导航']] as const) {
-      const html = render(path, 'user', mobile)
-      const navigation = nav(html, label)
-      expect(links(navigation)).toEqual(['/me/plans', '/nodes'])
-      expect(html.match(/aria-current="page"/g)).toHaveLength(1)
-      expect(navigation).toContain('href="' + path + '"')
+  it.each(['/home', '/subscriptions', '/nodes', '/me', '/apps', '/notices', '/kb', '/kb/article_1', '/tickets', '/tickets/tkt_1', '/me/notifications', '/account'])('keeps user route %s reachable with identical desktop and mobile navigation', path => {
+    const html = render(path, 'user')
+    if (path === '/account') {
+      expect(html).toContain('data-redirect="/me"')
+      return
+    }
+    expect(html).toContain('workspace-content')
+    const expected = userSidebar.map(item => item.to)
+    expect(links(nav(html, '主导航'))).toEqual(expected)
+    const mobile = render(path, 'user', true)
+    expect(links(nav(mobile, '快捷导航'))).toEqual(['/home', '/subscriptions', '/nodes', '/me'])
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(mobile.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(nav(mobile, '快捷导航')).toMatch(new RegExp(
+      `<a(?=[^>]*href="${expected.includes(path) ? path : '/me'}")(?=[^>]*aria-current="page")`,
+    ))
+    expect(userSidebar.map(item => item.label)).toEqual(['首页', '订阅', '节点', '我的'])
+    if (!['/home', '/subscriptions', '/nodes'].includes(path)) {
+      expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/me")(?=[^>]*aria-current="page")/)
+    }
+  })
+  it('preserves desktop highlight classes while emitting one current link for a trailing slash', () => {
+    const desktop = nav(render('/subscriptions/', 'user'), '主导航')
+    expect(desktop).toMatch(/<a(?=[^>]*href="\/subscriptions")(?=[^>]*class="active")(?=[^>]*aria-current="page")/)
+    expect(desktop).toMatch(/<a(?=[^>]*href="\/me")(?=[^>]*class="active")/)
+    expect(desktop.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(navigationActive('/subscriptions/', '/me')).toBe(true)
+  })
+  it('keeps the available destinations in Mine and redirects the retired settings section', () => {
+    const mine = render('/me', 'user')
+    const directory = mine.match(/<nav[^>]*aria-labelledby="mine-directory-title"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    expect(links(directory)).toContain('/notices')
+    expect(links(directory)).toContain('/tickets')
+    expect(links(directory)).not.toContain('/kb')
+    expect(links(directory)).not.toContain('/apps')
+    expect(mine).not.toContain('帮助与支持')
+    expect(mine).not.toContain('href="/me/support"')
+    const retired = render('/me/support', 'user')
+    expect(retired).toContain('data-redirect="/me"')
+    expect(retired).not.toContain('帮助与支持')
+    for (const path of ['/notices', '/tickets', '/kb', '/apps', '/me/support']) {
+      expect(links(retired)).not.toContain(path)
     }
   })
 
-  it.each(['/home', '/subscriptions', '/apps', '/notices', '/kb', '/kb/article_1', '/tickets', '/tickets/tkt_1',
-    '/me', '/account', '/entitlement', '/entitlements', '/me/support', '/me/redemption'])('replaces the legacy destination %s', path => {
-    expect(render(path, 'user')).toContain('data-redirect="/me/plans" data-replace="true"')
+  it('keeps the home CTA on subscriptions', () => {
+    const home = render('/home', 'user')
+    expect(home).toContain('打开订阅')
+    expect(home).not.toContain('复制订阅链接')
+    expect(home).not.toContain('重置订阅')
+    expect(render('/me', 'user')).not.toContain('重置订阅')
+    expect(render('/subscriptions', 'user')).toContain('正在加载订阅')
   })
-
-  it.each(['/subscriptions?subscription=abc', '/me/plans/abc'])('preserves the focused plan from %s', path => {
-    expect(render(path, 'user')).toContain('data-redirect="/me/plans?subscription=abc" data-replace="true"')
-  })
-
-  it('keeps security, theme and sign-out in the avatar menu', () => {
-    const html = render('/me/plans', 'user')
-    const menu = nav(html, '账号菜单')
-    expect(links(menu)).toEqual(['/me/security'])
-    expect(menu).toContain('安全设置')
-    expect(menu).toContain('退出登录')
-    expect(menu).toContain('主题')
-    expect(render('/me/security', 'user')).toContain('修改密码')
-    expect(render('/me/notifications', 'user')).toContain('通知偏好')
-  })
-
-  it('shows one mobile topbar title on user pages and retains administrator title behavior', () => {
-    for (const [path, role] of [['/me/plans', 'user'], ['/nodes', 'user'], ['/users', 'admin']] as const) {
-      const html = render(path, role, true)
-      expect(html).toContain(role === 'admin' ? 'admin-menu-trigger' : 'site-mobile-brand')
-      expect(html.includes('site-mobile-brand')).toBe(role === 'user')
-      expect(html).toContain('data-mobile-title="page"')
-      expect(html).not.toContain('mobile-topbar-title')
-    }
-    const dashboard = render('/dashboard', 'admin', true)
-    expect(dashboard).toContain('data-mobile-title="brand"')
-    expect(dashboard).toContain('<strong class="mobile-topbar-title">SubPanel</strong>')
+  it('keeps the home CTA desktop-only and shows one mobile topbar title text', () => {
+    const mobileHome = render('/home', 'user', true)
+    expect(mobileHome).not.toContain('打开订阅')
+    expect(mobileHome).toContain('site-mobile-brand')
+    expect(mobileHome).toContain('data-mobile-title="brand"')
+    expect(mobileHome).toContain('<strong class="mobile-topbar-title">SubPanel</strong>')
+    const mobileTitled = render('/subscriptions', 'user', true)
+    expect(mobileTitled).toContain('site-mobile-brand')
+    expect(mobileTitled).toContain('data-mobile-title="page"')
+    expect(mobileTitled).not.toContain('mobile-topbar-title')
+    const mobileDashboard = render('/dashboard', 'admin', true)
+    expect(mobileDashboard).toContain('data-mobile-title="brand"')
+    expect(mobileDashboard).toContain('<strong class="mobile-topbar-title">SubPanel</strong>')
+    const mobileUsers = render('/users', 'admin', true)
+    expect(mobileUsers).toContain('data-mobile-title="page"')
+    expect(mobileUsers).not.toContain('mobile-topbar-title')
   })
   it.each(['/users', '/invites', '/users/recycle-bin', '/system', '/system/distribution', '/catalog/apps', '/operations/notices', '/audit-logs', '/delivery/tickets/tkt_1'])('retains administrator protection on %s', path => {
-    expect(render(path, 'user')).toContain('data-redirect="/me/plans" data-replace="true"')
+    expect(render(path, 'user')).toContain('data-redirect="/home" data-replace="true"')
   })
   it.each([
     ['/invites', '/users'], ['/users/recycle-bin', '/users'], ['/system/mail', '/system'],

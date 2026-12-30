@@ -1,5 +1,5 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
-import { ChevronDown, Menu, X, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronDown, Menu, X, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, Rss, ShieldCheck, UserRound } from 'lucide-react'
 import { NavigationCountContext, type NavigationCounts, type NavigationCountSource } from './navigation-counts'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport, useTabletSidebar } from './layout'
 import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
-import { userDock } from './user-navigation'
+import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { UserMobileDock } from './UserMobileDock'
 
 const sidebarStorageKey = 'subpanel:sidebar-collapsed'
@@ -53,7 +53,9 @@ function UserCenter({ signOut, showIdentity, mobile }: { signOut: () => Promise<
     {!mobile && <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span>}
     <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
     </summary><nav aria-label="账号菜单">
-      <Link to="/me/security"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>安全设置</Link>
+      <Link to="/me"><span className="account-menu-icon" aria-hidden="true"><UserRound size={16} /></span>个人中心</Link>
+      <Link to="/subscriptions"><span className="account-menu-icon" aria-hidden="true"><Rss size={16} /></span>我的订阅</Link>
+      <Link to="/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>安全与通知设置</Link>
       <AccountThemeControl />
       <button type="button" onClick={() => { signOut().catch(() => setError('退出登录失败，请重试')) }}><span className="account-menu-icon" aria-hidden="true"><LogOut size={16} /></span>退出登录</button>
       {error && <p role="alert">{error}</p>}
@@ -164,9 +166,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? '/notifications'
     : isAdmin && !isMobile && matchPath({ path: '/activity-events', end: false }, location.pathname)
       ? '/activity-events' : location.pathname
+  const userNavigation = useUserNavigation(user?.role === 'user' ? user.id : undefined, location.pathname, isMobile)
   const visibleUserSidebar = userSidebar
+  // The legacy desktop matcher can style overlapping paths, such as /subscriptions/.
+  // Only one visible navigation link should expose the current page to assistive technology.
   const desktopCurrent = visibleUserSidebar.find(({ to }) => navigationActive(location.pathname, to))?.to
-  const isMobileHome = isMobile && isAdmin && Boolean(matchPath('/dashboard', location.pathname))
+  const isUserHome = Boolean(matchPath('/home', location.pathname))
+  // Mobile topbar carries one title text: the site name on the home page
+  // (admin overview / user home), the page title everywhere else. The logo
+  // stays in the same slot so the text starts at the same x on every page.
+  const isMobileHome = isMobile && (isAdmin
+    ? Boolean(matchPath('/dashboard', location.pathname))
+    : isUserHome)
 
   const hasAdminMobileNav = isAdmin && isMobile
   const drawer = useRef<HTMLDialogElement>(null)
@@ -202,7 +213,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         {isAdmin
           ? <AdminAccount placement="sidebar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
-          : !isMobile && <UserCenter key={location.pathname} signOut={signOut} showIdentity />}
+          : !isMobile && <UserCenter key={location.pathname} signOut={signOut} showIdentity={!isUserHome} />}
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
@@ -225,16 +236,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
           </> : isMobile && (
-            <Link className="site-mobile-brand" to="/me/plans" title={brand.siteName} aria-label={brand.siteName}>
+            <Link className="site-mobile-brand" to="/home" title={brand.siteName} aria-label={brand.siteName}>
               <SiteLogo />
+              {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
             </Link>
           )}
           account={isMobile && !isAdmin && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
-          <NavigationCountContext value={reportCount}>{children}</NavigationCountContext>
+          <UserNavigationContext value={userNavigation.directory}>
+            <NavigationCountContext value={reportCount}>{children}</NavigationCountContext>
+          </UserNavigationContext>
         </PageFrame>
-        {!isAdmin && <UserMobileDock dock={userDock} path={location.pathname} isMobile={isMobile} />}
+        {!isAdmin && (userNavigation.ready
+          ? <UserMobileDock dock={userNavigation.dock} path={location.pathname} isMobile={isMobile} />
+          : <nav className="dock nav-dock dock-skeleton" aria-hidden="true"><span /><span /><span /><span /></nav>)}
         {hasAdminMobileNav && (
           <dialog id={sidebarId} ref={drawer} className="sidebar admin-drawer" aria-label="管理导航"
             onClick={event => {

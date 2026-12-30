@@ -1,6 +1,5 @@
-import { type LucideIcon, LayoutDashboard, Layers3, Server, SlidersHorizontal, Users } from 'lucide-react'
+import { Home, type LucideIcon, LayoutDashboard, Network, Rss, Layers3, Server, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
-import { userDestinations } from './user-destinations'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
@@ -78,9 +77,15 @@ export function adminDomainForPath(path: string) {
     matchPrefixes.some(prefix => matchPath({ path: prefix, end: false }, path)))
 }
 
-export const userSidebar: NavItem[] = userDestinations
+export const userSidebar: NavItem[] = [
+  { to: '/home', label: '首页', icon: Home },
+  { to: '/subscriptions', label: '订阅', icon: Rss },
+  { to: '/nodes', label: '节点', icon: Network },
+  { to: '/me', label: '我的', icon: UserRound },
+]
 
 export function navigationActive(path: string, to: string) {
   if (to === '/users') return path === '/invites' || path === '/users' || path.startsWith('/users/')
+  if (to === '/me') return !['/home', '/subscriptions', '/nodes'].includes(path)
   return path === to || path.startsWith(to + '/')
 }

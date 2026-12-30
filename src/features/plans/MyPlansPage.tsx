@@ -1,261 +1,231 @@
 import { useToast } from '../../ui/Toast'
-import { Ticket } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Button } from '../../ui/Button'
-import { useSession } from '../../app/session'
-import { Dialog } from '../../ui/Dialog'
-import { EmptyState } from '../../ui/EmptyState'
-import { ErrorState } from '../../ui/ErrorState'
-import { HintTip } from '../../ui/HintTip'
-import { useRetainedResult } from '../../ui/use-retained-result'
-import { LoadingState, Skeleton } from '../../ui/LoadingState'
-import { ListPage } from '../../ui/patterns/ListPage'
-import { RowActions, type RowAction } from '../../ui/RowActions'
-import { AppsPage } from '../apps/AppsPage'
-import { SubscriptionManagement } from '../delivery/MySubscriptionsPage'
-import { LegacySubscriptionsPage } from '../delivery/LegacySubscriptionsPage'
-import { LinkActions, type PackagesResponse } from '../delivery/PackageSubscriptions'
-import { useSubscriptionPresentation, useUnifiedSubscription, type SubscriptionPresentation } from '../delivery/unified-subscription'
-import { refreshHomeNotices, type NoticeSnapshot } from '../user/home-notices'
-import { reminderEnabled } from '../user/reminder'
-import { ChangeRegionDialog } from './DistributionActions'
-import { PlanMembers, SharedPlans } from './PlanMembers'
+import { SharedPlans } from './PlanMembers'
 import { PlanActivation } from './PlanActivation'
-import { RedeemPlanDialog } from './RedeemPlanDialog'
-import { TrafficLedger } from './TrafficLedger'
+import { ChangeRegionDialog } from './DistributionActions'
 import {
-  formatGb, isSupplyProduct, normalizeDistribution, productStatusLabel, productStatusTone,
+  formatGb, isSupplyProduct, productStatusLabel, productStatusTone,
   regionLabel, usagePercent, type DistributionProduct,
 } from './distribution-model'
+import { ArrowLeft, ChevronRight, Ticket } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { useSession } from '../../app/session'
+import { useDistribution } from './use-distribution'
+import { reminderEnabled } from '../user/reminder'
+import type { PackagesResponse } from '../delivery/PackageSubscriptions'
+import { HintTip } from '../../ui/HintTip'
+import { Button } from '../../ui/Button'
+import { EmptyState } from '../../ui/EmptyState'
+import { ErrorState } from '../../ui/ErrorState'
+import { LoadingState } from '../../ui/LoadingState'
+import { ListPage } from '../../ui/patterns/ListPage'
 import {
   PLAN_PAGE_SIZE, expiringSoonLabel, formatPlanDate, formatPlanTime, isExpiringSoon, planStatusLabel, planStatusTone,
-  remainingDaysText, type PlanDetail, type PlanListItem, type PlanListResponse,
-} from './my-plan-model'
-import { usePlanResource } from './use-plan-overview'
+  remainingDaysText,
+  type PlanFilter, type PlanListItem, type PlanListResponse, type PlanSummary,
+} from '../plans/my-plan-model'
+import { usePlanOverview, usePlanResource } from '../plans/use-plan-overview'
+import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 
-type Package = PackagesResponse['packages'][number]
-type Platforms = SubscriptionPresentation['importPlatforms']
-type CardDialog = 'activate' | 'region' | 'apps' | 'members' | 'traffic'
+const filters: Array<{ value: PlanFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'active', label: '有效' },
+  { value: 'expired', label: '已过期' },
+  { value: 'pending', label: '待生效' },
+  { value: 'disabled', label: '已停用' },
+]
 
-function ProductFacts({ product, subscription }: { product?: DistributionProduct; subscription?: Package }) {
-  const providerUsage = subscription?.providerUsage
-  const usedGb = product?.usedGb ?? (providerUsage?.capturedAt != null ? providerUsage.usedBytes / 1024 ** 3 : null)
-  const quotaBytes = providerUsage?.quotaBytes ?? subscription?.quotaBytes
-  const trafficGb = product?.trafficGb ?? (quotaBytes != null ? quotaBytes / 1024 ** 3 : null)
-  const percent = usagePercent({ usedGb, trafficGb })
-  return <>
-    <div className="upd-product-facts">
-      <dl><div><dt>地区</dt><dd>{regionLabel(product?.region)}</dd></div></dl>
-      <div className="upd-usage">
-        <div className="upd-usage-head">
-          <span>流量</span>
-          <span>{formatGb(usedGb)} / {subscription?.quotaKind === 'unlimited' && trafficGb === null ? '不限量' : formatGb(trafficGb)}</span>
-        </div>
-        {percent !== null && <div className="upd-usage-bar" role="progressbar" aria-label="流量用量"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-          <i className={percent >= 85 ? 'is-warning' : undefined} style={{ width: `${percent}%` }} />
-        </div>}
-      </div>
-    </div>
-    {product?.message && <HintTip text={product.message.trim().replace(/[。．]+$/u, '')} />}
-  </>
+// A filter tab is only offered once the account actually has that bucket, so
+// the bar never leads to an empty list it cannot fill.
+function visibleFilters(summary: PlanSummary | undefined): Array<{ value: PlanFilter; label: string }> {
+  if (!summary) return filters.slice(0, 3)
+  return filters.filter(item => item.value === 'all' || item.value === 'active' || item.value === 'expired'
+    || (item.value === 'pending' && summary.pending > 0)
+    || (item.value === 'disabled' && summary.disabled > 0))
 }
 
-function PlanCard({ plan, product, subscription, platforms, domainConfigured, focused, onChanged }: {
-  plan: PlanListItem
-  product?: DistributionProduct
-  subscription?: Package
-  platforms: Platforms
-  domainConfigured?: boolean
-  focused: boolean
-  onChanged: () => void
-}) {
-  const [dialog, setDialog] = useState<CardDialog>()
-  const trigger = useRef<HTMLElement | null>(null)
-  const card = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (focused) card.current?.scrollIntoView({ block: 'nearest' })
-  }, [focused])
-  const close = () => setDialog(undefined)
-  const open = (name: CardDialog, button: HTMLButtonElement | null) => {
-    trigger.current = button
-    setDialog(name)
-  }
-  const supply = isSupplyProduct(product)
-  const pending = plan.activationStatus === 'pending'
-  const activationExpired = plan.activationStatus === 'activationExpired'
-  const active = plan.status === 'active' && !pending && !activationExpired
-  const status = supply && !pending && !activationExpired
-    ? { label: productStatusLabel(product.status), tone: productStatusTone(product.status) }
-    : { label: pending ? '待激活' : activationExpired ? '激活期限已过' : planStatusLabel(plan.status), tone: planStatusTone(plan.status) }
-  const remaining = remainingDaysText(plan.expiresAt)
-  const expiry = plan.expiresAt === null ? '长期有效'
-    : `到期 ${formatPlanDate(plan.expiresAt)}${remaining === '已过期' ? '' : ` · 剩余 ${remaining}`}`
-  const canChangeRegion = active && supply && product.status === 'active'
-    && product.regions?.some(region => region !== product.region)
-  const actions: RowAction[] = []
-  if (pending) actions.push({ label: '激活套餐', onClick: button => open('activate', button) })
-  if (canChangeRegion) actions.push({ label: '换地区', onClick: button => open('region', button) })
-  actions.push({ label: '下载客户端', onClick: button => open('apps', button) })
-  actions.push({ label: '成员', onClick: button => open('members', button) })
-  if (subscription?.quotaKind && subscription.quotaKind !== 'unknown') actions.push({ label: '额度记录', onClick: button => open('traffic', button) })
+function PlanStatsRow({ summary }: { summary: PlanSummary }) {
+  return <dl className="upd-plans-stats" aria-label="套餐统计">
+    <div><dt>全部套餐</dt><dd>{summary.total}</dd></div>
+    <div><dt>有效套餐</dt><dd className="is-success">{summary.active}</dd></div>
+    <div><dt>已过期</dt><dd className="is-muted">{summary.expired}</dd></div>
+  </dl>
+}
 
-  return <article className={`upd-plan-card${focused ? ' is-focused' : ''}`} aria-label={plan.name}
-    ref={card}>
-    <div className="upd-plan-card-head">
-      <strong>{plan.name}</strong>
-      <span className={`upd-plan-status is-${status.tone}`}>{status.label}</span>
+type Package = PackagesResponse['packages'][number]
+
+function ProductFacts({ plan, product, subscription }: { plan: PlanListItem; product?: DistributionProduct; subscription?: Package }) {
+  const usage = subscription?.providerUsage
+  const usedGb = product?.usedGb ?? (usage?.capturedAt != null ? usage.usedBytes / 1024 ** 3 : null)
+  const quota = usage?.quotaBytes ?? subscription?.quotaBytes
+  const trafficGb = product?.trafficGb ?? (quota != null ? quota / 1024 ** 3 : null)
+  if (!isSupplyProduct(product) && usedGb === null && trafficGb === null && subscription?.quotaKind !== 'unlimited') {
+    return <div className="upd-plan-value"><strong>{plan.nodeCount}</strong> 个节点</div>
+  }
+  const percent = usagePercent({ usedGb, trafficGb })
+  return <div className="upd-product-facts">
+    <dl>
+      <div><dt>地区</dt><dd>{regionLabel(product?.region)}</dd></div>
+      <div><dt>设备</dt><dd>{product?.deviceLimit == null ? '—' : `${product.deviceLimit} 台同时在线`}</dd></div>
+      <div><dt>节点</dt><dd>{plan.nodeCount} 个</dd></div>
+    </dl>
+    <div className="upd-usage">
+      <div className="upd-usage-head">
+        <span>流量</span>
+        <span>{formatGb(usedGb)} / {subscription?.quotaKind === 'unlimited' && trafficGb === null ? '不限量' : formatGb(trafficGb)}</span>
+      </div>
+      {percent !== null && <div className="upd-usage-bar" role="progressbar" aria-label="流量用量"
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <i className={percent >= 85 ? 'is-warning' : undefined} style={{ width: `${percent}%` }} />
+      </div>}
     </div>
-    <ProductFacts product={product} subscription={subscription} />
-    <p className={`upd-plan-expiry${isExpiringSoon(plan.expiresAt) && active ? ' is-warning' : ''}`}>{expiry}</p>
-    {pending && plan.activationDeadline != null && <span>激活截止 {formatPlanTime(plan.activationDeadline)}</span>}
-    {plan.status === 'pending' && !pending && <span>生效 {formatPlanTime(plan.startsAt)}</span>}
-    <LinkActions instanceId={plan.instanceId} canImport={active && (subscription?.nodeCount ?? plan.nodeCount) > 0}
-      platforms={platforms} disabled={!active || domainConfigured === false || subscription?.copyable === false}
-      copyLabel="复制订阅链接" menuActions={actions} />
-    {active && domainConfigured === false && <p>暂无订阅域名，请联系管理员</p>}
-    {active && domainConfigured !== false && subscription?.copyable === false && <HintTip text="订阅链接无法恢复，请联系管理员" />}
-    <Dialog open={dialog === 'activate'} title="激活套餐" onClose={close} returnFocusRef={trigger}>
-      {dialog === 'activate' && <PlanActivation instanceId={plan.instanceId} activation={plan}
-        regions={product?.regions} onActivated={() => { close(); onChanged() }} />}
-    </Dialog>
-    {supply && <ChangeRegionDialog product={product} open={dialog === 'region'} onClose={close} onSubmitted={onChanged} />}
-    <Dialog open={dialog === 'apps'} title="客户端下载" onClose={close} returnFocusRef={trigger}>
-      {dialog === 'apps' && <AppsPage embedded />}
-    </Dialog>
-    <Dialog open={dialog === 'members'} title="成员" onClose={close} returnFocusRef={trigger}>
-      {dialog === 'members' && <PlanMembers embedded instanceId={plan.instanceId} />}
-    </Dialog>
-    <Dialog open={dialog === 'traffic'} title="额度记录" onClose={close} returnFocusRef={trigger}>
-      {dialog === 'traffic' && subscription && <TrafficLedger compact {...subscription} />}
-    </Dialog>
+    {product?.message ? <HintTip text={product.message.trim().replace(/[。．]+$/u, '')} /> : null}
+  </div>
+}
+
+function PlanCard({ plan, product, subscription, now, onChanged }: {
+  plan: PlanListItem; product?: DistributionProduct; subscription?: Package; now: number; onChanged: () => void
+}) {
+  const [regionOpen, setRegionOpen] = useState(false)
+  const soon = plan.status === 'active' && isExpiringSoon(plan.expiresAt, now)
+  const remaining = plan.status === 'active' ? remainingDaysText(plan.expiresAt, now) : null
+  const expiry = plan.expiresAt === null ? '长期有效'
+    : plan.activationStatus === 'pending' ? `激活截止 ${formatPlanTime(plan.activationDeadline ?? null)}`
+    : plan.status === 'pending' ? `生效 ${formatPlanTime(plan.startsAt)}`
+      : `到期 ${formatPlanDate(plan.expiresAt)}${remaining && remaining !== '已过期' ? ` · 剩余 ${remaining}` : ''}`
+  const muted = plan.bucket === 'expired' || plan.bucket === 'disabled'
+  const supply = isSupplyProduct(product)
+  const status = supply && plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired'
+    ? { label: productStatusLabel(product.status), tone: productStatusTone(product.status) }
+    : { label: plan.activationStatus === 'pending' ? '待激活' : plan.activationStatus === 'activationExpired' ? '激活期限已过' : planStatusLabel(plan.status), tone: planStatusTone(plan.status) }
+  const canChangeRegion = supply && product.status === 'active'
+    && (product.regions ?? []).some(region => region !== product.region)
+  return <article aria-label={plan.name} className={`upd-plan-card${muted ? ' is-muted' : ''}`}>
+    <Link className="upd-plan-card-main" to={`/me/plans/${encodeURIComponent(plan.instanceId)}`}
+      aria-label={`${plan.name} ${status.label}`}>
+      <div className="upd-plan-card-head">
+        <span>订阅套餐</span>
+        <span className={`upd-plan-status is-${status.tone}`}>{status.label}</span>
+      </div>
+      <strong>{plan.name}</strong>
+      <ProductFacts plan={plan} product={product} subscription={subscription} />
+      <div className="upd-plan-card-foot">
+        <p className={`upd-plan-expiry${soon ? ' is-warning' : ''}`}>{expiry}</p>
+        <span className="upd-plan-detail-link">查看详情<ChevronRight size={15} aria-hidden="true" /></span>
+      </div>
+    </Link>
+    {plan.status === 'active' && plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <div className="upd-product-actions">
+      <Button as="link" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>订阅链接</Button>
+      <Button as="link" to="/apps">下载客户端</Button>
+      {canChangeRegion && <Button type="button" onClick={() => setRegionOpen(true)}>换地区</Button>}
+    </div>}
+    {supply && <ChangeRegionDialog product={product} open={regionOpen}
+      onClose={() => setRegionOpen(false)} onSubmitted={onChanged} />}
   </article>
 }
 
-function LatestNotice() {
-  const [snapshot, setSnapshot] = useState<NoticeSnapshot>({ failed: false })
-  useEffect(() => {
-    const controller = new AbortController()
-    void refreshHomeNotices(controller.signal, setSnapshot)
-    return () => controller.abort()
-  }, [])
-  const latest = [...(snapshot.notices ?? [])].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0]
-  return latest && <aside className="content-section upd-plans-notice" aria-label="最新公告">
-    <strong>{latest.title}</strong>
-    {latest.body && <HintTip text={latest.body.trim().replace(/[。．]+$/u, '')} />}
-  </aside>
-}
-
-function AggregateLink({ aggregate, platforms, reload }: {
-  aggregate: PackagesResponse['aggregate']; platforms: Platforms; reload: () => void
-}) {
-  return <section className="upd-plans-notice content-section" aria-label="聚合订阅">
-    <strong>聚合订阅</strong>
-    <HintTip text="包含所有有效套餐的节点" />
-    <SubscriptionManagement canReset={aggregate.issued} onReset={reload} renderActions={actions =>
-      <LinkActions instanceId={null} canImport={aggregate.nodeCount > 0} platforms={platforms} copyInMenu
-        copyLabel="复制订阅链接" menuActions={actions} onCopied={aggregate.issued ? undefined : reload}
-        disabled={!aggregate.domainConfigured || !aggregate.copyable} />} />
-  </section>
-}
-
-function PreviousSubscription() {
-  const { state, reload } = useUnifiedSubscription()
-  const [legacyOpen, setLegacyOpen] = useState(false)
-  if (state.kind === 'legacy') return <section className="upd-plans-notice content-section" aria-label="旧订阅">
-    <strong>旧订阅</strong>
-    <RowActions actions={[{ label: '管理订阅', onClick: () => setLegacyOpen(true) }]} />
-    <Dialog open={legacyOpen} title="旧订阅" onClose={() => setLegacyOpen(false)}>
-      {legacyOpen && <LegacySubscriptionsPage />}
-    </Dialog>
-  </section>
-  if (state.kind !== 'ready' || !state.summary.subscriptionUrl || state.summary.source === 'plans') return null
-  const { summary } = state
-  return <section className="upd-plans-notice content-section" aria-label="订阅">
-    <strong>订阅</strong>
-    <SubscriptionManagement canReset onReset={reload} renderActions={actions =>
-      <LinkActions instanceId={null} canImport={summary.hasAvailableNodes} platforms={summary.importPlatforms} copyInMenu
-        copyLabel="复制订阅链接" menuActions={actions} disabled={false}
-        requestUrl={async () => ({ subscriptionUrl: summary.subscriptionUrl })} />} />
-  </section>
-}
-
-function FocusedPlan({ instanceId, render }: {
-  instanceId: string; render: (plan: PlanListItem, refreshDetail: () => void) => React.ReactNode
-}) {
-  const { state, reload } = usePlanResource<{ plan: PlanDetail }>(`/api/me/plans/${encodeURIComponent(instanceId)}`, '套餐不可用')
-  if (state.kind === 'loading') return <div role="status" aria-label="正在加载套餐" style={{ minHeight: 180 }}><Skeleton /><Skeleton /></div>
-  if (state.kind === 'error') return <p role="status">此套餐不可用</p>
-  return render(state.data.plan, reload)
+function PlansFrame({ children, actions, navigation }: { children: ReactNode; actions?: ReactNode; navigation?: ReactNode }) {
+  return <ListPage title="我的套餐" navigation={navigation}
+    header={{
+      leading: <Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>,
+      actions,
+    }}>
+    <div className="page-stack upd-page upd-plans">
+      {children}
+    </div>
+  </ListPage>
 }
 
 export function MyPlansPage() {
-  const { user } = useSession()
   const [params, setParams] = useSearchParams()
-  const focusedId = params.get('subscription')
+  const queryStatus = params.get('status')
+  const status: PlanFilter = filters.some(item => item.value === queryStatus) ? queryStatus as PlanFilter : 'all'
   const [cursors, setCursors] = useState<Array<string | null>>([null])
   const [pageIndex, setPageIndex] = useState(0)
   const [redeemOpen, setRedeemOpen] = useState(false)
-  const cursor = cursors[pageIndex]
-  const path = `/api/me/plans?limit=${PLAN_PAGE_SIZE}&status=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
-  const { state, reload } = usePlanResource<PlanListResponse>(path, '加载套餐失败')
-  const distribution = usePlanResource<unknown>('/api/me/distribution', '加载地区失败')
+  const { user } = useSession()
+  const { products, reload: reloadProducts } = useDistribution()
   const subscriptions = usePlanResource<PackagesResponse>('/api/me/subscriptions?view=account', '加载订阅失败')
-  const presentation = useSubscriptionPresentation()
-  const platforms = presentation.state.kind === 'ready' ? presentation.state.presentation.importPlatforms : []
-  const products = new Map(normalizeDistribution(distribution.state.kind === 'ready' ? distribution.state.data : null)
-    .map(product => [product.instanceId, product]))
-  const metadata = subscriptions.state.kind === 'ready' ? subscriptions.state.data : undefined
-  const packages = new Map(metadata?.packages?.map(item => [item.instanceId, item]))
-  const pending = state.kind === 'loading'
-  const result = useRetainedResult(state.kind === 'ready' ? state.data : undefined, pending)
-  const { items = [], nextCursor, summary } = result ?? {}
-  const empty = state.kind === 'ready' && summary?.total === 0
-  const reminder = summary && reminderEnabled(user?.id) ? expiringSoonLabel(summary) : null
+  const packages = new Map(subscriptions.state.kind === 'ready'
+    ? subscriptions.state.data.packages?.map(item => [item.instanceId, item]) : [])
+  const overview = usePlanOverview()
+  const listRef = useRef<HTMLDivElement>(null)
+
+  const cursor = cursors[pageIndex] ?? null
+  const path = `/api/me/plans?limit=${PLAN_PAGE_SIZE}&status=${status}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
+
+  const { state, reload } = usePlanResource<PlanListResponse>(path, '加载套餐失败')
+  const { items = [], summary, nextCursor } = state.kind === 'ready' ? state.data : {}
+
+  const changeStatus = (next: PlanFilter) => {
+    setPageIndex(0)
+    setCursors([null])
+    setParams(next === 'all' ? {} : { status: next }, { replace: true })
+  }
+
+  const nextPage = () => {
+    if (!nextCursor) return
+    setCursors(prev => { const copy = prev.slice(0, pageIndex + 1); copy.push(nextCursor); return copy })
+    setPageIndex(index => index + 1)
+    listRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+
+  const previousPage = () => setPageIndex(index => Math.max(0, index - 1))
+
+  const refresh = () => {
+    reload()
+    overview.reload()
+    reloadProducts()
+    subscriptions.reload()
+  }
+
+  const now = Date.now()
+  const stats = summary ?? (overview.state.kind === 'ready' ? overview.state.data.plans : undefined)
+  const reminder = stats && reminderEnabled(user?.id) ? expiringSoonLabel(stats) : null
   const toast = useToast()
   useEffect(() => { if (reminder) toast.notify(reminder) }, [reminder, toast])
-  const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换</Button>
-  const refresh = () => { reload(); distribution.reload(); subscriptions.reload(); presentation.reload() }
-  const renderCard = (plan: PlanListItem, refreshDetail?: () => void) => <PlanCard key={plan.instanceId} plan={plan}
-    focused={focusedId === plan.instanceId} product={products.get(plan.instanceId)} onChanged={() => { refresh(); refreshDetail?.() }}
-    subscription={packages.get(plan.instanceId)} platforms={platforms} domainConfigured={metadata?.aggregate?.domainConfigured} />
+  const tabs = visibleFilters(stats)
+  const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
 
-  return <ListPage title="我的套餐" header={{ actions: empty ? undefined : redeemAction }}>
-    <div className="page-stack upd-page upd-plans">
-      <div style={{ height: 64, overflow: 'auto' }}><LatestNotice /></div>
-      {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
-        : pending && !result ? <div className="upd-plan-list upd-plan-skeleton" role="status" aria-label="正在加载套餐">
-          <div className="upd-plan-card"><Skeleton /></div>
-        </div>
-        : <>
-          {empty && <EmptyState title="暂无套餐">{redeemAction}</EmptyState>}
-          <div className="upd-plan-list">
-            {focusedId && !items.some(item => item.instanceId === focusedId) &&
-              <FocusedPlan key={focusedId} instanceId={focusedId} render={renderCard} />}
-            {items.map(plan => renderCard(plan))}
-          </div>
-          {(pageIndex > 0 || nextCursor) && <nav className="upd-plan-pager" aria-label="套餐分页">
-            <button type="button" disabled={pending || pageIndex === 0} onClick={() => setPageIndex(pageIndex - 1)}>上一页</button>
-            <span>第 {pageIndex + 1} 页</span>
-            <button type="button" disabled={pending || !nextCursor} onClick={() => {
-              if (!nextCursor) return
-              setCursors([...cursors.slice(0, pageIndex + 1), nextCursor])
-              setPageIndex(pageIndex + 1)
-              if (focusedId) {
-                const next = new URLSearchParams(params)
-                next.delete('subscription')
-                setParams(next, { replace: true })
-              }
-            }}>下一页</button>
-          </nav>}
-        </>}
-      {metadata?.aggregate?.domainConfigured && !metadata.aggregate.activationRequired && (metadata.plans?.total ?? 0) > 0 &&
-        <AggregateLink aggregate={metadata.aggregate} platforms={platforms} reload={subscriptions.reload} />}
-      {empty && (presentation.state.kind === 'legacy' ||
-        presentation.state.kind === 'ready' && !presentation.state.presentation.ownsInstances) && <PreviousSubscription />}
-      <SharedPlans />
-      <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={refresh} />
-    </div>
-  </ListPage>
+  const focused = params.get('subscription')
+  if (focused) return <Navigate replace to={`/me/plans/${encodeURIComponent(focused)}`} />
+  return <PlansFrame actions={redeemAction} navigation={
+    <nav className="upd-plan-filters" aria-label="套餐筛选">
+      {tabs.map(item => <button key={item.value} type="button" aria-pressed={status === item.value}
+        className={status === item.value ? 'active' : undefined} onClick={() => changeStatus(item.value)}>{item.label}</button>)}
+    </nav>}>
+    <div ref={listRef} />
+    {stats ? <PlanStatsRow summary={stats} /> : null}
+    {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
+      : state.kind === 'loading' ? <PlansSkeleton />
+        : items.length === 0 ? (status !== 'all'
+          ? <EmptyState title="当前筛选下没有套餐" description="可以返回全部查看">
+            <Button variant="secondary" onClick={() => changeStatus('all')}>返回全部</Button>
+          </EmptyState>
+          : <EmptyState title="暂无套餐" description="兑换套餐后可在这里查看有效期和节点">
+            <Button variant="secondary" onClick={() => setRedeemOpen(true)}>兑换套餐</Button>
+          </EmptyState>)
+          : <>
+            <div className="upd-plan-list">
+              {items.map(plan => <div key={plan.instanceId}>
+                <PlanCard plan={plan} subscription={packages.get(plan.instanceId)} product={products.get(plan.instanceId)} now={now} onChanged={refresh} />
+                {plan.activationStatus === 'pending' && <PlanActivation instanceId={plan.instanceId} activation={plan}
+                  regions={products.get(plan.instanceId)?.regions} onActivated={refresh} />}
+              </div>)}
+            </div>
+            {(pageIndex > 0 || nextCursor) ? <nav className="upd-plan-pager" aria-label="套餐分页">
+              <button type="button" disabled={pageIndex === 0} onClick={previousPage}>上一页</button>
+              <span>第 {pageIndex + 1} 页</span>
+              <button type="button" disabled={!nextCursor} onClick={nextPage}>下一页</button>
+            </nav> : null}
+          </>}
+    <SharedPlans />
+    <RedeemPlanDialog open={redeemOpen} onClose={() => setRedeemOpen(false)} onRedeemed={() => { refresh() }} />
+  </PlansFrame>
+}
+
+function PlansSkeleton() {
+  return <div className="upd-plan-list upd-plan-skeleton" aria-busy="true" aria-label="正在加载套餐">
+    {[0, 1].map(index => <div key={index} className="upd-plan-card is-skeleton"><LoadingState label={index === 0 ? '正在加载套餐' : ''} /></div>)}
+  </div>
 }

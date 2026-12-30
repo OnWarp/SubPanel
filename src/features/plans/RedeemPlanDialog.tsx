@@ -93,8 +93,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
     setMessage('')
     const id = 'redeem-' + idempotencyKey.current
     if (preview) {
-      if (toast.start) toast.start(id, '兑换中')
-      else toast.notify('兑换中')
+      toast.start(id, '兑换中')
     }
     try {
       if (!preview) {
@@ -112,25 +111,22 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
       })
       if (response.status === 'failed') {
         const reason = response.message ?? '套餐开通失败'
-        if (toast.fail) toast.fail(id, reason)
-        else toast.notifyError(reason)
+        toast.fail(id, reason)
         return
       }
       const resultText = response.status === 'provisioning' ? '兑换成功，开通中' : '兑换成功'
-      if (toast.succeed) toast.succeed(id, resultText)
-      else toast.notify(resultText)
+      toast.succeed(id, resultText)
       setResult(response)
       onRedeemed(response.instance)
     } catch (cause) {
       const reason = redeemMessage(cause)
       if (cause instanceof ApiClientError && /^(CODE_|INVALID_INPUT|VALIDATION_FAILED)/.test(cause.code)) {
         if (preview) {
-          if (toast.start) toast.dismiss(id)
-          else toast.dismiss()
+          toast.dismiss(id)
         }
         setMessage(reason)
         requestAnimationFrame(() => document.getElementById('redeem-plan-code')?.focus())
-      } else if (preview && toast.fail) toast.fail(id, reason)
+      } else if (preview) toast.fail(id, reason)
       else toast.notifyError(reason)
     } finally {
       setBusy(false)

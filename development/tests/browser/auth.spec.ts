@@ -133,7 +133,7 @@ test.describe.serial('SubPanel account shell', () => {
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()
     await page.goto('/home')
-    await expect(page).toHaveURL(/\/me\/plans$/)
+    await expect(page).toHaveURL(/\/home$/)
     await expect(page.getByRole('link', { name: '用户', exact: true })).toHaveCount(0)
     await expect(page.locator('a[href="/users"]')).toHaveCount(0)
 

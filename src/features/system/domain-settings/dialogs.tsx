@@ -1,4 +1,3 @@
-import { ApiClientError } from '../../../app/api'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Dialog } from '../../../ui/Dialog'
 import { FormSelect, Input } from '../../../ui/Controls'

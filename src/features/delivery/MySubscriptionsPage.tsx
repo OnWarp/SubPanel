@@ -15,7 +15,7 @@ import { LoadingState } from '../../ui/LoadingState'
 import { Pagination } from '../../ui/Pagination'
 import type { RowAction } from '../../ui/RowActions'
 import { StatusPill } from '../../ui/StatusPill'
-import { StatusMessage } from '../../ui/StatusMessage'
+import { useToast } from '../../ui/Toast'
 import { RedeemPlanDialog } from '../plans/RedeemPlanDialog'
 import { subscriptionFormatLink } from '../user/client-import'
 import { formatExpiryTime } from './expiry'
@@ -34,7 +34,7 @@ export function SubscriptionManagement({ canReset, onReset, inline = false, rend
   const [dialog, setDialog] = useState<'reset' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const { notify } = useToast()
   const close = () => { setDialog(null); setError('') }
 
   async function submit() {
@@ -43,7 +43,7 @@ export function SubscriptionManagement({ canReset, onReset, inline = false, rend
     try {
       await api(`${unifiedSubscriptionPath}/reset-token`, { method: 'POST', body: jsonBody({}) })
       close()
-      setNotice('旧链接已失效')
+      notify('旧链接已失效')
       onReset()
     } catch (cause) {
       setError(subscriptionError(cause, '操作失败，请重试'))
@@ -58,13 +58,11 @@ export function SubscriptionManagement({ canReset, onReset, inline = false, rend
       trigger.current = button
       setDialog('reset')
       setError('')
-      setNotice('')
     },
   }
   const actions = canReset && <Button variant="secondary" onClick={event => resetAction.onClick(event.currentTarget)}>重置链接</Button>
   return <>
     {renderActions ? renderActions(canReset ? [resetAction] : []) : inline ? actions : <div className="upd-import-actions">{actions}</div>}
-    {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
     <ConfirmDialog open={dialog === 'reset'} appearance="content" title="重置订阅链接"
       description={error || '旧链接将立即失效，请重新导入客户端'}
       confirmLabel="重置" danger busy={busy} returnFocusRef={trigger} onClose={close}

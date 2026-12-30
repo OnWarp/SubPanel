@@ -42,7 +42,6 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const close = () => {
-    if (busy) return
     setRegion('')
     onClose()
   }
@@ -55,8 +54,7 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
         `/api/me/distribution/${encodeURIComponent(product.instanceId)}/region`,
         { method: 'POST', body: jsonBody({ region }) })
       toast.notify('换区申请已提交')
-      setRegion('')
-      onClose()
+      close()
       onSubmitted()
     } catch (cause) {
       toast.notifyError(errorMessage(cause, '暂时无法换地区，请稍后再试'))
@@ -65,7 +63,7 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
     }
   }
 
-  return <Dialog open={open} onClose={close} title="换地区" appearance="content" size="m" busy={busy}
+  return <Dialog open={open} onClose={() => { if (!busy) close() }} title="换地区" appearance="content" size="m" busy={busy}
     description={`当前地区 ${regionLabel(product.region)}，订阅链接不变`}>
     <div className="sp-form-stack">
       <RegionField id={`change-region-${product.instanceId}`} label="目标地区" regions={choices}

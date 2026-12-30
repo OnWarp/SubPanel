@@ -2,7 +2,7 @@ import { ToastProvider } from '../../../src/ui/Toast'
 import { planDeletion } from '../../../src/features/plans/model'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/theme/ThemeProvider', () => ({
@@ -113,64 +113,90 @@ function render(node: Parameters<typeof createElement>[0]) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, createElement(ToastProvider, null, createElement(node as never)))))
 }
 
-const plansPath = '/api/me/plans?limit=20&status=all'
-const planItem = { instanceId: 'instance-123', name: '测试套餐', bucket: 'active', status: 'active',
-  startsAt: 0, expiresAt: null, nodeCount: 1 }
-
 describe('my plans route rendering', () => {
-  it('renders the loading state and redeem entry without status filters', async () => {
+  it('renders the empty My Plans list with a redeem entry and an all/valid/expired filter bar', async () => {
     const { MyPlansPage } = await import('../../../src/features/plans/MyPlansPage')
     const html = render(MyPlansPage)
     expect(html).toContain('我的套餐')
-    expect(html).toContain('兑换')
-    expect(html).toContain('正在加载套餐')
-    expect(html).not.toContain('套餐筛选')
+    expect(html).toContain('兑换套餐')
+    expect(html).toContain('全部')
+    expect(html).toContain('有效')
+    expect(html).toContain('已过期')
+    // No filter result must not render the "no plans" copy while loading.
     expect(html).not.toContain('暂无套餐')
   })
 
-  it('renders one redeem action in the empty state', async () => {
-    const { MyPlansPage } = await import('../../../src/features/plans/MyPlansPage')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ items: [], summary: emptySummary })))
+  it('renders the plan detail frame with the back link', async () => {
+    const { MyPlanDetailPage } = await import('../../../src/features/plans/MyPlanDetailPage')
+    const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/me/plans/abc'] },
+      createElement(SessionProvider, null, createElement(ToastProvider, null, createElement(Routes, null,
+        createElement(Route, { path: '/me/plans/:instanceId', element: createElement(MyPlanDetailPage) }))))))
+    expect(html).toContain('套餐详情')
+    expect(html).toContain('href="/me/plans"')
+    expect(html).toContain('正在加载套餐')
+  })
+})
+
+describe('personal center overview', () => {
+  it('renders the avatar and text placeholders separately from the overview rows on a cold open', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    const html = render(MinePage)
+    const [profile, overview] = html.match(/<section class="upd-mine-(?:profile|overview) upd-mine-skeleton".*?<\/section>/g) ?? []
+    expect(profile).toContain('aria-busy="true"')
+    expect(profile.match(/content-skeleton/g)).toHaveLength(3)
+    expect(overview).toContain('aria-busy="true"')
+    expect(overview.match(/content-skeleton/g)).toHaveLength(4)
+    expect(overview).toContain('href="/me/plans"')
+  })
+
+  it('renders a local retry and usable navigation when the cached overview is malformed', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ plans: { active: '2' } })))
     try {
-      await api(plansPath, { cache: 'no-store' })
-      const html = render(MyPlansPage)
-      expect(html).toContain('暂无套餐')
-      expect(html.split('>兑换</button>')).toHaveLength(2)
+      await api('/api/me/overview', { cache: 'no-store' })
+      const html = render(MinePage)
+      expect(html).toContain('套餐信息暂不可用')
+      expect(html).toContain('重试')
+      expect(html).toContain('用户名未设置')
+      expect(html).toContain('>未绑定</span>')
+      expect(html).toContain('href="/me/plans"')
+      expect(html).toContain('href="/me/security"')
     } finally {
       invalidateCache()
       vi.unstubAllGlobals()
     }
   })
 
-  it('renders the cached plan first and reflects the revalidated expiry state', async () => {
-    const { MyPlansPage } = await import('../../../src/features/plans/MyPlansPage')
+  it('reads the cached overview on the first render and reflects the revalidated expiry state', async () => {
+    const { MinePage } = await import('../../../src/features/user/MinePage')
+    const path = '/api/me/overview'
     const options = { cache: 'no-store' } satisfies RequestInit
-    const active = { items: [planItem], summary: { ...emptySummary, total: 1, active: 1 } }
-    const expired = { items: [{ ...planItem, status: 'expired', bucket: 'expired', expiresAt: 1 }], summary: { ...emptySummary, total: 1, expired: 1 } }
+    const active = { ...emptySummary, total: 1, active: 1, accessStatus: 'active', hasPermanentActivePlan: true }
+    const expired = { ...emptySummary, total: 1, expired: 1, accessStatus: 'expired' }
     const pending = Promise.withResolvers<Response>()
-    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(active)).mockReturnValueOnce(pending.promise)
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...overview, plans: active })).mockReturnValueOnce(pending.promise)
     vi.stubGlobal('fetch', fetcher)
     try {
-      await api(plansPath, options)
+      await api(path, options)
       const apply = vi.fn()
-      const refreshing = watchApi(plansPath, apply, options)
-      const html = render(MyPlansPage)
-      expect(html).toContain('长期有效')
-      expect(html).toContain('复制订阅链接')
-      expect(html).toContain('更多操作')
-      expect(html).not.toContain('/me/plans/instance-123')
-      pending.resolve(Response.json(expired))
+      const refreshing = watchApi(path, apply, options)
+      const cachedHtml = render(MinePage)
+      expect(cachedHtml).toContain('长期有效')
+      expect(cachedHtml).toContain('1 个有效')
+      expect(cachedHtml).not.toContain('upd-mine-skeleton')
+      pending.resolve(Response.json({ ...overview, plans: expired }))
       await refreshing
       expect(fetcher).toHaveBeenCalledTimes(2)
-      expect(fetcher).toHaveBeenLastCalledWith(plansPath, expect.objectContaining(options))
-      expect(apply).toHaveBeenLastCalledWith(expired)
-      expect(render(MyPlansPage)).toContain('已过期')
+      expect(fetcher).toHaveBeenLastCalledWith(path, expect.objectContaining(options))
+      expect(apply).toHaveBeenLastCalledWith({ ...overview, plans: expired })
+      expect(render(MinePage)).toContain('1 个已过期')
     } finally {
       invalidateCache()
       vi.unstubAllGlobals()
     }
   })
 })
+
 
 describe('permanent plan deletion', () => {
   const unused = { userCount: 0, instanceCount: 0, stats: {
