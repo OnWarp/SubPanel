@@ -20,7 +20,3 @@ export function useDownloadsEnabledState(sessionKey: string | null = 'page'): { 
   const known = enabled?.sessionKey === sessionKey
   return { enabled: known && enabled.enabled, known }
 }
-
-export function useDownloadsEnabled(sessionKey: string | null = 'page'): boolean {
-  return useDownloadsEnabledState(sessionKey).enabled
-}

@@ -9,8 +9,6 @@ import {
   type AppsSnapshot,
 } from './schema.js'
 
-export { APPS_KEY, MAX_APPS_BYTES }
-
 export async function readAppsKv(kv: KVNamespace): Promise<AppsSnapshot> {
   const raw = await kv.get(APPS_KEY)
   if (raw === null) return emptyAppsSnapshot()

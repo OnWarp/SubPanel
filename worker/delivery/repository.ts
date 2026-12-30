@@ -1,5 +1,4 @@
 import { env as workerEnv } from 'cloudflare:workers'
-import { RENDERER_VERSION } from '../renderers/model.js'
 import { apiError } from '../platform/api-error.js'
 import { bindingWrite, requirePublished, rethrowBindingError, type BindingInput } from '../templates/repository.js'
 import { readAccounts } from '../accounts/repository.js'
@@ -81,11 +80,6 @@ export async function writeDelivery(
 }
 
 export const compiledPrefix = (tokenHash: string): string => `compiled:${tokenHash}:`
-export const compiledKey = (
-  tokenHash: string,
-  client: string,
-  revisions: { subscription: number; catalogRelevant: string; profile?: string | null },
-): string => `${compiledPrefix(tokenHash)}f:${revisions.subscription}:${revisions.catalogRelevant}:${revisions.profile ?? 'base'}:r${RENDERER_VERSION}:${client}`
 
 export async function deleteCompiledArtifacts(kv: KVNamespace, tokenHash: string): Promise<void> {
   try {

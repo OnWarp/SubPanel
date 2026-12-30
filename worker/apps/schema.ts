@@ -174,9 +174,6 @@ export const appsSnapshotSchema = z.object({
   platforms: z.array(platformSchema),
 }).superRefine(validateSnapshot)
 
-export type AppId = z.infer<typeof appIdSchema>
-export type PlatformId = z.infer<typeof platformIdSchema>
-export type PlatformName = z.infer<typeof platformNameSchema>
 export type AppWrite = z.infer<typeof appWriteSchema>
 export type PlatformWrite = z.infer<typeof platformWriteSchema>
 export type App = z.infer<typeof appSchema>

@@ -123,18 +123,6 @@ export async function allocateInstance(db: D1Database, input: {
   }
 }
 
-export async function planRegions(db: D1Database, planId: string) {
-  try {
-    const { results } = await db.prepare(`SELECT DISTINCT r.value AS region FROM provider_templates t,
-      json_each(t.candidate_regions) r WHERE t.plan_id=? AND t.enabled=1 AND r.type='text'`)
-      .bind(planId).all<{ region: string }>()
-    return results.length ? { regions: results.map(row => row.region) } : {}
-  } catch (error) {
-    if (error instanceof Error && /no such table: (main\.)?provider_templates/.test(error.message)) return {}
-    throw error
-  }
-}
-
 type ProductRow = {
   id: string; definition_id: string | null; plan_name: string | null; display_status: string
   expires_at: number | null; region: string | null; quota: number | null; used: number | null

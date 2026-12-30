@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { encryptedValueSchema, type EncryptedValue } from '../platform/crypto.js'
+import { encryptedValueSchema } from '../platform/crypto.js'
 import { nodeIdSchema } from '../catalog/schema.js'
 import { userIdSchema } from '../accounts/schema.js'
 
@@ -87,8 +87,6 @@ export const deliverySnapshotSchema = z.object({
 export type ClientId = z.infer<typeof clientIdSchema>
 export type Subscription = z.infer<typeof subscriptionSchema>
 export type DeliverySnapshot = z.infer<typeof deliverySnapshotSchema>
-export type RenderDiagnostic = z.infer<typeof renderDiagnosticSchema>
-export type { EncryptedValue }
 
 export type PublicSubscription = Omit<Subscription, 'tokenHash' | 'encryptedToken'>
 
@@ -134,5 +132,3 @@ export const compiledArtifactSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['available'], message: 'Artifact availability does not match output nodes' })
   }
 })
-
-export type CompiledArtifact = z.infer<typeof compiledArtifactSchema>

@@ -26,19 +26,6 @@ export async function readProducerMode(db: D1Database, eventKey: string, channel
   }
 }
 
-export async function setProducerMode(
-  db: D1Database,
-  eventKey: string,
-  channelId: string,
-  mode: ProducerMode,
-  now = new Date().toISOString(),
-): Promise<void> {
-  await db.prepare(`INSERT INTO notification_producer_modes (event_key, channel_id, mode, updated_at)
-    VALUES (?,?,?,?)
-    ON CONFLICT(event_key, channel_id) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at`)
-    .bind(eventKey, channelId, mode, now).run()
-}
-
 export interface ShadowDecisionInput {
   occurrenceKey: string
   eventKey: string

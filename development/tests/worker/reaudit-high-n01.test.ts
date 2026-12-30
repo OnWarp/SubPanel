@@ -56,7 +56,7 @@ beforeEach(async () => {
     .bind(new Date().toISOString()).run()
   const expiry = Date.now() + 300_000
   await db.prepare(`INSERT INTO mcp_grants (id,admin_id,session_version,client_id,resource,permissions,resource_scope,expires_at,created_at)
-    SELECT ?, id, session_version, 'subpanel-sdk-local', ?, ?, '{\"users\":\"all\"}', ?, ? FROM users WHERE id='usr_1'`)
+    SELECT ?, id, session_version, 'subpanel-sdk-local', ?, ?, '{"users":"all"}', ?, ? FROM users WHERE id='usr_1'`)
     .bind(grant, endpoint.href, JSON.stringify(['users.read']), expiry, Date.now()).run()
   await db.prepare('INSERT INTO mcp_tokens(digest,grant_id,kind,expires_at) VALUES (?,?,?,?)')
     .bind(await tokenDigest(access), grant, 'access', expiry).run()

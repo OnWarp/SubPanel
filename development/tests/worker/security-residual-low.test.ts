@@ -2,7 +2,6 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyMigrations } from './d1'
 import {
-  ADMIN_PASSWORD,
   jsonRequest,
   login,
   resetData,

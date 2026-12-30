@@ -19,7 +19,6 @@ import {
 } from './helpers'
 
 const NOW = '2026-01-01T00:00:00.000Z'
-const ENCRYPTED = '{"version":1,"algorithm":"AES-GCM","iv":"AAAAAAAAAAAAAAAA","ciphertext":"AAAAAAAAAAAAAAAAAAAAAA"}'
 
 type ErrorBody = { error: { code: string, message: string } }
 type UserBody = {
@@ -279,12 +278,11 @@ describe('D1 admin user management (batch 8)', () => {
     const dave = await createAccountUser('dave', 'dave password 12')
     const daveCookie = await login('dave', 'dave password 12')
 
-    const sourceResponse = await adminCall(admin, '/api/admin/catalog/sources', jsonRequest({
+    await adminCall(admin, '/api/admin/catalog/sources', jsonRequest({
       type: 'manual',
       name: 'Dave source',
       content: `ss://${btoa('aes-128-gcm:password')}@ss.example.com:8388#${encodeURIComponent('Dave node')}`,
     }))
-    const sourceId = ((await sourceResponse.json()) as { source: { id: string } }).source.id
     const catalog = await (await adminCall(admin, '/api/admin/catalog')).json() as { nodes: Array<{ id: string }> }
     await bindFixtureTemplate(dave.id, { name: 'Dave access', nodeIds: [catalog.nodes[0].id] })
     const plan = await createDefinition(env.DB, {

@@ -101,19 +101,6 @@ export type PlanDetail = ActivationState & TrafficLedgerData & {
   nodeCount: number
 }
 
-export type PlanSubscriptionPackage = {
-  instanceId: string
-  planId: string
-  name: string
-  status: MyPlanStatus
-  bucket: PlanBucket
-  startsAt: number
-  expiresAt: number | null
-  permanent: boolean
-  nodeCount: number
-  copyable: boolean
-}
-
 const statusLabels: Record<MyPlanStatus, string> = {
   active: '有效',
   pending: '待生效',

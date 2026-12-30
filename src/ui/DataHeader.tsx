@@ -6,5 +6,3 @@ export function SectionHeading({ id, title, filters, actions }: { id?: string; t
     <div className="data-header-actions">{actions}</div>
   </div>
 }
-
-export { SectionHeading as DataHeader }

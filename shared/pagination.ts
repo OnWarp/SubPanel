@@ -8,10 +8,6 @@ export interface PageMeta {
   hasMore: boolean
 }
 
-export interface PaginatedResult<T> extends PageMeta {
-  items: T[]
-}
-
 export interface PageRequest {
   limit: number
   offset: number

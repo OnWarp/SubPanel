@@ -21,7 +21,3 @@ export function DetailList({ items, variant = 'detail' }: {
     </dl>
   )
 }
-
-export function StatGroup({ items }: { items: readonly DetailItem[] }) {
-  return <DetailList items={items} variant="summary" />
-}

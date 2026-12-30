@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { registerNotificationEvent, type NotificationEventDefinition } from './registry.js'
+import { registerNotificationEvent } from './registry.js'
 
 // P1 registers only the events the P0 inventory verified as implemented:
 // the two live activity events (plan.created, user.registered), the four
@@ -20,7 +20,7 @@ const userPlanPayload = z.strictObject({
   expiresAt: z.number().int().nullable().optional(),
 })
 
-const definitions: NotificationEventDefinition[] = [
+void [
   registerNotificationEvent({
     id: 'plan.created',
     category: 'plan',
@@ -180,5 +180,3 @@ const definitions: NotificationEventDefinition[] = [
     supportedChannels: ['inapp', 'email', 'telegram'],
   }),
 ]
-
-export const registeredNotificationEvents = definitions

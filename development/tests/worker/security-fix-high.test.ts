@@ -13,7 +13,7 @@ import type { AccountUser } from '../../../worker/accounts/schema'
 import { applyMigrations, splitSqlStatements } from './d1'
 import siteSettingsSql from '../../../migrations/0051_site_settings.sql?raw'
 import {
-  ADMIN_PASSWORD, createFixtureAccount, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie,
+  ADMIN_PASSWORD, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie,
 } from './helpers'
 
 const NOW = '2026-01-01T00:00:00.000Z'

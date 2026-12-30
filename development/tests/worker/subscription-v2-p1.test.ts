@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { expiryFromDuration } from '../../../shared/subscription-duration'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
-import { addPlanMembers, bindFixtureTemplate, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
+import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
 beforeEach(setupContractedPlansAdmin)
 

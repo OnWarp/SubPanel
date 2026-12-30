@@ -117,5 +117,3 @@ export const inviteRecordSchema = z.object({
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
 })
-
-export type InviteRecord = z.infer<typeof inviteRecordSchema>

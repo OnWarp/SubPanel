@@ -61,10 +61,3 @@ export function formatRemaining(days: number): string {
 export function formatExpiryTime(epoch: number): string {
   return new Date(epoch).toLocaleString('zh-CN')
 }
-
-export function isWithinExpiryDays(sub: ExpiryInput, days: number, now = Date.now()): boolean {
-  if (sub.enabled === false) return false
-  const state = getExpiryState(sub, now)
-  if (state.kind === 'expired' || state.expiresAt === null) return false
-  return state.expiresAt - now <= days * DAY_MS
-}

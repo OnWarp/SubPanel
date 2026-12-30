@@ -39,15 +39,3 @@ export function subscriptionExpiryKind(subscription: WindowSubscription, now = D
   if (subscription.expiresAt === null) return 'permanent'
   return subscription.expiresAt - now <= EXPIRY_SOON_DAYS * DAY_MS ? 'soon' : 'active'
 }
-
-// Mirrors the admin UI's isWithinExpiryDays: disabled subscriptions never
-// match, and expired or permanent ones have no remaining window to fall into.
-export function isWithinExpiryDays(
-  subscription: WindowSubscription & { enabled: boolean },
-  days: number,
-  now = Date.now(),
-): boolean {
-  if (!subscription.enabled) return false
-  if (subscriptionExpiryKind(subscription, now) === 'expired' || subscription.expiresAt === null) return false
-  return subscription.expiresAt - now <= days * DAY_MS
-}

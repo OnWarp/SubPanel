@@ -2,7 +2,6 @@ import type { DistributionProduct } from '../../../shared/distribution'
 import type { ActivationState } from './my-plan-model'
 
 export const DAY_SECONDS = 86400
-export const DURATION_PRESETS = [7, 30, 90, 365] as const
 
 export type PlanStatus = 'enabled' | 'disabled' | 'archived'
 export type InstanceStatus = 'pending' | 'active' | 'paused' | 'expired' | 'revoked' | 'plan_disabled'
@@ -199,10 +198,6 @@ export function redeemDuration(code: Pick<RedeemCode, 'durationMode' | 'duration
   if (code.durationMode === 'permanent') return '永久'
   if (code.durationMode === 'plan_default') return '跟随套餐'
   return formatDuration(code.durationSeconds)
-}
-
-export function pageCountFor(page: number, rows: number, limit: number) {
-  return rows === limit ? page + 1 : page
 }
 
 // Request body for "生成兑换码". The duration select stays on screen for every

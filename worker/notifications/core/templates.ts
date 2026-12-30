@@ -1,5 +1,4 @@
 import type { NotificationEventDefinition } from './registry.js'
-import { getNotificationEvent } from './registry.js'
 
 // Template engine (P1). One main template per event (channel '*'), optional
 // per-channel overrides and per-locale versions. Resolution order for a
@@ -239,5 +238,3 @@ export function renderTemplateText(subject: string | null, body: string, values:
     html: renderRestrictedMarkdown(interpolate(body, values)),
   }
 }
-
-export { getNotificationEvent }

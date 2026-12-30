@@ -165,11 +165,6 @@ async function persistActivity(db: D1Database, context: EventContext, event: Eve
   }
 }
 
-export async function redactActivityUser(db: D1Database, userId: string) {
-  const available = await db.prepare("SELECT 1 FROM sqlite_schema WHERE name='activity_event_user_redaction'").first()
-  if (available) await db.prepare('INSERT INTO activity_event_user_redaction(user_id) VALUES (?)').bind(userId).run()
-}
-
 export const activityDay = 86_400_000
 
 export async function cleanActivity(db: D1Database, now: number) {

@@ -447,16 +447,6 @@ async function fetchApi<T>(path: string, init: RequestInit): Promise<T> {
   return payload as T
 }
 
-function peekPages<T, R>(pages: Generator<string, T, R>): T | undefined {
-  let next = pages.next()
-  while (!next.done) {
-    const page = peekApi<R>(next.value)
-    if (page === undefined) return undefined
-    next = pages.next(page)
-  }
-  return next.value
-}
-
 async function readPages<T, R>(pages: Generator<string, T, R>, read: Reader, signal?: AbortSignal): Promise<T> {
   let next = pages.next()
   while (!next.done) next = pages.next(await read<R>(next.value, { signal }))
@@ -475,15 +465,6 @@ function* adminUserPages(): Generator<string, UserOptions, UserOptions & { total
     users.push(...result.users)
     if (users.length >= result.total) return { users }
     if (!result.users.length) throw new Error('用户列表不完整，请重试')
-  }
-}
-
-export function peekAdminUserOptions() {
-  try {
-    return peekPages(adminUserPages())
-  } catch {
-    // Pages cached at different times can have inconsistent totals.
-    return undefined
   }
 }
 

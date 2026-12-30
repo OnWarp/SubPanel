@@ -8,7 +8,6 @@ import { getOrCreateCryptoMaterial, signHmac, toBase64Url } from '../../../worke
 import { ACCOUNTS_D1_READY_KEY, deleteSettings, markModuleReady } from '../../../worker/db/module-switch'
 import { applyMigrations, listTables, splitSqlStatements } from './d1'
 import {
-  ADMIN_PASSWORD,
   jsonRequest,
   login,
   resetData,

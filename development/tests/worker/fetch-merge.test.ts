@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createGatewayFetcher, fetchThroughGateway } from '../../../worker/catalog/gateway.js'
+import { createGatewayFetcher } from '../../../worker/catalog/gateway.js'
 import { fetchRemoteTextWithMetadata, MAX_REMOTE_BYTES } from '../../../worker/catalog/remote.js'
 import { fetchRemoteTextWithPolicy } from '../../../worker/catalog/egress-policy.js'
 

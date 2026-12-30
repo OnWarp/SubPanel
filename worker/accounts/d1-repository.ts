@@ -319,25 +319,6 @@ export async function countAdminUsers(db: AppDatabase, filters: AdminUserFilters
   return Number(row?.count ?? 0)
 }
 
-export interface AdminUserSubscription {
-  id: string
-  planId: string | null
-  planName: string | null
-  trafficGb: number
-  speedLimitMbps: number
-  deviceLimit: number
-  name: string
-  tokenPrefix: string
-  enabled: boolean
-  defaultClient: string
-  revision: number
-  startsAt: number | null
-  expiresAt: number | null
-  nodeIds?: string[]
-  createdAt: string
-  updatedAt: string
-}
-
 export interface AdminInvitationRedemption {
   id: number
   invitationId: string
@@ -406,11 +387,4 @@ export function preparePurgeUserFromD1(
   }
   statements.push(db.prepare('DELETE FROM users WHERE id = ?').bind(user.id))
   return statements
-}
-
-export async function purgeUserFromD1(
-  db: AppDatabase,
-  user: Parameters<typeof preparePurgeUserFromD1>[1],
-): Promise<void> {
-  await batch(db, preparePurgeUserFromD1(db, user))
 }

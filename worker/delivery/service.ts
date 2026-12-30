@@ -21,7 +21,6 @@ import {
 } from './schema.js'
 
 export { toPublicSubscription }
-export type { PublicSubscription }
 
 export type SubscriptionInput = {
   planId?: string | null

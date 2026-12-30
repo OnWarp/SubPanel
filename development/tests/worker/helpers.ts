@@ -12,7 +12,6 @@ import { clearAppsStorage } from '../../../worker/apps/d1-repository'
 import { clearCatalogStorage } from '../../../worker/catalog/d1-repository'
 import { clearDeliveryStorage } from '../../../worker/delivery/d1-repository'
 import {
-  ACCOUNTS_D1_READY_KEY,
   APPS_D1_READY_KEY,
   CATALOG_D1_READY_KEY,
   DELIVERY_D1_READY_KEY,

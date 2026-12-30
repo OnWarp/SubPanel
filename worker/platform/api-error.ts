@@ -1,13 +1,5 @@
 export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 410 | 412 | 413 | 415 | 422 | 429 | 500 | 503
 
-export type ApiErrorBody = {
-  error: {
-    code: string
-    message: string
-    details?: unknown
-  }
-}
-
 export class ApiError extends Error {
   readonly status: ApiStatus
   readonly code: string

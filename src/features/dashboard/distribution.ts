@@ -17,8 +17,6 @@ const exceptions = z.array(z.object({
   type, severity: z.string(), title: z.string(), detail: z.string(), actionLabel: z.string().min(1),
   target: z.object({ kind: z.enum(['pool', 'slot', 'account', 'user']), id: z.string().min(1) }),
 }))
-export type Overview = z.infer<typeof overview>
-export type Exception = z.infer<typeof exceptions>[number]
 
 export function priority(severity: string) {
   switch (severity.toLowerCase()) {

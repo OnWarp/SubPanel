@@ -7,7 +7,7 @@ import { mutateBinding, mutateBindingsByUser, readBindingRevision, readBindings 
 import { aggregateBindings, resolveUserSubscription, uniqueConnections } from '../../../worker/delivery/aggregate'
 import { readUserAccess, userSubscriptionPublicReady } from '../../../worker/delivery/user-access'
 import { enforceUnifiedOutputLimit, loadUnifiedArtifact } from '../../../worker/delivery/unified-artifacts'
-import { assignPlan, changeToken, createDefinition, updateDefinition } from '../../../worker/plans/service'
+import { assignPlan, changeToken, createDefinition } from '../../../worker/plans/service'
 import { createToken } from '../../../worker/delivery/service'
 import { addPlanMembers, createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 

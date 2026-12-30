@@ -15,7 +15,7 @@ const names = [
 ]
 const packages = names.map((name, index) => ({
   instanceId: `instance-${index}`, planId: `plan-${index}`, name, status: 'active', bucket: 'active',
-  startsAt: Date.UTC(2026, 0, 1), expiresAt: null, permanent: true, nodeCount: 2,
+  startsAt: Date.UTC(2026, 0, 1), expiresAt: null, permanent: true,
   nodeCount: 1, copyable: true, issued: false, subscriptionUrl: null,
 }))
 const subscriptions = packages.map(item => ({ id: item.instanceId, name: item.name }))

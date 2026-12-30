@@ -20,8 +20,6 @@ export const SUBSCRIPTION_LINK_PLATFORMS = [
   { platform: 'shadowrocket', displayName: 'Shadowrocket' },
 ] as const
 
-export type SubscriptionLinkPlatform = (typeof SUBSCRIPTION_LINK_PLATFORMS)[number]['platform']
-
 export const SUBSCRIPTION_LINK_PLATFORM_KEYS: ReadonlySet<string> = new Set(
   SUBSCRIPTION_LINK_PLATFORMS.map((entry) => entry.platform),
 )
@@ -45,8 +43,6 @@ export const PLATFORM_RENDERERS = [
 ] as const
 
 export type PlatformRenderer = (typeof PLATFORM_RENDERERS)[number]
-
-export type PlatformRendererOrAuto = PlatformRenderer | 'auto'
 
 export const PLATFORM_RENDERER_SET: ReadonlySet<string> = new Set(PLATFORM_RENDERERS)
 

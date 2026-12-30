@@ -5,10 +5,10 @@ import type { JsonValue, Protocol } from '../catalog/schema.js'
 import type { RenderClient, RenderDiagnostic, RenderNode, RenderResult } from './model.js'
 import { CLIENT_IDS } from './model.js'
 import { rawShareUri, serializeShareUri } from './uri.js'
-import { singboxOutbound, compileSingBoxConfig, TARGET_SINGBOX_VERSION, SINGBOX_SUPPORTED_PROTOCOLS } from './singbox.js'
+import { singboxOutbound, compileSingBoxConfig, SINGBOX_SUPPORTED_PROTOCOLS } from './singbox.js'
 
-export { CLIENT_IDS, rawShareUri, serializeShareUri, TARGET_SINGBOX_VERSION, SINGBOX_SUPPORTED_PROTOCOLS, compileSingBoxConfig }
-export type { RenderClient, RenderDiagnostic, RenderNode, RenderResult }
+export { CLIENT_IDS, serializeShareUri }
+export type { RenderClient, RenderNode }
 
 const protocolNames: Record<Protocol, string> = {
   shadowsocks: 'ss', ss2022: 'ss', ssr: 'ssr', vmess: 'vmess', vless: 'vless', trojan: 'trojan',

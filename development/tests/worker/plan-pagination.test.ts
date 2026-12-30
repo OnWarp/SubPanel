@@ -5,7 +5,6 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { createFixtureAccount, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
 
-const db = env.DB
 const password = 'a synthetic test password'
 let bindings: Env
 let adminCookie: string

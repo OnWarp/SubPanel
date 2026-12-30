@@ -34,21 +34,6 @@ export async function adminStats(db:D1Database,now=new Date().toISOString()) {
 }
 type Sender=(message:MailMessage)=>Promise<MailSendResult>
 async function deliver(sender:Sender,message:MailMessage) { try { return (await sender(message)).ok } catch { return false } }
-export async function broadcast(db:D1Database,actor:string,input:{subject:string;body:string;target:'all'|'active'|'expiring'},sender:Sender=sendMail) {
- const now=new Date().toISOString(),id=crypto.randomUUID()
- const users=[...new Map((await recipients(db,input.target,now)).map(user => [user.id,user])).values()]
- await db.prepare("INSERT INTO mail_broadcasts(id,subject,body,target,status,total,created_by,created_at) VALUES(?,?,?,?,'sending',?,?,?)").bind(id,input.subject,input.body,input.target,users.length,actor,now).run()
- let sent=0,failed=0
- for(const user of users) {
- const content=await templateContent(db,'broadcast',{subject:input.subject,body:input.body,username:user.username})
- if(user.email && await deliver(sender,{to:user.email,...content})) sent++; else failed++
- // Persist progress so interrupted jobs remain reviewable as sending.
- await db.prepare('UPDATE mail_broadcasts SET sent=?,failed=? WHERE id=?').bind(sent,failed,id).run()
- }
- const status=failed===0?'sent':sent===0?'failed':'partial'
- await db.prepare('UPDATE mail_broadcasts SET status=?,sent_at=? WHERE id=?').bind(status,new Date().toISOString(),id).run()
- return {id,status,total:users.length,sent,failed}
-}
 export function alreadyReminded(last:number|null,expires:string):boolean {
  return last!==null && new Date(last*1000).toISOString().slice(0,10)===expires.slice(0,10)
 }
