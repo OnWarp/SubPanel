@@ -43,6 +43,7 @@ describe('administrator Catalog APIs', () => {
       ['POST', '/api/admin/catalog/sources/src_1/confirm-sync'],
       ['POST', '/api/admin/catalog/sources/src_1/cancel-sync'],
       ['GET', '/api/admin/catalog/sources/src_1/sync-runs'],
+      ['GET', '/api/admin/catalog/sources/src_1/nodes'],
       ['POST', '/api/admin/catalog/nodes'],
       ['POST', '/api/admin/catalog/nodes/node_1/details'],
       ['POST', '/api/admin/catalog/nodes/node_1/test-output'],
@@ -56,6 +57,7 @@ describe('administrator Catalog APIs', () => {
     const adminCookie = await login()
     const userCookie = await createUserCookie(adminCookie)
     expect((await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog`, withCookie(userCookie))).status).toBe(403)
+    expect((await exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog/sources/src_1/nodes`, withCookie(userCookie))).status).toBe(403)
   })
 
   it('previews content without writing KV', async () => {
@@ -308,6 +310,46 @@ describe('administrator Catalog APIs', () => {
       expect(after.sources[0].lastSuccessAt).toBe(good.sources[0].lastSuccessAt)
     }
     expect(fetcher).toHaveBeenCalledTimes(4)
+  })
+
+  it('previews only current saved nodes with no upstream requests or connection secrets', async () => {
+    const cookie = await login()
+    const request = (path: string, init?: RequestInit) =>
+      exports.default.fetch(`${TEST_ORIGIN}/api/admin/catalog${path}`, withCookie(cookie, init))
+    const fetcher = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetcher)
+    const created = await request('/sources', jsonRequest({
+      type: 'remote', name: 'Preview feed', url: 'https://feed.example.com/config?secret=feed-token',
+      headers: { Authorization: 'private-header' }, refreshIntervalMinutes: 15,
+    }))
+    expect(created.status).toBe(201)
+    const { source: { id } } = await created.json<{ source: { id: string } }>()
+    const path = `/sources/${id}/nodes`
+    expect(await (await request(path)).json()).toEqual({ nodes: [], emptyReason: 'never-synced' })
+    expect(fetcher).not.toHaveBeenCalled()
+
+    const live = ssLine('东京 01', 'preview-password', 'tokyo.example.com')
+    const stale = ssLine('香港 01', 'stale-password', 'hk.example.com')
+    await request('/sources', jsonRequest({ type: 'manual', name: 'Unrelated', content: ssLine('Unrelated') }))
+    for (const content of [`${live}\n${stale}`, live]) {
+      fetcher.mockImplementationOnce(async () => new Response(content))
+      const refreshed = await (await request(`/sources/${id}/refresh`, jsonRequest({}))).json()
+      expect(refreshed, JSON.stringify(refreshed)).toMatchObject({ success: true })
+    }
+    expect((await readCatalog(env)).nodes.find(node => node.displayName === '香港 01')?.missingSince).toBeDefined()
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    expect(await (await request(`/sources/${id}/refresh`, jsonRequest({}))).json()).toMatchObject({ success: false })
+    const before = await readCatalog(env)
+    const preview = await request(path)
+    expect(preview.status).toBe(200)
+    expect(preview.headers.get('Cache-Control')).toBe('no-store')
+    expect(await preview.json()).toEqual({
+      nodes: [{ displayName: '东京 01', server: 'tokyo.example.com', port: 8388, protocol: 'shadowsocks', regionLabel: 'jp' }],
+      emptyReason: null,
+    })
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(await readCatalog(env)).toEqual(before)
+    expect((await request('/sources/src_2/nodes')).status).toBe(404)
   })
 
   it('previews without applying, confirms the captured response once, and rejects stale previews', async () => {

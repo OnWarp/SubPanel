@@ -22,6 +22,7 @@ import { StatusMessage } from '../../ui/StatusMessage'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { PasswordInput } from '../../ui/PasswordInput'
 import { Dialog } from '../../ui/Dialog'
+import { UpstreamNodePreviewDialog } from './UpstreamNodePreviewDialog'
 import { useToast } from '../../ui/Toast'
 import { formatDate, formatLabel, matchesText, sourceStatus, sourceTypeLabel } from './catalog-utils'
 import { FilterSwitch, KeywordEditor, RenameRuleEditor, cleanRenameRule, emptyRenameRule } from './node-rules'
@@ -203,6 +204,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     void navigate({ search: next.toString(), hash }, { replace: true })
   }
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [nodePreview, setNodePreview] = useState<CatalogSource | null>(null)
   const [editor, setEditor] = useState<'create' | CatalogSource | null>(null)
   const [form, setForm] = useState<SourceForm>(emptyForm)
   const [egress, setEgress] = useState<SourceEgress | null>(null)
@@ -245,7 +247,12 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const nodes = catalog?.nodes ?? EMPTY_NODES
   const sourceNodeCounts = useMemo(() => {
     const counts = new Map(sources.map((source) => [source.id, 0]))
-    for (const node of nodes) for (const id of node.sourceIds) counts.set(id, (counts.get(id) ?? 0) + 1)
+    const remoteIds = new Set(sources.filter(source => source.type === 'remote').map(source => source.id))
+    for (const node of nodes) {
+      for (const id of node.sourceIds) {
+        if (!node.missingSince || !remoteIds.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
+      }
+    }
     return counts
   }, [nodes, sources])
   const filteredSources = useMemo(() => sources.filter((source) => {
@@ -513,7 +520,14 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     },
     { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
-    { key: 'nodes', width: '12%', header: '节点', render: (source) => <span>{sourceNodeCounts.get(source.id) ?? 0}{source.lastFilteredCount ? <span className="cell-note">已过滤 {source.lastFilteredCount}</span> : null}</span> },
+    { key: 'nodes', width: '12%', header: '节点', render: (source) => {
+      const count = sourceNodeCounts.get(source.id) ?? 0
+      return <span>{source.type === 'remote'
+        ? <Button aria-label={`预览 ${source.name} 的节点`} onClick={() => setNodePreview(source)}>{count} 个节点</Button>
+        : count}
+        {source.lastFilteredCount ? <span className="cell-note">已过滤 {source.lastFilteredCount}</span> : null}
+      </span>
+    } },
     { key: 'status', width: '19%', header: '状态', render: (source) => <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge> },
     { key: 'lastSync', hideBelow: 'desktop', header: '最近同步', render: (source) => <RelativeTime value={source.lastSuccessAt} /> },
     {
@@ -552,6 +566,9 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         )}
       </section>
 
+      {active && nodePreview && <UpstreamNodePreviewDialog name={nodePreview.name}
+        endpoint={`/api/admin/catalog/sources/${encodeURIComponent(nodePreview.id)}/nodes`}
+        onClose={() => setNodePreview(null)} />}
       <Dialog appearance="content" open={active && editor !== null} title={editor === 'create' ? '添加来源' : '编辑来源'} size="l" busy={busy || previewBusy} onClose={closeEditor} returnFocusRef={editorTrigger}
         dirty={editor !== null && (JSON.stringify(form) !== JSON.stringify(editor === 'create' ? emptyForm() : sourceForm(editor))
           || (editor !== 'create' && inbound !== null && JSON.stringify(inbound) !== JSON.stringify(inboundDraftOf(editor))))}

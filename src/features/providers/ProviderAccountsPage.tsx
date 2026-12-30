@@ -2,6 +2,7 @@ import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { sourcesAnchor } from '../../app/navigation'
 import { SegmentedControl } from '../../ui/SegmentedControl'
+import { UpstreamNodePreviewDialog } from '../catalog/UpstreamNodePreviewDialog'
 import { SourcesPage } from '../catalog/SourcesPage'
 import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
@@ -190,6 +191,7 @@ function AccountCard({ account, onChange }: {
   const [busy, setBusy] = useState('')
   const [toggle, setToggle] = useState<boolean | null>(null)
   const [editing, setEditing] = useState(false)
+  const [showNodes, setShowNodes] = useState(false)
   const [showCatalog, setShowCatalog] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
@@ -239,12 +241,15 @@ function AccountCard({ account, onChange }: {
         {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
       </FormField>}
       {<div className="supply-actions">
+        <Button onClick={() => setShowNodes(true)} aria-label={`预览 ${account.name} 的节点`}>节点</Button>
         <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
         <RowActions label="账户操作" actions={[
           { label: '编辑', disabled: !!busy, onClick: () => setEditing(true) },
           { label: '删除账户', danger: true, disabled: !!busy, onClick: () => setConfirmDelete(true) },
         ]} />
       </div>}
+      {showNodes && <UpstreamNodePreviewDialog name={account.name} endpoint={`${path}/nodes`}
+        onClose={() => setShowNodes(false)} />}
       {editing && <AccountEditor account={account} onClose={() => setEditing(false)} onSaved={(next, keyChanged) => {
         if (keyChanged) setCatalogVersion(version => version + 1)
         onChange(next)

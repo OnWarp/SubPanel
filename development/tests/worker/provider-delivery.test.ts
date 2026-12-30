@@ -42,6 +42,52 @@ async function instance(user: string, name: string) {
   return { plan, id: result.instance.id }
 }
 
+it('previews only saved exports for the selected Mitce account without credentials or egress', async () => {
+  const admin = await login()
+  await createFixtureAccount('preview-reader', 'local fixture password')
+  const user = await login('preview-reader', 'local fixture password')
+  const path = '/api/admin/provider-accounts/account/nodes'
+  expect((await call(path)).status).toBe(401)
+  expect((await call(path, withCookie(user))).status).toBe(403)
+
+  const fetcher = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    await run('INSERT INTO provider_accounts(id,name,api_key_encrypted,api_key_tail,created_at) VALUES(?,?,?,?,?)',
+      'other-account', 'Other account', 'invalid-key-never-read', '', stamp)
+    const preview = (target = path) => call(target, withCookie(admin))
+    expect(await (await preview('/api/admin/provider-accounts/other-account/nodes')).json())
+      .toEqual({ nodes: [], emptyReason: 'no-workspace' })
+    expect(await (await preview()).json()).toEqual({ nodes: [], emptyReason: 'no-nodes' })
+    expect((await preview('/api/admin/provider-accounts/missing/nodes')).status).toBe(404)
+
+    await slot('preview-export', 'usr_1', null)
+    await slot('preview-invalid', 'usr_1', null)
+    const node = {
+      ...providerNode('东京出口', 'fixture-password'),
+      id: 'private-node-id',
+      credentials: { password: 'fixture-password', uuid: 'fixture-uuid', privateKey: 'fixture-key' },
+      tls: { secret: 'fixture-tls-secret' },
+      transport: { secret: 'fixture-transport-secret' },
+    }
+    await run("INSERT INTO provider_node_cache VALUES('preview-export',?,?,?)", JSON.stringify([node]), 1, 'previous sync failed')
+    await run("INSERT INTO provider_node_cache VALUES('preview-invalid','[{}]',1,NULL)")
+    const response = await preview()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({
+      nodes: [{ displayName: '东京出口', server: 'provider.example.test', port: 8388, protocol: 'shadowsocks', regionLabel: 'jp' }],
+      emptyReason: null,
+    })
+    await run("UPDATE provider_accounts SET workspace_count=2 WHERE id='other-account'")
+    expect(await (await preview('/api/admin/provider-accounts/other-account/nodes')).json())
+      .toEqual({ nodes: [], emptyReason: 'no-nodes' })
+    expect(fetcher).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('merges aggregate and package delivery, skips empty slots, preserves stale and wuyang static nodes', async () => {
   const admin = await login()
   const makeUser = async (username: string) => {

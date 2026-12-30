@@ -19,6 +19,10 @@ import { sourceEgressSchema } from './schema.js'
 import { inboundFilterSchema, regionLabelSchema, renameRuleSchema } from './node-rules.js'
 import { updateNodeRegionAction, updateSourceInboundAction } from '../plans/plan-node-admin-actions.js'
 import { CLIENT_IDS } from '../renderers/index.js'
+import { readCatalog } from './repository.js'
+import { apiError } from '../platform/api-error.js'
+import { projectUpstreamPreviewNode } from './upstream-node-preview.js'
+import type { UpstreamNodePreview } from '../../shared/upstream-node-preview.js'
 
 export const catalogRoutes = new Hono<AppEnv>()
 
@@ -96,6 +100,20 @@ catalogRoutes.post('/sources/:sourceId/cancel-sync', async (c) => {
   return c.json(await executeWebAction(c, cancelCatalogSyncAction, {
     sourceId: c.req.param('sourceId'), ...(previewId !== undefined ? { previewId } : {}),
   }))
+})
+
+catalogRoutes.get('/sources/:sourceId/nodes', async (c) => {
+  const catalog = await readCatalog(c.env)
+  const source = catalog.sources.find(item => item.id === c.req.param('sourceId') && item.type === 'remote')
+  if (!source) throw apiError(404, 'CATALOG_SOURCE_NOT_FOUND', '远程订阅来源不存在')
+  const nodes = catalog.nodes
+    .filter(node => node.missingSince === undefined && node.sourceIds.includes(source.id))
+    .map(projectUpstreamPreviewNode)
+  const result: UpstreamNodePreview = {
+    nodes,
+    emptyReason: nodes.length ? null : source.lastSuccessAt ? 'no-nodes' : 'never-synced',
+  }
+  return c.json(result, 200, { 'Cache-Control': 'no-store' })
 })
 
 catalogRoutes.get('/sources/:sourceId/sync-runs', async (c) => c.json(await executeWebAction(

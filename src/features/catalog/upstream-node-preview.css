@@ -1,0 +1,133 @@
+.upstream-preview-content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.upstream-preview-name {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.upstream-preview-name:focus {
+  outline: none;
+}
+
+.upstream-preview-stats,
+.upstream-preview-cards {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.upstream-preview-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.upstream-preview-stats .object-card,
+.upstream-preview-card {
+  padding: var(--space-3);
+  box-shadow: none;
+}
+
+.upstream-preview-stats .sp-stat-body {
+  gap: var(--space-1);
+}
+
+.upstream-preview-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.upstream-preview-card {
+  display: grid;
+  align-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.upstream-preview-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.upstream-preview-card-actions > .button {
+  margin-inline-start: auto;
+}
+
+.upstream-node-preview .upstream-preview-table.sp-table-wrap {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.upstream-preview-table .sp-table {
+  table-layout: fixed;
+  min-width: 0;
+}
+
+.upstream-preview-table .sp-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.upstream-preview-filters > .sp-search {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.upstream-preview-filters > .sp-select {
+  min-width: 0;
+}
+
+.upstream-preview-content > .sp-pagination {
+  justify-self: end;
+}
+
+@media (768px <= width < 1000px) {
+  .upstream-preview-table .sp-table :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+}
+
+@media (width < 768px) {
+  .upstream-preview-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .upstream-preview-filters > .sp-search {
+    flex-basis: 100%;
+  }
+
+  .upstream-preview-filters > .sp-select {
+    flex: 1 1 40%;
+  }
+
+  .upstream-node-preview .upstream-preview-table.sp-table-wrap .sp-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    margin: 0;
+    padding: var(--space-2) 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .upstream-node-preview .upstream-preview-table.sp-table-wrap .sp-table td:not(.empty-row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-height: 0;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  }
+
+  .upstream-preview-table .sp-table td:is([data-label="节点名"], [data-label="服务器地址"]) {
+    grid-column: 1 / -1;
+  }
+}

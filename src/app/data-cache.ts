@@ -25,12 +25,13 @@ const excludedPaths = [
   '/api/kb', '/api/apps',
 ]
 
-// One-time delivery secrets and upstream account data stay out of memory and sessionStorage caches.
+// Delivery secrets and upstream connection data stay out of memory and sessionStorage caches.
 const sensitiveFamilies = ['/api/admin/plan-deliveries', '/api/admin/provider-accounts', '/api/admin/providers']
 
 export function sensitivePath(path: string) {
   const url = requestPath(path)
-  return sensitiveFamilies.some((family) => inFamily(url, family))
+  return sensitiveFamilies.some((family) => inFamily(url, family)) ||
+    /^\/api\/admin\/catalog\/sources\/[^/]+\/nodes$/u.test(url)
 }
 
 export function cacheable(path: string) {

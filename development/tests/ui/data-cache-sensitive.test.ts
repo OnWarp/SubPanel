@@ -7,6 +7,12 @@ describe('N06 sensitive delivery cache exclusion', () => {
     expect(sensitivePath('/api/admin/providers/usage')).toBe(true)
   })
 
+  it('keeps both upstream node previews out of the session cache', () => {
+    expect(cacheable('/api/admin/catalog/sources/src_1/nodes')).toBe(false)
+    expect(cacheable('/api/admin/provider-accounts/example/nodes')).toBe(false)
+    expect(cacheable('/api/admin/catalog/sources/src_1/sync-runs')).toBe(true)
+  })
+
   it('never treats plan-deliveries as cacheable', () => {
     expect(sensitivePath('/api/admin/plan-deliveries/abc-123')).toBe(true)
     expect(cacheable('/api/admin/plan-deliveries/abc-123')).toBe(false)

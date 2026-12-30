@@ -6,6 +6,7 @@ import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { encryptText, readCryptoMaterial } from '../platform/crypto.js'
 import { MitceApiError } from './mitce/client.js'
+import { readProviderNodePreview } from './delivery-cache.js'
 
 import { accountClient, readConditional, readTrafficPlans, readUpstream, upstreamError } from './upstream-read.js'
 
@@ -100,6 +101,9 @@ export const providerAccountRoutes = new Hono<AppEnv>()
     if (failure) throw failure
     return c.json({ account: publicAccount(row) })
   })
+  .get('/:id/nodes', async c => c.json(await readProviderNodePreview(c.env.DB, c.req.param('id')), 200, {
+    'Cache-Control': 'no-store',
+  }))
   .get('/:id/catalog', async c => {
     const { client } = await accountClient(c.env, c.req.param('id'))
     return c.json(await readUpstream(async () => readConditional(await client.getCatalog())))

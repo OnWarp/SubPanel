@@ -292,7 +292,7 @@ test('switches upstream panels in both layouts and applies refresh directly', as
   await row.getByRole('button', { name: '刷新' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.sp-toast-message').getByText('刷新完成 · 1 成功', { exact: true })).toBeVisible()
-  await expect(row.getByRole('cell', { name: /^(节点\s*)?1$/ })).toBeVisible()
+  await expect(row.getByRole('button', { name: '预览 Test subscription 的节点' })).toHaveText('1 个节点')
 
   await row.getByRole('button', { name: '更多操作' }).click()
   await row.getByRole('button', { name: '编辑' }).click()
