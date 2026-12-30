@@ -30,9 +30,9 @@ async function readOrThrow(env: DataEnv): Promise<AppsSnapshot> {
   }
 }
 
-async function save(env: DataEnv, snapshot: AppsSnapshot, now: string, statements?: AppsWriteStatements): Promise<AppsSnapshot> {
+async function save(env: DataEnv, original: AppsSnapshot, snapshot: AppsSnapshot, now: string, statements?: AppsWriteStatements): Promise<AppsSnapshot> {
   try {
-    return await writeApps(env, snapshot, now, statements)
+    return await writeApps(env, snapshot, now, statements, original)
   } catch (error) {
     if (error instanceof Error && error.message === 'Apps snapshot is too large') throw new AppsError('APPS_SNAPSHOT_TOO_LARGE')
     if (error instanceof Error && error.message === 'Apps snapshot validation failed') throw new AppsError('APPS_STATE_INVALID')
@@ -87,7 +87,7 @@ export async function createApp(env: DataEnv, input: AppWrite, now = new Date().
     nextPlatformId += 1
     return platform
   })
-  const saved = await save(env, {
+  const saved = await save(env, snapshot, {
     ...snapshot,
     nextAppId: snapshot.nextAppId + 1,
     nextPlatformId,
@@ -123,7 +123,7 @@ export async function updateApp(env: DataEnv, id: string, input: AppWrite, now =
     nextPlatformId += 1
     return platform
   })
-  const saved = await save(env, {
+  const saved = await save(env, snapshot, {
     ...snapshot,
     nextPlatformId,
     apps: snapshot.apps.map((item) => item.id === id ? updated : item),
@@ -139,7 +139,7 @@ export async function setAppEnabled(env: DataEnv, id: string, enabled: boolean, 
   if (expectedRevision !== undefined && snapshot.revision !== expectedRevision) throw apiError(409, 'VERSION_CONFLICT', '应用目录已变更，请重新预览')
   const current = requireApp(snapshot, id)
   const updated: App = { ...current, enabled, updatedAt: now }
-  const saved = await save(env, {
+  const saved = await save(env, snapshot, {
     ...snapshot,
     apps: snapshot.apps.map((item) => item.id === id ? updated : item),
   }, now, statements)
@@ -152,7 +152,7 @@ export async function deleteApp(env: DataEnv, id: string, now = new Date().toISO
   const snapshot = await readOrThrow(env)
   if (draftOnly && requireApp(snapshot, id).enabled) throw apiError(409, 'VERSION_CONFLICT', '请先撤回应用')
   requireApp(snapshot, id)
-  await save(env, {
+  await save(env, snapshot, {
     ...snapshot,
     apps: snapshot.apps.filter((item) => item.id !== id),
     platforms: snapshot.platforms.filter((item) => item.appId !== id),

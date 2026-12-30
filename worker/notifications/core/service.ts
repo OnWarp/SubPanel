@@ -85,18 +85,19 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
   if (!event) throw new Error(`UNKNOWN_NOTIFICATION_EVENT: ${input.eventKey}`)
   const parsed = event.payloadSchema.safeParse(input.payload)
   if (!parsed.success) throw new Error(`INVALID_NOTIFICATION_PAYLOAD: ${event.id}`)
-  const occurredAt = input.occurredAt ?? Date.now()
-  const eventId = crypto.randomUUID()
+  let occurredAt = input.occurredAt ?? Date.now()
+  let eventId: string = crypto.randomUUID()
   const inserted = await db.prepare(`INSERT INTO notification_events (id, event_key, idempotency_key, payload, occurred_at, created_at)
     VALUES (?,?,?,?,?,?) ON CONFLICT(idempotency_key) DO NOTHING`)
     .bind(eventId, event.id, input.idempotencyKey, JSON.stringify(parsed.data), occurredAt, occurredAt).run()
   if (!inserted.meta.changes) {
-    const existing = await db.prepare('SELECT id FROM notification_events WHERE idempotency_key=?')
-      .bind(input.idempotencyKey).first<{ id: string }>()
-    const { results } = await db.prepare('SELECT id FROM notifications WHERE event_id=?').bind(existing!.id).all<{ id: string }>()
-    const deliveries = await db.prepare(`SELECT d.id FROM notification_deliveries d
-      JOIN notifications n ON n.id=d.notification_id WHERE n.event_id=?`).bind(existing!.id).all<{ id: string }>()
-    return { eventId: existing!.id, created: false, notificationIds: results.map(r => r.id), deliveryIds: deliveries.results.map(r => r.id) }
+    const existing = await db.prepare('SELECT id,event_key,payload,occurred_at FROM notification_events WHERE idempotency_key=?')
+      .bind(input.idempotencyKey).first<{ id: string, event_key: string, payload: string, occurred_at: number }>()
+    if (!existing || existing.event_key !== event.id || existing.payload !== JSON.stringify(parsed.data)) {
+      throw new Error('NOTIFICATION_IDEMPOTENCY_CONFLICT')
+    }
+    eventId = existing.id
+    occurredAt = existing.occurred_at
   }
 
   const recipients = await resolveRecipients(db, event, input.recipients)
@@ -106,8 +107,6 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
     // value comes from the site configuration, never from client input.
     payload.siteName = await readSiteName(db)
   }
-  const notificationIds: string[] = []
-  const deliveryIds: string[] = []
   for (const recipient of recipients) {
     // Per-recipient locale: producer override first, then the user's stored
     // notification locale, then the default.
@@ -116,11 +115,9 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
     const title = main?.subject ? interpolate(main.subject, payload) : (main ? interpolate(main.body, payload).split('\n')[0] : event.title)
     const body = main ? interpolate(main.body, payload) : ''
     const notificationId = crypto.randomUUID()
-    const n = await db.prepare(`INSERT INTO notifications (id, event_id, recipient_id, title, body, created_at)
+    const writes = [db.prepare(`INSERT INTO notifications (id, event_id, recipient_id, title, body, created_at)
       VALUES (?,?,?,?,?,?) ON CONFLICT(event_id, recipient_id) DO NOTHING`)
-      .bind(notificationId, eventId, recipient.id, title, body, occurredAt).run()
-    if (!n.meta.changes) continue
-    notificationIds.push(notificationId)
+      .bind(notificationId, eventId, recipient.id, title, body, occurredAt)]
     for (const channelId of event.supportedChannels) {
       const channel = await readChannel(db, channelId)
       // In-app delivery has no channel switch; external channels keep theirs.
@@ -133,14 +130,23 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
       if (channelId !== 'inapp' && !address) continue
       const template = await resolveTemplate(db, event.id, channelId, locale)
       if (!template) continue
-      const deliveryId = crypto.randomUUID()
-      await db.prepare(`INSERT INTO notification_deliveries
+      // A concurrent retry may have won the notification insert. Resolve
+      // its actual ID in this batch and never reset a claimed or sent task.
+      writes.push(db.prepare(`INSERT INTO notification_deliveries
         (id, notification_id, channel_id, status, attempts, max_attempts, next_attempt_at, template_id, template_version, locale, created_at, updated_at)
-        VALUES (?,?,?,'queued',0,?,?,?,?,?,?,?)`)
-        .bind(deliveryId, notificationId, channelId, channelMaxAttempts(channel?.config ?? '{}'), occurredAt,
-          template.templateId, template.version, locale, occurredAt, occurredAt).run()
-      deliveryIds.push(deliveryId)
+        SELECT ?,id,?,'queued',0,?,?,?,?,?,?,? FROM notifications WHERE event_id=? AND recipient_id=?
+        ON CONFLICT(notification_id, channel_id) DO NOTHING`)
+        .bind(crypto.randomUUID(), channelId, channelMaxAttempts(channel?.config ?? '{}'), occurredAt,
+          template.templateId, template.version, locale, occurredAt, occurredAt, eventId, recipient.id))
     }
+    await db.batch(writes)
   }
-  return { eventId, created: true, notificationIds, deliveryIds }
+  const { results } = await db.prepare(`SELECT n.id, d.id AS delivery FROM notifications n
+    LEFT JOIN notification_deliveries d ON d.notification_id=n.id WHERE n.event_id=? ORDER BY n.rowid,d.rowid`)
+    .bind(eventId).all<{ id: string, delivery: string | null }>()
+  return {
+    eventId, created: !!inserted.meta.changes,
+    notificationIds: [...new Set(results.map(row => row.id))],
+    deliveryIds: results.flatMap(row => row.delivery ? [row.delivery] : []),
+  }
 }

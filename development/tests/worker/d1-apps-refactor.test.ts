@@ -2,6 +2,7 @@ import { createFixtureAccount } from './helpers'
 import { env, exports } from 'cloudflare:workers'
 import { applyD1Migrations } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { writeApps } from '../../../worker/apps/repository'
 import { readAppsFromD1 } from '../../../worker/apps/d1-repository'
 import { appRefactorMigration, emptyDatabase, initMigration } from './d1'
 import { enableD1Modules, jsonRequest, login, resetData, setupAdmin, TEST_ORIGIN, withCookie } from './helpers'
@@ -267,4 +268,36 @@ describe('user apps API (downloads are a default feature, no switch)', () => {
     const detail = await fetchApi(`/api/apps/${app.id}`, withCookie(userCookie))
     expect(detail.status).toBe(200)
   })
+})
+
+it('D1 regression reads apps and metadata in one batch', async () => {
+  await createAppOne()
+  let size = 0
+  const db = {
+    prepare: env.DB.prepare.bind(env.DB),
+    batch: (queries: D1PreparedStatement[]) => {
+      size = queries.length
+      return env.DB.batch(queries)
+    },
+  } as D1Database
+  await readAppsFromD1(db)
+  expect(size).toBe(3)
+})
+
+it('D1 regression leaves existing apps intact during creation', async () => {
+  await createAppOne()
+  await env.DB.prepare("CREATE TRIGGER protect_app BEFORE DELETE ON apps BEGIN SELECT RAISE(ABORT,'unexpected delete'); END").run()
+  try {
+    await createAppOne()
+  } finally {
+    await env.DB.prepare('DROP TRIGGER protect_app').run()
+  }
+})
+
+it('rejects a stale D1 write without an audit callback', async () => {
+  await createAppOne()
+  const stale = await readAppsFromD1(env.DB)
+  await createAppOne()
+  await expect(writeApps(env, stale, NOW)).rejects.toThrow('Apps revision conflict')
+  expect((await readAppsFromD1(env.DB)).apps).toHaveLength(2)
 })

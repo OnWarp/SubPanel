@@ -501,16 +501,7 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
     // catalog state. Excluded members are never resurrected by auto-include.
     ...(hasPlanNodeMembers ? [
       db.prepare('DELETE FROM plan_node_members WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE id = plan_node_members.node_id)'),
-      db.prepare(`INSERT OR IGNORE INTO plan_node_members
-        (plan_id, node_id, relation, position, origin, created_at, updated_at)
-        SELECT r.plan_id, n.id, 'included', 0, 'auto', ?, ?
-        FROM plan_source_rules r
-        JOIN nodes n ON n.enabled = 1
-          AND EXISTS (SELECT 1 FROM json_each(n.source_ids) WHERE value = r.source_id)
-        WHERE r.auto_include = 1
-          AND (r.regions IS NULL OR n.region_label IN (SELECT value FROM json_each(r.regions)))
-          AND NOT EXISTS (SELECT 1 FROM plan_node_members m
-            WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(meta.updatedAt, meta.updatedAt),
+      autoIncludeMembers(db, meta.updatedAt),
     ] : []),
     ...variants.map((row) => variantInsert(db, row)),
     ...snapshot.sources.filter((row) => row.sync).map((row) =>
@@ -531,4 +522,17 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
     }, meta.updatedAt),
   ]
   await batch(db, statements)
+}
+
+export function autoIncludeMembers(db: AppDatabase, now: string, planId: string | null = null) {
+  return db.prepare(`INSERT OR IGNORE INTO plan_node_members
+    (plan_id, node_id, relation, position, origin, created_at, updated_at)
+    SELECT r.plan_id, n.id, 'included', 0, 'auto', ?, ?
+    FROM plan_source_rules r
+    JOIN nodes n ON n.enabled = 1
+      AND EXISTS (SELECT 1 FROM json_each(n.source_ids) WHERE value = r.source_id)
+    WHERE r.auto_include = 1 AND (? IS NULL OR r.plan_id = ?)
+      AND (r.regions IS NULL OR n.region_label IN (SELECT value FROM json_each(r.regions)))
+      AND NOT EXISTS (SELECT 1 FROM plan_node_members m
+        WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(now, now, planId, planId)
 }

@@ -3,7 +3,6 @@ import {
   APPS_SETTING_KEYS,
   countRows,
   deleteSettings,
-  readSettingMap,
   upsertSettingStatement,
 } from '../db/module-switch.js'
 import { convertApps, type AppPlatformRow, type AppRow } from '../migration/apps.js'
@@ -77,13 +76,16 @@ export async function appsCounts(db: AppDatabase): Promise<AppsCounts> {
 
 export async function readAppsFromD1(db: AppDatabase): Promise<AppsSnapshot> {
   try {
-    const [apps, platforms, settings] = await Promise.all([
-      db.prepare('SELECT * FROM apps').all<AppSql>(),
-      db.prepare('SELECT * FROM app_platforms').all<PlatformSql>(),
-      readSettingMap(db, APPS_META_KEYS),
+    const [apps, platforms, meta] = await db.batch([
+      db.prepare('SELECT * FROM apps'),
+      db.prepare('SELECT * FROM app_platforms'),
+      db.prepare(`SELECT key,value FROM system_settings WHERE key IN (${APPS_META_KEYS.map(() => '?').join(',')})`)
+        .bind(...APPS_META_KEYS),
     ])
-    const appRows = apps.results
-    const platformRows = platforms.results
+    const appRows = apps.results as AppSql[]
+    const platformRows = platforms.results as PlatformSql[]
+    const settings = new Map<string, unknown>()
+    for (const row of meta.results as { key: string, value: string }[]) settings.set(row.key, JSON.parse(row.value))
     const revision = settings.get(APPS_SETTING_KEYS.revision)
     if (revision === undefined && appRows.length === 0 && platformRows.length === 0) return emptyAppsSnapshot()
 
@@ -142,7 +144,10 @@ function appInsert(db: AppDatabase, row: AppRow): D1PreparedStatement {
   return db.prepare(
     `INSERT INTO apps (
       id, name, description, enabled, sort_order, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
+      enabled=excluded.enabled, sort_order=excluded.sort_order, created_at=excluded.created_at,
+      updated_at=excluded.updated_at`,
   ).bind(
     row.id,
     row.name,
@@ -158,7 +163,10 @@ function platformInsert(db: AppDatabase, row: AppPlatformRow): D1PreparedStateme
   return db.prepare(
     `INSERT INTO app_platforms (
       id, app_id, platform, download_url, documentation_url, sort_order, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET app_id=excluded.app_id, platform=excluded.platform,
+      download_url=excluded.download_url, documentation_url=excluded.documentation_url,
+      sort_order=excluded.sort_order, created_at=excluded.created_at, updated_at=excluded.updated_at`,
   ).bind(
     row.id,
     row.app_id,
@@ -171,20 +179,34 @@ function platformInsert(db: AppDatabase, row: AppPlatformRow): D1PreparedStateme
   )
 }
 
+function rowChanges<T extends { id: string }>(previous: T[], next: T[]) {
+  const old = new Map(previous.map(row => [row.id, row]))
+  const changed = next.filter(row => {
+    const prior = old.get(row.id)
+    old.delete(row.id)
+    return JSON.stringify(prior) !== JSON.stringify(row)
+  })
+  return { removed: [...old.keys()], changed }
+}
+
 export async function persistAppsSnapshot(db: AppDatabase, snapshot: AppsSnapshot,
-  before: D1PreparedStatement[] = [], expectedRevision?: number,
+  before: D1PreparedStatement[] = [], original?: AppsSnapshot,
 ): Promise<void> {
-  const converted = convertApps(snapshot)
-  const guard = expectedRevision === undefined ? [] : [db.prepare(`INSERT INTO system_settings(key,value,updated_at)
-    SELECT 'apps_write_conflict',NULL,'' WHERE COALESCE(
-      (SELECT CAST(value AS INTEGER) FROM system_settings WHERE key=?), 0) <> ?`)
-    .bind(APPS_SETTING_KEYS.revision, expectedRevision)]
+  const previous = original ?? await readAppsFromD1(db)
+  const prior = convertApps(previous).rows
+  const next = convertApps(snapshot).rows
+  const apps = rowChanges(prior.apps, next.apps)
+  const platforms = rowChanges(prior.app_platforms, next.app_platforms)
   const statements: D1PreparedStatement[] = [
-    ...guard, ...before,
-    db.prepare('DELETE FROM app_platforms'),
-    db.prepare('DELETE FROM apps'),
-    ...converted.rows.apps.map((row) => appInsert(db, row)),
-    ...converted.rows.app_platforms.map((row) => platformInsert(db, row)),
+    db.prepare(`INSERT INTO system_settings(key,value,updated_at)
+      SELECT 'apps_write_conflict',NULL,'' WHERE COALESCE(
+        (SELECT CAST(value AS INTEGER) FROM system_settings WHERE key=?), 0) <> ?`)
+      .bind(APPS_SETTING_KEYS.revision, previous.revision),
+    ...before,
+    ...platforms.removed.map(id => db.prepare('DELETE FROM app_platforms WHERE id=?').bind(id)),
+    ...apps.removed.map(id => db.prepare('DELETE FROM apps WHERE id=?').bind(id)),
+    ...apps.changed.map(row => appInsert(db, row)),
+    ...platforms.changed.map(row => platformInsert(db, row)),
     upsertSettingStatement(db, APPS_SETTING_KEYS.schemaVersion, snapshot.schemaVersion, snapshot.updatedAt),
     upsertSettingStatement(db, APPS_SETTING_KEYS.revision, snapshot.revision, snapshot.updatedAt),
     upsertSettingStatement(db, APPS_SETTING_KEYS.updatedAt, snapshot.updatedAt, snapshot.updatedAt),

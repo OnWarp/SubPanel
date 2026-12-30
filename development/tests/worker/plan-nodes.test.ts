@@ -209,6 +209,21 @@ describe('plan node membership', () => {
     expect(nodes.map((node: any) => node.displayName)).toContain('日本东京 01')
   })
 
+  it('D1 regression rolls back rules when membership fails', async () => {
+    const { source, plan } = await fixture()
+    await env.DB.prepare(`CREATE TRIGGER reject_auto BEFORE INSERT ON plan_node_members
+      WHEN NEW.origin='auto' BEGIN SELECT RAISE(ABORT,'member failure'); END`).run()
+    try {
+      const result = await admin(`/api/admin/plan-definitions/${plan.id}/source-rules`, {
+        rules: [{ sourceId: source.id, autoInclude: true }],
+      }, 'PUT')
+      expect(result.ok).toBe(false)
+      expect(await env.DB.prepare('SELECT 1 FROM plan_source_rules WHERE plan_id=?').bind(plan.id).first()).toBeNull()
+    } finally {
+      await env.DB.prepare('DROP TRIGGER reject_auto').run()
+    }
+  })
+
   it('source auto-include adds synced nodes, exclusion blocks it', async () => {
     const { source, byName, plan } = await fixture()
     const rules = await admin(`/api/admin/plan-definitions/${plan.id}/source-rules`, {

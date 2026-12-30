@@ -198,6 +198,41 @@ describe('unified notification center P1 core', () => {
     expect((await get('/api/admin/notifications/events', memberCookie)).status).toBe(403)
   })
 
+  it('reuses the event after the first recipient batch aborts', async () => {
+    const input = {
+      eventKey: 'user_plan.assigned', idempotencyKey: 'event-only', payload: planPayload,
+      recipients: [{ type: 'user' as const, userId: memberId }],
+    }
+    await env.DB.prepare(`CREATE TRIGGER reject_delivery BEFORE INSERT ON notification_deliveries
+      BEGIN SELECT RAISE(ABORT,'delivery failure'); END`).run()
+    try {
+      await expect(emitNotification(env, input)).rejects.toThrow()
+      expect(await notificationsCount()).toBe(0)
+    } finally {
+      await env.DB.prepare('DROP TRIGGER reject_delivery').run()
+    }
+    const replay = await emitNotification(env, input)
+    expect(replay.created).toBe(false)
+    expect(replay.notificationIds).toHaveLength(1)
+    expect(replay.deliveryIds).toHaveLength(1)
+    await expect(emitNotification(env, { ...input, payload: { ...planPayload, planName: 'changed' } }))
+      .rejects.toThrow('NOTIFICATION_IDEMPOTENCY_CONFLICT')
+  })
+
+  it('D1 regression repairs interrupted fanout on concurrent replay', async () => {
+    const input = {
+      eventKey: 'user_plan.assigned', idempotencyKey: 'partial', payload: planPayload,
+      recipients: [{ type: 'user' as const, userId: memberId }],
+    }
+    const first = await emitNotification(env, input)
+    expect(first.deliveryIds).toHaveLength(1)
+    await env.DB.prepare('DELETE FROM notification_deliveries WHERE id=?').bind(first.deliveryIds[0]).run()
+    const retries = await Promise.all([emitNotification(env, input), emitNotification(env, input)])
+    expect(await deliveries()).toHaveLength(1)
+    expect(retries[0].notificationIds).toEqual(first.notificationIds)
+    expect(retries[0].deliveryIds).toEqual(retries[1].deliveryIds)
+  })
+
   it('emits idempotently and fans out one notification into per-channel deliveries', async () => {
     await setChannelEnabled('email', true)
     // Optional combinations deliver only once the user opts in (default off).

@@ -4,7 +4,8 @@ import {
   regionLabelSchema, renameRuleSchema, type InboundFilter, type RenameRule,
 } from '../catalog/node-rules.js'
 import { readCatalog, writeCatalog } from '../catalog/repository.js'
-import type { DataEnv } from '../db/module-switch.js'
+import { autoIncludeMembers } from '../catalog/d1-repository.js'
+import { CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 
 // Plan-node membership service: plans contain nodes directly through
@@ -199,8 +200,11 @@ export async function updatePlanSourceRules(
   now = new Date().toISOString(),
 ): Promise<PlanNodesResult> {
   await requirePlan(env.DB, planId)
-  const catalog = await readCatalog(env)
-  const known = new Set(catalog.sources.map(source => source.id))
+  if (!await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) {
+    throw apiError(409, 'CATALOG_NOT_READY', '节点目录尚未迁移')
+  }
+  const { results } = await env.DB.prepare('SELECT id FROM sources').all<{ id: string }>()
+  const known = new Set(results.map(source => source.id))
   for (const rule of rules) {
     if (!known.has(rule.sourceId)) throw apiError(404, 'SOURCE_NOT_FOUND', '来源不存在')
   }
@@ -210,10 +214,8 @@ export async function updatePlanSourceRules(
       (plan_id, source_id, auto_include, regions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(planId, rule.sourceId, rule.autoInclude ? 1 : 0,
         rule.regions ? JSON.stringify(rule.regions) : null, now, now)),
+    autoIncludeMembers(env.DB, now, planId),
   ])
-  // Materialize auto-include immediately against the current catalog by
-  // rewriting it unchanged; persist runs the same SQL as a sync would.
-  await writeCatalog(env, catalog, now)
   return listPlanNodes(env, planId)
 }
 

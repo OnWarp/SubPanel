@@ -1,6 +1,6 @@
 import type { Source } from './schema.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { decodeSettingJson, getSetting, putSetting } from '../db/settings-repository.js'
+import { decodeSettingJson, getSetting } from '../db/settings-repository.js'
 import { emitNotification } from '../notifications/core/service.js'
 
 // Source freshness alerts. The monitor only reads catalog state already stored
@@ -220,10 +220,40 @@ async function editState(
   env: DataEnv,
   edit: (state: AlertState, notify: SourceAlertNotifier) => Promise<void>,
 ): Promise<void> {
-  const state = await readState(env.DB)
-  const before = JSON.stringify(state)
+  const db = env.DB
+  const before = await readState(db)
+  const state = structuredClone(before)
   await edit(state, notifierFor(env))
-  if (JSON.stringify(state) !== before) await putSetting(env.DB, SOURCE_FRESHNESS_SETTING_KEY, state)
+
+  // Patch only changed slots against the live JSON. Never retry notification
+  // side effects or erase a concurrent sync while pruning removed sources.
+  const writes: D1PreparedStatement[] = []
+  const now = new Date().toISOString()
+  for (const id of new Set([...Object.keys(before.sources), ...Object.keys(state.sources)])) {
+    const path = `$.sources.${JSON.stringify(id)}`
+    const previous = before.sources[id]
+    const current = state.sources[id]
+    if (!current) {
+      writes.push(db.prepare(`UPDATE system_settings SET value=json_remove(value,?), updated_at=?
+        WHERE key=? AND json_extract(value,?) = ?`)
+        .bind(path, now, SOURCE_FRESHNESS_SETTING_KEY, path, JSON.stringify(previous)))
+      continue
+    }
+    for (const problem of Object.keys(current) as SourceAlertProblem[]) {
+      const old = JSON.stringify(previous?.[problem])
+      const next = JSON.stringify(current[problem])
+      if (next === old) continue
+      const slot = `${path}.${problem}`
+      writes.push(db.prepare(`UPDATE system_settings SET value=json_set(value,?,json(?)), updated_at=?
+        WHERE key=? AND json_extract(value,?) IS ?`)
+        .bind(slot, next, now, SOURCE_FRESHNESS_SETTING_KEY, slot, old ?? null))
+    }
+  }
+  if (writes.length) await db.batch([
+    db.prepare('INSERT OR IGNORE INTO system_settings(key,value,updated_at) VALUES (?,?,?)')
+      .bind(SOURCE_FRESHNESS_SETTING_KEY, JSON.stringify(emptyState()), now),
+    ...writes,
+  ])
 }
 
 function staleDetail(source: Source): string {

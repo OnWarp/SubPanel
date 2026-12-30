@@ -52,6 +52,19 @@ describe('source freshness alerts', () => {
     setSourceAlertNotifier(async (notice) => { notices.push(notice) })
   })
 
+  it('D1 regression preserves a second sync committed during notification', async () => {
+    const drop = (id: string) => observeSourceSync(env, {
+      source: remote({ id }), outcome: 'success', previousLiveNodes: 3, nextLiveNodes: 0, now: T0,
+    })
+    setSourceAlertNotifier(async () => {
+      setSourceAlertNotifier(async () => {})
+      await drop('src_2')
+    })
+    await drop('src_1')
+    const state = JSON.parse((await getSetting(env.DB, SOURCE_FRESHNESS_SETTING_KEY))!)
+    expect(Object.keys(state.sources).sort()).toEqual(['src_1', 'src_2'])
+  })
+
   afterEach(() => {
     setSourceAlertNotifier(null)
   })

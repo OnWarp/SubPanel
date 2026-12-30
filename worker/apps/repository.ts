@@ -48,10 +48,14 @@ export async function writeApps(
   snapshot: AppsSnapshot,
   now = new Date().toISOString(),
   statements?: AppsWriteStatements,
+  original?: AppsSnapshot,
 ): Promise<AppsSnapshot> {
   const next = prepareAppsWrite(snapshot, now)
-  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) await persistAppsSnapshot(env.DB, next, statements?.(next), statements ? snapshot.revision : undefined)
-  else {
+  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) {
+    const previous = original ?? await readAppsFromD1(env.DB)
+    if (previous.revision !== snapshot.revision) throw new Error('Apps revision conflict')
+    await persistAppsSnapshot(env.DB, next, statements?.(next), previous)
+  } else {
     await env.DATA.put(APPS_KEY, JSON.stringify(next))
     if (statements) await env.DB.batch(statements(next))
   }
