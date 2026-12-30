@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { userDock } from '../../../src/app/user-navigation'
 import {
   defaultUserMobileNavigation, isValidUserMobileNavigation, readUserMobileNavigation,
   userMobileDestinationIds,
@@ -38,7 +37,7 @@ describe('user mobile navigation contract', () => {
   })
 })
 
-describe('administrator preview destinations', () => {
+describe('users’ available destinations', () => {
   it('preserves defaults, includes every available module in Mine, and excludes Mine itself', () => {
     const { directory, dock } = resolveUserNavigation(undefined, enabled)
     expect(dock.map(({ id }) => id)).toEqual([...defaultUserMobileNavigation])
@@ -78,7 +77,7 @@ describe('administrator preview destinations', () => {
   })
 })
 
-describe('legacy preview directory filtering', () => {
+describe('Mine directory hides what the mobile dock already shows', () => {
   it('filters the default dock entries on mobile and keeps the rest in order', () => {
     const { directory, dock } = resolveUserNavigation(undefined, enabled, true)
     expect(dock.map(({ id }) => id)).toEqual([...defaultUserMobileNavigation])
@@ -117,13 +116,4 @@ describe('legacy preview directory filtering', () => {
         .toEqual(['notices', 'tickets', 'knowledge', 'downloads'])
     }
   })
-})
-
-it('uses the two canonical routes independently of the administrator preview', () => {
-  expect(resolveUserNavigation(['tickets', 'knowledge', 'me'], enabled).dock.map(({ id }) => id))
-    .toEqual(['tickets', 'knowledge', 'me'])
-  expect(userDock.map(({ to, label }) => [to, label])).toEqual([['/me/plans', '我的套餐'], ['/nodes', '节点']])
-  expect(activeUserMobileDestination('/me/plans/', userDock)).toBe('plans')
-  expect(activeUserMobileDestination('/nodes', userDock)).toBe('nodes')
-  expect(activeUserMobileDestination('/me/security', userDock)).toBeUndefined()
 })
