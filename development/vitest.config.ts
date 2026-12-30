@@ -30,6 +30,7 @@ export default defineConfig({
             'development/tests/ui/distribution.test.ts',
             'development/tests/ui/navigation-structure.test.ts',
             'development/tests/ui/pagination.test.ts',
+            'development/tests/ui/refresh-queue.test.ts',
             'development/tests/ui/password-recovery.test.tsx',
             'development/tests/ui/review-pr1.test.tsx',
             'development/tests/ui/review-pr4.test.tsx',

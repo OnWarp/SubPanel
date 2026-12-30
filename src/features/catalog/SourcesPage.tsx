@@ -8,6 +8,7 @@ import { sourcesAnchor } from '../../app/navigation'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, Input, FormSelect, Textarea, FileInput } from '../../ui/Controls'
 import { CheckCircle2, FileUp, Plus, Trash2, XCircle, RefreshCw } from 'lucide-react'
+import { createRefreshQueue } from './refreshQueue'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, peekApi, watchApi, ApiClientError, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
@@ -184,6 +185,9 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const operationInProgress = useRef(false)
+  const [refreshQueue] = useState(createRefreshQueue)
+  const reserved = useRef(new Set<string>())
+  const [refreshing, setRefreshing] = useState(new Set<string>())
   const [refreshFailures, setRefreshFailures] = useState<Record<string, string>>({})
   const searchRef = useRef<HTMLInputElement>(null)
   const [params] = useSearchParams()
@@ -225,7 +229,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     setError('')
     try {
       await watchApi<CatalogResponse>('/api/admin/catalog', (next) => {
-        setCatalog(next)
+        setCatalog(previous => previous && previous.revision > next.revision ? previous : next)
         setSelected((current) => {
           const retained = [...current].filter((id) => next.sources.some((source) => source.id === id))
           return retained.length === current.size ? current : new Set(retained)
@@ -244,6 +248,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   useEffect(() => { load().catch(() => undefined) }, [load])
 
   const sources = catalog?.sources ?? EMPTY_SOURCES
+  const remoteSources = sources.filter(source => source.type === 'remote')
   const nodes = catalog?.nodes ?? EMPTY_NODES
   const sourceNodeCounts = useMemo(() => {
     const counts = new Map(sources.map((source) => [source.id, 0]))
@@ -400,7 +405,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        if (remoteSource) await refreshSources([remoteSource])
+        if (remoteSource) void refreshSources([remoteSource])
         else if (reloadFailure) toast.notifyError(`来源已添加 · 列表更新失败：${reloadFailure}`)
         else toast.notify(`来源「${form.name.trim()}」已添加`)
       } else {
@@ -461,7 +466,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
 
   const executeBatch = async (action: PendingBatch) => {
     const ids = [...selected]
-    if (!ids.length || operationInProgress.current) return
+    if (!ids.length || operationInProgress.current || ids.some(id => reserved.current.has(id))) return
     operationInProgress.current = true
     setPendingBatch(null)
     setBusy(true)
@@ -516,7 +521,14 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     {
       key: 'name',
       header: '名称',
-      render: (source) => <span className="resource-card-name"><strong>{source.name}</strong>{source.remoteHost ? <span className="cell-note">{source.remoteHost}</span> : null}</span>,
+      render: (source) => {
+        const reason = refreshFailures[source.id] || (source.lastErrorCode && refreshReasons[source.lastErrorCode])
+        return <span className="resource-card-name">
+          <strong>{source.name}</strong>
+          {reason && <span className="cell-note">{reason}</span>}
+          {source.remoteHost && <span className="cell-note">{source.remoteHost}</span>}
+        </span>
+      },
     },
     { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
     { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
@@ -537,11 +549,11 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
       align: 'right',
       render: (source) => (
         <ResourceRowActions actions={[
-          { label: '编辑', disabled: busy, onClick: (trigger) => openEdit(source, trigger) },
+          { label: '编辑', disabled: busy || refreshing.has(source.id), onClick: (trigger) => openEdit(source, trigger) },
           ...(source.type === 'remote' ? [
-            { label: '刷新', disabled: busy, onClick: () => executeRefresh([source]) },
+            { label: '刷新', disabled: busy || refreshing.has(source.id), onClick: () => executeRefresh([source]) },
           ] : []),
-          { label: '删除', danger: true, disabled: busy, onClick: () => { setSelected(new Set([source.id])); askBatch('delete') } },
+          { label: '删除', danger: true, disabled: busy || refreshing.has(source.id), onClick: () => { setSelected(new Set([source.id])); askBatch('delete') } },
         ]} />
       ),
     },
@@ -550,14 +562,18 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   return (
     <div className="page-stack resource-pages phase3-catalog sources-page">
       <section ref={sectionRef} id={sourcesAnchor.slice(1)} className="catalog-data-section" aria-label="远程订阅">
-        <FilterBar actions={<Button ref={createButton} variant="primary" disabled={busy} onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
+        <FilterBar actions={<>
+          <Button variant="secondary" disabled={busy || !remoteSources.length || refreshing.size > 0}
+            onClick={() => executeRefresh(remoteSources, remoteSources.length, true)}><RefreshCw aria-hidden="true" size={17} />全部刷新</Button>
+          <Button ref={createButton} variant="primary" disabled={busy} onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>
+        </>} className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput placement="inline" inputRef={searchRef} label="搜索来源" placeholder="搜索来源" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
           <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
-        <BatchToolbar compact selectedCount={selected.size} totalCount={filteredSources.length} onSelectAll={() => setSelected(new Set(filteredSources.map((source) => source.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={batchActions} busy={busy} />
+        <BatchToolbar compact selectedCount={selected.size} totalCount={filteredSources.length} onSelectAll={() => setSelected(new Set(filteredSources.map((source) => source.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={batchActions} busy={busy || [...selected].some(id => refreshing.has(id))} />
         {!catalog && error ? null : !loading && sources.length === 0 ? (
           <EmptyState title="暂无来源" />
         ) : (
@@ -674,28 +690,23 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     </div>
   )
 
-  async function executeRefresh(remote: CatalogSource[], selectedCount = remote.length) {
+  async function executeRefresh(remote: CatalogSource[], selectedCount = remote.length, all = false) {
     if (operationInProgress.current) return
     if (!remote.length) {
       toast.notifyError('请选择远程订阅来源')
       return
     }
-    operationInProgress.current = true
-    setBusy(true)
-    try {
-      await refreshSources(remote, selectedCount - remote.length)
-    } finally {
-      operationInProgress.current = false
-      setBusy(false)
-    }
+    await refreshSources(remote, selectedCount - remote.length, all)
   }
 
-  async function refreshSources(remote: CatalogSource[], skipped = 0) {
-    toast.start(REFRESH_TOAST, `刷新中 1/${remote.length}`)
-    const failures = new Map<string, string>()
-    for (const [index, source] of remote.entries()) {
-      toast.update(REFRESH_TOAST, `刷新中 ${index + 1}/${remote.length}`)
-      try {
+  async function refreshSources(remote: CatalogSource[], skipped = 0, all = false) {
+    if (remote.some(source => reserved.current.has(source.id))) return
+    const key = `${REFRESH_TOAST}-${remote[0].id}`
+    for (const source of remote) reserved.current.add(source.id)
+    setRefreshing(new Set(reserved.current))
+    toast.start(key, `刷新中 ${!all && remote.length === 1 ? 1 : 0}/${remote.length}`)
+    try {
+      const { failures, succeeded } = await refreshQueue(remote, async source => {
         const result = await api<{ success: boolean; source?: CatalogSource }>(
           `/api/admin/catalog/sources/${source.id}/refresh`, { method: 'POST' },
         )
@@ -703,23 +714,24 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
           const code = result.source?.lastErrorCode
           throw new Error((code && refreshReasons[code]) || '未能获取可用节点，请检查来源设置')
         }
-      } catch (cause) {
-        failures.set(source.id, toastMessage(errorMessage(cause, '刷新失败')))
-      }
+      }, cause => toastMessage(errorMessage(cause, '刷新失败')),
+        completed => toast.update(key, `刷新中 ${completed}/${remote.length}`))
+      setRefreshFailures(previous => {
+        const next = { ...previous }
+        for (const source of remote) delete next[source.id]
+        return { ...next, ...Object.fromEntries(failures) }
+      })
+      const reloadFailure = await load(true)
+      const summary = all || succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
+      const failureCount = all || failures.size ? ` · ${failures.size} 失败` : ''
+      const skipCount = skipped ? ` · ${skipped} 跳过` : ''
+      const result = `${summary}${failureCount}${skipCount}`
+      if (reloadFailure) toast.fail(key, `${result} · 列表更新失败：${reloadFailure}`)
+      else if (failures.size) toast.fail(key, result)
+      else toast.succeed(key, result)
+    } finally {
+      for (const source of remote) reserved.current.delete(source.id)
+      setRefreshing(new Set(reserved.current))
     }
-    setRefreshFailures(previous => {
-      const next = { ...previous }
-      for (const source of remote) delete next[source.id]
-      return { ...next, ...Object.fromEntries(failures) }
-    })
-    const reloadFailure = await load(true)
-    const succeeded = remote.length - failures.size
-    const summary = succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
-    const failureCount = failures.size ? ` · ${failures.size} 失败` : ''
-    const skipCount = skipped ? ` · ${skipped} 跳过` : ''
-    const result = `${summary}${failureCount}${skipCount}`
-    if (reloadFailure) toast.fail(REFRESH_TOAST, `${result} · 列表更新失败：${reloadFailure}`)
-    else if (failures.size) toast.fail(REFRESH_TOAST, result)
-    else toast.succeed(REFRESH_TOAST, result)
   }
 }

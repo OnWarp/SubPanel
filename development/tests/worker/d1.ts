@@ -1,3 +1,4 @@
+import syncSlotsSql from '../../../migrations/0085_catalog_sync_slots.sql?raw'
 import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
 import userMailSql from '../../../migrations/0059_user_mail.sql?raw'
 import userSettingsSnapshotsSql from '../../../migrations/0060_user_settings_snapshots.sql?raw'
@@ -481,6 +482,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0075_consolidate_downloads.sql', queries: splitSqlStatements(consolidateDownloadsSql) },
     { name: '0076_catalog_node_labels.sql', queries: splitSqlStatements(catalogNodeLabelsSql) },
     { name: '0080_drop_user_settings_snapshots.sql', queries: splitSqlStatements(dropSettingsHistorySql) },
+    { name: '0085_catalog_sync_slots.sql', queries: splitSqlStatements(syncSlotsSql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.

@@ -1,3 +1,4 @@
+import { decodeSettingJson } from '../db/settings-repository.js'
 import { env as workerEnv } from 'cloudflare:workers'
 import { decryptText, encryptedValueSchema, encryptText, readCryptoMaterial } from '../platform/crypto.js'
 import { batch, type AppDatabase } from '../db/db.js'
@@ -229,15 +230,18 @@ async function readVariantPayload(row: VariantSql, key: () => Promise<string>) {
 
 export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapshot> {
   try {
-    const [sources, nodes, variants, settings] = await Promise.all([
-      db.prepare('SELECT * FROM sources').all<SourceSql>(),
-      db.prepare('SELECT * FROM nodes').all<NodeSql>(),
-      db.prepare('SELECT * FROM node_raw_variants ORDER BY id').all<VariantSql>(),
-      readSettingMap(db, CATALOG_META_KEYS),
+    // Keep the revision and the rows it guards in the same read transaction.
+    const [sources, nodes, variants, meta] = await db.batch([
+      db.prepare('SELECT * FROM sources'),
+      db.prepare('SELECT * FROM nodes'),
+      db.prepare('SELECT * FROM node_raw_variants ORDER BY id'),
+      db.prepare(`SELECT key, value FROM system_settings WHERE key IN (${CATALOG_META_KEYS.map(() => '?').join(',')})`)
+        .bind(...CATALOG_META_KEYS),
     ])
-
-    const sourceRows = sources.results
-    const nodeRows = nodes.results
+    const metaRows = meta.results as { key: string, value: string }[]
+    const settings = new Map(metaRows.map(row => [row.key, decodeSettingJson(row.value)]))
+    const sourceRows = sources.results as SourceSql[]
+    const nodeRows = nodes.results as NodeSql[]
     const hasRows = sourceRows.length + nodeRows.length > 0
     const revision = metaNumber(settings.get(CATALOG_SETTING_KEYS.revision))
     if (revision === undefined && !hasRows) return emptyCatalogSnapshot()
@@ -261,7 +265,7 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
     const orderedNodes = orderExactly(nodeRows, asStringArray(order.nodes))
 
     const variantsByNode = new Map<string, VariantSql[]>()
-    for (const variant of variants.results) {
+    for (const variant of variants.results as VariantSql[]) {
       const list = variantsByNode.get(variant.node_id) ?? []
       list.push(variant)
       variantsByNode.set(variant.node_id, list)

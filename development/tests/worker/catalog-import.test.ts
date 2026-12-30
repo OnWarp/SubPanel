@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as repository from '../../../worker/catalog/repository'
 import { MAX_NODES, readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import {
   cancelSourceSync,
@@ -349,6 +350,62 @@ describe('catalog import service', () => {
     await sync('2026-07-23T03:00:00.000Z', other)
     await sync('2026-07-24T03:00:00.000Z', other)
     expect((await readCatalog(env)).nodes.map(({ id }) => id)).toEqual(['node_2'])
+  })
+
+  it('overlaps three fetches, rejects duplicate refresh and merges a late failure', async () => {
+    const ids: string[] = []
+    for (const name of ['A', 'B', 'C']) {
+      const { source } = await createSource(env, {
+        type: 'remote', name, url: 'https://feed.example.com/source', refreshIntervalMinutes: 15,
+      }, { now: NOW, fetcher: async () => new Response(ssLine(name, name)) })
+      ids.push(source.id)
+    }
+    const original = await readCatalog(env)
+    const old = original.nodes.find(node => node.sourceIds.includes(original.sources[2].id))
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let count = 0
+    const pending = ids.map((id, index) => refreshSource(env, id, {
+      now: REFRESH_AT, fetcher: async () => {
+        count++
+        await gate
+        return index === 2 ? new Response(null, { status: 503 }) : new Response(ssLine('New', id))
+      },
+    }))
+    try {
+      await vi.waitFor(() => expect(count).toBe(3))
+      await expect(refreshSource(env, ids[0], { fetcher: async () => {
+        count++
+        return new Response(null, { status: 503 })
+      } })).rejects.toThrow('CATALOG_SYNC_BUSY')
+    } finally {
+      release()
+    }
+    expect((await Promise.all(pending)).map(result => result.success)).toEqual([true, true, false])
+    expect(count).toBe(3)
+    const saved = await readCatalog(env)
+    expect(saved.nodes).toContainEqual(old)
+    expect(saved.sources.map(source => source.lastSuccessAt)).toEqual([REFRESH_AT, REFRESH_AT, NOW])
+    expect(saved.sources[2].lastErrorCode).toBeTruthy()
+    expect(saved.nodes.filter(node => node.lastSeenAt === REFRESH_AT)).toHaveLength(2)
+  })
+
+  it('replays the merge after a real revision conflict without refetching', async () => {
+    const { source } = await createRemoteSource(true)
+    const fetcher = vi.fn(async () => new Response(ssLine('New', 'new')))
+    const write = repository.writeCatalog
+    const spy = vi.spyOn(repository, 'writeCatalog').mockImplementationOnce(async (...args) => {
+      await createSource(env, { type: 'manual', name: 'Concurrent', content: ssLine('Other', 'other') })
+      return write(...args)
+    })
+    try {
+      expect((await refreshSource(env, source.id, { fetcher })).success).toBe(true)
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect((await readCatalog(env)).sources.map(item => item.name)).toContain('Concurrent')
+      expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('limits one operation per source and records cancellation without changing catalog data', async () => {

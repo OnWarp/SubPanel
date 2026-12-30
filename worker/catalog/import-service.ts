@@ -1,3 +1,4 @@
+import { ApiError } from '../platform/api-error.js'
 import {
   type CatalogSnapshot,
   type EncryptedValue,
@@ -689,7 +690,7 @@ async function boundedSourceSync<T>(
   const [, inserted] = await env.DB.batch([
     env.DB.prepare('DELETE FROM catalog_sync_leases WHERE expires_at <= ?').bind(now),
     env.DB.prepare(`INSERT OR IGNORE INTO catalog_sync_leases (slot, source_id, operation_id, expires_at)
-      SELECT slot, ?, ?, ? FROM (SELECT 1 AS slot UNION ALL SELECT 2)
+      SELECT slot, ?, ?, ? FROM (SELECT 1 AS slot UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4)
       WHERE slot NOT IN (SELECT slot FROM catalog_sync_leases)
       ORDER BY slot LIMIT 1`).bind(id, operationId, now + 120_000),
   ])
@@ -867,6 +868,26 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
   })
 }
 
+// Retry only the local merge. A confirmed preview remains bound to its original revision.
+async function commitRefresh(
+  env: DataEnv, original: Source, source: Source, now: string, checkCancelled: () => Promise<void>,
+  nodes?: ParsedNode[], previewRevision?: number,
+) {
+  for (let attempt = 0; ; attempt++) {
+    const base = await readCatalog(env)
+    if (previewRevision !== undefined && base.revision !== previewRevision) fail('CATALOG_PREVIEW_STALE')
+    if (JSON.stringify(sourceById(base, original.id)) !== JSON.stringify(original)) fail('SOURCE_CHANGED')
+    const merged = replaceSource(base, source)
+    const next = nodes ? await applyImport(merged, source.id, nodes, now) : merged
+    await checkCancelled()
+    try {
+      return { base, saved: await writeCatalog(env, next, now) }
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'CATALOG_WRITE_CONFLICT' || attempt >= 3) throw error
+    }
+  }
+}
+
 export async function refreshSource(
   env: DataEnv,
   sourceId: string,
@@ -904,9 +925,7 @@ export async function refreshSource(
           updatedAt: now,
           sync: failureMetadata(current, error, now, started),
         }
-        await checkCancelled()
-        if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
-        await writeCatalog(env, replaceSource(snapshot, source), now)
+        await commitRefresh(env, current, source, now, checkCancelled)
         await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code }, options)
         await observeSourceSync(env, { source, outcome: 'failure', now }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
         return { success: false, source: summarizeSource(source, url), ...(options.refreshJobId && { errorCode: code }) }
@@ -928,20 +947,18 @@ export async function refreshSource(
         durationMs: prepared.durationMs,
       },
     }
-    const previousLiveNodes = liveSourceNodeCount(snapshot.nodes, current.id)
-    const next = await applyImport(replaceSource(snapshot, source), current.id, parsed.nodes, now)
-    await checkCancelled()
-    if ((await readCatalog(env)).revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
-    const saved = await writeCatalog(env, next, now)
+    const { base, saved } = await commitRefresh(env, current, source, now, checkCancelled,
+      parsed.nodes, options.previewId ? snapshot.revision : undefined)
+    const previousLiveNodes = liveSourceNodeCount(base.nodes, current.id)
     if (options.previewId) await env.DATA.delete(previewKey(options.previewId))
     let changes: SourceOperationResult['changes']
     if (options.refreshJobId) {
-      const before = new Set(snapshot.nodes.map(node => node.id))
+      const before = new Set(base.nodes.map(node => node.id))
       const after = new Set(saved.nodes.map(node => node.id))
       changes = {
         added: saved.nodes.filter(node => !before.has(node.id)).length,
         updated: prepared.diff.updated,
-        removed: snapshot.nodes.filter(node => !after.has(node.id)).length,
+        removed: base.nodes.filter(node => !after.has(node.id)).length,
       }
     }
     await recordRun(env, sourceId, prepared.startedAt, 'success', { ...prepared.diff, ...changes, format: prepared.format, ...source.sync }, options)

@@ -365,11 +365,45 @@ test.describe('Administrator frontend', () => {
   })
 
   for (const width of [1280, 390]) {
+    test(`refreshes all remote sources at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await loginAdmin(page)
+      const sources = ['香港线路', '新加坡线路', '手动节点'].map((name, i) => ({
+        id: `src_${i}`, name, type: i === 2 ? 'manual' : 'remote', enabled: true, warnings: [],
+      }))
+      const nodes = sources.map(source => ({ id: source.id, sourceIds: [source.id] }))
+      await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources, nodes } }))
+      const calls: string[] = []
+      let release!: () => void
+      const gate = new Promise<void>(resolve => { release = resolve })
+      await page.route('**/api/admin/catalog/sources/*/refresh', async route => {
+        const id = route.request().url().split('/').at(-2)!
+        calls.push(id)
+        if (id === 'src_1') await gate
+        await route.fulfill({ json: { success: id === 'src_0', source: { lastErrorCode: 'REMOTE_TIMEOUT' } } })
+      })
+      await page.goto('/catalog/sources')
+      const all = page.getByRole('button', { name: '全部刷新', exact: true })
+      await all.click()
+      try {
+        await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('刷新中 1/2')
+        await expect(all).toBeDisabled()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        if (process.env.REFRESH_SHOTS) await page.screenshot({ path: `shots-refresh/${width}.png` })
+      } finally {
+        release()
+      }
+      await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 1 失败')
+      await expect(page.getByRole('row', { name: /新加坡线路/ })).toContainText('请求超时')
+      expect(calls.sort()).toEqual(['src_0', 'src_1'])
+    })
+
     test(`keeps the source layout fixed during refresh at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       const source = { id: 'toast-source', name: 'Controlled refresh', type: 'remote', enabled: true, warnings: [] }
-      await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources: [source], nodes: [], groups: [] } }))
+      await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources: [source, { ...source, id: 'other', name: 'Other remote' }], nodes: [], groups: [] } }))
       let finishRefresh!: () => void
       const refreshGate = new Promise<void>(resolve => { finishRefresh = resolve })
       let requests = 0
@@ -417,6 +451,8 @@ test.describe('Administrator frontend', () => {
         expect(bounds.width).toBeLessThanOrEqual(Math.min(420, width - 2 * inset))
         const inProgress = (await toast.elementHandle())!
         await expect(row.getByRole('button', { name: '更多操作' })).toBeDisabled()
+        await expect(section.getByRole('row', { name: /Other remote/ }).getByRole('button', { name: '更多操作' })).toBeEnabled()
+        await expect(section.getByRole('button', { name: '添加来源' })).toBeEnabled()
         finishRefresh()
         await expect(toast.getByRole('status')).toHaveText('刷新完成 · 1 成功')
         await expect(stack.locator('.sp-toast')).toHaveCount(1)
@@ -543,7 +579,7 @@ test.describe('Administrator frontend', () => {
     }
     await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 2 失败 · 1 跳过')
     await expect(section.getByRole('alert')).toHaveCount(0)
-    expect(requests).toEqual(names)
+    expect([...requests].sort()).toEqual([...names].sort())
     for (const name of names.slice(0, 2)) {
       const row = section.getByRole('row', { name: new RegExp(name) })
       await expect(row).toContainText('需处理')
