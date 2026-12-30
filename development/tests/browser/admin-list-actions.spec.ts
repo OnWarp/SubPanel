@@ -119,8 +119,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
         const actions = []
         for (const name of entry.actions ?? []) {
-          const control = page.getByRole('button', { name, exact: true })
-            .or(page.getByRole('link', { name, exact: true }))
+          const workspace = page.locator('.workspace')
+          const control = workspace.getByRole('button', { name, exact: true })
+            .or(workspace.getByRole('link', { name, exact: true }))
           actions.push({
             name,
             box: await position(control),
@@ -142,8 +143,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           expect.soft(tabs.y, `${entry.path} tabs share the title row`).toBeLessThan(title.y + title.height)
           expect.soft(tabs.x, `${entry.path} tabs to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
         } else if (!merged) {
-          // 移动端选择器在标题行下方。
-          expect.soft(tabs.y, `${entry.path} tabs below the title row`).toBeGreaterThanOrEqual(title.y + title.height - 1)
+          const drawer = await position(page.getByRole('button', { name: '打开导航' }))
+          const center = (box: { y: number; height: number }) => box.y + box.height / 2
+          expect.soft(Math.abs(center(tabs) - center(drawer)), `${entry.path} tabs share the drawer row`).toBeLessThanOrEqual(1)
+          expect.soft(tabs.x, `${entry.path} tabs to the right of the drawer`).toBeGreaterThanOrEqual(drawer.x + drawer.width)
         }
         if (filter) expect.soft(tabs.y + tabs.height, `${entry.path} tabs above filters`).toBeLessThanOrEqual(filter.y + 1)
         const preserveInviteLayout = entry.path === '/invites'
@@ -156,8 +159,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
               .getByRole(label === '查看用户端' ? 'link' : 'button', { name: label, exact: true })).toBeVisible()
             expect.soft(inHeader, `${action} in its original content area`).toBe(false)
             expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
+          } else if (!merged && viewport.width < 768) {
+            expect.soft(inHeader, `${action} in its page header`).toBe(true)
+            expect.soft(box.y, `${action} below the navigation row`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
           } else {
-            // 顶栏同行放不下时动作换到标题行下一行，仍靠右。
             expect.soft(box.y, `${action} below the title row`).toBeGreaterThanOrEqual(title.y - 10)
             expect.soft(box.x, `${action} to the right of the title`).toBeGreaterThanOrEqual(title.x + title.width - 1)
           }
