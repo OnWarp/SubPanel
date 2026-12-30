@@ -12,6 +12,7 @@ import { invalidateCache } from '../../../src/app/data-cache'
 import { SessionProvider } from '../../../src/app/session'
 import { userSidebar } from '../../../src/app/navigation'
 import { AccountPage } from '../../../src/features/accounts/AccountPage'
+import { ToastProvider } from '../../../src/ui/Toast'
 import { LoginPage } from '../../../src/features/accounts/LoginPage'
 import { RegisterPage } from '../../../src/features/accounts/RegisterPage'
 import { MyPlansPage } from '../../../src/features/plans/MyPlansPage'
@@ -20,7 +21,7 @@ import { MineSettingsPage } from '../../../src/features/user/MinePage'
 import { UserNodesFilters, UserNodesFooter, UserNodesTable, type UserNode } from '../../../src/features/user/MyNodesPage'
 
 function page(node: ReactNode) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, node)))
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, createElement(ToastProvider, null, node))))
 }
 
 function sectionPage(section: string) {

@@ -104,7 +104,7 @@ test.describe.serial('SubPanel account shell', () => {
       data: { currentPassword: 'new correct horse password', newPassword: adminPassword },
     })
     expect(restored.ok()).toBe(true)
-    await page.getByRole('link', { name: '用户管理' }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
     await expect(page).toHaveURL(/\/users$/)
   })
 
@@ -114,7 +114,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
-    await page.getByRole('link', { name: '用户管理' }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
     await expect(page).toHaveURL(/\/users$/)
 
     const origin = new URL(page.url()).origin
@@ -134,7 +134,8 @@ test.describe.serial('SubPanel account shell', () => {
     const { user } = await registered.json()
     await page.goto('/home')
     await expect(page).toHaveURL(/\/me\/plans$/)
-    await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '用户', exact: true })).toHaveCount(0)
+    await expect(page.locator('a[href="/users"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -261,7 +262,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
-    await page.getByRole('link', { name: '用户管理' }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
     await expect(page).toHaveURL(/\/users$/)
     await expect(page).toHaveTitle('SubPanel')
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户', exact: true })).toBeVisible()
