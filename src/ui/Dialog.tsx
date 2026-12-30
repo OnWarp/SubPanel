@@ -201,7 +201,11 @@ export function Dialog({
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onCancel={(event) => { event.preventDefault(); requestClose() }}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        requestClose()
+      }}
       onKeyDown={trapTab}
       onPointerDown={(event) => {
         pointerStartedOutside.current = event.target === dialog.current

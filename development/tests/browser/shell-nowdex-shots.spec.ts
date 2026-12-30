@@ -111,15 +111,27 @@ test('shared title and breadcrumb alignment and compact rail persistence', async
   await expect(sidebar).toHaveCSS('width', '68px')
   await expect(sidebar.getByRole('link', { name: '套餐', exact: true })).toBeVisible()
   await sidebar.getByRole('button', { name: '展开侧栏' }).click()
+  await expect(sidebar.getByRole('button', { name: '收起侧栏' })).toHaveAttribute('aria-expanded', 'true')
 
+  const main = page.locator('.workspace-content')
   let origin
   for (const name of ['套餐', '用户']) {
     const link = sidebar.getByRole('link', { name, exact: true })
     await link.click()
     await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible()
     const heading = (await page.locator('.workspace-topbar h1').boundingBox())!
-    const body = (await page.locator('.content-page').boundingBox())!
-    expect(Math.abs(heading.x - body.x)).toBeLessThanOrEqual(1)
+    const body = (await main.locator('.content-page').boundingBox())!
+    const { left, width, start, end } = await main.evaluate(element => {
+      const style = getComputedStyle(element)
+      return {
+        left: element.getBoundingClientRect().left,
+        width: element.clientWidth,
+        start: parseFloat(style.paddingLeft),
+        end: parseFloat(style.paddingRight),
+      }
+    })
+    expect(Math.abs(heading.x - (left + start))).toBeLessThanOrEqual(1)
+    expect(Math.abs(body.x - (left + start + (width - start - end - body.width) / 2))).toBeLessThanOrEqual(1)
     origin ??= { x: heading.x, y: heading.y }
     expect({ x: heading.x, y: heading.y }).toEqual(origin)
   }

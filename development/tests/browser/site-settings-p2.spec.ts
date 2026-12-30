@@ -75,13 +75,14 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await expect(page).toHaveTitle('P2 Test Panel')
 
   await page.goto('/operations/distribution')
-  await page.getByRole('button', { name: '添加域名' }).click()
+  await page.locator('.sys-domain-panel[aria-label="订阅域名"]')
+    .getByRole('button', { name: '添加', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加域名' })
   await dialog.getByLabel('域名', { exact: true }).fill('p2-domain.example.test')
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
   await expect(page.getByRole('radiogroup', { name: '订阅域名主链接' }).getByText('p2-domain.example.test')).toBeVisible()
   const domainDetail = page.getByRole('dialog', { name: 'p2-domain.example.test' })
-  await domainDetail.getByRole('button', { name: '关闭' }).click()
+  await domainDetail.getByRole('button', { name: '关闭', exact: true }).click()
   await page.screenshot({ path: join(shots, 'p2-03-domains.png'), fullPage: true })
 
   await page.goto('/system/site')

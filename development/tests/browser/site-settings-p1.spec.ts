@@ -84,7 +84,8 @@ test.describe.serial('P1 domain management', () => {
     await prove(page.request, baseURL!, 'panel', panel.id, panelHost)
 
     await page.goto('/operations/distribution')
-    await page.getByRole('button', { name: '添加域名' }).click()
+    await page.locator('.sys-domain-panel[aria-label="订阅域名"]')
+      .getByRole('button', { name: '添加', exact: true }).click()
     const subDialog = page.getByRole('dialog', { name: '添加域名' })
     await subDialog.getByLabel('域名').fill(subHost)
     await subDialog.getByRole('button', { name: '添加', exact: true }).click()

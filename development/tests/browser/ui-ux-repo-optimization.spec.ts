@@ -307,6 +307,7 @@ test('shows one no-plan message and restores focus after editing a profile', asy
 })
 
 async function mockAdmin(page: Page) {
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: {} }))
   await page.route('**/api/bootstrap', route => route.fulfill({ json: {
     initialized: true, user: { ...user, id: 'uiux-admin', username: 'admin', role: 'admin' },
   } }))
@@ -425,9 +426,7 @@ test('picks plan nodes in the dialog, discards drafts, and persists the saved se
   await page.goto('/plans/uiux-plan?tab=nodes')
   const picker = page.getByRole('dialog', { name: '选节点' })
   const openPickerButton = page.getByRole('button', { name: '选节点', exact: true })
-  const retry = page.getByRole('alert').getByRole('button', { name: '重试', exact: true })
-  await expect(openPickerButton.or(retry)).toBeVisible()
-  if (await retry.isVisible()) await retry.click()
+  await expect(openPickerButton).toBeVisible()
   const openPicker = async () => {
     await openPickerButton.click()
     await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` })).toBeVisible()

@@ -141,13 +141,15 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           const history = adminPage.getByRole('region', { name: '上次全局节点拉取' })
           await before(metrics, attention)
           await expect(history).toBeHidden()
+          await expect(attention).toHaveAttribute('aria-busy', 'false')
           const overviewMore = adminPage.getByRole('button', { name: '更多', exact: true })
           const attentionBefore = (await attention.boundingBox())!
           await overviewMore.click()
           await expect(history).toBeVisible()
           const attentionAfter = (await attention.boundingBox())!
           for (const axis of ['x', 'y', 'width', 'height'] as const) {
-            expect(Math.abs(attentionAfter[axis] - attentionBefore[axis])).toBeLessThanOrEqual(1)
+            expect(Math.abs(attentionAfter[axis] - attentionBefore[axis]), `待处理异常区的 ${axis} 变化`)
+              .toBeLessThanOrEqual(1)
           }
           await expect(history.getByRole('button', { name: '来源结果' })).toHaveAttribute('aria-expanded', 'false')
           await expect(history.getByRole('button', { name: '历史任务' })).toHaveAttribute('aria-expanded', 'false')
@@ -165,8 +167,11 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
             .locator('.sp-toast-message').getByText('拉取中 1/2', { exact: true })).toBeVisible()
           await screenshot(adminPage, 'overview')
           await history.getByRole('button', { name: '来源结果' }).click()
-          await expect(adminPage.getByRole('dialog', { name: '来源结果' }).getByText('暂无来源')).toBeVisible()
+          const sources = adminPage.getByRole('dialog', { name: '来源结果' })
+          await expect(sources.getByText('暂无来源')).toBeVisible()
           await adminPage.keyboard.press('Escape')
+          await expect(sources).toBeHidden()
+          await expect(history).toBeVisible()
           await history.getByRole('button', { name: '历史任务' }).click()
           await expect(adminPage.getByRole('dialog', { name: '历史任务' }).getByRole('button', { name: /部分成功/ })).toBeVisible()
 
