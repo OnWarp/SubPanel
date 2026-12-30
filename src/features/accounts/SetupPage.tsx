@@ -1,3 +1,4 @@
+import { accountServerIssue } from './useAccountValidation'
 import { Input } from '../../ui/Controls'
 import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
@@ -43,6 +44,12 @@ export function SetupPage() {
         setErrors({ setupSecret: message })
         document.getElementById('setup-secret')?.focus()
       } else {
+        const issue = accountServerIssue(cause, element)
+        if (issue) {
+          setErrors({ [issue.input.name]: issue.message })
+          issue.input.focus()
+          return
+        }
         notifyError(message)
       }
     } finally {

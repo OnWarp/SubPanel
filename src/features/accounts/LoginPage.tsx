@@ -1,3 +1,4 @@
+import { accountServerIssue } from './useAccountValidation'
 import { FormField } from '../../ui/FormField'
 import { Input } from '../../ui/Controls'
 import { PasswordInput } from '../../ui/PasswordInput'
@@ -32,13 +33,14 @@ export function LoginPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const element = event.currentTarget
     if (submitting) return
     setError('')
-    const errors = validateAuthFields(event.currentTarget)
+    const errors = validateAuthFields(element)
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
     setSubmitting(true)
-    const form = new FormData(event.currentTarget)
+    const form = new FormData(element)
     try {
       await login(String(form.get('username')), String(form.get('password')))
       navigate('/', { replace: true })
@@ -47,6 +49,12 @@ export function LoginPage() {
         setError(cause.message)
         document.getElementById('login-password')?.focus()
       } else {
+        const issue = accountServerIssue(cause, element)
+        if (issue) {
+          setFieldErrors({ [issue.input.name]: issue.message })
+          issue.input.focus()
+          return
+        }
         notifyError(errorMessage(cause, '登录失败'))
       }
     } finally {

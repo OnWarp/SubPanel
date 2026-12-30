@@ -19,22 +19,25 @@ export function useAccountValidation() {
     return true
   }
   function serverIssue(cause: unknown, form: HTMLFormElement) {
-    if (!(cause instanceof ApiClientError) || cause.status >= 500) return false
-    const fields = (cause.details as { fieldErrors?: Record<string, string[]> } | undefined)?.fieldErrors
-    const names: Record<string, string> = {
-      INVALID_PASSWORD: 'currentPassword', SETUP_FORBIDDEN: 'setupSecret',
-      INVALID_EMAIL: 'email', EMAIL_TAKEN: 'email', EMAIL_DOMAIN_NOT_ALLOWED: 'email',
-      INVALID_CODE: 'code', CODE_EXPIRED: 'code', NO_PENDING_CODE: 'code',
-    }
-    for (const input of form.querySelectorAll('input')) {
-      const detail = fields?.[input.name]?.[0]
-      if (detail || input.name === names[cause.code]) {
-        report(input.id, detail || cause.message)
-        return true
-      }
-    }
-    return false
+    const issue = accountServerIssue(cause, form)
+    if (!issue) return false
+    report(issue.input.id, issue.message)
+    return true
   }
   return { validate, report, serverIssue, clear: () => setIssue({ id: '', message: '' }),
     errorFor: (id: string) => issue.id === id ? issue.message : '' }
+}
+
+export function accountServerIssue(cause: unknown, form: HTMLFormElement) {
+  if (!(cause instanceof ApiClientError) || cause.status >= 500) return
+  const fields = (cause.details as { fieldErrors?: Record<string, string[]> } | undefined)?.fieldErrors
+  const names: Record<string, string> = {
+    INVALID_PASSWORD: 'currentPassword', SETUP_FORBIDDEN: 'setupSecret',
+    INVALID_EMAIL: 'email', EMAIL_TAKEN: 'email', EMAIL_DOMAIN_NOT_ALLOWED: 'email',
+    INVALID_CODE: 'code', CODE_EXPIRED: 'code', NO_PENDING_CODE: 'code',
+  }
+  for (const input of form.querySelectorAll('input')) {
+    const detail = fields?.[input.name]?.[0]
+    if (detail || input.name === names[cause.code]) return { input, message: detail || cause.message }
+  }
 }

@@ -1,3 +1,4 @@
+import { accountServerIssue } from './useAccountValidation'
 import { FormField } from '../../ui/FormField'
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { api, ApiClientError, errorMessage, jsonBody } from '../../app/api'
@@ -31,12 +32,13 @@ export function PasswordRecovery({ mailConfigured, loginInput }: {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const element = event.currentTarget
     if (!mailConfigured || busy) return
-    const invalid = validateAuthFields(event.currentTarget)
+    const invalid = validateAuthFields(element)
     setErrors(invalid)
     if (Object.keys(invalid).length) return
     setBusy(true)
-    const data = new FormData(event.currentTarget)
+    const data = new FormData(element)
     const path = codeSent ? 'reset' : 'forgot'
     const body = codeSent
       ? { email, code: data.get('code'), newPassword: data.get('newPassword') }
@@ -57,6 +59,12 @@ export function PasswordRecovery({ mailConfigured, loginInput }: {
         setErrors({ code: message })
         document.getElementById('recovery-code')?.focus()
       } else {
+        const issue = accountServerIssue(cause, element)
+        if (issue) {
+          setErrors({ [issue.input.name]: issue.message })
+          issue.input.focus()
+          return
+        }
         notifyError(message)
       }
     } finally {
