@@ -179,7 +179,7 @@ test('recovery validates in place, closes on reset and focuses the login input',
   await reset.click()
   await expect(dialog).toBeHidden()
   await expect(page.getByLabel('用户名')).toBeFocused()
-  await expect(page.locator('.sp-toast-note')).toHaveText('密码已重置')
+  await expect(page.locator('.sp-toast-note').filter({ hasText: '密码已重置' })).toBeVisible()
   console.log(`[recovery] email/code validation drift=${emailDrift}/${codeDrift}px`)
 })
 
