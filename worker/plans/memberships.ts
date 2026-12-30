@@ -115,7 +115,7 @@ export async function inviteMember(db: D1Database, instance: string, member: str
         AND (SELECT count(*) FROM p5_subscription_memberships WHERE instance_id=? AND ${liveStatus})<5
         AND NOT EXISTS (SELECT 1 FROM p5_subscription_memberships WHERE instance_id=? AND member_user_id=? AND ${liveStatus})`,
         instance,owner,now,now,owner,member,owner,change.key,instance,now,instance,member,now),
-      ...expireStatements(db,now,instance,change.requestId),
+      ...expireStatements(db,now,[instance],change.requestId),
       db.prepare(`INSERT INTO p5_subscription_memberships VALUES (?,?,?,?,'invited',?,?,NULL,NULL,1)`)
         .bind(row.id,instance,owner,member,now,row.invite_expires_at),
       ...record(db,change,row,'invite',fingerprint,now,null),
@@ -130,15 +130,15 @@ export async function inviteMember(db: D1Database, instance: string, member: str
   return { result: view(row,now), replayed: false }
 }
 
-function expireStatements(db: D1Database, now: number, instance: string, requestId: string) {
-  const due = "instance_id=? AND status='invited' AND invite_expires_at<=?"
+function expireStatements(db: D1Database, now: number, instances: string[], requestId: string) {
+  const due = `instance_id IN (${instances.map(() => '?').join(',')}) AND status='invited' AND invite_expires_at<=?`
   return [
     db.prepare(`INSERT INTO audit_logs(id,actor_user_id,action,target_type,target_id,detail,created_at)
       SELECT 'p5-expire:'||id,owner_user_id,'plan.membership.expire','subscription_membership',id,
       json_object('requestId',?,'instanceId',instance_id,'before','invited','after','expired'),?
-      FROM p5_subscription_memberships WHERE ${due}`).bind(requestId,new Date(now).toISOString(),instance,now),
+      FROM p5_subscription_memberships WHERE ${due}`).bind(requestId,new Date(now).toISOString(),...instances,now),
     db.prepare(`UPDATE p5_subscription_memberships SET status='expired',ended_at=invite_expires_at,version=version+1
-      WHERE ${due}`).bind(instance,now),
+      WHERE ${due}`).bind(...instances,now),
   ]
 }
 
@@ -147,8 +147,8 @@ export async function expireInvitations(db: D1Database) {
   const now = Date.now()
   const { results } = await db.prepare(`SELECT DISTINCT instance_id FROM p5_subscription_memberships
     WHERE status='invited' AND invite_expires_at<=? LIMIT 50`).bind(now).all<{ instance_id: string }>()
-  const requestId = crypto.randomUUID()
-  for (const row of results) await db.batch(expireStatements(db,now,row.instance_id,requestId))
+  if (!results.length) return
+  await db.batch(expireStatements(db,now,results.map(row => row.instance_id),crypto.randomUUID()))
 }
 
 const membershipStorage = (db: D1Database) =>

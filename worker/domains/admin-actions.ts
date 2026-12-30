@@ -1,5 +1,5 @@
 import { domainPatch, proofSchema } from './admin-schemas.js'
-import { listPlatformSettings, updatePlatformSettings } from './service.js'
+import { readPlatformSettings, updatePlatformSettings } from './service.js'
 import { z } from 'zod'
 import { auditStatement } from '../admin/audit.js'
 import { apiError } from '../platform/api-error.js'
@@ -237,12 +237,15 @@ export const domainsVerify = defineAdminAction({
   },
 })
 
-const platformResult = z.strictObject({
+const platformList = z.strictObject({
   platforms: z.array(z.strictObject({
     platform: z.string(), displayName: z.string(), enabled: z.boolean(),
     sortOrder: z.number().int().nonnegative(), renderer: z.string(),
   })),
 })
+
+const platformRevision = z.number().int().nonnegative()
+const platformResult = platformList.extend({ revision: platformRevision })
 
 export const platformsList = defineAdminAction({
   id: 'system_subscription_platforms_list', title: '查看订阅平台', description: '读取订阅平台键、显示名称、渲染格式和可见性',
@@ -250,7 +253,7 @@ export const platformsList = defineAdminAction({
   input: z.strictObject({}), output: platformResult,
   async handler(context) {
     requireGlobalScope(context.userScope)
-    return { platforms: await listPlatformSettings(context.env.DB) }
+    return readPlatformSettings(context.env.DB)
   },
 })
 
@@ -258,14 +261,14 @@ export const platformsUpdate = defineAdminAction({
   id: 'system_subscription_platforms_update', title: '更新订阅平台',
   description: '以提交的列表替换订阅平台。省略旧键将移除对应平台及其专用订阅地址',
   permission: 'content.subscription_platforms.write', risk: 'write', retry: 'safe',
-  input: platformResult, output: platformResult,
-  async handler(context, { platforms }) {
+  input: platformList.extend({ expectedRevision: platformRevision }), output: platformResult,
+  async handler(context, { platforms, expectedRevision }) {
     requireGlobalScope(context.userScope)
     const { DB: db } = context.env
-    return { platforms: await updatePlatformSettings(db, platforms, new Date().toISOString(), [
+    return updatePlatformSettings(db, platforms, expectedRevision, new Date().toISOString(), [
       ...activePlanGuard(context),
       auditStatement(db, context.principal.id, 'put.system.subscription-platforms', 'system', null,
-        { count: platforms.length, ...planAudit(context) }),
-    ]) }
+        { count: platforms.length, expectedRevision, ...planAudit(context) }),
+    ])
   },
 })

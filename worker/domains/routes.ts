@@ -67,6 +67,7 @@ const restrictionSchema = z.object({ enabled: z.boolean() }).strict()
 // the field and platform key. A non-object body or a non-array platforms
 // list is malformed input and keeps the shared 422 validation response.
 const platformSettingsSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
   platforms: z.array(z.unknown()),
 }).strict()
 
@@ -158,8 +159,8 @@ adminDomainRoutes.get('/system/subscription-platforms', async c =>
   c.json(await executeWebAction(c, platformsList, {})))
 
 adminDomainRoutes.put('/system/subscription-platforms', async c => {
-  const { platforms } = await readJson(c, platformSettingsSchema)
-  return c.json(await executeWebAction(c, platformsUpdate, { platforms: validatePlatformEntries(platforms) }))
+  const { platforms, expectedRevision } = await readJson(c, platformSettingsSchema)
+  return c.json(await executeWebAction(c, platformsUpdate, { expectedRevision, platforms: validatePlatformEntries(platforms) }))
 })
 
 export const userDomainRoutes = new Hono<AppEnv>()

@@ -7,6 +7,12 @@ import { app } from '../../../worker/app'
 import { hashPassword } from '../../../worker/accounts/password'
 import { getOrCreateCryptoMaterial } from '../../../worker/platform/crypto'
 
+// Node lacks the Worker socket binding and the bundler's compiled WASM import.
+vi.mock('cloudflare:sockets', () => ({ connect: () => { throw new Error('Unexpected socket in profile tests') } }))
+vi.mock('@jsquash/webp/codec/dec/webp_dec.wasm?module', async () => {
+  const { readFileSync } = await import('node:fs')
+  return { default: new WebAssembly.Module(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')) }
+})
 vi.mock('../../../worker/accounts/mail-smtp', () => ({ sendViaSmtp: vi.fn() }))
 
 const handleError = app.errorHandler
@@ -104,8 +110,12 @@ const patch = (admin: string, version: number, effect: string) =>
 it('checks admin authorization, profile field allowlisting, and all three permission states', async () => {
   const admin = await login('admin')
   const member = await login('member')
-  const initial = await (await call(permissions, admin)).json() as { permissions: unknown[]; version: number }
-  expect(initial.permissions).toHaveLength(7)
+  const initial = await (await call(permissions, admin)).json() as { permissions: { permission_key: string }[]; version: number }
+  // Migration 0079 removed share.create.
+  expect(initial.permissions.map(item => item.permission_key).sort()).toEqual([
+    'app.download', 'knowledge.read', 'profile.change_username',
+    'subscription.access', 'subscription.redeem', 'subscription.reset_token',
+  ])
   expect(initial.version).toBe(1)
   expect((await call(permissions, member)).status).toBe(403)
   expect((await patch(member, 1, 'allow')).status).toBe(403)

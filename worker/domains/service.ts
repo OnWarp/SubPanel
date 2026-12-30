@@ -33,19 +33,34 @@ type PlatformRow = {
 // The database is authoritative: seed rows only exist as the fresh-install
 // default (migrations 0007 + 0034). A key missing here is deleted, not hidden,
 // and a custom key stored here is a first-class platform.
-export async function listPlatformSettings(db: AppDatabase): Promise<PlatformSetting[]> {
-  const listed = await db
-    .prepare(
-      'SELECT platform, display_name, enabled, sort_order, renderer FROM subscription_platform_settings ORDER BY sort_order, platform',
-    )
-    .all<PlatformRow>()
-  return listed.results.map((row) => ({
+const revisionKey = 'subscription_platforms_revision'
+const platformQuery = (db: AppDatabase) => db.prepare(
+  'SELECT platform, display_name, enabled, sort_order, renderer FROM subscription_platform_settings ORDER BY sort_order, platform',
+)
+
+function platformEntries(rows: PlatformRow[]): PlatformSetting[] {
+  return rows.map((row) => ({
     platform: row.platform,
     displayName: row.display_name,
     enabled: row.enabled === 1,
     sortOrder: row.sort_order,
     renderer: row.renderer,
   }))
+}
+
+export async function listPlatformSettings(db: AppDatabase): Promise<PlatformSetting[]> {
+  return platformEntries((await platformQuery(db).all<PlatformRow>()).results)
+}
+
+export async function readPlatformSettings(db: AppDatabase) {
+  const [settings, rows] = await db.batch([
+    db.prepare('SELECT value FROM system_settings WHERE key=?').bind(revisionKey),
+    platformQuery(db),
+  ])
+  const row = settings.results[0] as { value: string } | undefined
+  const revision: unknown = JSON.parse(row?.value ?? '0')
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid platform revision')
+  return { revision, platforms: platformEntries(rows.results as PlatformRow[]) }
 }
 
 export async function listEnabledPlatforms(db: AppDatabase): Promise<PlatformSetting[]> {
@@ -160,11 +175,20 @@ export function validatePlatformEntries(input: unknown): PlatformSetting[] {
 export async function updatePlatformSettings(
   db: AppDatabase,
   input: unknown,
+  expectedRevision: number,
   now = new Date().toISOString(),
   before: D1PreparedStatement[] = [],
-): Promise<PlatformSetting[]> {
+) {
   const entries = validatePlatformEntries(input)
+  const revision = expectedRevision + 1
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new DomainError(400, 'PLATFORM_INVALID', '平台版本无效')
   const statements = [
+    // Use updated_at to distinguish stale forms from the grant guard on system_settings.value.
+    db.prepare(`INSERT INTO system_settings(key,value,updated_at)
+      VALUES (?, ?, CASE WHEN COALESCE((SELECT value FROM system_settings WHERE key=?),'0')=?
+        THEN ? ELSE NULL END)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`)
+      .bind(revisionKey, String(revision), revisionKey, String(expectedRevision), now),
     db.prepare('DELETE FROM subscription_platform_settings'),
     ...entries.map((entry) =>
       db
@@ -175,7 +199,16 @@ export async function updatePlatformSettings(
         .bind(entry.platform, entry.displayName, entry.enabled ? 1 : 0, entry.sortOrder, entry.renderer, now),
     ),
   ]
-  await db.batch([...before, ...statements])
+  let saved
+  try {
+    const results = await db.batch([...before, ...statements, platformQuery(db)])
+    saved = results[results.length - 1]
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('NOT NULL constraint failed: system_settings.updated_at')) {
+      throw new DomainError(409, 'PLATFORM_CONFLICT', '平台设置已更新，请刷新页面后重试')
+    }
+    throw error
+  }
   invalidatePlatformRendererCache()
-  return listPlatformSettings(db)
+  return { revision, platforms: platformEntries(saved.results as PlatformRow[]) }
 }

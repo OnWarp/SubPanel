@@ -105,13 +105,16 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
         data: data === undefined ? undefined : data,
         headers: { origin, 'Content-Type': 'application/json' },
       })
+    let expectedRevision: number
     const getPlatforms = async () => {
       const response = await api('/api/admin/system/subscription-platforms')
       expect(response.status()).toBe(200)
-      return (await response.json() as { platforms: Array<{ platform: string; displayName: string; enabled: boolean; sortOrder: number; renderer: string }> }).platforms
+      const snapshot = await response.json() as { revision: number; platforms: Array<{ platform: string; displayName: string; enabled: boolean; sortOrder: number; renderer: string }> }
+      expectedRevision = snapshot.revision
+      return snapshot.platforms
     }
     const putPlatforms = async (platforms: unknown) => {
-      const response = await api('/api/admin/system/subscription-platforms', 'PUT', { platforms })
+      const response = await api('/api/admin/system/subscription-platforms', 'PUT', { platforms, expectedRevision })
       expect(response.status(), await response.text()).toBe(200)
       return response
     }

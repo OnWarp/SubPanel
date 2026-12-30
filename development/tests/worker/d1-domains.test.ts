@@ -175,7 +175,7 @@ describe('subscription platform display settings', () => {
       .map((entry, index) => ({ ...entry, sortOrder: index * 10 }))
     const put = await fetchApi(
       '/api/admin/system/subscription-platforms',
-      withCookie(adminCookie, jsonRequest({ platforms: reordered }, { method: 'PUT' })),
+      withCookie(adminCookie, jsonRequest({ expectedRevision: initial.body.revision, platforms: reordered }, { method: 'PUT' })),
     )
     expect(put.status).toBe(200)
 
@@ -194,7 +194,7 @@ describe('subscription platform display settings', () => {
     const initial = await adminJson('/api/admin/system/subscription-platforms')
     const platforms = initial.body.platforms as AdminPlatform[]
     const putList = (list: unknown) =>
-      fetchApi('/api/admin/system/subscription-platforms', withCookie(adminCookie, jsonRequest({ platforms: list }, { method: 'PUT' })))
+      fetchApi('/api/admin/system/subscription-platforms', withCookie(adminCookie, jsonRequest({ expectedRevision: initial.body.revision, platforms: list }, { method: 'PUT' })))
 
     const badKey = await putList(platforms.map((entry) =>
       entry.platform === 'mihomo' ? { ...entry, platform: 'Bad_Key' } : entry))
@@ -225,7 +225,7 @@ describe('subscription platform display settings', () => {
     const put = await fetchApi(
       '/api/admin/system/subscription-platforms',
       withCookie(adminCookie, jsonRequest(
-        { platforms: platforms.filter((entry) => entry.platform !== 'surge') },
+        { expectedRevision: initial.body.revision, platforms: platforms.filter((entry) => entry.platform !== 'surge') },
         { method: 'PUT' },
       )),
     )

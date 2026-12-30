@@ -49,6 +49,8 @@ import {
 import { useContractToast } from '../../layout-feedback/toast-contract-c1'
 import { SectionAnchor } from '../../../ui/SectionAnchor'
 
+type PlatformSettings = { platforms: PlatformItem[]; revision: number }
+
 export function DomainSettingsSection({ showPlatforms = true, hideTitle = false, fixedKind, showRestriction = true }: { showPlatforms?: boolean; hideTitle?: boolean; fixedKind?: DomainKind; showRestriction?: boolean }) {
   const toast = useContractToast()
   const { search, pathname } = useLocation()
@@ -57,7 +59,8 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     const cached = peekApi<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains')
     return cached ? normalizeResponse(cached) : null
   })
-  const [platforms, setPlatforms] = useState<PlatformItem[] | null>(() => peekApi<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms')?.platforms ?? null)
+  const [settings, setSettings] = useState(() => peekApi<PlatformSettings>('/api/admin/system/subscription-platforms'))
+  const platforms = settings?.platforms
   const [loading, setLoading] = useState(() => peekApi('/api/admin/system/domains') === undefined || (showPlatforms && peekApi('/api/admin/system/subscription-platforms') === undefined))
   const [loadError, setLoadError] = useState('')
   const [kindLock, setKindLock] = useState<DomainKind | null>(null)
@@ -70,7 +73,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   const [pendingDelete, setPendingDelete] = useState<DomainItem | null>(null)
   const [detail, setDetail] = useState<DetailRequest | null>(null)
   const pendingFocus = useRef<string | null>(null)
-  const loaded = useRef(domains !== null && (!showPlatforms || platforms !== null))
+  const loaded = useRef(domains !== null && (!showPlatforms || platforms !== undefined))
   const verifyAbortRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -79,12 +82,12 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
     try {
       const [domainData, platformData] = await Promise.all([
         api<Parameters<typeof normalizeResponse>[0]>('/api/admin/system/domains', { signal }),
-        showPlatforms ? api<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms', { signal }) : Promise.resolve({ platforms: [] }),
+        showPlatforms ? api<PlatformSettings>('/api/admin/system/subscription-platforms', { signal }) : Promise.resolve(undefined),
       ])
       if (signal?.aborted) return
       loaded.current = true
       setDomains(normalizeResponse(domainData))
-      setPlatforms(platformData.platforms)
+      setSettings(platformData)
     } catch (cause) {
       if (signal?.aborted) return
       const message = errorText(cause) || '无法加载域名设置'
@@ -274,22 +277,21 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   }
 
   const commitPlatforms = async (next: PlatformItem[], success = '平台设置已保存'): Promise<string | null> => {
-    if (!platforms) return '平台设置尚未加载'
+    if (!settings) return '平台设置尚未加载'
     const operation = 'distribution-platform-save'
-    const previous = platforms
-    setPlatforms(next)
+    setSettings({ ...settings, platforms: next })
     setPlatformSaving(true)
     toast.start(operation, '保存平台设置中')
     try {
-      const result = await api<{ platforms: PlatformItem[] }>('/api/admin/system/subscription-platforms', {
+      const result = await api<PlatformSettings>('/api/admin/system/subscription-platforms', {
         method: 'PUT',
-        body: jsonBody(buildPlatformPayload(next)),
+        body: jsonBody({ ...buildPlatformPayload(next), expectedRevision: settings.revision }),
       })
-      setPlatforms(result.platforms)
+      setSettings(result)
       toast.succeed(operation, success)
       return null
     } catch (cause) {
-      setPlatforms(previous)
+      setSettings(settings)
       const text = platformErrorText(cause)
       toast.fail(operation, text)
       return text
@@ -309,8 +311,8 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
   }
 
   const savePlatformEditor = async (draft: PlatformDraft, originalKey?: string): Promise<string | null> => {
-    if (!platforms) return '平台设置尚未加载'
-    const next = originalKey ? updatePlatform(platforms, originalKey, draft) : addPlatform(platforms, draft)
+    if (!settings) return '平台设置尚未加载'
+    const next = originalKey ? updatePlatform(settings.platforms, originalKey, draft) : addPlatform(settings.platforms, draft)
     return commitPlatforms(next)
   }
 

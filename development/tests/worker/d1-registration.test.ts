@@ -771,8 +771,13 @@ it('issues invitations through both entries with one audit and one-time panel de
     expect((await call(tool, { expectedRevision: 1, items })).structuredContent).toBeUndefined()
   }
   const platforms = { platforms: [{ platform: 'auto', displayName: '自动', enabled: true, sortOrder: 0, renderer: 'auto' }] }
-  await compare('/system/subscription-platforms', 'PUT', 'system_subscription_platforms_update',
-    platforms, platforms, platforms)
+  const platformPath = '/system/subscription-platforms'
+  const platformTool = 'system_subscription_platforms_update'
+  const saved = await admin(platformPath, 'PUT', { ...platforms, expectedRevision: 0 })
+  expect(saved.status).toBe(200)
+  expect(await saved.json()).toEqual({ ...platforms, revision: 1 })
+  expect((await call(platformTool, { ...platforms, expectedRevision: 0 })).structuredContent).toBeUndefined()
+  expect((await call(platformTool, { ...platforms, expectedRevision: 1 })).structuredContent).toEqual({ ...platforms, revision: 2 })
   for (const setting of ['user-navigation', 'home-shortcuts', 'subscription-platforms']) {
     const audits = await db.prepare(`SELECT json_extract(detail,'$.source') AS source
       FROM audit_logs WHERE action=? ORDER BY source`).bind('put.system.' + setting).all()

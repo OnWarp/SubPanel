@@ -46,6 +46,7 @@ beforeEach(async () => {
   await applyMigrations()
   await env.DB.batch([
     env.DB.prepare('DELETE FROM subscription_platform_settings'),
+    env.DB.prepare("DELETE FROM system_settings WHERE key='subscription_platforms_revision'"),
     ...SEED.map(([platform, displayName, sortOrder, renderer]) =>
       env.DB.prepare(
         'INSERT INTO subscription_platform_settings (platform, display_name, enabled, sort_order, renderer, updated_at) VALUES (?, ?, 1, ?, ?, ?)',
@@ -63,10 +64,25 @@ const adminPlatforms = async () => {
   return ((await response.json()) as { platforms: PlatformSetting[] }).platforms
 }
 
-const putPlatforms = (platforms: unknown) =>
-  fetchApi('/api/admin/system/subscription-platforms', withCookie(adminCookie, jsonRequest({ platforms }, { method: 'PUT' })))
+const putPlatforms = (platforms: unknown, expectedRevision = 0) =>
+  fetchApi('/api/admin/system/subscription-platforms', withCookie(adminCookie, jsonRequest({ platforms, expectedRevision }, { method: 'PUT' })))
 
 describe('subscription platform management', () => {
+  it('commits only one concurrent replacement and rejects missing and stale versions without auditing them', async () => {
+    const platforms = await adminPlatforms()
+    const path = '/api/admin/system/subscription-platforms'
+    const missing = await fetchApi(path, withCookie(adminCookie, jsonRequest({ platforms }, { method: 'PUT' })))
+    expect(missing.status).toBe(422)
+    const lists = [platforms.slice(0, 3), platforms.slice(0, 4)]
+    const responses = await Promise.all(lists.map(list => putPlatforms(list)))
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409])
+    const winner = responses.findIndex(r => r.status === 200)
+    expect(await responses[winner].json()).toEqual({ platforms: lists[winner], revision: 1 })
+    expect((await putPlatforms(platforms)).status).toBe(409)
+    expect(await (await fetchApi(path, withCookie(adminCookie))).json()).toEqual({ platforms: lists[winner], revision: 1 })
+    expect(await env.DB.prepare("SELECT count(*) FROM audit_logs WHERE action='put.system.subscription-platforms'").first('count(*)')).toBe(1)
+  })
+
   it('lists the seed platforms with their renderers', async () => {
     const platforms = await adminPlatforms()
     expect(platforms).toHaveLength(13)
@@ -224,8 +240,8 @@ describe('subscription platform management', () => {
       [current.map((entry) => entry.platform === 'loon' ? { ...entry, enabled: 'yes' } : entry), /loon/],
     ]
     for (const [list, pattern] of cases) {
-      await expect(updatePlatformSettings(env.DB, list)).rejects.toMatchObject({ status: 400, code: 'PLATFORM_INVALID' })
-      await expect(updatePlatformSettings(env.DB, list)).rejects.toThrow(pattern)
+      await expect(updatePlatformSettings(env.DB, list, 0)).rejects.toMatchObject({ status: 400, code: 'PLATFORM_INVALID' })
+      await expect(updatePlatformSettings(env.DB, list, 0)).rejects.toThrow(pattern)
     }
     expect(await listPlatformSettings(env.DB)).toEqual(current)
   })
@@ -234,7 +250,7 @@ describe('subscription platform management', () => {
     // The database wins over the hardcoded alias: clash renders sing-box now.
     const current = await listPlatformSettings(env.DB)
     await updatePlatformSettings(env.DB, current.map((entry) =>
-      entry.platform === 'clash' ? { ...entry, renderer: 'singbox' } : entry))
+      entry.platform === 'clash' ? { ...entry, renderer: 'singbox' } : entry), 0)
     expect(await resolveSubscriptionClient(env.DB, 'clash')).toBe('singbox')
 
     // Legacy alias spellings that were never platform keys still resolve.
@@ -250,7 +266,7 @@ describe('subscription platform management', () => {
 
     // A deleted seed key 404s instead of falling back to its alias.
     const afterDelete = (await listPlatformSettings(env.DB)).filter((entry) => entry.platform !== 'stash')
-    await updatePlatformSettings(env.DB, afterDelete)
+    await updatePlatformSettings(env.DB, afterDelete, 1)
     expect(await resolveSubscriptionClient(env.DB, 'stash')).toBeNull()
   })
 })

@@ -148,6 +148,7 @@ async function install(page: Page, state: Fixture) {
   await page.route('**/api/bootstrap', (route) => route.fulfill({
     json: { initialized: true, user: { id: 'admin', username: 'admin', role: 'admin', enabled: true } },
   }))
+  let revision = 7
   await page.route('**/api/admin/system/subscription-platforms', async (route) => {
     const call = record(route)
     if (route.request().method() === 'PUT') {
@@ -155,9 +156,10 @@ async function install(page: Page, state: Fixture) {
         await fail(route, state.platformStatus, state.platformMessage, 'PLATFORM_INVALID')
         return
       }
+      revision++
       state.platforms = (call.body as { platforms: Platform[] }).platforms
     }
-    await route.fulfill({ json: { platforms: state.platforms } })
+    await route.fulfill({ json: { platforms: state.platforms, revision } })
   })
   await page.route('**/api/admin/system/domain-restriction', async (route) => {
     const call = record(route)
@@ -416,6 +418,7 @@ test('switches domain pages and keeps restriction and platforms', async ({ page 
   await page.getByRole('button', { name: '下移 Mihomo' }).click()
   await expect(page.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Stash', 'Mihomo'])
   expect(calls.find((call) => call.path === '/api/admin/system/subscription-platforms' && call.method === 'PUT')?.body).toEqual({
+    expectedRevision: 7,
     platforms: [
       { platform: 'auto', displayName: '自动识别', enabled: true, sortOrder: 0, renderer: 'auto' },
       { platform: 'stash', displayName: 'Stash', enabled: false, sortOrder: 10, renderer: 'mihomo' },
@@ -463,6 +466,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash', 'iOS'])
   await expect(list.locator('.dom-platform-row').last().locator('.dom-platform-renderer')).toHaveText('sing-box')
   expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
+    expectedRevision: 7,
     platforms: [
       { platform: 'auto', displayName: '自动识别', enabled: true, sortOrder: 0, renderer: 'auto' },
       { platform: 'mihomo', displayName: 'Mihomo', enabled: true, sortOrder: 10, renderer: 'mihomo' },
@@ -483,6 +487,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash', 'iOS 客户端'])
   await expect(list.locator('.dom-platform-name span').filter({ hasText: 'ios-app' })).toHaveText('ios-app')
   expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
+    expectedRevision: 8,
     platforms: [
       { platform: 'auto', displayName: '自动识别', enabled: true, sortOrder: 0, renderer: 'auto' },
       { platform: 'mihomo', displayName: 'Mihomo', enabled: true, sortOrder: 10, renderer: 'mihomo' },
@@ -499,6 +504,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
   await expect(confirm).toBeHidden()
   await expect(list.locator('.dom-platform-name strong')).toHaveText(['自动识别', 'Mihomo', 'Stash'])
   expect(calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
+    expectedRevision: 9,
     platforms: [
       { platform: 'auto', displayName: '自动识别', enabled: true, sortOrder: 0, renderer: 'auto' },
       { platform: 'mihomo', displayName: 'Mihomo', enabled: true, sortOrder: 10, renderer: 'mihomo' },

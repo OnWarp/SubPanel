@@ -8,6 +8,7 @@ import { readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import { DomainService, putDomainRestrictionEnabled } from '../../../worker/domains/domain-service'
 import { readUserAccess } from '../../../worker/delivery/user-access'
 import { createToken } from '../../../worker/delivery/service'
+import { expireInvitations } from '../../../worker/plans/memberships'
 import { readPlanToken, revealPlanToken } from '../../../worker/plans/tokens'
 import { hashToken, randomToken } from '../../../worker/platform/crypto'
 import { EntitlementResolver, readPlanUser } from '../../../worker/plans/entitlements'
@@ -674,4 +675,30 @@ it('browses deduplicated nodes and instance matches with stable, scoped cursors 
   const foreign = await grant((await def([nodeIds[0]])).id, other)
   expect((await call(`${path}?view=subscriptions&instance=${foreign.instance.id}`, withCookie(cookie))).status).toBe(404)
   expect((await call(`${path}?cursor=invalid`, withCookie(cookie))).status).toBe(400)
+})
+
+it('rolls back expiration and audit across instances and retries exactly once', async () => {
+  for (const id of ['due1', 'due2', 'future']) {
+    const { instance } = await grant((await def([nodeIds[0]])).id)
+    await db.prepare(`INSERT INTO p5_subscription_memberships VALUES (?,?,?,?,'invited',?,?,NULL,NULL,1)`)
+      .bind(id, instance.id, actor, other, now - 1, id === 'future' ? now + 86400000 : now).run()
+  }
+  const auditCount = () => db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='plan.membership.expire'").first('n')
+  await db.prepare(`CREATE TRIGGER fail_expire BEFORE UPDATE ON p5_subscription_memberships
+    WHEN OLD.id='due2' BEGIN SELECT RAISE(ABORT,'expiry failure'); END`).run()
+  try {
+    await expect(expireInvitations(db)).rejects.toThrow('expiry failure')
+    expect(await auditCount()).toBe(0)
+    expect(await db.prepare("SELECT count(*) AS n FROM p5_subscription_memberships WHERE status='invited'").first('n')).toBe(3)
+  } finally {
+    await db.prepare('DROP TRIGGER fail_expire').run()
+  }
+  await expireInvitations(db)
+  await expireInvitations(db)
+  expect(await auditCount()).toBe(2)
+  expect((await db.prepare('SELECT id,status,ended_at,version FROM p5_subscription_memberships ORDER BY id').all()).results).toEqual([
+    { id: 'due1', status: 'expired', ended_at: now, version: 2 },
+    { id: 'due2', status: 'expired', ended_at: now, version: 2 },
+    { id: 'future', status: 'invited', ended_at: null, version: 1 },
+  ])
 })
