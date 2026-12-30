@@ -78,7 +78,7 @@ test('checks feature access before showing member entry points, articles or down
     await expect(shortcuts.getByRole('link', { name: '节点', exact: true })).toBeVisible()
     await expect(downloadShortcut).toHaveCount(0)
     await member.goto('/apps')
-    await expect(member.getByText('APP 下载暂未开放')).toBeVisible()
+    await expect(member.getByText('下载暂未开放', { exact: true })).toBeVisible()
     await expect(member.locator(`a[href="${downloadUrl}"]`)).toHaveCount(0)
     await expect(member.locator('a[href^="/api/apps/"][href*="?download="]')).toHaveCount(0)
   } finally {

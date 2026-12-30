@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const userLabels = ['我的套餐', '节点']
 const password = 'correct horse battery staple'
 
 async function signIn(page: Page, username: string, secret = password) {
@@ -10,7 +9,7 @@ async function signIn(page: Page, username: string, secret = password) {
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
-test('keeps the fixed dock across account switches and endpoint availability', async ({ page }) => {
+test('uses the fallback and published dock for the current account', async ({ page }) => {
   const users = ['first', 'second'].map(id => ({ id, username: id, role: 'user', enabled: true }))
   let user: (typeof users)[number] | null = users[0]
   let unavailable = true
@@ -37,10 +36,10 @@ test('keeps the fixed dock across account switches and endpoint availability', a
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/me')
   const dock = page.getByRole('navigation', { name: '快捷导航' }).getByRole('link')
-  await expect(dock).toHaveText(userLabels)
+  await expect(dock).toHaveText(['首页', '订阅', '节点', '我的'])
   unavailable = false
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(dock).toHaveText(userLabels)
+  await expect(dock).toHaveText(['知识库', '下载', '我的'])
 
   await page.setViewportSize({ width: 1200, height: 900 })
   await page.locator('.sidebar .user-center summary').click()
@@ -48,6 +47,6 @@ test('keeps the fixed dock across account switches and endpoint availability', a
   await expect(page).toHaveURL(/\/login$/)
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'second')
-  await expect(page).toHaveURL(/\/me\/plans$/)
-  await expect(dock).toHaveText(userLabels)
+  await expect(page).toHaveURL(/\/home$/)
+  await expect(dock).toHaveText(['首页', '我的'])
 })

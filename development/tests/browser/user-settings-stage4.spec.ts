@@ -133,7 +133,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
 
       await expect(userPage.getByRole('region', { name: '账户信息' })).toBeVisible()
       await expect(settingsNav(userPage).getByRole('link', { name: '安全' })).toBeVisible()
-      await expect(settingsNav(userPage).getByRole('link', { name: '显示设置' })).toBeVisible()
+      await expect(settingsNav(userPage).getByRole('link')).toHaveText(['安全', '通知偏好'])
     } finally {
       await userPage.close()
     }

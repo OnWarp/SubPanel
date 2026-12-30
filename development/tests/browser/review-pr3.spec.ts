@@ -41,8 +41,9 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
       if (request === page.request) {
         await page.goto('/register?inviteCode=' + encodeURIComponent(invite.code))
         await expect(page.getByLabel('邀请码', { exact: true })).toHaveValue(invite.code)
-        await expect(page.getByText('邮箱仍需验证码确认', { exact: false })).toBeVisible()
-        await expect(page.getByLabel('验证码', { exact: true })).toBeVisible()
+        const verification = page.getByLabel('验证码', { exact: true })
+        await expect(verification).toBeVisible()
+        await expect(verification).toHaveAttribute('required', '')
       }
       return call<{ user: { id: string } }>(request, '/api/register', 'POST', {
         username: name, password, email: `${name}@example.com`, inviteCode: invite.code, code: await seedRegisterVerification(`${name}@example.com`),
@@ -119,7 +120,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     await page.unroute(appsPath)
     await page.route(appsPath, route => route.fulfill({ json: { downloadsEnabled: false, apps: [] } }))
     await page.goto('/apps')
-    await expect(page.getByText('APP 下载暂未开放')).toBeVisible()
+    await expect(page.getByText('下载暂未开放', { exact: true })).toBeVisible()
     await page.goto('/home')
     await expect(page.getByRole('link', { name: '下载客户端' })).toHaveCount(0)
     await page.unroute(appsPath)

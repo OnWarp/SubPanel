@@ -62,7 +62,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           active: style(':scope > .sidebar .sidebar-nav a.active'),
           activeIndicator: style(':scope > .sidebar .sidebar-nav a.active', '::before'),
           content: style(':scope > .workspace'),
-          groups: [...element.querySelectorAll('.sidebar .nav-label')].map(node => node.textContent?.trim()),
+          links: [...element.querySelectorAll('.sidebar .admin-sidebar-nav a')].map(node => node.getAttribute('aria-label')),
         }
       })
       // Edge 式内嵌壳：侧栏与工作区都是浮在壳层画布上的面板，
@@ -74,20 +74,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(shell.sidebar.background).toBe(themes[colorScheme].sidebar)
       expect(shell.sidebar.borderRight).toBe('1px')
       expect(shell.content.background).toBe(themes[colorScheme].content)
-      // 顶栏：半透明表面层、53px 高（36px 内容 + 上下 8px + 发丝边）、标题 26px
+      // 顶栏：半透明表面层、53px 高（36px 内容 + 上下 8px + 发丝边）、标题 24px
       expect(shell.topbar.background).toBe(themes[colorScheme].topbar)
       expect(shell.topbar.height).toBe('53px')
-      expect(shell.title.fontSize).toBe('26px')
+      expect(shell.title.fontSize).toBe('24px')
       // 选中项：保留中性浅底 pill，不再有左侧竖条伪元素
       expect(shell.active.background).toBe(themes[colorScheme].primarySoft)
       expect(shell.activeIndicator.content).toBe('none')
-      // 分组小标题：管理 / 运营 / 系统（概览不分组）
-      expect(shell.groups).toEqual(['管理', '运营', '系统'])
+      expect(shell.links).toEqual(['概览', '套餐', '用户', '上游', '设置'])
     })
 
     const routes = [
       { path: '/dashboard', name: 'dashboard', ready: page.getByRole('heading', { name: '管理员总览' }) },
-      { path: '/system/registration', name: 'system-settings', ready: page.locator('#sys-domain-input') },
+      { path: '/system/registration', name: 'system-settings', ready: page.getByRole('heading', { name: '注册设置', exact: true }) },
       { path: '/notifications/deliveries', name: 'notification-center', ready: page.getByRole('heading', { name: '通知中心' }) },
     ] as const
     for (const { path, name, ready } of routes) {
@@ -100,38 +99,34 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-test('shared title and breadcrumb alignment, group persistence and compact rail', async ({ page }) => {
+test('shared title and breadcrumb alignment and compact rail persistence', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await loginAdmin(page)
   const sidebar = page.locator('.sidebar')
-  const management = sidebar.getByRole('button', { name: '管理', exact: true })
-  const nodes = sidebar.getByRole('link', { name: '节点管理' })
   const crumb = page.getByRole('navigation', { name: '面包屑' })
   await expect(crumb).toHaveCount(0)
-  await management.click()
+  await sidebar.getByRole('button', { name: '收起侧栏' }).click()
   await page.reload()
-  await expect(management).toHaveAttribute('aria-expanded', 'false')
-  await expect(nodes).toBeHidden()
-  await sidebar.locator('.sidebar-toggle').click()
   await expect(sidebar).toHaveCSS('width', '68px')
-  await expect(nodes).toBeVisible()
-  await sidebar.locator('.sidebar-toggle').click()
-  await expect(nodes).toBeHidden()
-  await management.click()
+  await expect(sidebar.getByRole('link', { name: '套餐', exact: true })).toBeVisible()
+  await sidebar.getByRole('button', { name: '展开侧栏' }).click()
 
   let origin
-  for (const name of ['节点管理', '套餐管理', '用户管理']) {
+  for (const name of ['套餐', '用户']) {
     const link = sidebar.getByRole('link', { name, exact: true })
     await link.click()
-    await expect(crumb).toContainText(name)
-    await expect(link.locator('.nav-count')).toHaveText(/^\d+$/)
+    await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible()
     const heading = (await page.locator('.workspace-topbar h1').boundingBox())!
     const body = (await page.locator('.content-page').boundingBox())!
-    const trail = (await crumb.boundingBox())!
     expect(Math.abs(heading.x - body.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(trail.x - heading.x)).toBeLessThanOrEqual(1)
     origin ??= { x: heading.x, y: heading.y }
     expect({ x: heading.x, y: heading.y }).toEqual(origin)
   }
+  await sidebar.getByRole('link', { name: '设置', exact: true }).click()
+  await expect(crumb).toContainText('设置')
+  await expect(crumb).toContainText('注册设置')
+  const heading = (await page.getByRole('heading', { name: '注册设置', exact: true, level: 1 }).boundingBox())!
+  const trail = (await crumb.boundingBox())!
+  expect(Math.abs(trail.x - heading.x)).toBeLessThanOrEqual(1)
 })

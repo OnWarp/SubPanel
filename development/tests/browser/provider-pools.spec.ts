@@ -52,9 +52,12 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
       await page.getByRole('combobox', { name: '目标地区' }).click()
       await page.getByRole('option', { name: '韩国' }).click()
     }
-    await click('确认')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.locator('.sp-toast')).toContainText('已提交')
+    const confirm = page.getByRole('button', { name: '确认', exact: true })
+    const dialog = page.locator('dialog:modal').filter({ has: confirm }).last()
+    const title = await dialog.locator('.sp-dialog-heading').getByRole('heading').innerText()
+    await confirm.click()
+    await expect(confirm).toBeHidden()
+    await expect(page.locator('.sp-toast-message').getByText(`${title}已提交`, { exact: true })).toBeVisible()
     expect(writes.at(-1)).toEqual(['POST', path, body])
   }
   await page.goto('/operations/providers')

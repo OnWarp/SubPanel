@@ -56,7 +56,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await leave.getByRole('button', { name: '取消' }).click()
   await expect(name).toHaveValue('P2 Test Panel')
 
-  await page.getByText('更多设置', { exact: true }).click()
+  await page.getByRole('region', { name: '站点信息', exact: true }).getByText('更多设置', { exact: true }).click()
   const indexing = page.getByRole('switch', { name: '搜索引擎索引' })
   if (!(await indexing.isChecked())) await indexing.click()
   if (!(await indexing.isChecked())) await indexing.check()
@@ -105,7 +105,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
 
 test('publishes versioned images across the admin, auth and user views with dark and failure fallbacks', async ({ page, browser, baseURL }) => {
   const headers = await signIn(page, baseURL!)
-  await page.getByText('更多设置', { exact: true }).click()
+  await page.getByRole('region', { name: '站点信息', exact: true }).getByText('更多设置', { exact: true }).click()
   const firstConfig = await page.request.get(publicUrl)
   const before = await firstConfig.json()
   const tag = firstConfig.headers().etag

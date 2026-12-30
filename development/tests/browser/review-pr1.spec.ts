@@ -41,11 +41,11 @@ test('admin overview retries partial failures and drills down by expiring plan i
   await expect(attention.getByText('部分异常数据暂不可用')).toBeVisible()
   await expect(attention.getByRole('link')).toHaveCount(0)
   await expect(page.getByRole('link', { name: '通知投递' })).toBeHidden()
-  const more = page.locator('.admin-overview-more > summary')
+  const more = page.getByRole('button', { name: '更多', exact: true })
   await more.click()
   await expect(page.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/notifications/deliveries')
   await expect(page.getByText('已配置尚无投递', { exact: true })).toBeVisible()
-  await more.click()
+  await page.keyboard.press('Escape')
   refresh = true
   const reload = page.getByRole('button', { name: '刷新概览' })
   await reload.click()
@@ -77,8 +77,7 @@ test('registration retries config, focuses username conflicts and preserves form
   }))
   await page.goto('/register?inviteCode=fixture')
   const errorToast = page.locator('.sp-toast-error').getByRole('alert')
-  await expect(errorToast).toHaveText('注册状态读取失败')
-  await expect(errorToast).toBeVisible()
+  await expect(errorToast.getByText('注册状态读取失败', { exact: true })).toBeVisible()
   configReady = true
   await page.getByRole('button', { name: '重新加载' }).click()
   const username = page.getByLabel('用户名')
@@ -94,13 +93,14 @@ test('registration retries config, focuses username conflicts and preserves form
   await expect(username).toHaveAttribute('aria-invalid', 'true')
   serviceDown = true
   await register.click()
-  await expect(errorToast).toHaveText('注册暂不可用')
+  await expect(errorToast.getByText('注册暂不可用', { exact: true })).toBeVisible()
   await expect(password).not.toHaveAttribute('aria-invalid', 'true')
   await expect(password).toHaveValue('fixture password')
   await expect(username).toHaveValue('fixture')
 })
 
 test('home notices retain cached titles during a failed request and clear after reconnect', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ json: {} }))
   await page.route('**/api/bootstrap', route => route.fulfill({
     json: { initialized: true, user: { id: 'usr_2', username: 'fixture', role: 'user', enabled: true } },
   }))

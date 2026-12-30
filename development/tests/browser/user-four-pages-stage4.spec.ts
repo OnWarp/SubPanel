@@ -17,7 +17,7 @@ const nodes = ['东京', '新加坡', '法兰克福'].map((name, index) => ({
 
 const identity = (page: Page) => page.getByRole('region', { name: '服务摘要' })
 const overviewCard = (page: Page) => page.getByRole('region', { name: '套餐概览' })
-const redeemButton = (page: Page) => identity(page).getByRole('button', { name: '兑换', exact: true })
+const redeemButton = (page: Page) => identity(page).getByRole('button', { name: '兑换套餐', exact: true })
 
 async function mockUserPages(page: Page, initialActive = 2) {
   const fixture = { user: { ...user }, active: initialActive, overviewReads: 0 }
@@ -189,7 +189,7 @@ test('opens redemption by keyboard, restores focus, and announces failure and su
   await dialog.getByRole('button', { name: '预览兑换' }).click()
   const readsBeforeRedemption = fixture.overviewReads
   await dialog.getByRole('button', { name: '确认兑换' }).click()
-  await expect(dialog.getByRole('status')).toHaveText('兑换成功')
+  await expect(dialog.locator('.sp-toast-message').getByText('兑换成功', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '完成' }).click()
   await expect(dialog).toBeHidden()
   await expect(identity(page).getByRole('button', { name: /有效订阅.*1/ })).toBeVisible()

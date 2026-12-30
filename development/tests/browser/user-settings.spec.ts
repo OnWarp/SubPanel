@@ -142,7 +142,7 @@ test('redirects the legacy entries to the unified sections', async ({ page, base
   await expect(page.locator('#user-settings-home').getByRole('button', { name: '添加外部链接' })).toBeVisible()
 })
 
-test('keeps the fixed two-entry user dock regardless of the legacy dock config', async ({ page, browser, baseURL }) => {
+test('uses the published mobile dock configuration for the signed-in user', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000)
   await signIn(page, baseURL!)
   const headers = { origin: new URL(baseURL!).origin }
@@ -167,13 +167,11 @@ test('keeps the fixed two-entry user dock regardless of the legacy dock config',
     })).status()).toBe(201)
     await userPage.context().clearCookies()
     await login(userPage, username, userPassword)
-    await expect(userPage).toHaveURL(/\/me\/plans$/)
+    await expect(userPage).toHaveURL(/\/home$/)
     const dock = userPage.getByRole('navigation', { name: '快捷导航', exact: true })
-    await expect(dock.getByRole('link')).toHaveText(['我的套餐', '节点'])
-    await userPage.goto('/home')
-    await expect(userPage).toHaveURL(/\/me\/plans$/)
-    await dock.getByRole('link', { name: '节点' }).click()
-    await expect(userPage).toHaveURL(/\/nodes$/)
+    await expect(dock.getByRole('link')).toHaveText(['工单', '订阅', '我的'])
+    await dock.getByRole('link', { name: '订阅', exact: true }).click()
+    await expect(userPage).toHaveURL(/\/subscriptions$/)
   } finally {
     await userPage.close()
     const navNow = await (await page.request.get(navigationApi)).json() as { revision: number }

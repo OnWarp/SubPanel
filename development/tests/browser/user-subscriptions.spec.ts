@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { seedRegisterVerification } from './verification-fixture'
 
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'alice user password 123456'
@@ -50,6 +51,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
       username: 'unified-browser-user',
       password: userPassword,
       email: 'unified-browser-user@example.com',
+      code: await seedRegisterVerification('unified-browser-user@example.com'),
       inviteCode,
     })
     const userId = String(redeemed.user.id)

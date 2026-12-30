@@ -45,7 +45,7 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   })
 
   await page.goto('/dashboard')
-  await page.locator('.admin-overview-more > summary').click()
+  await page.getByRole('button', { name: '更多', exact: true }).click()
   const start = page.getByRole('button', { name: '立即拉取节点' })
   await expect(start).toBeEnabled()
   await page.keyboard.press('Tab')
@@ -61,7 +61,7 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   } finally {
     release()
   }
-  await expect(page.getByRole('progressbar', { name: '来源拉取进度' })).toBeVisible()
+  await expect(page.locator('.sp-toast-message').getByText('拉取中 0/1', { exact: true })).toBeVisible()
   await expect(start).toBeDisabled()
   expect(starts).toBe(1)
 })

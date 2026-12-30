@@ -231,7 +231,7 @@ test('groups subscription actions, hides the definition, and clears the latest c
   await expect(success).toHaveCount(0, { timeout: 4000 })
 })
 
-test('shows node matches at the pager and shares empty-state styling', async ({ page }) => {
+test('shows node matches at the pager and distinguishes empty filtered views', async ({ page }) => {
   await mockUserPages(page)
   await page.route('**/api/user/subscription/node-browser?*', route => {
     const params = new URL(route.request().url()).searchParams
@@ -251,7 +251,7 @@ test('shows node matches at the pager and shares empty-state styling', async ({ 
   await expect(more.locator('..').getByText(names[1], { exact: true })).toBeVisible()
 
   await page.goto('/nodes?q=missing')
-  await expect(page.locator('.empty-state').getByText('无匹配节点')).toBeVisible()
+  await expect(page.locator('.empty-state').getByText('没有匹配的节点', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '清除筛选' })).toBeVisible()
   await page.goto('/nodes?view=subscriptions&instance=instance-0&q=missing')
   const instances = page.getByRole('region', { name: '按订阅查看节点' })
@@ -337,7 +337,7 @@ for (const [scenario, job] of [['partial', completed], ['zero', noCounts], ['non
       jobs: [{ ...completed, status: 'running', finishedAt: null }],
     } }))
     await page.goto('/dashboard')
-    await page.locator('.admin-overview-more > summary').click()
+    await page.getByRole('button', { name: '更多', exact: true }).click()
     const section = page.getByRole('region', { name: '上次全局节点拉取' })
     await expect(section).toBeVisible()
     const chart = section.locator('.admin-overview-refresh-counts')
@@ -381,7 +381,7 @@ test('keeps the users dialog and toast accessible with reduced motion', async ({
   await expect(trigger).toBeFocused()
   await open()
   await dialog.getByRole('textbox', { name: '邮箱' }).fill('reader@example.test')
-  await dialog.getByRole('button', { name: '保存' }).click()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   const toast = page.locator('.sp-toast').filter({ has: page.getByRole('status') }).filter({ hasText: '邮箱已更新' })
   await expect(toast).toBeVisible()
   await expect(toast).toHaveCSS('animation-name', 'none')
@@ -424,8 +424,12 @@ test('picks plan nodes in the dialog, discards drafts, and persists the saved se
   })
   await page.goto('/plans/uiux-plan?tab=nodes')
   const picker = page.getByRole('dialog', { name: '选节点' })
+  const openPickerButton = page.getByRole('button', { name: '选节点', exact: true })
+  const retry = page.getByRole('alert').getByRole('button', { name: '重试', exact: true })
+  await expect(openPickerButton.or(retry)).toBeVisible()
+  if (await retry.isVisible()) await retry.click()
   const openPicker = async () => {
-    await page.getByRole('button', { name: '选节点', exact: true }).click()
+    await openPickerButton.click()
     await expect(picker.getByRole('checkbox', { name: `包含节点 ${names[0]}` })).toBeVisible()
   }
 

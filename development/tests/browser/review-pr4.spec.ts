@@ -141,9 +141,14 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           const history = adminPage.getByRole('region', { name: '上次全局节点拉取' })
           await before(metrics, attention)
           await expect(history).toBeHidden()
-          const overviewMore = adminPage.locator('.admin-overview-more > summary')
+          const overviewMore = adminPage.getByRole('button', { name: '更多', exact: true })
+          const attentionBefore = (await attention.boundingBox())!
           await overviewMore.click()
-          await before(attention, history)
+          await expect(history).toBeVisible()
+          const attentionAfter = (await attention.boundingBox())!
+          for (const axis of ['x', 'y', 'width', 'height'] as const) {
+            expect(Math.abs(attentionAfter[axis] - attentionBefore[axis])).toBeLessThanOrEqual(1)
+          }
           await expect(history.getByRole('button', { name: '来源结果' })).toHaveAttribute('aria-expanded', 'false')
           await expect(history.getByRole('button', { name: '历史任务' })).toHaveAttribute('aria-expanded', 'false')
           if (size.width === 390) {
@@ -153,17 +158,17 @@ test('overview, account and subscriptions at 390, 768 and 1440 px in both themes
           }
           active = true
           await adminPage.reload()
-          const progress = adminPage.getByRole('region', { name: '当前拉取进度' })
-          await expect(progress).toBeHidden()
           await before(metrics, attention)
+          await expect(adminPage.locator('.sp-toast-message').getByText('拉取中 1/2', { exact: true })).toBeVisible()
           await overviewMore.click()
-          await expect(progress.getByRole('status')).toContainText('1/2 个来源')
-          await before(attention, progress)
+          await expect(adminPage.getByRole('dialog', { name: '更多' })
+            .locator('.sp-toast-message').getByText('拉取中 1/2', { exact: true })).toBeVisible()
           await screenshot(adminPage, 'overview')
           await history.getByRole('button', { name: '来源结果' }).click()
-          await expect(history.getByText('暂无来源')).toBeVisible()
+          await expect(adminPage.getByRole('dialog', { name: '来源结果' }).getByText('暂无来源')).toBeVisible()
+          await adminPage.keyboard.press('Escape')
           await history.getByRole('button', { name: '历史任务' }).click()
-          await expect(history.getByRole('button', { name: /部分成功/ })).toBeVisible()
+          await expect(adminPage.getByRole('dialog', { name: '历史任务' }).getByRole('button', { name: /部分成功/ })).toBeVisible()
 
           await adminPage.goto(`/users/${user.id}`)
           await expect(adminPage.getByRole('button', { name: '分配套餐', exact: true })).toBeVisible()

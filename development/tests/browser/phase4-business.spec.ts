@@ -344,7 +344,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await writeJson(page, `/api/admin/users/${state.userId}/plans`, {
         planId: state.planId, durationMode: 'custom', startsAt: now - 10_000, expiresAt: now - 1000,
       })
-      await page.reload()
+      await openSubscription(page, memberName)
       await expect(page.getByRole('row').filter({ hasText: planName }).getByText('已过期', { exact: true })).toBeVisible()
       expect(await subscriptionSummary(page, state.userId)).toMatchObject({
         status: 'expired', effectiveBindingCount: 0, lastExpiredAt: new Date(now - 1000).toISOString(),
@@ -370,7 +370,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await logout(page)
       await login(page, memberName, memberPassword)
       await page.goto('/me/plans')
-      await page.getByRole('button', { name: '兑换', exact: true }).first().click()
+      await page.getByRole('button', { name: '兑换套餐', exact: true }).first().click()
       const redeem = page.getByRole('dialog', { name: '兑换套餐' })
       await redeem.getByLabel('兑换码').fill(state.redemptionCode)
       await redeem.getByRole('button', { name: '预览兑换', exact: true }).click()
@@ -423,8 +423,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.setViewportSize({ width: 1440, height: 900 })
       await expect(page.locator('aside.sidebar .brand-mark')).toBeVisible()
       await expect(page.locator('aside.sidebar').getByText('SubPanel', { exact: true })).toBeVisible()
-      // PC 端不再有折叠按钮，侧栏始终全宽展开。
-      await expect(page.getByRole('button', { name: '收起侧栏' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '收起侧栏' })).toHaveAttribute('aria-expanded', 'true')
       await expect(page.locator('.app-layout.sidebar-collapsed')).toHaveCount(0)
       // This Chromium does not expose summary as a button, so the test uses its title.
       await page.getByTitle('管理员账号菜单').click()
@@ -569,7 +568,8 @@ async function openSubscription(page: Page, username: string) {
   const row = page.getByRole('row', { name: new RegExp(username) })
   await row.getByLabel(`${username} 的操作`).click()
   await row.getByRole('menuitem', { name: '套餐', exact: true }).click()
-  await expect(page).toHaveURL(/tab=subscription/)
+  await expect(page).toHaveURL(/\/users$/)
+  await expect(page.getByRole('region', { name: '用户详情' })).toBeVisible()
   await expect(page.getByRole('button', { name: '分配套餐' })).toBeVisible()
 }
 

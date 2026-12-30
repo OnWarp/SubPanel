@@ -168,7 +168,8 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
     const list = page.locator('.dom-platform-list')
     await expect(list.locator('.dom-platform-row')).toHaveCount(13)
 
-    await page.getByRole('button', { name: '添加平台' }).click()
+    await page.getByRole('region', { name: '订阅平台展示', exact: true })
+      .getByRole('button', { name: '添加', exact: true }).click()
     const addDialog = page.getByRole('dialog', { name: '添加平台' })
     await expect(addDialog).toBeVisible()
     await addDialog.getByLabel('平台键').fill('myapp-ui')
@@ -194,7 +195,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
     await page.getByRole('button', { name: '删除', exact: true }).click()
     const confirm = page.getByRole('dialog', { name: '删除平台' })
     await expect(confirm).toContainText('My App UI 2')
-    await confirm.getByRole('button', { name: '确认删除' }).click()
+    await confirm.getByRole('button', { name: '删除', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect(list.locator('.dom-platform-row')).toHaveCount(13)
 
