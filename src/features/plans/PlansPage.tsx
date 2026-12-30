@@ -166,7 +166,7 @@ export function PlansPage() {
       {members && <Dialog open appearance="content" size="xl" title="分配与实例" onClose={() => { setMembers(''); reload() }}>
         <PageHeaderSlots value={null}><PlanDetail id={members} embedded /></PageHeaderSlots>
       </Dialog>}
-      {editor ? <PlanEditor plan={editor === 'create' ? null : editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); reload(); toast.notify(editor === 'create' ? '套餐已创建' : '套餐已保存') }} /> : null}
+      {editor ? <PlanEditor plan={editor === 'create' ? null : editor} onClose={() => setEditor(null)} onSaved={reported => { setEditor(null); reload(); if (!reported) toast.notify(editor === 'create' ? '套餐已创建' : '套餐已保存') }} /> : null}
       <Dialog
         appearance="content"
         open={deleteNotice !== ''}
@@ -316,7 +316,7 @@ function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
             ]} />
           )}
         </>}
-      {editing && plan ? <PlanEditor plan={plan} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setRevision((value) => value + 1); toast.notify('套餐已保存') }} /> : null}
+      {editing && plan ? <PlanEditor plan={plan} onClose={() => setEditing(false)} onSaved={reported => { setEditing(false); setRevision((value) => value + 1); if (!reported) toast.notify('套餐已保存') }} /> : null}
       {assigning && plan ? <AssignPlanDialog fixedPlanId={plan.id} targets={[]} onClose={() => setAssigning(false)} onAssigned={() => setRevision((value) => value + 1)} /> : null}
     </DetailPage>
   )

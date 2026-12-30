@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiClientError, jsonBody } from '../../../app/api'
 import { Dialog } from '../../../ui/Dialog'
 import { DetailList } from '../../../ui/DetailList'
-import { StatusMessage } from '../../../ui/StatusMessage'
+import { Button } from '../../../ui/Button'
+import { useContractToast } from '../../layout-feedback/toast-contract-c1'
 import { Mark, Probe } from './components'
 import { REASON_TEXT, KIND_LABEL, type Challenge, type DetailRequest, type DomainItem, type DomainPayload, type ProbeState, type VerifyOutcome } from './types'
 import { acceptedChallenge, asDomain, errorText, failureText, formatTime, probeOf, readDomainProof, reasonOf, stripPeriod } from './utils'
@@ -28,6 +29,7 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
   onVerified: (domain: DomainItem) => void
   verifyAbortRef: { current: AbortController | null }
 }) {
+  const toast = useContractToast()
   const [challenge, setChallenge] = useState<Challenge | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [outcome, setOutcome] = useState<VerifyOutcome>({ phase: 'idle' })
@@ -45,6 +47,13 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
     const runId = ++runSeq.current
     const kind = request.kind
     const source = item
+    const operation = `distribution-domain-verify-${source.id}`
+    toast.start(operation, '验证中')
+    const fail = (text: string) => {
+      setOutcome({ phase: 'failed', text })
+      toast.fail(operation, text, { retry: () => runRef.current() })
+    }
+    controller.signal.addEventListener('abort', () => toast.dismiss(operation), { once: true })
     setVerifying(true)
     setOutcome({ phase: 'running' })
     setSessionProbe('pending')
@@ -64,7 +73,7 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
         if (stale()) return
         if (!acceptedChallenge(issued.challenge)) {
           setSessionProbe(null)
-          setOutcome({ phase: 'failed', text: failureText('CHALLENGE_INVALID', '服务返回了无效的验证挑战') })
+          fail(failureText('CHALLENGE_INVALID', '服务返回了无效的验证挑战'))
           return
         }
         const issuedChallenge = issued.challenge
@@ -76,12 +85,12 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
           if (stale()) return
           controller.signal.throwIfAborted()
           setSessionProbe('failed')
-          setOutcome({ phase: 'failed', text: failureText('PROBE_FAILED') })
           await api(`/api/admin/system/domains/${kind}/${source.id}/verify`, {
             method: 'POST',
             body: jsonBody({ challengeId: issuedChallenge.challengeId, reason: 'PROBE_FAILED' }),
             signal: controller.signal,
           })
+          if (!stale()) fail(failureText('PROBE_FAILED'))
           return
         }
         if (stale()) return
@@ -96,10 +105,12 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
         if (!domain) throw new Error('服务返回了无效的域名状态')
         onVerified(domain)
         if (domain.verificationStatus === 'verified') {
-          setOutcome({ phase: 'success', text: domain.enabled ? '验证已通过' : '验证已通过，启用需手动打开' })
+          const text = domain.enabled ? '验证已通过' : '验证已通过，启用需手动打开'
+          setOutcome({ phase: 'success', text })
+          toast.succeed(operation, text)
         } else {
           const reason = domain.lastCheckError && REASON_TEXT[domain.lastCheckError] ? domain.lastCheckError : 'TIMEOUT'
-          setOutcome({ phase: 'failed', text: failureText(reason, domain.lastCheckError ?? '') })
+          fail(failureText(reason, domain.lastCheckError ?? ''))
         }
       } catch (cause) {
         if (stale()) return
@@ -108,8 +119,7 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
           if (stale()) return
         }
         const reason = reasonOf(cause)
-        if (reason) setOutcome({ phase: 'failed', text: failureText(reason, errorText(cause)) })
-        else setOutcome({ phase: 'failed', text: stripPeriod(errorText(cause) || '验证失败') })
+        fail(reason ? failureText(reason, errorText(cause)) : stripPeriod(errorText(cause) || '验证失败'))
       } finally {
         finish()
       }
@@ -131,12 +141,12 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
 
   const httpsState = sessionProbe ?? (item ? probeOf(item.health, 'https') : 'unchecked')
   const serviceState = sessionProbe ?? (item ? probeOf(item.health, 'service') : 'unchecked')
-  const actionLabel = verifying ? '正在验证' : outcome.phase === 'failed' ? '重试' : outcome.phase === 'success' ? '重新验证' : '验证'
+  const actionLabel = outcome.phase === 'failed' ? '重试' : outcome.phase === 'success' ? '重新验证' : '验证'
   return (
-    <Dialog open={item !== null} title={item?.hostname ?? '域名详情'} appearance="content" size="l" onClose={onClose}
+    <Dialog open={item !== null} title={item?.hostname ?? '域名详情'} appearance="content" size="l" onClose={() => { if (item && (verifying || outcome.phase === 'failed')) toast.dismiss(`distribution-domain-verify-${item.id}`); onClose() }}
       headerStatus={item ? <Mark status={item.verificationStatus} /> : undefined}
       footer={() => (
-        <button className="button primary" type="button" disabled={!item || verifying} onClick={() => runRef.current()}>{actionLabel}</button>
+        <Button variant="primary" loading={verifying} disabled={!item} onClick={() => runRef.current()}>{actionLabel}</Button>
       )}>
       {item ? (
         <div className="form-stack">
@@ -151,22 +161,18 @@ export function DomainDetail({ item, request, onClose, onFailure, onVerified, ve
               { id: 'https', label: 'HTTPS', value: <Probe status={httpsState} /> },
               { id: 'service', label: '服务可达性', value: <Probe status={serviceState} /> },
               { id: 'checked', label: '最近检查', value: item.lastCheckAt ? formatTime(item.lastCheckAt) : '未检查' },
+              { id: 'check-result', label: '检查结果', value: item.lastCheckError ? stripPeriod(item.lastCheckError) : '—' },
             ]} />
           </div>
-          {item.lastCheckError ? <p className="sys-domain-error">{item.lastCheckError}</p> : null}
           <section className="sys-domain-verify" aria-label="HTTP 验证">
             <h3>HTTP 验证</h3>
-            <p className="sys-hint">挑战有效期 120 秒</p>
-            {challenge ? (
-              <p className="sys-hint" role="status">
-                {remaining !== null && remaining > 0
+            <p className="sys-hint">
+              {challenge
+                ? remaining !== null && remaining > 0
                   ? `有效期至 ${formatTime(challenge.expiresAt)}，剩余 ${remaining} 秒`
-                  : `有效期至 ${formatTime(challenge.expiresAt)}，挑战已过期`}
-              </p>
-            ) : null}
-            {outcome.phase === 'running' ? <p role="status">正在验证</p> : null}
-            {outcome.phase === 'success' ? <p role="status">{outcome.text}</p> : null}
-            {outcome.phase === 'failed' ? <StatusMessage tone="error">{outcome.text}</StatusMessage> : null}
+                  : `有效期至 ${formatTime(challenge.expiresAt)}，挑战已过期`
+                : '挑战有效期 120 秒'}
+            </p>
           </section>
         </div>
       ) : null}

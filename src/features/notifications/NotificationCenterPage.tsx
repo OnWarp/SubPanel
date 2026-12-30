@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { errorMessage as failure, api, jsonBody } from '../../app/api'
+import { errorMessage, api, ApiClientError, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { DataTable } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
@@ -16,7 +16,10 @@ import { HintTip } from '../../ui/HintTip'
 import { PageContainer } from '../../ui/PageContainer'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusMessage } from '../../ui/StatusMessage'
-import { useToast } from '../../ui/Toast'
+import { useContractToast } from '../layout-feedback/toast-contract-c1'
+import './notification-feedback.css'
+
+const failure = (cause: unknown, fallback: string) => errorMessage(cause, fallback).trim().replace(/[。.]$/, '')
 
 const root = '/api/admin/notifications'
 const policyPriorityLabels: Record<string, string> = {
@@ -69,28 +72,36 @@ type DeliveryRow = {
 }
 
 
-function useApiData<T>(path: string) {
+function useApiData<T>(path: string, keepPrevious = false) {
   const [result, setResult] = useState<{ path: string; data: T }>()
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState<{ path: string; attempt: number; message: string }>()
   const [attempt, setAttempt] = useState(0)
+  const lastPath = useRef('')
+  const toast = useContractToast()
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    setError('')
     void api<T>(path, { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setResult({ path, data })
+      if (controller.signal.aborted) return
+      lastPath.current = path
+      setFailed(undefined)
+      setResult({ path, data })
     }).catch(cause => {
-      if (!controller.signal.aborted) setError(failure(cause, '加载失败'))
+      if (controller.signal.aborted) return
+      const message = failure(cause, '加载失败')
+      if (lastPath.current && (keepPrevious || lastPath.current === path)) toast.notifyError(message)
+      else setFailed({ path, attempt, message })
     })
     return () => controller.abort()
-  }, [path, attempt])
+  }, [path, attempt, toast, keepPrevious])
+  const error = failed?.path === path && failed.attempt === attempt ? failed.message : ''
   return { data: result?.data, dataPath: result?.path, error, reload: () => setAttempt(value => value + 1) }
 }
 
 function PoliciesTab() {
   const { data, error, reload } = useApiData<{ events: EventRow[] }>(`${root}/events`)
   const [saving, setSaving] = useState('')
-  const toast = useToast()
+  const toast = useContractToast()
   // Transactional events (verification codes, password resets) are fixed
   // must-deliver and not configurable by anyone, so they never appear in the
   // policy matrix. Only business events are listed here.
@@ -101,13 +112,16 @@ function PoliciesTab() {
   const channels = useMemo(() => (events[0]?.policies.map(p => p.channelId) ?? []).filter(id => id !== 'inapp'), [events])
 
   const setPriority = async (eventId: string, channelId: string, priority: string) => {
-    setSaving(`${eventId}:${channelId}`)
+    if (saving) return
+    const operation = `notification-policy-${eventId}-${channelId}`
+    setSaving(operation)
+    toast.start(operation, '保存中')
     try {
       await api(`${root}/policies`, { method: 'PATCH', body: jsonBody({ eventId, channelId, priority }) })
-      toast.notify('通知策略已更新')
+      toast.succeed(operation, '通知策略已更新')
       reload()
     } catch (cause) {
-      toast.notifyError(failure(cause, '更新通知策略失败'))
+      toast.fail(operation, failure(cause, '更新通知策略失败'))
     } finally {
       setSaving('')
     }
@@ -135,7 +149,7 @@ function PoliciesTab() {
               return <FormSelect
                 aria-label={`${event.title} ${channelLabel(channelId)} 优先级`}
                 value={policy?.priority ?? 'optional'}
-                disabled={saving === `${event.id}:${channelId}`}
+                disabled={!!saving}
                 onChange={e => { void setPriority(event.id, channelId, e.currentTarget.value) }}
               >
                 {Object.entries(policyPriorityLabels).map(([priority, label]) =>
@@ -159,10 +173,13 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
   })
   const [saving, setSaving] = useState(false)
   const [registering, setRegistering] = useState(false)
-  const toast = useToast()
+  const toast = useContractToast()
 
   const save = async () => {
+    if (saving || registering) return
+    const operation = 'notification-channel-telegram-save'
     setSaving(true)
+    toast.start(operation, '保存中')
     try {
       await api(`${root}/channels/telegram`, {
         method: 'PATCH',
@@ -176,23 +193,26 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
           },
         }),
       })
-      toast.notify('Telegram 配置已保存')
+      toast.succeed(operation, 'Telegram 配置已保存')
       onSaved()
     } catch (cause) {
-      toast.notifyError(failure(cause, '保存 Telegram 配置失败'))
+      toast.fail(operation, failure(cause, '保存 Telegram 配置失败'))
     } finally {
       setSaving(false)
     }
   }
 
   const register = async () => {
+    if (registering || saving) return
+    const operation = 'notification-telegram-webhook'
     setRegistering(true)
+    toast.start(operation, '注册中')
     try {
       const result = await api<{ ok: boolean; detail: string | null }>(`${root}/telegram/webhook`, { method: 'POST', body: jsonBody({}) })
-      if (result.ok) toast.notify('Webhook 已向 Telegram 注册')
-      else toast.notifyError(result.detail ?? 'Webhook 注册失败')
+      if (result.ok) toast.succeed(operation, 'Webhook 已向 Telegram 注册')
+      else toast.fail(operation, (result.detail ?? 'Webhook 注册失败').trim().replace(/[。.]$/, ''))
     } catch (cause) {
-      toast.notifyError(failure(cause, 'Webhook 注册失败'))
+      toast.fail(operation, failure(cause, 'Webhook 注册失败'))
     } finally {
       setRegistering(false)
     }
@@ -204,14 +224,14 @@ function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSave
         onChange={e => setDraft(current => ({ ...current, botUsername: e.currentTarget.value }))} />
     </FormField>
     <div className="sys-test-row">
-      <Button variant="primary" loading={saving} onClick={() => { void save() }}>保存配置</Button>
+      <Button variant="primary" loading={saving} disabled={registering} onClick={() => { void save() }}>保存</Button>
       <Button variant="secondary" loading={registering}
-        disabled={!channel.enabled}
+        disabled={!channel.enabled || saving}
         onClick={() => { void register() }}>
-        注册 Webhook
+        注册
       </Button>
     </div>
-    {!channel.enabled ? <StatusMessage tone="warning">启用渠道并完成配置后，才能注册 Webhook</StatusMessage> : null}
+    <div className="notification-feedback-slot">{!channel.enabled && <StatusMessage tone="warning">启用渠道并完成配置后，才能注册 Webhook</StatusMessage>}</div>
   </>
 }
 
@@ -219,16 +239,21 @@ function ChannelsTab() {
   const { data, error, reload } = useApiData<{ channels: ChannelRow[] }>(`${root}/channels`)
   const [testTo, setTestTo] = useState<Record<string, string>>({})
   const [testing, setTesting] = useState('')
+  const [updating, setUpdating] = useState('')
   // Optimistic enable toggles: the switch reflects the click immediately and
   // reverts only when the server refuses the change.
   const [enabledDrafts, setEnabledDrafts] = useState<Record<string, boolean>>({})
-  const toast = useToast()
+  const toast = useContractToast()
 
   const update = async (id: string, body: Record<string, unknown>) => {
+    if (updating) return
+    const operation = `notification-channel-${id}-update`
+    setUpdating(id)
+    toast.start(operation, '更新中')
     if (body.enabled !== undefined) setEnabledDrafts(current => ({ ...current, [id]: body.enabled as boolean }))
     try {
       await api(`${root}/channels/${id}`, { method: 'PATCH', body: jsonBody(body) })
-      toast.notify('通知渠道已更新')
+      toast.succeed(operation, '通知渠道已更新')
     } catch (cause) {
       if (body.enabled !== undefined) {
         setEnabledDrafts(current => {
@@ -237,19 +262,24 @@ function ChannelsTab() {
           return next
         })
       }
-      toast.notifyError(failure(cause, '更新通知渠道失败'))
+      toast.fail(operation, failure(cause, '更新通知渠道失败'))
+    } finally {
+      setUpdating('')
     }
   }
   const test = async (id: string) => {
+    if (testing) return
+    const operation = `notification-channel-${id}-test`
     setTesting(id)
+    toast.start(operation, '发送测试中')
     try {
       const result = await api<{ ok: boolean }>(`${root}/channels/${id}/test`, {
         method: 'POST', body: jsonBody({ address: testTo[id] ?? '' }),
       })
-      if (result.ok) toast.notify('测试消息已发送')
-      else toast.notifyError('测试发送失败，请检查渠道配置')
+      if (result.ok) toast.succeed(operation, '测试消息已发送')
+      else toast.fail(operation, '测试发送失败，请检查渠道配置')
     } catch (cause) {
-      toast.notifyError(failure(cause, '发送测试消息失败'))
+      toast.fail(operation, failure(cause, '发送测试消息失败'))
     } finally {
       setTesting('')
     }
@@ -263,10 +293,10 @@ function ChannelsTab() {
         actions={channel.id === data.channels[0]?.id
           ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>
         <FormField label="启用渠道">
-          <Switch ariaLabel={`启用${channel.title}渠道`} checked={channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled}
+          <Switch ariaLabel={`启用${channel.title}渠道`} disabled={!!updating} checked={channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled}
             onChange={checked => { void update(channel.id, { enabled: checked }) }} />
         </FormField>
-        {channel.configProblems.length ? <StatusMessage tone="warning">{channel.configProblems.join('；')}</StatusMessage> : null}
+        <div className="notification-feedback-slot">{channel.configProblems.length > 0 && <StatusMessage tone="warning">{channel.configProblems.join('；').replace(/[。.]$/, '')}</StatusMessage>}</div>
         {channel.id === 'telegram' ? <TelegramChannelForm channel={channel} onSaved={reload} /> : null}
         {channel.capabilities.test ? (
           <div className="sys-test-row">
@@ -276,9 +306,9 @@ function ChannelsTab() {
                 value={testTo[channel.id] ?? ''} disabled={testing === channel.id}
                 onChange={e => setTestTo(current => ({ ...current, [channel.id]: e.currentTarget.value }))} />
             </FormField>
-            <Button variant="secondary" disabled={!(channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled) || testing === channel.id || (testTo[channel.id] ?? '').trim() === ''}
+            <Button variant="secondary" disabled={!(channel.id in enabledDrafts ? enabledDrafts[channel.id] : channel.enabled) || !!testing || (testTo[channel.id] ?? '').trim() === ''}
               onClick={() => { void test(channel.id) }}>
-              {testing === channel.id ? '发送中' : '发送测试'}
+              发送测试
             </Button>
           </div>
         ) : null}
@@ -292,11 +322,10 @@ function TemplatesTab() {
   const [eventId, setEventId] = useState('')
   const [slot, setSlot] = useState<{ channelId: string; locale: string }>({ channelId: '*', locale: 'zh-CN' })
   const [draft, setDraft] = useState<{ subject: string; body: string } | null>(null)
-  const [status, setStatus] = useState('')
-  const [saveError, setSaveError] = useState('')
+  const [fieldError, setFieldError] = useState('')
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<{ ok: boolean; errors: string[]; rendered: { subject: string | null; text: string } | null } | null>(null)
-  const toast = useToast()
+  const toast = useContractToast()
   const events = eventsData?.events ?? []
   const selected = events.find(event => event.id === eventId)
   const templatesPath = eventId ? `${root}/templates/${encodeURIComponent(eventId)}` : ''
@@ -319,14 +348,15 @@ function TemplatesTab() {
   useEffect(() => {
     setDraft(current ? { subject: current.subject ?? '', body: current.body } : null)
     setPreview(null)
-    setStatus('')
-    setSaveError('')
+    setFieldError('')
   }, [current])
 
   const save = async () => {
-    if (!draft || !selected || !templatesData) return
+    if (busy || !draft || !selected || !templatesData) return
     setBusy(true)
-    setSaveError('')
+    setFieldError('')
+    const operation = 'notification-template-save'
+    toast.start(operation, '保存中')
     try {
       await api(`${root}/templates/${encodeURIComponent(selected.id)}`, {
         method: 'PATCH',
@@ -337,18 +367,24 @@ function TemplatesTab() {
           body: draft.body,
         }),
       })
-      toast.notify('模板已保存为新版本')
-      setStatus('模板已保存为新版本；已排队的投递仍使用保存前固定的版本')
+      toast.succeed(operation, '模板已保存')
       reloadTemplates()
     } catch (cause) {
-      setSaveError(failure(cause, '保存模板失败'))
+      const message = failure(cause, '保存模板失败')
+      if (cause instanceof ApiClientError && cause.status === 400) {
+        setFieldError(message)
+        toast.dismiss(operation)
+      } else toast.fail(operation, message)
     } finally {
       setBusy(false)
     }
   }
   const runPreview = async () => {
-    if (!draft || !selected || !templatesData) return
+    if (busy || !draft || !selected || !templatesData) return
+    const operation = 'notification-template-preview'
     setBusy(true)
+    setFieldError('')
+    toast.start(operation, '预览中')
     try {
       const result = await api<{ ok: boolean; errors: string[]; rendered: { subject: string | null; text: string } | null }>(
         `${root}/templates/${encodeURIComponent(selected.id)}/preview`, {
@@ -360,25 +396,29 @@ function TemplatesTab() {
             body: draft.body,
           }),
         })
-      setPreview(result)
+      setPreview(result.ok ? result : null)
+      if (!result.ok) setFieldError(`请检查模板：${result.errors.join('；').replace(/[。.]$/, '')}`)
+      toast.dismiss(operation)
     } catch (cause) {
-      setSaveError(failure(cause, '预览失败'))
+      toast.fail(operation, failure(cause, '预览失败'))
     } finally {
       setBusy(false)
     }
   }
   const reset = async () => {
-    if (!selected) return
+    if (busy || !selected) return
+    const operation = 'notification-template-reset'
     setBusy(true)
+    toast.start(operation, '恢复中')
     try {
       await api(`${root}/templates/${encodeURIComponent(selected.id)}/reset`, {
         method: 'POST',
         body: jsonBody({ channelId: slot.channelId, locale: slot.locale }),
       })
-      toast.notify('模板已恢复为初始版本')
+      toast.succeed(operation, '模板已恢复为初始版本')
       reloadTemplates()
     } catch (cause) {
-      toast.notifyError(failure(cause, '重置模板失败'))
+      toast.fail(operation, failure(cause, '重置模板失败'))
     } finally {
       setBusy(false)
     }
@@ -386,18 +426,18 @@ function TemplatesTab() {
 
   return <>
     <Section title="通知模板" actions={<>
-      <HintTip text="每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队的投递使用固定版本" />
-      {selected && templatesData && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存新版本</Button> : null}
+      <HintTip text="每个事件一份主模板，可选渠道覆盖与语言版本。解析顺序：目标语言渠道覆盖 → 目标语言主模板 → 默认语言模板；未知变量与非法链接会被拒绝；已排队通知沿用原版本" />
+      {selected && templatesData && draft ? <Button variant="primary" loading={busy} onClick={() => { void save() }}>保存</Button> : null}
     </>}>
       {eventsError ? <ErrorState message={eventsError} onRetry={reloadEvents} /> : null}
       <FormGroup id="template-target" title="选择事件与版本槽">
         <FormField label="事件" htmlFor="template-event">
-          <FormSelect id="template-event" value={eventId} onChange={e => setEventId(e.currentTarget.value)}>
+          <FormSelect id="template-event" disabled={busy} value={eventId} onChange={e => setEventId(e.currentTarget.value)}>
             {events.map(event => <option key={event.id} value={event.id}>{event.title}</option>)}
           </FormSelect>
         </FormField>
         <FormField label="渠道" htmlFor="template-channel">
-          <FormSelect id="template-channel" value={slot.channelId}
+          <FormSelect id="template-channel" disabled={busy} value={slot.channelId}
             onChange={e => setSlot(current => ({ ...current, channelId: e.currentTarget.value }))}>
             <option value="*">主模板（全部渠道）</option>
             {(selected?.supportedChannels ?? []).map(channelId =>
@@ -405,7 +445,7 @@ function TemplatesTab() {
           </FormSelect>
         </FormField>
         <FormField label="语言" htmlFor="template-locale">
-          <FormSelect id="template-locale" value={slot.locale}
+          <FormSelect id="template-locale" disabled={busy} value={slot.locale}
             onChange={e => setSlot(current => ({ ...current, locale: e.currentTarget.value }))}>
             <option value="zh-CN">简体中文（zh-CN）</option>
             <option value="en-US">English（en-US）</option>
@@ -424,22 +464,23 @@ function TemplatesTab() {
             </FormField>
           ) : null}
           <FormField label="正文（受限 Markdown：粗体、斜体、行内代码、https 链接）" htmlFor="template-body">
-            <Textarea id="template-body" value={draft.body} rows={6} maxLength={8000} disabled={busy}
-              onChange={e => { const body = e.currentTarget.value; setDraft(current => current ? { ...current, body } : current) }} />
+            <Textarea id="template-body" aria-invalid={!!fieldError || undefined} aria-describedby="template-body-error" value={draft.body} rows={6} maxLength={8000} disabled={busy}
+              onChange={e => { setFieldError(''); const body = e.currentTarget.value; setDraft(current => current ? { ...current, body } : current) }} />
           </FormField>
+          <div className="notification-feedback-slot" id="template-body-error">
+            {fieldError && <StatusMessage tone="error">{fieldError}</StatusMessage>}
+          </div>
           <div className="sys-test-row">
             <Button variant="secondary" disabled={busy} onClick={() => { void runPreview() }}>预览</Button>
             <Button variant="secondary" disabled={busy} onClick={() => { void reset() }}>恢复初始版本</Button>
           </div>
-          {saveError ? <StatusMessage tone="error">{saveError}</StatusMessage> : null}
-          {status ? <StatusMessage tone="success">{status}</StatusMessage> : null}
-          {preview ? (preview.ok
-            ? <div className="sys-hint">预览：{preview.rendered?.subject ? `${preview.rendered.subject} — ` : ''}{preview.rendered?.text}</div>
-            : <StatusMessage tone="error">{`校验未通过：${preview.errors.join('；')}`}</StatusMessage>) : null}
+          <div className="notification-preview-slot" aria-live="polite">
+            {preview?.rendered && <div className="sys-hint">预览：{preview.rendered.subject ? `${preview.rendered.subject} — ` : ''}{preview.rendered.text}</div>}
+          </div>
         </form>
       ) : templatesData ? (
         <div className="sys-test-row">
-          <Button variant="primary" disabled={busy || !selected} onClick={() => setDraft({ subject: '', body: '' })}>在此槽位新建模板</Button>
+          <Button variant="primary" disabled={busy || !selected} onClick={() => setDraft({ subject: '', body: '' })}>新建</Button>
         </div>
       ) : null}
     </Section>
@@ -469,19 +510,22 @@ function DeliveriesTab() {
   const query = new URLSearchParams({ page: String(page), pageSize: '20' })
   if (status) query.set('status', status)
   if (channelId) query.set('channelId', channelId)
-  const { data, error, reload } = useApiData<{ items: DeliveryRow[]; total: number; page: number; pageSize: number }>(
-    `${root}/deliveries?${query}`)
+  const { data, dataPath, error, reload } = useApiData<{ items: DeliveryRow[]; total: number; page: number; pageSize: number }>(
+    `${root}/deliveries?${query}`, true)
   const [retrying, setRetrying] = useState('')
-  const toast = useToast()
+  const toast = useContractToast()
 
   const retry = async (id: string) => {
+    if (retrying) return
+    const operation = `notification-delivery-retry-${id}`
     setRetrying(id)
+    toast.start(operation, '排队中')
     try {
       await api(`${root}/deliveries/${id}/retry`, { method: 'POST', body: jsonBody({}) })
-      toast.notify('已重新排队')
+      toast.succeed(operation, '已排队')
       reload()
     } catch (cause) {
-      toast.notifyError(failure(cause, '重新排队失败'))
+      toast.fail(operation, failure(cause, '重新排队失败'))
     } finally {
       setRetrying('')
     }
@@ -489,8 +533,9 @@ function DeliveriesTab() {
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   return <Section title="投递记录" actions={<Button variant="secondary" onClick={reload}>刷新</Button>}>
+    <div className="notification-delivery-slot">
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
-    {!data && !error ? <LoadingState label="正在加载投递记录" /> : null}
+    {!data && !error ? <LoadingState label="加载投递记录" /> : null}
     {data ? (
       <DataTable
         rows={data.items}
@@ -506,7 +551,7 @@ function DeliveriesTab() {
           { key: 'error', header: '错误', render: row => row.error ?? '—' },
         ]}
         rowActions={row => row.status === 'failed' || row.status === 'cancelled' || row.status === 'retry_wait' ? (
-          <Button variant="secondary" loading={retrying === row.id} onClick={() => { void retry(row.id) }}>重试</Button>
+          <Button variant="secondary" loading={retrying === row.id} disabled={!!retrying} onClick={() => { void retry(row.id) }}>重试</Button>
         ) : null}
         toolbar={<div className="sys-test-row">
           <FormField label="状态" htmlFor="delivery-status">
@@ -527,11 +572,15 @@ function DeliveriesTab() {
         pagination={{
           page: data.page,
           pageCount: totalPages,
-          onPageChange: next => setPage(next),
+          onPageChange: next => {
+            if (next === page && dataPath !== `${root}/deliveries?${query}`) reload()
+            else setPage(next)
+          },
         }}
         summary={`共 ${data.total} 条`}
       />
     ) : null}
+    </div>
   </Section>
 }
 

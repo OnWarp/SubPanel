@@ -1,3 +1,5 @@
+export const MITCE_API_KEY_PATTERN = /^akp_[0-9a-f]{64}$/
+
 export type ProviderAccount = {
   id: string
   name: string

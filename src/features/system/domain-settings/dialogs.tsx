@@ -2,7 +2,9 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Dialog } from '../../../ui/Dialog'
 import { FormSelect, Input } from '../../../ui/Controls'
 import { FormField } from '../../../ui/FormField'
-import { StatusMessage } from '../../../ui/StatusMessage'
+import { ApiClientError } from '../../../app/api'
+import { useContractToast } from '../../layout-feedback/toast-contract-c1'
+import './domain-feedback.css'
 import { Switch } from '../../../ui/Switch'
 import {
   AUTO_PLATFORM,
@@ -31,7 +33,6 @@ export function PlatformDialog({ open, item, platforms, onClose, onSave }: {
     : { platform: '', displayName: '', enabled: true, renderer: PLATFORM_RENDERER_OPTIONS[0].value })
   const [errors, setErrors] = useState<PlatformDraftErrors>({})
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
   const draftIsAuto = isAutoPlatform(draft.platform.trim())
 
   const update = (patch: Partial<PlatformDraft>) => {
@@ -44,7 +45,6 @@ export function PlatformDialog({ open, item, platforms, onClose, onSave }: {
       return next
     })
     setErrors({})
-    setError('')
   }
 
   const dirty = open && (item
@@ -65,11 +65,8 @@ export function PlatformDialog({ open, item, platforms, onClose, onSave }: {
     setErrors(nextErrors)
     if (hasPlatformErrors(nextErrors)) return
     setSaving(true)
-    setError('')
     try {
-      const message = await onSave(candidate, item?.platform)
-      if (message) setError(message)
-      else onClose()
+      if (!await onSave(candidate, item?.platform)) onClose()
     } finally {
       setSaving(false)
     }
@@ -90,25 +87,27 @@ export function PlatformDialog({ open, item, platforms, onClose, onSave }: {
       </>}
     >
       <form id={`${idPrefix}-form`} className="form-stack" onSubmit={(event) => { submit(event).catch(() => undefined) }}>
-        <FormField label="平台键" htmlFor={`${idPrefix}-key`} error={errors.platform} hint={fixedAuto ? '自动识别平台不可改键' : '拼在订阅链接末尾，改键后旧链接失效'}>
-          <Input id={`${idPrefix}-key`} value={draft.platform} disabled={saving || fixedAuto} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => update({ platform: event.currentTarget.value })} />
+        <FormField label="平台键" htmlFor={`${idPrefix}-key`} hint={fixedAuto ? '自动识别平台不可改键' : '拼在订阅链接末尾，改键后旧链接失效'}>
+          <Input id={`${idPrefix}-key`} aria-invalid={!!errors.platform || undefined} aria-describedby={`${idPrefix}-key-error`} value={draft.platform} disabled={saving || fixedAuto} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => update({ platform: event.currentTarget.value })} />
         </FormField>
-        <FormField label="显示名" htmlFor={`${idPrefix}-name`} error={errors.displayName}>
-          <Input id={`${idPrefix}-name`} value={draft.displayName} disabled={saving} maxLength={64} autoComplete="off" onChange={(event) => update({ displayName: event.currentTarget.value })} />
+        <p className="domain-field-error" id={`${idPrefix}-key-error`} aria-live="polite">{errors.platform}</p>
+        <FormField label="显示名" htmlFor={`${idPrefix}-name`}>
+          <Input id={`${idPrefix}-name`} aria-invalid={!!errors.displayName || undefined} aria-describedby={`${idPrefix}-name-error`} value={draft.displayName} disabled={saving} maxLength={64} autoComplete="off" onChange={(event) => update({ displayName: event.currentTarget.value })} />
         </FormField>
-        <FormField label="渲染器" htmlFor={`${idPrefix}-renderer`} error={errors.renderer}>
+        <p className="domain-field-error" id={`${idPrefix}-name-error`} aria-live="polite">{errors.displayName}</p>
+        <FormField label="渲染器" htmlFor={`${idPrefix}-renderer`}>
           {fixedAuto || draftIsAuto ? (
-            <Input id={`${idPrefix}-renderer`} value="自动识别" disabled readOnly />
+            <Input id={`${idPrefix}-renderer`} aria-invalid={!!errors.renderer || undefined} aria-describedby={`${idPrefix}-renderer-error`} value="自动识别" disabled readOnly />
           ) : (
-            <FormSelect id={`${idPrefix}-renderer`} value={draft.renderer} disabled={saving} onChange={(event) => update({ renderer: event.currentTarget.value })}>
+            <FormSelect id={`${idPrefix}-renderer`} aria-invalid={!!errors.renderer || undefined} aria-describedby={`${idPrefix}-renderer-error`} value={draft.renderer} disabled={saving} onChange={(event) => update({ renderer: event.currentTarget.value })}>
               {PLATFORM_RENDERER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </FormSelect>
           )}
         </FormField>
+        <p className="domain-field-error" id={`${idPrefix}-renderer-error`} aria-live="polite">{errors.renderer}</p>
         <FormField label="展示">
           <Switch checked={draft.enabled} disabled={saving} ariaLabel="展示" onChange={(enabled) => update({ enabled })} />
         </FormField>
-        {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
       </form>
     </Dialog>
   )
@@ -118,13 +117,14 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
   open: boolean
   kind: DomainKind
   onClose: () => void
-  onAdd: (hostname: string, note: string) => Promise<boolean>
+  onAdd: (hostname: string, note: string) => Promise<void>
 }) {
   const [hostname, setHostname] = useState('')
   const [note, setNote] = useState('')
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const idPrefix = `sys-domain-${kind}`
+  const toast = useContractToast()
 
   useEffect(() => {
     if (open) return
@@ -138,10 +138,21 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
     if (adding || hostname.trim() === '') return
     setAdding(true)
     setError('')
+    const operation = `domain-add-${kind}`
+    toast.start(operation, '添加域名中')
     try {
-      if (await onAdd(hostname.trim(), note.trim())) onClose()
+      await onAdd(hostname.trim(), note.trim())
+      toast.succeed(operation, '域名已添加，待验证')
+      onClose()
     } catch (cause) {
-      setError(errorText(cause) || '添加域名失败')
+      const message = errorText(cause) || '添加域名失败'
+      if (cause instanceof ApiClientError && ['INVALID_HOSTNAME', 'DOMAIN_EXISTS'].includes(cause.code)) {
+        setError(message)
+        toast.dismiss(operation)
+        document.getElementById(`${idPrefix}-hostname`)?.focus()
+      } else {
+        toast.fail(operation, message)
+      }
     } finally {
       setAdding(false)
     }
@@ -155,12 +166,12 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
       </>}>
       <form id={`${idPrefix}-add`} className="form-stack" onSubmit={(event) => { submit(event).catch(() => undefined) }}>
         <FormField label="域名" htmlFor={`${idPrefix}-hostname`}>
-          <Input id={`${idPrefix}-hostname`} value={hostname} placeholder="例如 panel.example.com" autoComplete="off" disabled={adding} onChange={(event) => setHostname(event.currentTarget.value)} />
+          <Input id={`${idPrefix}-hostname`} value={hostname} placeholder="例如 panel.example.com" autoComplete="off" disabled={adding} aria-invalid={!!error || undefined} aria-describedby={`${idPrefix}-hostname-error`} onChange={(event) => { setError(''); setHostname(event.currentTarget.value) }} />
         </FormField>
+        <p className="domain-field-error" id={`${idPrefix}-hostname-error`} aria-live="polite">{error}</p>
         <FormField label="备注" htmlFor={`${idPrefix}-note`} hint="选填，最多 200 个字符">
           <Input id={`${idPrefix}-note`} value={note} maxLength={200} autoComplete="off" disabled={adding} onChange={(event) => setNote(event.currentTarget.value)} />
         </FormField>
-        {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
       </form>
     </Dialog>
   )
@@ -174,12 +185,10 @@ export function NoteDialog({ item, busy, onClose, onSave }: {
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
   const current = item && draft !== null ? draft : item?.note ?? ''
 
   useEffect(() => {
     setDraft(null)
-    setError('')
   }, [item?.id])
 
   const submit = async (event: FormEvent) => {
@@ -190,11 +199,8 @@ export function NoteDialog({ item, busy, onClose, onSave }: {
       return
     }
     setSaving(true)
-    setError('')
     try {
-      const message = await onSave(item, current)
-      if (message) setError(message)
-      else setDraft(null)
+      if (!await onSave(item, current)) setDraft(null)
     } finally {
       setSaving(false)
     }
@@ -205,14 +211,13 @@ export function NoteDialog({ item, busy, onClose, onSave }: {
       onClose={() => { setDraft(null); onClose() }}
       footer={(cancel) => <>
         <button className="button secondary" type="button" disabled={saving} onClick={cancel}>取消</button>
-        <button className="button primary" form={item ? `domain-note-${item.id}` : undefined} type="submit" disabled={saving || !item || current === item.note}>保存备注</button>
+        <button className="button primary" form={item ? `domain-note-${item.id}` : undefined} type="submit" disabled={saving || !item || current === item.note}>保存</button>
       </>}>
       {item ? (
         <form id={`domain-note-${item.id}`} className="form-stack" onSubmit={(event) => { submit(event).catch(() => undefined) }}>
           <FormField label="备注" htmlFor={`domain-note-input-${item.id}`} hint="可以清空">
             <Input id={`domain-note-input-${item.id}`} value={draft ?? item.note} maxLength={200} disabled={saving} onChange={(event) => setDraft(event.currentTarget.value)} />
           </FormField>
-          {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
         </form>
       ) : null}
     </Dialog>

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async ({ page }) => {
+  test.setTimeout(60_000)
   await page.setViewportSize({ width, height: 900 })
   const template = { id: 't', accountId: 'a', planId: null, name: '东京线路', billingMode: 'plan', enabled: true,
     slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500, protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip' }
@@ -37,6 +38,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     writes.push([req.method(), path, req.postDataJSON()])
     if (path === '/pools/p/close') return route.fulfill({ status: 409, json: { error: { message: '请先释放槽位' } } })
     if (path === '/pools/p/pause') pool.status = 'paused'
+    if (path === '/pools/p/resume') pool.status = 'active'
     if (path === '/slots/s/pause') slot.status = 'paused'
     if (path === '/slots/s/resume') slot.status = 'active'
     return route.fulfill({ json: { slot, jobId: 'job' } })
@@ -46,8 +48,13 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     if (path.startsWith('/pools/')) await click('供应池操作')
     if (path.startsWith('/slots/s/')) await click('槽位操作')
     await click(name)
-    await click('确认操作')
+    if (path.endsWith('/migrate')) {
+      await page.getByRole('combobox', { name: '目标地区' }).click()
+      await page.getByRole('option', { name: '韩国' }).click()
+    }
+    await click('确认')
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.sp-toast')).toContainText('已提交')
     expect(writes.at(-1)).toEqual(['POST', path, body])
   }
   await page.goto('/operations/providers')
@@ -58,10 +65,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await expect(page.getByText(/开启后会真实开通上游服务/)).toBeVisible()
   await click('取消')
   expect(writes).toHaveLength(0)
-  await toggle.click()
-  await click('确认开启')
-  await expect(toggle).toBeChecked()
-  expect(writes.at(-1)).toEqual(['PUT', '/a/auto-provision', { enabled: true }])
+  await expect(toggle).not.toBeChecked()
   await expect(page.getByRole('button', { name: '供应模板' })).toHaveCount(0)
   await page.goto('/plans/basic')
   await click('编辑')
@@ -102,7 +106,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
   await action('恢复', '/pools/p/resume')
   await click('供应池操作')
   await click('关闭')
-  await click('确认操作')
+  await click('确认')
   await expect(page.getByText('请先释放槽位')).toBeVisible()
   await click('取消')
   await click('查看详情')

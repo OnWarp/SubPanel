@@ -1,0 +1,12 @@
+.notification-feedback-slot {
+  block-size: 3.5rem;
+  overflow: auto;
+}
+
+.notification-preview-slot {
+  block-size: 8rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.notification-delivery-slot { min-block-size: 13rem; }

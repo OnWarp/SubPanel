@@ -1,0 +1,7 @@
+.domain-field-error {
+  min-block-size: 2.5em;
+  max-block-size: 2.5em;
+  overflow: auto;
+  margin: 0;
+  color: var(--color-danger-text);
+}
