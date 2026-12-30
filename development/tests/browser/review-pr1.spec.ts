@@ -4,6 +4,7 @@ import type { AdminOverview } from '../../../shared/admin-overview'
 const collectedAt = '2026-12-01T10:00:00.000Z'
 
 test('admin overview retries partial failures and drills down by expiring plan instances', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: {} }))
   await page.route('**/api/bootstrap', route => route.fulfill({
     json: { initialized: true, user: { id: 'usr_1', username: 'admin', role: 'admin', enabled: true } },
   }))
@@ -43,9 +44,11 @@ test('admin overview retries partial failures and drills down by expiring plan i
   await expect(page.getByRole('link', { name: '通知投递' })).toBeHidden()
   const more = page.getByRole('button', { name: '更多', exact: true })
   await more.click()
-  await expect(page.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/notifications/deliveries')
-  await expect(page.getByText('已配置尚无投递', { exact: true })).toBeVisible()
+  const details = page.getByRole('dialog', { name: '更多', exact: true })
+  await expect(details.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/notifications/deliveries')
+  await expect(details.getByText('已配置尚无投递', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
   refresh = true
   const reload = page.getByRole('button', { name: '刷新概览' })
   await reload.click()
@@ -100,10 +103,13 @@ test('registration retries config, focuses username conflicts and preserves form
 })
 
 test('home notices retain cached titles during a failed request and clear after reconnect', async ({ page }) => {
-  await page.route('**/api/**', route => route.fulfill({ json: {} }))
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: {} }))
   await page.route('**/api/bootstrap', route => route.fulfill({
     json: { initialized: true, user: { id: 'usr_2', username: 'fixture', role: 'user', enabled: true } },
   }))
+  await page.route('**/api/me/overview', route => route.fulfill({ json: { plans: { active: 1 }, nodeCount: 0 } }))
+  await page.route('**/api/me/subscriptions?view=account', route => route.fulfill({ json: { packages: [] } }))
+  await page.route('**/api/me/home-shortcuts', route => route.fulfill({ json: { items: [] } }))
   let mode: 'offline' | 'populated' | 'empty' = 'offline'
   await page.route('**/api/notices', route => mode === 'offline' ? route.abort('internetdisconnected')
     : route.fulfill({ headers: { 'cache-control': 'no-store' }, json: { notices: mode === 'populated' ? [{ id: 1, title: '维护公告' }] : [] } }))

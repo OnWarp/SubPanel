@@ -126,7 +126,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     await page.unroute(appsPath)
 
     await page.goto('/me/plans')
-    await page.getByRole('button', { name: '兑换', exact: true }).first().click()
+    await page.getByRole('banner').getByRole('button', { name: '兑换套餐', exact: true }).click()
     const redeem = page.getByRole('dialog', { name: '兑换套餐' })
     await redeem.getByLabel('兑换码').fill(codes[0].code)
     await redeem.getByRole('button', { name: '预览兑换' }).click()
@@ -144,7 +144,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     expect((await retry).status()).toBe(200)
     await expect(redeem.getByText('兑换后立即生效')).toBeVisible()
     await expect(redeem.getByText('长期有效')).toBeVisible()
-    await redeem.getByRole('button', { name: '查看套餐详情' }).click()
+    await redeem.getByRole('button', { name: '查看套餐', exact: true }).click()
     await expect(page).toHaveURL(/\/me\/plans\/[^/]+$/)
 
     await page.goto('/subscriptions')
