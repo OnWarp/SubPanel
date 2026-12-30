@@ -51,6 +51,47 @@ test.describe('Administrator mobile navigation', () => {
     await loginAdmin(page)
   })
 
+  test('keeps the same 390px shell and overlays the drawer in every domain', async ({ page }) => {
+    const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1)
+    for (const [, path] of adminEntries) {
+      await page.goto(path)
+      const top = page.locator('.workspace-topbar')
+      const title = top.locator(path === '/dashboard' ? '.mobile-topbar-title'
+        : path === '/system/registration' ? '.section-tabs' : '.topbar-title-slot')
+      await expect(title).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
+      near(trigger.x, 16)
+      near(trigger.y, 8)
+      near(trigger.width, 44)
+      near(trigger.height, 44)
+      const heading = (await title.boundingBox())!
+      near(heading.x, 68)
+      near(heading.y + heading.height / 2, 30)
+      const action = (await top.locator('.topbar-page-actions button').first().boundingBox())!
+      near(action.x, 16)
+      near(action.y, 60)
+      if (path === '/plans' || path === '/users') {
+        const input = (await top.locator('.topbar-search-slot input').boundingBox())!
+        near(input.x, 55)
+        near(input.y, 112)
+      }
+      await expect(page.locator('.admin-mobile-dock, .admin-layout[data-mobile-bar]')).toHaveCount(0)
+      await expect(page.locator('.admin-layout')).toHaveCSS('--mobile-bar-height', '0px')
+      const main = page.locator('main')
+      const before = await main.boundingBox()
+      await openDrawer(page)
+      const avatar = page.locator('.admin-drawer summary')
+      await expect(avatar).toBeInViewport({ ratio: 1 })
+      expect((await avatar.boundingBox())!.y).toBeGreaterThan(770)
+      expect(await main.boundingBox()).toEqual(before)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+      await page.keyboard.press('Escape')
+      await expect(top.locator('.admin-menu-trigger')).toBeFocused()
+      expect(await main.boundingBox()).toEqual(before)
+    }
+  })
+
   for (const [label, path] of adminEntries) {
     test(`navigates to ${path} and highlights only ${label}`, async ({ page }) => {
       if (path === '/dashboard') await page.goto('/catalog/nodes')
