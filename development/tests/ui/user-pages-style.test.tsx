@@ -1,4 +1,3 @@
-import { ToastProvider } from '../../../src/ui/Toast'
 import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

@@ -1,4 +1,3 @@
-import { ToastProvider } from "../../../src/ui/Toast"
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../../../src/ui/Toast'
