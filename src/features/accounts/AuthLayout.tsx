@@ -11,7 +11,7 @@ export function AuthBrand({ linked = false }: { linked?: boolean }) {
 }
 
 export function AuthFormError({ id, message }: { id?: string; message: string }) {
-  return <div id={id} className="auth-form-error" role="alert">{message}</div>
+  return <div id={id} className="auth-form-error" role={message ? 'alert' : undefined}>{message}</div>
 }
 
 export type AuthErrors = Record<string, string>

@@ -226,7 +226,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           path={workspacePath}
           mainRef={isAdmin ? main : undefined}
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
-          mobileAdmin={hasAdminMobileNav}
           leadingTools={hasAdminMobileNav ? <>
             <div className="admin-drawer-slot">
               <button type="button" className="icon-button admin-menu-trigger" aria-label="打开导航" aria-haspopup="dialog"

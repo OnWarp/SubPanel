@@ -1,6 +1,4 @@
-import { createPortal } from 'react-dom'
-import { PageHeaderSlots } from './page-header-slots'
-import { useContext, useRef, type ReactNode, type RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 
 type FilterBarProps = {
   children: ReactNode
@@ -13,7 +11,6 @@ type FilterBarProps = {
 }
 
 export function FilterBar({ children, className, more, moreActive, onReset, searchRef, actions }: FilterBarProps) {
-  const slots = useContext(PageHeaderSlots)
   const advanced = useRef<HTMLDetailsElement>(null)
 
   return (
@@ -36,9 +33,7 @@ export function FilterBar({ children, className, more, moreActive, onReset, sear
           searchRef?.current?.focus()
         }}>重置筛选</button>
       )}
-      {actions && (slots?.mobileAdmin && slots.actions
-        ? createPortal(actions, slots.actions)
-        : <div className="content-toolbar-actions">{actions}</div>)}
+      {actions && <div className="content-toolbar-actions">{actions}</div>}
     </div>
   )
 }

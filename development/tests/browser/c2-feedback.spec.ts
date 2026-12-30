@@ -14,7 +14,8 @@ for (const width of [390, 768, 1280, 1920]) {
           ? route.fulfill({ status: 401, json: { error: { code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' } } })
           : route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: '登录服务暂不可用' } } })
       }
-      return route.fulfill({ json: {} })
+      if (path === '/api/password/forgot' || path === '/api/password/reset') return route.fulfill({ json: {} })
+      return route.fulfill({ status: 404, json: {} })
     })
     await page.goto('/login')
     await expect(page.getByRole('link', { name: '注册' })).toBeVisible()
@@ -39,7 +40,7 @@ for (const width of [390, 768, 1280, 1920]) {
     await page.locator('#recovery-code').fill('123456')
     await page.locator('#recovery-password').fill('local-new-password')
     await page.getByRole('button', { name: '重置密码' }).click()
-    await expect(page.locator('.sp-toast-message')).toHaveText('密码已重置')
+    await expect(page.locator('.sp-toast-message').getByText('密码已重置', { exact: true })).toBeVisible()
     await expect(page.locator('#login-username')).toBeFocused()
   })
 }
