@@ -76,7 +76,9 @@ test('registration retries config, focuses username conflicts and preserves form
       : { code: 'USERNAME_TAKEN', message: 'Already in use' } },
   }))
   await page.goto('/register?inviteCode=fixture')
-  await expect(page.getByRole('alert')).toContainText('注册状态读取失败')
+  const errorToast = page.locator('.sp-toast-error').getByRole('alert')
+  await expect(errorToast).toHaveText('注册状态读取失败')
+  await expect(errorToast).toBeVisible()
   configReady = true
   await page.getByRole('button', { name: '重新加载' }).click()
   const username = page.getByLabel('用户名')
@@ -92,7 +94,7 @@ test('registration retries config, focuses username conflicts and preserves form
   await expect(username).toHaveAttribute('aria-invalid', 'true')
   serviceDown = true
   await register.click()
-  await expect(page.locator('.sp-toast-error').getByRole('alert')).toHaveText('注册暂不可用')
+  await expect(errorToast).toHaveText('注册暂不可用')
   await expect(password).not.toHaveAttribute('aria-invalid', 'true')
   await expect(password).toHaveValue('fixture password')
   await expect(username).toHaveValue('fixture')
