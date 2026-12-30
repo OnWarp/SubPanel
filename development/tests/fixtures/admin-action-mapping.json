@@ -136,6 +136,13 @@
       "action": "catalog_refresh_jobs_items_list"
     },
     {
+      "endpoint": "GET /api/admin/catalog/sources/:sourceId/nodes",
+      "module": "节点",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "远程订阅来源已保存节点的只读预览接口"
+    },
+    {
       "endpoint": "GET /api/admin/catalog/sources/:sourceId/sync-runs",
       "module": "节点",
       "action": "catalog_sources_sync_runs_list"
@@ -1109,6 +1116,13 @@
       "action": null,
       "reason": "local-ui",
       "detail": "供应管理页面的专用 API"
+    },
+    {
+      "endpoint": "GET /api/admin/provider-accounts/:id/nodes",
+      "module": "上游供应",
+      "action": null,
+      "reason": "local-ui",
+      "detail": "供应账户已保存节点的只读预览接口"
     },
     {
       "endpoint": "GET /api/admin/provider-accounts/:id/catalog",

@@ -148,6 +148,7 @@ describe('D1 migrations', () => {
       '0075_consolidate_downloads.sql',
       '0076_catalog_node_labels.sql',
       '0080_drop_user_settings_snapshots.sql',
+      '0085_catalog_sync_slots.sql',
     ])
 
     await applyMigrations(env.DB)
