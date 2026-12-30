@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers'
+import { CATALOG_D1_READY_KEY, deleteSettings } from '../../../worker/db/module-switch'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as repository from '../../../worker/catalog/repository'
-import { MAX_NODES, readCatalog, writeCatalog } from '../../../worker/catalog/repository'
+import { CATALOG_KEY, MAX_NODES, readCatalog, writeCatalog } from '../../../worker/catalog/repository'
 import {
   cancelSourceSync,
   createSource,
@@ -452,4 +453,17 @@ describe('catalog import service', () => {
     const nodes = await env.DB.prepare('SELECT COUNT(*) AS count FROM nodes').first<{ count: number }>()
     expect(nodes?.count).toBe(0)
   })
+})
+
+it('rejects a confirmed preview after a backend switch at the same revision', async () => {
+  const { source } = await createSource(env, {
+    type: 'remote', name: 'Remote', url: 'https://feed.example.com/source',
+    refreshIntervalMinutes: 15, deferSync: true,
+  })
+  const preview = await previewSourceSync(env, source.id, { fetcher: async () => new Response(ssLine('New')) })
+  const original = JSON.stringify(await readCatalog(env))
+  await env.DATA.put(CATALOG_KEY, original)
+  await deleteSettings(env.DB, [CATALOG_D1_READY_KEY])
+  await expect(refreshSource(env, source.id, { previewId: preview.id })).rejects.toThrow('CATALOG_PREVIEW_STALE')
+  expect(await env.DATA.get(CATALOG_KEY)).toBe(original)
 })

@@ -1,5 +1,5 @@
 import type { DataEnv } from '../db/module-switch.js'
-import { getRefreshJob, runRefreshStep } from './refresh-jobs.js'
+import { getRefreshJob, refreshStepSize, runRefreshStep } from './refresh-jobs.js'
 
 export type RefreshMessage = { requestId: string } | { jobId: string; completed: number }
 
@@ -13,12 +13,12 @@ export async function consumeRefreshMessage(
       .bind(body.requestId).first<string>('job_id')
     if (!id) return false
     job = await getRefreshJob(env.DB, id)
-    completed = job.completed
+    completed = 0
   } else {
     job = await getRefreshJob(env.DB, body.jobId)
     completed = body.completed
   }
-  if ((job.status !== 'queued' && job.status !== 'running') || job.completed < completed || job.completed > completed + 1) return true
+  if ((job.status !== 'queued' && job.status !== 'running') || job.completed < completed || job.completed > completed + refreshStepSize) return true
 
   if (job.completed === completed) {
     if (job.busy) return false

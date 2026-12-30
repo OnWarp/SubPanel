@@ -21,10 +21,8 @@ import {
   LOGIN_ACCOUNT_SOURCE_LIMIT,
   LOGIN_SOURCE_LIMIT,
   recordWindowHit,
-  refundKvWindowHit,
   refundWindowHit,
-  reserveKvWindowHit,
-  reserveWindowHit,
+  reserveLoginHit,
   windowStartFor,
 } from './rate-limit.js'
 import { accountsUseD1, findAccountUserForLogin, hasAdminUser, readAccountsKv } from './repository.js'
@@ -128,21 +126,13 @@ publicAccountRoutes.post('/login', async (c) => {
   const nowSeconds = Math.floor(Date.now() / 1_000)
   // F10: the attempt quota is reserved atomically before the password hash
   // runs, so concurrent guesses cannot all pass the read-then-write window.
-  // In D1 mode a missing rate_limits table is a monitorable temporary
-  // failure instead of a silent fail-open; KV mode keeps no login limiter.
-  const d1 = await accountsUseD1(c.env)
+  // The account backend can change mid-window. Always reserve against D1.
   const sourceStart = windowStartFor(nowSeconds, LOGIN_SOURCE_LIMIT.windowSeconds)
   const pairStart = windowStartFor(nowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds)
   // N03: the source bucket is reserved FIRST. A source that is already over
   // its cap is rejected without charging any account bucket, so an exhausted
   // attacker source can no longer burn the target account's quota.
-  if (d1) {
-    if (!await reserveWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart,
-      sourceStart + LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit, { strict: true })) {
-      throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
-    }
-  } else if (!await reserveKvWindowHit(c.env.DATA, LOGIN_SOURCE_LIMIT.bucket, sourceKey, nowSeconds,
-    LOGIN_SOURCE_LIMIT.windowSeconds, LOGIN_SOURCE_LIMIT.limit)) {
+  if (!await reserveLoginHit(c.env, LOGIN_SOURCE_LIMIT, sourceKey, sourceStart)) {
     throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
   }
 
@@ -155,13 +145,7 @@ publicAccountRoutes.post('/login', async (c) => {
   // account per window (same per-source strength as before).
   const accountKey = await hashToken(user ? `login_account_id:${user.id}` : `login_account:${identifier.trim().toLowerCase()}`)
   const pairKey = await hashToken(`login_pair:${accountKey}:${sourceKey}`)
-  if (d1) {
-    if (!await reserveWindowHit(db, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, pairStart,
-      pairStart + LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.limit, { strict: true })) {
-      throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
-    }
-  } else if (!await reserveKvWindowHit(c.env.DATA, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, nowSeconds,
-    LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.limit)) {
+  if (!await reserveLoginHit(c.env, LOGIN_ACCOUNT_SOURCE_LIMIT, pairKey, pairStart)) {
     throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
   }
   let valid = false
@@ -175,15 +159,8 @@ publicAccountRoutes.post('/login', async (c) => {
     throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   }
   if (!user) throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
-  if (d1) {
-    // The reservation was only a placeholder: successful attempts do not
-    // count against the failure quotas, so refund them.
-    await refundWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart)
-    await refundWindowHit(db, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, pairStart)
-  } else {
-    await refundKvWindowHit(c.env.DATA, LOGIN_SOURCE_LIMIT.bucket, sourceKey, nowSeconds, LOGIN_SOURCE_LIMIT.windowSeconds)
-    await refundKvWindowHit(c.env.DATA, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, nowSeconds, LOGIN_ACCOUNT_SOURCE_LIMIT.windowSeconds)
-  }
+  await refundWindowHit(db, LOGIN_SOURCE_LIMIT.bucket, sourceKey, sourceStart)
+  await refundWindowHit(db, LOGIN_ACCOUNT_SOURCE_LIMIT.bucket, pairKey, pairStart)
 
   if (user.role !== 'admin') {
     const message = await activeMaintenanceMessage(c.env.DB)

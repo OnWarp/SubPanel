@@ -178,8 +178,7 @@ describe('administrator overview', () => {
     expect(completed).toMatchObject({ status: 'success', succeeded: 2, failed: 0 })
 
     const job = await enqueueRefreshJob(env, crypto.randomUUID())
-    await runRefreshStep(env, job.id, async () => good())
-    expect(await runRefreshStep(env, job.id, async () => bad())).toMatchObject({ status: 'partial', succeeded: 1, failed: 1 })
+    expect(await runRefreshStep(env, job.id, async input => String(input).includes('two.example.com') ? bad() : good())).toMatchObject({ status: 'partial', succeeded: 1, failed: 1 })
     expect(await readRefreshDetails(env.DB, job.id)).toMatchObject({
       items: expect.arrayContaining([expect.objectContaining({ sourceId: second.id, outcome: 'failed', dataState: 'retained' })]),
     })
@@ -228,6 +227,7 @@ describe('catalog refresh queue and retry operations', () => {
   it('publishes before storing the job and advances a slow batch after the admin leaves', async () => {
     await source('one')
     await source('two')
+    await source('three')
     await setupAdmin()
     const queue = queueFixture()
     const routeEnv = { ...env, CATALOG_REFRESH_QUEUE: queue }
@@ -250,9 +250,9 @@ describe('catalog refresh queue and retry operations', () => {
       while (queue.messages.length > 0) {
         expect(await consumeRefreshMessage(env, queue, queue.messages.shift()!, fetcher)).toBe(true)
       }
-      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(fetcher).toHaveBeenCalledTimes(3)
       expect(elapsed).toBeGreaterThan(8000)
-      expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 2 })
+      expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 3 })
       expect(queue.send).toHaveBeenCalledTimes(2)
     } finally {
       clock.mockRestore()
@@ -262,21 +262,22 @@ describe('catalog refresh queue and retry operations', () => {
   it('deduplicates delivery and republishes after an interruption between commit and send', async () => {
     await source('one')
     await source('two')
+    await source('three')
     const job = await enqueueRefreshJob(env, crypto.randomUUID())
     const first = { jobId: job.id, completed: 0 }
     const queue = queueFixture()
     const fetcher = vi.fn<typeof fetch>(async () => good())
     queue.send.mockRejectedValueOnce(new Error('consumer interrupted before publishing successor'))
     await expect(consumeRefreshMessage(env, queue, first, fetcher)).rejects.toThrow('consumer interrupted')
-    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ completed: 1 })
+    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ completed: 2 })
     expect(await consumeRefreshMessage(env, queue, first, fetcher)).toBe(true)
     const next = queue.messages[0]
     await Promise.all([consumeRefreshMessage(env, queue, next, fetcher), consumeRefreshMessage(env, queue, next, fetcher)])
     expect(await consumeRefreshMessage(env, queue, next, fetcher)).toBe(true)
     expect(await consumeRefreshMessage(env, queue, first, fetcher)).toBe(true)
-    expect(fetcher).toHaveBeenCalledTimes(2)
-    expect((await readRefreshAttempts(env.DB, job.id)).attempts).toHaveLength(2)
-    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 2 })
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect((await readRefreshAttempts(env.DB, job.id)).attempts).toHaveLength(3)
+    expect(await getRefreshJob(env.DB, job.id)).toMatchObject({ status: 'success', completed: 3 })
   })
 
   it('backs off while an abandoned claim is leased and acknowledges it once interrupted', async () => {
@@ -343,4 +344,38 @@ describe('catalog refresh queue and retry operations', () => {
     expect(pageThree.nextCursor).toBeNull()
     expect(new Set([...pageOne.attempts, ...pageTwo.attempts, ...pageThree.attempts].map(attempt => attempt.id)).size).toBe(108)
   })
+})
+
+it('overlaps two fetches per claim and ignores duplicate progress', async () => {
+  for (const name of ['one', 'two', 'three']) await source(name)
+  const job = await enqueueRefreshJob(env, crypto.randomUUID())
+  let active = 0
+  let peak = 0
+  const fetcher = vi.fn<typeof fetch>(async () => {
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setTimeout(resolve, 80))
+    active--
+    return good()
+  })
+  await Promise.all([0, 0].map(progress => runRefreshStep(env, job.id, fetcher, progress)))
+  expect(peak).toBe(2)
+  expect(await runRefreshStep(env, job.id, fetcher, 0)).toMatchObject({ completed: 2, succeeded: 2 })
+  expect(await runRefreshStep(env, job.id, fetcher, 2)).toMatchObject({ status: 'success', succeeded: 3 })
+  expect(fetcher).toHaveBeenCalledTimes(3)
+})
+
+it('keeps the successful sibling ineligible for retry if another attempt cannot be recorded', async () => {
+  const first = await source('one')
+  const second = await source('two')
+  const job = await enqueueRefreshJob(env, crypto.randomUUID())
+  await env.DB.prepare(`CREATE TRIGGER reject_attempt BEFORE INSERT ON catalog_refresh_attempts
+    WHEN NEW.source_id='src_1' BEGIN SELECT RAISE(ABORT,'attempt unavailable'); END`).run()
+  try {
+    expect(first.id).toBe('src_1')
+    expect(await runRefreshStep(env, job.id, async () => good())).toMatchObject({ status: 'interrupted', succeeded: 1 })
+    await expect(retryRefreshSource(env, job.id, second.id, async () => good()))
+      .rejects.toMatchObject({ code: 'REFRESH_RETRY_UNAVAILABLE' })
+  } finally {
+    await env.DB.prepare('DROP TRIGGER reject_attempt').run()
+  }
 })

@@ -181,7 +181,7 @@ beforeEach(async () => {
 describe('catalog D1 repository and import', () => {
   it('keeps KV until the flag is set and then reads the same snapshot from D1', async () => {
     const saved = await writeCatalog(env, catalogFixture(), NOW)
-    expect(await readCatalog(env)).toEqual(saved)
+    expect(structuredClone(await readCatalog(env))).toEqual(structuredClone(saved))
     expect(await counts('sources')).toBe(0)
     expect(await env.DATA.get(CATALOG_KEY)).not.toBeNull()
     const kvRaw = await env.DATA.get(CATALOG_KEY)
@@ -199,12 +199,13 @@ describe('catalog D1 repository and import', () => {
       },
     })
     expect(report.converted).toBe(3 + 2 + 3)
-    expect(await readCatalog(env)).toEqual(saved)
+    expect(structuredClone(await readCatalog(env))).toEqual(structuredClone(saved))
     expect(await isModuleReady(env.DB, CATALOG_D1_READY_KEY)).toBe(true)
 
+    const migrated = await readCatalog(env)
     const renamed = {
-      ...saved,
-      sources: saved.sources.map((source) => source.id === 'src_2' ? { ...source, name: 'Renamed' } : source),
+      ...migrated,
+      sources: migrated.sources.map((source) => source.id === 'src_2' ? { ...source, name: 'Renamed' } : source),
     }
     const updated = await writeCatalog(env, renamed, LATER)
     expect(updated.sources.find((source) => source.id === 'src_2')?.name).toBe('Renamed')
@@ -218,7 +219,7 @@ describe('catalog D1 repository and import', () => {
     expect(await counts('sources')).toBe(3)
     expect(await counts('nodes')).toBe(2)
     expect(await counts('node_raw_variants')).toBe(3)
-    expect(await readCatalog(env)).toEqual(saved)
+    expect(structuredClone(await readCatalog(env))).toEqual(structuredClone(saved))
     const node = (await readCatalog(env)).nodes.find((item) => item.id === 'node_1')
     expect(node?.sourceIds).toEqual(['src_1', 'src_2'])
     expect(node?.rawVariants.map((variant) => variant.raw)).toEqual(['vless://one', 'vless://two'])
@@ -260,11 +261,12 @@ describe('apps D1 repository and import', () => {
       ready: true,
       counts: { apps: 2, platforms: 2 },
     })
-    expect(await readApps(env)).toEqual(saved)
+    expect(structuredClone(await readApps(env))).toEqual(structuredClone(saved))
 
+    const migrated = await readApps(env)
     await writeApps(env, {
-      ...saved,
-      apps: saved.apps.map((app) => app.id === 'app_2' ? { ...app, name: '改名' } : app),
+      ...migrated,
+      apps: migrated.apps.map((app) => app.id === 'app_2' ? { ...app, name: '改名' } : app),
     }, LATER)
     expect((await readApps(env)).apps.find((app) => app.id === 'app_2')?.name).toBe('改名')
     expect(await env.DATA.get('state:apps')).toBe(kvRaw)
@@ -273,11 +275,38 @@ describe('apps D1 repository and import', () => {
     expect(again.counts).toEqual(report.counts)
     expect(await counts('apps')).toBe(2)
     expect(await counts('app_platforms')).toBe(2)
-    expect(await readApps(env)).toEqual(saved)
+    expect(structuredClone(await readApps(env))).toEqual(structuredClone(saved))
     const stored = await readApps(env)
     expect(stored.apps.map((app) => app.id)).toEqual(['app_1', 'app_2'])
     expect(stored.platforms.map((platform) => platform.id)).toEqual(['plt_1', 'plt_2'])
     expect(stored.platforms[0].documentationUrl).toBe('https://example.com/docs/ios')
     expect(stored.platforms[1].documentationUrl).toBeUndefined()
   })
+})
+
+it('rejects KV snapshots after cutover even with identical revisions', async () => {
+  const apps = await readApps(env)
+  const catalog = await readCatalog(env)
+  await runModuleImport(env, 'apps', NOW)
+  await runModuleImport(env, 'catalog', NOW)
+  await expect(writeApps(env, { ...apps }, LATER)).rejects.toMatchObject({ status: 409 })
+  await expect(writeCatalog(env, { ...catalog }, LATER)).rejects.toMatchObject({ status: 409 })
+})
+
+it('refuses audited app writes before touching KV', async () => {
+  await expect(writeApps(env, appsFixture(), NOW, () => [env.DB.prepare('SELECT * FROM missing_audit')]))
+    .rejects.toMatchObject({ status: 409, code: 'APPS_NOT_READY' })
+  expect(await env.DATA.get('state:apps')).toBeNull()
+})
+
+it('rejects D1 snapshots after rollback without creating KV state', async () => {
+  await runModuleImport(env, 'apps', NOW)
+  await runModuleImport(env, 'catalog', NOW)
+  const apps = await readApps(env)
+  const catalog = await readCatalog(env)
+  await env.DB.prepare('DELETE FROM system_settings WHERE key IN (?, ?)').bind(APPS_D1_READY_KEY, CATALOG_D1_READY_KEY).run()
+  await expect(writeApps(env, { ...apps }, LATER)).rejects.toMatchObject({ code: 'STORAGE_CHANGED' })
+  await expect(writeCatalog(env, { ...catalog }, LATER)).rejects.toMatchObject({ code: 'STORAGE_CHANGED' })
+  expect(await env.DATA.get('state:apps')).toBeNull()
+  expect(await env.DATA.get(CATALOG_KEY)).toBeNull()
 })

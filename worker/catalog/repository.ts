@@ -1,5 +1,5 @@
 import { catalogDependencyChange } from '../delivery/dependencies.js'
-import { CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
+import { CATALOG_D1_READY_KEY, isModuleReady, markSnapshot, sameBackend, type DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
 import { persistCatalogSnapshot, readCatalogFromD1 } from './d1-repository.js'
 import {
@@ -52,8 +52,8 @@ function prepareCatalogWrite(snapshot: CatalogSnapshotInput, now: string): Catal
 }
 
 export async function readCatalog(env: DataEnv): Promise<CatalogSnapshot> {
-  if (await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) return readCatalogFromD1(env.DB)
-  return readCatalogKv(env.DATA)
+  if (await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) return markSnapshot(await readCatalogFromD1(env.DB), true)
+  return markSnapshot(await readCatalogKv(env.DATA), false)
 }
 
 export async function writeCatalog(
@@ -63,7 +63,11 @@ export async function writeCatalog(
 ): Promise<CatalogSnapshot> {
   const next = prepareCatalogWrite(snapshot, now)
   // One backend only: the import flag selects D1, and its absence keeps KV.
-  if (await isModuleReady(env.DB, CATALOG_D1_READY_KEY)) {
+  const d1 = await isModuleReady(env.DB, CATALOG_D1_READY_KEY)
+  if (!sameBackend(snapshot, d1)) {
+    throw apiError(409, 'STORAGE_CHANGED', '存储已切换，请重新加载后重试')
+  }
+  if (d1) {
     try {
       const current = await readCatalogFromD1(env.DB)
       const impacts = catalogDependencyChange(current, next)
@@ -86,5 +90,5 @@ export async function writeCatalog(
     }
     await writeCatalogKv(env.DATA, JSON.stringify(next))
   }
-  return next
+  return markSnapshot(next, d1)
 }

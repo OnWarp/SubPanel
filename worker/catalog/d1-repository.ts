@@ -3,6 +3,7 @@ import { env as workerEnv } from 'cloudflare:workers'
 import { decryptText, encryptedValueSchema, encryptText, readCryptoMaterial } from '../platform/crypto.js'
 import { batch, type AppDatabase } from '../db/db.js'
 import {
+  CATALOG_D1_READY_KEY,
   CATALOG_SETTING_KEYS,
   countRows,
   deleteSettings,
@@ -482,8 +483,9 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
       SELECT 'catalog_import_conflict', NULL, ? WHERE EXISTS (SELECT 1 FROM subscription_nodes)
         ${planImportGuard}`).bind(meta.updatedAt)] : [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
       SELECT 'catalog_write_conflict', NULL, ?
-      WHERE COALESCE((SELECT json_extract(value, '$') FROM system_settings WHERE key = ?), 0) != ?`)
-      .bind(meta.updatedAt, CATALOG_SETTING_KEYS.revision, expectedRevision)]),
+      WHERE COALESCE((SELECT json_extract(value, '$') FROM system_settings WHERE key = ?), 0) != ?
+        OR NOT EXISTS (SELECT 1 FROM system_settings WHERE key=? AND value='true')`)
+      .bind(meta.updatedAt, CATALOG_SETTING_KEYS.revision, expectedRevision, CATALOG_D1_READY_KEY)]),
     ...(audit ? [audit] : []),
     ...(encrypt ? [upsertSettingStatement(db, CATALOG_ENCRYPTION_KEY, true, meta.updatedAt)] : [
       db.prepare(`INSERT INTO system_settings (key, value, updated_at)

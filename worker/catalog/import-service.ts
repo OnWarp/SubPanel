@@ -1,3 +1,4 @@
+import { cloneSnapshot, snapshotUsesD1 } from '../db/module-switch.js'
 import { ApiError } from '../platform/api-error.js'
 import {
   type CatalogSnapshot,
@@ -307,7 +308,7 @@ async function applyImport(
   now: string,
   variants?: Map<string, RenamedParsedNode[]>,
 ): Promise<CatalogSnapshot> {
-  const next = structuredClone(snapshot)
+  const next = cloneSnapshot(snapshot)
   const source = sourceById(next, sourceId)
   const filter = source.inboundFilter ?? defaultInboundFilter()
   const { kept, filtered } = partitionFilteredNodes(nodes, filter)
@@ -670,6 +671,7 @@ function parsedHeaders(value: string): Record<string, string> {
 const activeSyncs = new Map<string, AbortController>()
 type SyncDiff = { added: number; updated: number; missing: number; duplicates: number; skipped: number; parseFailed: number; filtered: number }
 type PreparedSync = {
+  d1: boolean
   revision: number
   sourceId: SourceId
   content: EncryptedValue
@@ -798,6 +800,7 @@ async function prepareSync(env: DataEnv, snapshot: CatalogSnapshot, source: Sour
     throw error
   }
   const prepared: PreparedSync = {
+    d1: snapshotUsesD1(snapshot) === true,
     revision: snapshot.revision,
     sourceId: source.id,
     content: await encryptText(result.text, material.encryptionKey),
@@ -870,11 +873,12 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
 
 // Retry only the local merge. A confirmed preview remains bound to its original revision.
 async function commitRefresh(
-  env: DataEnv, original: Source, source: Source, now: string, checkCancelled: () => Promise<void>,
+  env: DataEnv, snapshot: CatalogSnapshot, original: Source, source: Source, now: string, checkCancelled: () => Promise<void>,
   nodes?: ParsedNode[], previewRevision?: number,
 ) {
   for (let attempt = 0; ; attempt++) {
     const base = await readCatalog(env)
+    if (snapshotUsesD1(snapshot) !== snapshotUsesD1(base)) fail('SOURCE_CHANGED')
     if (previewRevision !== undefined && base.revision !== previewRevision) fail('CATALOG_PREVIEW_STALE')
     if (JSON.stringify(sourceById(base, original.id)) !== JSON.stringify(original)) fail('SOURCE_CHANGED')
     const merged = replaceSource(base, source)
@@ -905,7 +909,8 @@ export async function refreshSource(
     let url: string | undefined
     if (options.previewId) {
       const pending = await env.DATA.get<PreparedSync>(previewKey(options.previewId), 'json')
-      if (!pending || pending.sourceId !== current.id || pending.revision !== snapshot.revision) fail('CATALOG_PREVIEW_STALE')
+      if (!pending || pending.sourceId !== current.id || pending.revision !== snapshot.revision ||
+        pending.d1 !== snapshotUsesD1(snapshot)) fail('CATALOG_PREVIEW_STALE')
       prepared = pending
       const material = await readCryptoMaterial(env.DATA)
       parsed = safeImportResult(await decryptText(prepared.content, material.encryptionKey), current.sync?.formatOverride)
@@ -925,7 +930,7 @@ export async function refreshSource(
           updatedAt: now,
           sync: failureMetadata(current, error, now, started),
         }
-        await commitRefresh(env, current, source, now, checkCancelled)
+        await commitRefresh(env, snapshot, current, source, now, checkCancelled)
         await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code }, options)
         await observeSourceSync(env, { source, outcome: 'failure', now }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
         return { success: false, source: summarizeSource(source, url), ...(options.refreshJobId && { errorCode: code }) }
@@ -947,7 +952,7 @@ export async function refreshSource(
         durationMs: prepared.durationMs,
       },
     }
-    const { base, saved } = await commitRefresh(env, current, source, now, checkCancelled,
+    const { base, saved } = await commitRefresh(env, snapshot, current, source, now, checkCancelled,
       parsed.nodes, options.previewId ? snapshot.revision : undefined)
     const previousLiveNodes = liveSourceNodeCount(base.nodes, current.id)
     if (options.previewId) await env.DATA.delete(previewKey(options.previewId))
@@ -980,7 +985,7 @@ export async function deleteSource(
   options: ImportServiceOptions = {},
 ): Promise<void> {
   const now = options.now ?? new Date().toISOString()
-  const snapshot = structuredClone(await readCatalog(env))
+  const snapshot = cloneSnapshot(await readCatalog(env))
   const source = sourceById(snapshot, sourceId)
   snapshot.sources = snapshot.sources.filter(({ id }) => id !== source.id)
   const deletedIds = new Set<string>()

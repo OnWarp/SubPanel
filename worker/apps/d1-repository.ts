@@ -1,5 +1,6 @@
 import { batch, type AppDatabase } from '../db/db.js'
 import {
+  APPS_D1_READY_KEY,
   APPS_SETTING_KEYS,
   countRows,
   deleteSettings,
@@ -200,8 +201,9 @@ export async function persistAppsSnapshot(db: AppDatabase, snapshot: AppsSnapsho
   const statements: D1PreparedStatement[] = [
     db.prepare(`INSERT INTO system_settings(key,value,updated_at)
       SELECT 'apps_write_conflict',NULL,'' WHERE COALESCE(
-        (SELECT CAST(value AS INTEGER) FROM system_settings WHERE key=?), 0) <> ?`)
-      .bind(APPS_SETTING_KEYS.revision, previous.revision),
+        (SELECT CAST(value AS INTEGER) FROM system_settings WHERE key=?), 0) <> ?
+        OR (? AND NOT EXISTS (SELECT 1 FROM system_settings WHERE key=? AND value='true'))`)
+      .bind(APPS_SETTING_KEYS.revision, previous.revision, original ? 1 : 0, APPS_D1_READY_KEY),
     ...before,
     ...platforms.removed.map(id => db.prepare('DELETE FROM app_platforms WHERE id=?').bind(id)),
     ...apps.removed.map(id => db.prepare('DELETE FROM apps WHERE id=?').bind(id)),

@@ -70,7 +70,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('catalog snapshot repository', () => {
   it('returns an empty catalog when no rows are stored', async () => {
-    expect(await readCatalog(env)).toEqual(emptyCatalogSnapshot())
+    expect(structuredClone(await readCatalog(env))).toEqual(emptyCatalogSnapshot())
   })
 
   it('rejects corrupt JSON and invalid references', async () => {

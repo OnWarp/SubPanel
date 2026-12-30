@@ -144,59 +144,21 @@ export const LOGIN_ACCOUNT_LIMIT = { bucket: 'login_account', limit: 10, windowS
 export const LOGIN_SOURCE_LIMIT = { bucket: 'login_source', limit: 30, windowSeconds: 15 * 60 } as const
 export const LOGIN_ACCOUNT_SOURCE_LIMIT = { bucket: 'login_account_source', limit: 10, windowSeconds: 15 * 60 } as const
 
-// Best-effort fixed-window limiter on KV (security fix F10): D1 mode keeps
-// the atomic SQL reservations above; the legacy KV account store has no
-// transactional counter, so this is a read-modify-write window keyed under
-// `rl:` with a TTL. It is not atomic across concurrent requests, but it does
-// stop the previously unlimited KV-mode login spraying. Keys expire with the
-// window via expirationTtl.
 const KV_RL_PREFIX = 'rl:login:v1:'
 
-export async function reserveKvWindowHit(
-  kv: KVNamespace,
-  bucket: string,
+// Old workers may already have charged this window in KV. Deduct those
+// hits from the available budget without copying or refunding them twice.
+export async function reserveLoginHit(
+  env: Pick<Env, 'DB' | 'DATA'>,
+  rule: typeof LOGIN_SOURCE_LIMIT | typeof LOGIN_ACCOUNT_SOURCE_LIMIT,
   subject: string,
-  nowSeconds: number,
-  windowSeconds: number,
-  limit: number,
+  start: number,
 ): Promise<boolean> {
-  const windowStart = windowStartFor(nowSeconds, windowSeconds)
-  const key = `${KV_RL_PREFIX}${bucket}:${subject}`
-  const raw = await kv.get(key)
-  let count = 0
-  if (raw !== null) {
-    try {
-      const parsed = JSON.parse(raw) as { start?: unknown; count?: unknown }
-      if (parsed.start === windowStart && typeof parsed.count === 'number') count = parsed.count
-    } catch {
-      count = 0
-    }
-  }
-  if (count >= limit) return false
-  await kv.put(key, JSON.stringify({ start: windowStart, count: count + 1 }), { expirationTtl: windowSeconds })
-  return true
-}
-
-export async function refundKvWindowHit(
-  kv: KVNamespace,
-  bucket: string,
-  subject: string,
-  nowSeconds: number,
-  windowSeconds: number,
-): Promise<void> {
-  const windowStart = windowStartFor(nowSeconds, windowSeconds)
-  const key = `${KV_RL_PREFIX}${bucket}:${subject}`
-  const raw = await kv.get(key)
-  if (raw === null) return
-  try {
-    const parsed = JSON.parse(raw) as { start?: unknown; count?: unknown }
-    if (parsed.start === windowStart && typeof parsed.count === 'number' && parsed.count > 0) {
-      await kv.put(key, JSON.stringify({ start: windowStart, count: parsed.count - 1 }), { expirationTtl: windowSeconds })
-    }
-  } catch {
-    // Corrupt counter: drop it so the next attempt starts a clean window.
-    await kv.delete(key)
-  }
+  const legacy = await env.DATA.get<{ start: number; count: number }>(`${KV_RL_PREFIX}${rule.bucket}:${subject}`, 'json')
+  const used = legacy?.start === start ? legacy.count : 0
+  if (!Number.isSafeInteger(used) || used < 0 || used >= rule.limit) return false
+  return reserveWindowHit(env.DB, rule.bucket, subject, start, start + rule.windowSeconds,
+    rule.limit - used, { strict: true })
 }
 
 export async function loginRateLimited(

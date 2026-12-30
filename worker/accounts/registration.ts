@@ -1,6 +1,6 @@
 import { trialSubscriptionStatements } from '../delivery/plans.js'
 import { batch, queryFirst, type AppDatabase } from '../db/db.js'
-import { ACCOUNTS_SETTING_KEYS, upsertSettingStatement } from '../db/module-switch.js'
+import { ACCOUNTS_SETTING_KEYS, readSettingMap, upsertSettingStatement } from '../db/module-switch.js'
 import { getRegistrationMode, REGISTRATION_MODE_KEY, type RegistrationMode } from '../db/settings-repository.js'
 import { apiError } from '../platform/api-error.js'
 import { importLegacyInvites, findInviteCodeByCode, type InviteCodeRow } from './invite-codes.js'
@@ -13,7 +13,7 @@ import {
   verifyPendingVerification,
 } from './email-verification.js'
 import { sendEmailVerificationCode } from './email.js'
-import { findUserByEmailNormalized, findUserById, findUserByUsername, readAccountsFromD1 } from './d1-repository.js'
+import { findUserByEmailNormalized, findUserById, findUserByUsername } from './d1-repository.js'
 import { hashPassword } from './password.js'
 import { countWindowHits, refundWindowHit, reserveWindowHitStatement } from './rate-limit.js'
 import { accountsUseD1 } from './repository.js'
@@ -252,136 +252,152 @@ export async function registerUser(
     throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
   }
 
-  const snapshot = await readAccountsFromD1(db)
-  const userId = `usr_${snapshot.nextUserId}`
   const password = await hashPassword(input.password)
-  // F09: re-read the clock AFTER the PBKDF2 work, so the policy and expiry
-  // checks that run at submit time do not use a timestamp captured before
-  // hashing.
-  const commitIso = new Date().toISOString()
+  for (let attempt = 0; ; attempt++) {
+    const settings = await readSettingMap(db, [ACCOUNTS_SETTING_KEYS.nextUserId, ACCOUNTS_SETTING_KEYS.revision])
+    const stored = settings.get(ACCOUNTS_SETTING_KEYS.nextUserId)
+    const revision = settings.get(ACCOUNTS_SETTING_KEYS.revision) ?? 0
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 ||
+      (stored !== undefined && (typeof stored !== 'number' || !Number.isSafeInteger(stored) || stored < 1))) {
+      throw new Error('Accounts snapshot is corrupt')
+    }
+    // Only scan the ID index on bootstrap or when a collision suggests a stale counter.
+    let next = stored ?? 1
+    if (stored === undefined || attempt > 0) {
+      const highest = await db.prepare('SELECT MAX(CAST(substr(id, 5) AS INTEGER)) AS highest FROM users')
+        .first<number>('highest')
+      next = Math.max(next, (highest ?? 0) + 1)
+    }
+    if (!Number.isSafeInteger(next + 1)) throw new Error('Invalid user ID counter')
+    const userId = `usr_${next}`
+    // F09: re-read the clock AFTER the PBKDF2 work, so the policy and expiry
+    // checks that run at submit time do not use a timestamp captured before
+    // hashing.
+    const commitIso = new Date().toISOString()
 
-  // One D1 batch consumes the email code and the invitation, then inserts
-  // the user guarded by changes(). Unique failures roll back consumption.
-  // Keep redemption immediately after the user insert: trial grants also
-  // change SQLite's changes() value. Both are guarded against losing races.
-  const statements: D1PreparedStatement[] = []
-  statements.push(consumeVerificationStatement(db, verification.verification.id, commitIso))
-  if (invite) {
-    statements.push(
-      db
-        .prepare(
-          `UPDATE invite_codes SET used_count = used_count + 1
-           WHERE id = ? AND disabled = 0
-             AND (expires_at IS NULL OR expires_at > ?)
-             AND (max_uses IS NULL OR used_count < max_uses)`,
-        )
-        .bind(invite.id, commitIso),
-    )
-  }
-  const userInsertIndex = statements.length
-  // F09: the registration mode and the email-domain whitelist are re-checked
-  // inside the committing transaction (the mode row value is the JSON
-  // encoding written by putRegistrationMode). A policy change that lands
-  // between the pre-check above and this batch makes the insert a no-op, and
-  // the whole batch — including code/invite consumption — rolls back.
-  const emailDomain = email.slice(email.lastIndexOf('@') + 1)
-  statements.push(
-    db
-      .prepare(
-        `INSERT INTO users (
-           id, username, role, enabled, password_algorithm, password_iterations,
-           password_salt, password_hash, session_version, email, email_normalized,
-           email_verified_at, created_at, updated_at
-         )
-         SELECT ?, ?, 'user', 1, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?
-         WHERE (SELECT changes()) = 1
-           AND (SELECT value FROM system_settings WHERE key = ?) = ?
-           AND ((SELECT count(*) FROM allowed_email_domains) = 0
-             OR EXISTS (SELECT 1 FROM allowed_email_domains WHERE domain = ?))
-           AND EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND consumed_at = ?)`,
+    // One D1 batch consumes the email code and the invitation, then inserts
+    // the user guarded by changes(). Unique failures roll back consumption.
+    // Keep redemption immediately after the user insert: trial grants also
+    // change SQLite's changes() value. Both are guarded against losing races.
+    const statements: D1PreparedStatement[] = []
+    statements.push(consumeVerificationStatement(db, verification.verification.id, commitIso))
+    if (invite) {
+      statements.push(
+        db
+          .prepare(
+            `UPDATE invite_codes SET used_count = used_count + 1
+             WHERE changes() = 1 AND id = ? AND disabled = 0
+               AND (expires_at IS NULL OR expires_at > ?)
+               AND (max_uses IS NULL OR used_count < max_uses)`,
+          )
+          .bind(invite.id, commitIso),
       )
-      .bind(
-        userId,
-        input.username,
-        password.algorithm,
-        password.iterations,
-        password.salt,
-        password.hash,
-        email,
-        email,
-        commitIso,
-        commitIso,
-        commitIso,
-        REGISTRATION_MODE_KEY,
-        JSON.stringify(mode),
-        emailDomain,
-        verification.verification.id,
-        commitIso,
-      ),
-  )
-  if (invite) {
-    // Guarded by changes() of the user insert above: the redemption is only
-    // written when this batch actually created the user. An unconditional
-    // insert could attach a redemption to the winning request's user (both
-    // racers derive the same next user id) and commit it on the losing side.
+    }
+    // F09: the registration mode and the email-domain whitelist are re-checked
+    // inside the committing transaction (the mode row value is the JSON
+    // encoding written by putRegistrationMode). A policy change that lands
+    // between the pre-check above and this batch makes the insert a no-op, and
+    // the whole batch — including code/invite consumption — rolls back.
+    const emailDomain = email.slice(email.lastIndexOf('@') + 1)
     statements.push(
       db
         .prepare(
-          `INSERT INTO invite_code_redemptions (code_id, user_id, redeemed_at)
-           SELECT ?, ?, ?
-           WHERE (SELECT changes()) = 1`,
+          `INSERT INTO users (
+             id, username, role, enabled, password_algorithm, password_iterations,
+             password_salt, password_hash, session_version, email, email_normalized,
+             email_verified_at, created_at, updated_at
+           )
+           SELECT ?, ?, 'user', 1, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?
+           WHERE (SELECT changes()) = 1
+             AND (SELECT value FROM system_settings WHERE key = ?) = ?
+             AND ((SELECT count(*) FROM allowed_email_domains) = 0
+               OR EXISTS (SELECT 1 FROM allowed_email_domains WHERE domain = ?))
+             AND EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND consumed_at = ?)`,
         )
-        .bind(invite.id, userId, commitIso),
+        .bind(
+          userId,
+          input.username,
+          password.algorithm,
+          password.iterations,
+          password.salt,
+          password.hash,
+          email,
+          email,
+          commitIso,
+          commitIso,
+          commitIso,
+          REGISTRATION_MODE_KEY,
+          JSON.stringify(mode),
+          emailDomain,
+          verification.verification.id,
+          commitIso,
+        ),
     )
-  }
-  statements.push(...await trialSubscriptionStatements(env, userId, commitIso))
-  statements.push(
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.nextUserId, snapshot.nextUserId + 1, commitIso),
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.revision, snapshot.revision + 1, commitIso),
-    upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.updatedAt, commitIso, commitIso),
-  )
-
-  let results: D1Result[]
-  try {
-    results = await batch(db, statements)
-  } catch (error) {
-    // A statement failed and the batch rolled back: report the most specific
-    // cause instead of a bare 500.
     if (invite) {
-      const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
-      if (fresh) assertInviteUsable(fresh, nowIso)
+      // Guarded by changes() of the user insert above: the redemption is only
+      // written when this batch actually created the user. An unconditional
+      // insert could attach a redemption to the winning request's user (both
+      // racers derive the same next user id) and commit it on the losing side.
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO invite_code_redemptions (code_id, user_id, redeemed_at)
+             SELECT ?, ?, ?
+             WHERE (SELECT changes()) = 1`,
+          )
+          .bind(invite.id, userId, commitIso),
+      )
     }
-    // F12: a unique-constraint race reports the same non-distinguishing
-    // conflict as the advisory check above.
-    if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
-      throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
-    }
-    throw error
-  }
-  if (results[userInsertIndex].meta.changes !== 1) {
-    // F09: distinguish a policy change at submit time from a bad credential
-    // before falling back to the code/invite explanations.
-    const currentMode = await getRegistrationMode(db)
-    if (currentMode !== mode) {
-      if (currentMode === 'closed') throw apiError(403, 'REGISTRATION_CLOSED', '当前未开放注册')
-      throw apiError(409, 'REGISTRATION_MODE_CHANGED', '注册模式已变更，请刷新后重试')
-    }
-    if (!(await isEmailDomainAllowed(db, email))) {
-      throw apiError(403, 'EMAIL_DOMAIN_NOT_ALLOWED', '该邮箱域名不在允许注册范围内')
-    }
-    if (invite) {
-      const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
-      if (fresh) assertInviteUsable(fresh, nowIso)
-    }
-    // F12: the losing race on the unique indexes is a non-distinguishing
-    // conflict, never a field-specific one.
-    if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
-      throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
-    }
-    throw apiError(401, 'INVALID_CODE', '验证码无效')
-  }
+    // A skipped insert must roll back OTP and invite consumption too. Trial
+    // grants already check changes() in their first statement.
+    const trial = await trialSubscriptionStatements(env, userId, commitIso)
+    if (trial.length) statements.push(...trial)
+    else statements.push(db.prepare(`INSERT INTO system_settings(key,value,updated_at)
+      SELECT 'registration_conflict', NULL, '' WHERE changes() <> 1`))
+    statements.push(
+      db.prepare(`INSERT INTO system_settings(key,value,updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value=MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER)),
+          updated_at=excluded.updated_at`).bind(ACCOUNTS_SETTING_KEYS.nextUserId, String(next + 1), commitIso),
+      db.prepare(`INSERT INTO system_settings(key,value,updated_at) VALUES (?, '1', ?)
+        ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1, updated_at=excluded.updated_at`)
+        .bind(ACCOUNTS_SETTING_KEYS.revision, commitIso),
+      upsertSettingStatement(db, ACCOUNTS_SETTING_KEYS.updatedAt, commitIso, commitIso),
+    )
 
-  const created = await findUserById(db, userId)
-  if (!created) throw new Error('Registered user could not be read back')
-  return created
+    try {
+      await batch(db, statements)
+    } catch (error) {
+      // F09: distinguish a policy change at submit time from a bad credential
+      // before falling back to the code/invite explanations.
+      const currentMode = await getRegistrationMode(db)
+      if (currentMode !== mode) {
+        if (currentMode === 'closed') throw apiError(403, 'REGISTRATION_CLOSED', '当前未开放注册')
+        throw apiError(409, 'REGISTRATION_MODE_CHANGED', '注册模式已变更，请刷新后重试')
+      }
+      if (!(await isEmailDomainAllowed(db, email))) {
+        throw apiError(403, 'EMAIL_DOMAIN_NOT_ALLOWED', '该邮箱域名不在允许注册范围内')
+      }
+      if (invite) {
+        const fresh = await findInviteCodeByCode(db, input.inviteCode as string)
+        if (fresh) assertInviteUsable(fresh, commitIso)
+      }
+      // F12: the losing race on the unique indexes is a non-distinguishing
+      // conflict, never a field-specific one.
+      if (await findUserByUsername(db, input.username) || await findUserByEmailNormalized(db, email)) {
+        throw apiError(409, 'REGISTRATION_CONFLICT', '用户名或邮箱已被注册')
+      }
+      if (error instanceof Error && /UNIQUE constraint failed: users\.id\b/i.test(error.message)) {
+        if (attempt < 3) continue
+        throw apiError(409, 'REGISTRATION_CONFLICT', '注册请求冲突，请重试')
+      }
+      if (error instanceof Error && error.message.includes('NOT NULL constraint failed: system_settings.value')) {
+        throw apiError(401, 'INVALID_CODE', '验证码无效')
+      }
+      throw error
+    }
+
+    const created = await findUserById(db, userId)
+    if (!created) throw new Error('Registered user could not be read back')
+    return created
+  }
 }

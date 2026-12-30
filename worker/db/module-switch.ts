@@ -113,3 +113,25 @@ export async function countRows(db: AppDatabase, table: string): Promise<number>
   const row = await db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first<{ count: number }>()
   return Number(row?.count ?? 0)
 }
+
+// Enumerable symbols survive object spread but never enter JSON or D1.
+const snapshotBackend = Symbol('snapshotBackend')
+
+export function markSnapshot<T extends object>(snapshot: T, d1: boolean): T {
+  return Object.assign(snapshot, { [snapshotBackend]: d1 })
+}
+
+export function snapshotUsesD1(snapshot: object): boolean | undefined {
+  return snapshotBackend in snapshot ? snapshot[snapshotBackend] === true : undefined
+}
+
+export function sameBackend(snapshot: object, d1: boolean): boolean {
+  const origin = snapshotUsesD1(snapshot)
+  return origin === undefined || origin === d1
+}
+
+export function cloneSnapshot<T extends object>(snapshot: T): T {
+  const copy = structuredClone(snapshot)
+  const origin = snapshotUsesD1(snapshot)
+  return origin === undefined ? copy : markSnapshot(copy, origin)
+}

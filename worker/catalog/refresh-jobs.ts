@@ -1,10 +1,11 @@
 import type { RefreshJob } from '../../shared/admin-overview.js'
-import type { DataEnv } from '../db/module-switch.js'
+import { CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { CatalogImportError, catalogSyncErrorCode, refreshSource } from './import-service.js'
 import { RemoteFetchError } from './remote.js'
 import { readCatalog } from './repository.js'
 
+export const refreshStepSize = 2
 const leaseMs = 150_000
 const active = "status IN ('queued','running')"
 const iso = (ms = Date.now()) => new Date(ms).toISOString()
@@ -127,39 +128,56 @@ export async function runRefreshStep(env: DataEnv, id: string, fetcher?: typeof 
   if (!claimed.meta.changes) return getRefreshJob(db, id)
 
   try {
-    const item = await db.prepare(`SELECT source_id FROM catalog_refresh_items
-      WHERE job_id=? AND outcome IS NULL ORDER BY source_id LIMIT 1`).bind(id).first<{ source_id: string }>()
-    if (!item) throw new Error('Refresh job has no pending source')
+    // KV has no atomic revision guard. Keep legacy writes serial.
+    const limit = await isModuleReady(db, CATALOG_D1_READY_KEY) ? refreshStepSize : 1
+    const { results: items } = await db.prepare(`SELECT source_id FROM catalog_refresh_items
+      WHERE job_id=? AND outcome IS NULL ORDER BY source_id LIMIT ?`).bind(id, limit).all<{ source_id: string }>()
+    if (!items.length) throw new Error('Refresh job has no pending source')
     const catalog = await readCatalog(env)
-    const source = catalog.sources.find(source => source.id === item.source_id)
-    const hadNodes = catalog.nodes.some(node => node.sourceIds.includes(item.source_id))
-    let outcome = 'skipped'
-    let errorCode: string | null = 'SOURCE_CHANGED'
-    let dataState: string | null = null
-    let changes: { added: number; updated: number; removed: number } | undefined
-    if (source?.enabled && source.type === 'remote' && source.encryptedUrl && source.encryptedHeaders) {
-      try {
-        const result = await refreshSource(env, source.id, { fetcher, refreshJobId: id, requireEnabled: true })
-        outcome = result.success ? 'success' : 'failed'
-        errorCode = result.success ? null : result.errorCode ?? 'IMPORT_FAILED'
-        dataState = result.success ? 'updated' : hadNodes ? 'retained' : 'no_data'
-        changes = result.changes
-      } catch (error) {
-        if (error instanceof ApiError && error.code === 'CATALOG_WRITE_CONFLICT') errorCode = error.code
-        else if (error instanceof CatalogImportError || error instanceof RemoteFetchError) errorCode = catalogSyncErrorCode(error)
-        else throw error
-        outcome = ['CATALOG_SYNC_BUSY', 'SOURCE_CHANGED', 'CATALOG_SOURCE_NOT_FOUND', 'CATALOG_SOURCE_TYPE_INVALID'].includes(errorCode)
-          ? 'skipped' : 'failed'
-        dataState = hadNodes ? 'retained' : 'no_data'
+    const results = await Promise.allSettled(items.map(async item => {
+      const source = catalog.sources.find(source => source.id === item.source_id)
+      const hadNodes = catalog.nodes.some(node => node.sourceIds.includes(item.source_id))
+      let outcome = 'skipped'
+      let errorCode: string | null = 'SOURCE_CHANGED'
+      let dataState: string | null = null
+      let changes: { added: number; updated: number; removed: number } | undefined
+      if (source?.enabled && source.type === 'remote' && source.encryptedUrl && source.encryptedHeaders) {
+        try {
+          const result = await refreshSource(env, source.id, { fetcher, refreshJobId: id, requireEnabled: true })
+          outcome = result.success ? 'success' : 'failed'
+          errorCode = result.success ? null : result.errorCode ?? 'IMPORT_FAILED'
+          dataState = result.success ? 'updated' : hadNodes ? 'retained' : 'no_data'
+          changes = result.changes
+        } catch (error) {
+          if (error instanceof ApiError && error.code === 'CATALOG_WRITE_CONFLICT') errorCode = error.code
+          else if (error instanceof CatalogImportError || error instanceof RemoteFetchError) errorCode = catalogSyncErrorCode(error)
+          else throw error
+          outcome = ['CATALOG_SYNC_BUSY', 'SOURCE_CHANGED', 'CATALOG_SOURCE_NOT_FOUND', 'CATALOG_SOURCE_TYPE_INVALID'].includes(errorCode)
+            ? 'skipped' : 'failed'
+          dataState = hadNodes ? 'retained' : 'no_data'
+        }
       }
-    }
+      return { item, outcome, errorCode, dataState, changes, duration: Date.now() - now }
+    }))
+    // Wait for every sibling before releasing working, even after an unexpected failure.
     const finished = iso()
-    await db.batch([
-      db.prepare(`UPDATE catalog_refresh_items SET outcome=?,error_code=?,duration_ms=?,data_state=?,added=?,updated=?,removed=?
+    const updates = results.filter(result => result.status === 'fulfilled').map(result => {
+      const { item, outcome, errorCode, dataState, changes, duration } = result.value
+      return db.prepare(`UPDATE catalog_refresh_items SET outcome=?,error_code=?,duration_ms=?,data_state=?,added=?,updated=?,removed=?
         WHERE job_id=? AND source_id=? AND outcome IS NULL AND EXISTS (SELECT 1 FROM catalog_refresh_jobs
           WHERE id=? AND status='running' AND working=1 AND lease_until>?)`)
-        .bind(outcome, errorCode, Date.now() - now, dataState, changes?.added ?? null, changes?.updated ?? null,
-          changes?.removed ?? null, id, item.source_id, id, finished),
+        .bind(outcome, errorCode, duration, dataState, changes?.added ?? null, changes?.updated ?? null,
+          changes?.removed ?? null, id, item.source_id, id, finished)
+    })
+    if (updates.length !== items.length) {
+      // Preserve successful siblings so a retry cannot re-fetch them.
+      await db.batch([...updates, db.prepare(`UPDATE catalog_refresh_jobs
+        SET working=0,status='interrupted',finished_at=?,error_code='RUNNER_INTERRUPTED'
+        WHERE id=? AND status='running' AND working=1 AND lease_until>?`).bind(finished, id, finished)])
+      return getRefreshJob(db, id)
+    }
+    await db.batch([
+      ...updates,
       db.prepare(`WITH totals AS (
         SELECT count(*) FILTER (WHERE outcome IS NULL) AS pending,
           count(*) FILTER (WHERE outcome='success') AS succeeded,

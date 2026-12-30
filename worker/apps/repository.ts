@@ -1,4 +1,5 @@
-import { APPS_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
+import { apiError } from '../platform/api-error.js'
+import { APPS_D1_READY_KEY, isModuleReady, markSnapshot, sameBackend, type DataEnv } from '../db/module-switch.js'
 import { persistAppsSnapshot, readAppsFromD1 } from './d1-repository.js'
 import {
   APPS_KEY,
@@ -37,8 +38,8 @@ function prepareAppsWrite(snapshot: AppsSnapshot, now: string): AppsSnapshot {
 }
 
 export async function readApps(env: DataEnv): Promise<AppsSnapshot> {
-  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) return readAppsFromD1(env.DB)
-  return readAppsKv(env.DATA)
+  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) return markSnapshot(await readAppsFromD1(env.DB), true)
+  return markSnapshot(await readAppsKv(env.DATA), false)
 }
 
 export type AppsWriteStatements = (next: AppsSnapshot) => D1PreparedStatement[]
@@ -51,13 +52,17 @@ export async function writeApps(
   original?: AppsSnapshot,
 ): Promise<AppsSnapshot> {
   const next = prepareAppsWrite(snapshot, now)
-  if (await isModuleReady(env.DB, APPS_D1_READY_KEY)) {
+  const d1 = await isModuleReady(env.DB, APPS_D1_READY_KEY)
+  if (!sameBackend(snapshot, d1) || (original && !sameBackend(original, d1))) {
+    throw apiError(409, 'STORAGE_CHANGED', '存储已切换，请重新加载后重试')
+  }
+  if (d1) {
     const previous = original ?? await readAppsFromD1(env.DB)
     if (previous.revision !== snapshot.revision) throw new Error('Apps revision conflict')
     await persistAppsSnapshot(env.DB, next, statements?.(next), previous)
   } else {
+    if (statements) throw apiError(409, 'APPS_NOT_READY', '应用审计写入需要先完成迁移')
     await env.DATA.put(APPS_KEY, JSON.stringify(next))
-    if (statements) await env.DB.batch(statements(next))
   }
-  return next
+  return markSnapshot(next, d1)
 }

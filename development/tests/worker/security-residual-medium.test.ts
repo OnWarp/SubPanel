@@ -5,7 +5,7 @@ import { createProxyEgressFetcher, type EgressSocket } from '../../../worker/cat
 import { limitPlanRedeem } from '../../../worker/plans/redeem-limits.js'
 import { consumeSensitiveDelivery } from '../../../worker/plans/admin-runtime.js'
 import { encryptText, getOrCreateCryptoMaterial } from '../../../worker/platform/crypto.js'
-import { refundKvWindowHit, reserveKvWindowHit } from '../../../worker/accounts/rate-limit.js'
+import { LOGIN_ACCOUNT_SOURCE_LIMIT, refundWindowHit, reserveLoginHit } from '../../../worker/accounts/rate-limit.js'
 import { putRegistrationMode } from '../../../worker/db/settings-repository.js'
 import { applyD1Migrations } from 'cloudflare:test'
 import mcpMigration from '../../../migrations/0050_mcp_admin.sql?raw'
@@ -252,16 +252,23 @@ describe('F08 sensitive delivery read path', () => {
   })
 })
 
-describe('F10 KV login limiter', () => {
-  it('reserves, caps and refunds KV window hits', async () => {
-    const kv = env.DATA
-    const now = Math.floor(Date.now() / 1000)
-    for (let index = 0; index < 10; index += 1) {
-      expect(await reserveKvWindowHit(kv, 'login_account_source', 'test-subject', now, 900, 10)).toBe(true)
-    }
-    expect(await reserveKvWindowHit(kv, 'login_account_source', 'test-subject', now, 900, 10)).toBe(false)
-    await refundKvWindowHit(kv, 'login_account_source', 'test-subject', now, 900)
-    expect(await reserveKvWindowHit(kv, 'login_account_source', 'test-subject', now, 900, 10)).toBe(true)
-    await kv.delete(`rl:login:v1:login_account_source:test-subject`)
+describe('F10 login limiter during cutover', () => {
+  it('reserves the remaining quota atomically and refunds only D1 hits', async () => {
+    const rule = LOGIN_ACCOUNT_SOURCE_LIMIT
+    const subject = 'test-subject'
+    const key = `rl:login:v1:${rule.bucket}:${subject}`
+    const start = 1800
+    const legacy = JSON.stringify({ start, count: 9 })
+    await env.DATA.put(key, legacy)
+    const reserve = () => reserveLoginHit(env, rule, subject, start)
+    const results = await Promise.all([reserve(), reserve(), reserve()])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await rateCount(rule.bucket, subject)).toBe(1)
+    await refundWindowHit(env.DB, rule.bucket, subject, start)
+    expect(await reserve()).toBe(true)
+    expect(await reserve()).toBe(false)
+    expect(await env.DATA.get(key)).toBe(legacy)
+    expect(await reserveLoginHit(env, rule, subject, start + rule.windowSeconds)).toBe(true)
+    await env.DATA.delete(key)
   })
 })

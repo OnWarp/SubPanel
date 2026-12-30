@@ -1,3 +1,4 @@
+import { registerUser } from '../../../worker/accounts/registration'
 import { applyD1Migrations } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -897,4 +898,44 @@ describe('F09 submit-time registration policy revalidation', () => {
     const user = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind('listed').first<{ id: string }>()
     expect(user).toBeNull()
   })
+})
+
+it('retries a registration ID collision without listing users', async () => {
+  await setupAdmin()
+  await putRegistrationMode(env.DB, 'open')
+  const email = 'race@example.com'
+  await sendCode(email)
+  const sql: string[] = []
+  let raced = false
+  const DB = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === 'prepare') return (query: string) => {
+        sql.push(query)
+        return target.prepare(query)
+      }
+      if (key === 'batch') return async (batch: D1PreparedStatement[]) => {
+        if (!raced && sql.some(query => query.includes('INSERT INTO users'))) {
+          raced = true
+          await target.prepare(`INSERT INTO users
+            (id, username, role, enabled, password_algorithm, password_iterations, password_salt,
+             password_hash, session_version, created_at, updated_at)
+            VALUES ('usr_2','winner','user',1,'PBKDF2-SHA-256',100000,'salt','hash',0,?,?)`)
+            .bind(new Date().toISOString(), new Date().toISOString()).run()
+        }
+        return target.batch(batch)
+      }
+      return Reflect.get(target, key, target)
+    },
+  })
+  const created = await registerUser({ DB, DATA: env.DATA }, { username: 'second', email, password: PASSWORD, code: codeFor(email) })
+  expect(created.id).toBe('usr_3')
+  expect(sql.join(' ')).not.toMatch(/FROM users ORDER BY/i)
+})
+
+it('keeps login failures across account cutover', async () => {
+  await deleteSettings(env.DB, [ACCOUNTS_D1_READY_KEY])
+  const attempt = () => fetchApi('/api/login', jsonRequest({ username: 'unknown', password: PASSWORD }))
+  for (let i = 0; i < 10; i++) expect((await attempt()).status).toBe(401)
+  await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)
+  expect((await attempt()).status).toBe(429)
 })
