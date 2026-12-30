@@ -286,8 +286,11 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
       <Dialog open={memberInstance !== null} title="成员与审计" appearance="content" size="m" onClose={() => setMemberInstance(null)}>
         {memberInstance && <PlanMembers key={memberInstance.id} admin instanceId={memberInstance.id} />}
       </Dialog>
-      <Dialog open={link !== null} title="订阅链接" appearance="content" size="m" onClose={() => setLink(null)} footer={(close) => <button className="button primary" type="button" onClick={close}>完成</button>}>
-        {link ? <div className="form-stack"><p>链接只在这里完整显示</p><p className="del-link-text">{link.subscriptionUrl}</p><CopyButton value={link.subscriptionUrl} label="复制链接" /></div> : null}
+      <Dialog open={link !== null} title="订阅链接" appearance="content" size="m" onClose={() => setLink(null)} footer={(close) => <>
+        {link && <CopyButton value={link.subscriptionUrl} label="复制链接" />}
+        <button className="button primary" type="button" onClick={close}>完成</button>
+      </>}>
+        {link ? <div className="form-stack"><p>链接只在这里完整显示</p><p className="del-link-text">{link.subscriptionUrl}</p></div> : null}
       </Dialog>
       <Dialog open={renewing !== null} title="续期" appearance="content" size="s" busy={busy} onClose={() => { if (!busy) setRenewing(null) }} footer={(close) => <>
         <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>

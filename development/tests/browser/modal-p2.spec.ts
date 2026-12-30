@@ -206,7 +206,7 @@ for (const width of [1440, 1024, 390]) {
       await dialog.getByLabel('备注').fill('备注')
       const submit = dialog.getByRole('button', { name: '添加', exact: true })
       await submit.click()
-      await expect(dialog.getByRole('alert')).toContainText('添加失败，请重试')
+      await expect(dialog.getByLabel('域名', { exact: true })).toHaveAccessibleDescription('添加失败，请重试')
       await expect(dialog.getByLabel('备注')).toHaveValue('备注')
       await submit.click()
       await expect(dialog).toBeHidden()

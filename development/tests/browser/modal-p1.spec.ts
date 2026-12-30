@@ -17,8 +17,7 @@ async function checkDialog(page: Page, dialog: Locator, size: 'm' | 'l', width: 
   await expect(dialog).toHaveCSS('width', `${Math.min(width - 32, maxWidth)}px`)
   const bounds = (await dialog.boundingBox())!
   expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0)
-  if (width < 768) expect(bounds.y + bounds.height).toBeCloseTo(760 - 56, 0)
-  else expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(760 / 2, 0)
   await expect(page.locator('dialog:modal')).toHaveCount(1)
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -169,7 +168,7 @@ for (const width of [1440, 1024, 390]) {
       await expect(page.getByRole('row').filter({ hasText: '已编辑来源' })).toBeVisible()
 
       await rowAction(page, '远程来源', '刷新')
-      await expect(page.getByText('来源「远程来源」已刷新')).toBeVisible()
+      await expect(page.locator('.sp-toast-message').getByText('刷新完成 · 1 成功', { exact: true })).toBeVisible()
       await expect(page.getByRole('dialog')).toHaveCount(0)
 
       await page.goto('/catalog/nodes')
@@ -204,7 +203,7 @@ for (const width of [1440, 1024, 390]) {
       const userEdit = page.getByRole('dialog', { name: '编辑' })
       await userEdit.getByLabel('邮箱').fill('updated@example.test')
       await checkDialog(page, userEdit, 'm', width)
-      await userEdit.getByRole('button', { name: '保存' }).click()
+      await userEdit.getByRole('button', { name: '保存', exact: true }).click()
       await expect(userEdit).toBeHidden()
       await expect(menu).toBeFocused()
       await menu.click()
