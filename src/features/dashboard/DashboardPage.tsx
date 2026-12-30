@@ -394,17 +394,14 @@ export function DashboardPage() {
   }, [])
 
   useEffect(() => () => {
-    if (toast.start && tracking.current) toast.dismiss(tracking.current)
+    if (tracking.current) toast.dismiss(tracking.current)
     tracking.current = null
   }, [toast])
 
   useEffect(() => {
     if (!current) return
     const id = 'overview:' + current.id
-    const fail = (message: string) => {
-      if (toast.fail) toast.fail(id, message, { retry: () => reread(current) })
-      else toast.notifyError(message)
-    }
+    const fail = (message: string) => toast.fail(id, message, { retry: () => reread(current) })
     if (unreadable) {
       fail('无法读取拉取进度')
       return
@@ -413,17 +410,14 @@ export function DashboardPage() {
       tracking.current = null
       const message = '拉取' + jobLabels[current.status] + ' · 成功 ' + current.succeeded + ' / 失败 ' + current.failed + ' / 跳过 ' + current.skipped
       if (current.status !== 'success' && current.status !== 'empty') fail(message)
-      else if (toast.succeed) toast.succeed(id, message)
-      else toast.notify(message)
+      else toast.succeed(id, message)
       return
     }
     const message = '拉取中 ' + current.completed + '/' + current.total
     if (tracking.current !== id) {
       tracking.current = id
-      if (toast.start) toast.start(id, message)
-      else toast.notify(message)
-    } else if (toast.update) toast.update(id, message)
-    else toast.notify(message)
+      toast.start(id, message)
+    } else toast.update(id, message)
   }, [current, unreadable, toast, reread])
 
   useEffect(() => {
