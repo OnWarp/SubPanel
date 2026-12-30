@@ -15,7 +15,7 @@ import { root } from './supply'
 import './supply.css'
 import type { ProviderAccount } from '../../../shared/provider-accounts'
 import { api } from '../../app/api'
-import { RowActions } from '../../ui/RowActions'
+import { MITCE_API_BASE, MITCE_API_KEY_PATTERN } from '../../../shared/provider-accounts'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Input } from '../../ui/Controls'
@@ -23,7 +23,8 @@ import { Dialog } from '../../ui/Dialog'
 import { Skeleton } from '../../ui/LoadingState'
 import { EmptyState } from '../../ui/EmptyState'
 import { useContractToast } from '../layout-feedback/toast-contract-c1'
-import { MITCE_API_KEY_PATTERN } from '../../../shared/provider-accounts'
+import { Section } from '../../ui/Section'
+import { HintTip } from '../../ui/HintTip'
 import { DetailList } from '../../ui/DetailList'
 import { FormField } from '../../ui/FormField'
 import { SettingsPage, SettingsSection } from '../../ui/patterns/SettingsPage'
@@ -102,7 +103,7 @@ export function ProviderAccountsPage() {
           </div>}
           {accounts?.length === 0 && <EmptyState title="暂无供应账户" />}
           {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
-            <AccountCard account={account} onChange={next => update(account.id, next)} />
+            <AccountCard active={view === 'mitce'} account={account} onChange={next => update(account.id, next)} />
           </SupplyFocus>)}
         </div>
         {adding && <AccountEditor open={view === 'mitce'} onClose={() => setAdding(false)} onSaved={next => {
@@ -184,7 +185,8 @@ function AccountEditor({ account, open = true, onClose, onSaved }: {
   </Dialog>
 }
 
-function AccountCard({ account, onChange }: {
+export function AccountCard({ active, account, onChange }: {
+  active: boolean
   account: ProviderAccount
   onChange: (account: ProviderAccount | null) => void
 }) {
@@ -192,7 +194,7 @@ function AccountCard({ account, onChange }: {
   const [toggle, setToggle] = useState<boolean | null>(null)
   const [editing, setEditing] = useState(false)
   const [showNodes, setShowNodes] = useState(false)
-  const [showCatalog, setShowCatalog] = useState(false)
+  const [settings, setSettings] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const toast = useContractToast()
@@ -227,61 +229,75 @@ function AccountCard({ account, onChange }: {
     }, testConnection)
   }
 
-  return <SettingsSection title={account.name}>
-    {<DetailList variant="summary" items={[
-      { id: 'key', label: '金钥', value: account.apiKeyConfigured ? `已配置 ${account.apiKeyMasked}` : '未配置' },
-      { id: 'status', label: '状态', value: statusLabels[account.status] },
-      { id: 'balance', label: '余额', value: account.balanceMicroUsd === null ? '—' : amount(account.balanceMicroUsd) },
-      { id: 'workspaces', label: '工作区', value: account.workspaceCount ?? '—' },
-      { id: 'last-test', label: '最近测试', value: account.lastTestedAt ? new Date(account.lastTestedAt).toLocaleString('zh-CN') : '—' },
-      { id: 'last-test-result', label: '测试结果', value: <span className="supply-test-result">{account.lastTestMessage?.replace(/[。.]$/, '') || '—'}</span> },
-    ]} />}
-
-      {<FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
-        {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
-      </FormField>}
-      {<div className="supply-actions">
-        <Button onClick={() => setShowNodes(true)} aria-label={`预览 ${account.name} 的节点`}>节点</Button>
-        <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
-        <RowActions label="账户操作" actions={[
-          { label: '编辑', disabled: !!busy, onClick: () => setEditing(true) },
-          { label: '删除账户', danger: true, disabled: !!busy, onClick: () => setConfirmDelete(true) },
-        ]} />
+  return <Section title={account.name} actions={<>
+    <Button onClick={() => setShowNodes(true)} aria-label={`预览 ${account.name} 的节点`}>节点</Button>
+    <Button onClick={() => setSettings(true)}>连接设置</Button>
+  </>}>
+    {account.status !== 'connected' && <strong role="alert" className="mitce-warning">
+      {account.status === 'failed' ? '连接失败' : '未连接'} · 请在连接设置中测试连接
+    </strong>}
+    {account.balanceMicroUsd != null && account.balanceMicroUsd <= 0 &&
+      <div className="supply-actions">
+        <strong className="mitce-warning" role="alert">余额不足 · 充值后请重新测试连接</strong>
+        <Button as="anchor" href={new URL(MITCE_API_BASE).origin} target="_blank" rel="noreferrer">前往 Mitce 控制台</Button>
       </div>}
-      {showNodes && <UpstreamNodePreviewDialog name={account.name} endpoint={`${path}/nodes`}
-        onClose={() => setShowNodes(false)} />}
-      {editing && <AccountEditor account={account} onClose={() => setEditing(false)} onSaved={(next, keyChanged) => {
-        if (keyChanged) setCatalogVersion(version => version + 1)
-        onChange(next)
-        setEditing(false)
-      }} />}
-      <ConfirmDialog open={toggle !== null} title={toggle ? '开启自动开通' : '关闭自动开通'}
-        description={toggle ? '开启后会真实开通上游服务，可能产生费用' : '关闭后新分配仅记录任务'}
-        confirmLabel={toggle ? '确认开启' : '确认关闭'} danger={!!toggle} busy={busy === 'toggle'}
-        onClose={() => setToggle(null)} onConfirm={() => void run('toggle', '更新自动开通中', async () => {
-          const enabled = !!toggle
-          try {
-            await api(root + '/' + encodeURIComponent(account.id) + '/auto-provision', { method: 'PUT', body: JSON.stringify({ enabled }) })
-            onChange({ ...account, autoProvisionEnabled: enabled })
-            return enabled ? '已开启自动开通' : '已关闭自动开通'
-          } finally {
-            setToggle(null)
-          }
-        })} />
-      <Button onClick={() => setShowCatalog(true)}>目录方案</Button>
-      {showCatalog && <Dialog open title="目录方案" appearance="content" size="l" onClose={() => setShowCatalog(false)}>
-        <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} status={account.status} />
-      </Dialog>}
-      <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
-        confirmLabel="删除账户" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
-        onConfirm={() => void run('delete', '删除账户中', async () => {
-          try {
-            await api(path, { method: 'DELETE' })
-            onChange(null)
-            return '账户已删除'
-          } finally {
-            setConfirmDelete(false)
-          }
-        })} />
-  </SettingsSection>
+
+    <DetailList variant="summary" items={[
+      { id: 'balance', label: '余额（最近测试）', value: account.balanceMicroUsd == null ? '—' : amount(account.balanceMicroUsd) },
+      { id: 'workspaces', label: '工作区（最近测试）', value: account.workspaceCount ?? '—' },
+    ]} />
+    {active && account.status === 'connected' && <ProviderCatalog key={`${catalogVersion}:${account.lastTestedAt}`} path={path} />}
+    {showNodes && <UpstreamNodePreviewDialog name={account.name} endpoint={`${path}/nodes`}
+      onClose={() => setShowNodes(false)} />}
+    {settings && <Dialog open title="连接设置" className="mitce-settings" appearance="content" busy={!!busy} onClose={() => setSettings(false)}>
+      <div className="content-stack">
+        <DetailList items={[
+          { id: 'endpoint', label: '端点', value: MITCE_API_BASE },
+          { id: 'permissions', label: '权限范围', value: <>测试概览与账单读取 <HintTip text="上游未返回金钥的完整授权范围，请在 Mitce 控制台查看" /></> },
+          { id: 'key', label: '金钥', value: account.apiKeyConfigured ? `已配置 ${account.apiKeyMasked}` : '未配置' },
+          { id: 'status', label: '状态', value: statusLabels[account.status] },
+          { id: 'last-test', label: '最近测试', value: account.lastTestedAt ? new Date(account.lastTestedAt).toLocaleString('zh-CN') : '—' },
+          { id: 'last-test-result', label: '测试结果', value: <span className="supply-test-result">{account.lastTestMessage?.replace(/[。.]$/, '') || '—'}</span> },
+        ]} />
+
+        <FormField label="自动开通" hintTip="默认关闭，仅记录分配任务，开启后会真实开通并可能产生费用">
+          {c => <Switch id={c.id} ariaLabel="自动开通" disabled={!!busy} checked={!!account.autoProvisionEnabled} onChange={setToggle} />}
+        </FormField>
+        <div className="supply-actions">
+          <Button onClick={testConnection} loading={busy === 'test'} disabled={!!busy}>测试连接</Button>
+          <Button disabled={!!busy} onClick={() => setEditing(true)}>重新配置</Button>
+          <Button disabled={!!busy} onClick={() => setConfirmDelete(true)}>删除账户</Button>
+        </div>
+      </div>
+    </Dialog>}
+    {editing && <AccountEditor account={account} onClose={() => setEditing(false)} onSaved={(next, keyChanged) => {
+      if (keyChanged) setCatalogVersion(version => version + 1)
+      onChange(next)
+      setEditing(false)
+    }} />}
+    <ConfirmDialog open={toggle !== null} title={toggle ? '开启自动开通' : '关闭自动开通'}
+      description={toggle ? '开启后会真实开通上游服务，可能产生费用' : '关闭后新分配仅记录任务'}
+      confirmLabel={toggle ? '确认开启' : '确认关闭'} danger={!!toggle} busy={busy === 'toggle'}
+      onClose={() => setToggle(null)} onConfirm={() => void run('toggle', '更新自动开通中', async () => {
+        const enabled = !!toggle
+        try {
+          await api(root + '/' + encodeURIComponent(account.id) + '/auto-provision', { method: 'PUT', body: JSON.stringify({ enabled }) })
+          onChange({ ...account, autoProvisionEnabled: enabled })
+          return enabled ? '已开启自动开通' : '已关闭自动开通'
+        } finally {
+          setToggle(null)
+        }
+      })} />
+    <ConfirmDialog open={confirmDelete} title="删除供应账户" description="删除后将移除此账户及其保存的金钥"
+      confirmLabel="删除账户" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(false)}
+      onConfirm={() => void run('delete', '删除账户中', async () => {
+        try {
+          await api(path, { method: 'DELETE' })
+          onChange(null)
+          return '账户已删除'
+        } finally {
+          setConfirmDelete(false)
+        }
+      })} />
+  </Section>
 }

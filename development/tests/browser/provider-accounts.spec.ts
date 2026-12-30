@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('manages Mitce accounts from operations on desktop and mobile', async ({ page }) => {
+  test.setTimeout(120_000)
   const password = 'correct horse battery staple'
   const bootstrap = await (await page.request.get('/api/bootstrap')).json()
   if (!bootstrap.initialized) {
@@ -33,24 +34,28 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   const { account } = await (await saved).json()
   expect(account.autoProvisionEnabled).toBe(false)
   const card = page.locator('section').filter({ has: page.getByRole('heading', { name: '供应测试', exact: true }) })
-  await expect(card.getByText('已配置 ••••eeee')).toBeVisible()
-  await card.getByRole('button', { name: '账户操作' }).click()
-  await card.getByRole('button', { name: '编辑', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: '连接设置' })
+  const openSettings = () => card.getByRole('button', { name: '连接设置' }).click()
+  await expect(card.getByText(/未连接/)).toBeVisible()
+  await expect(page.getByText('已配置 ••••eeee')).toHaveCount(0)
+  await openSettings()
+  await expect(settings.getByText('已配置 ••••eeee')).toBeVisible()
+  await expect(settings).not.toContainText(key)
+  await settings.getByRole('button', { name: '重新配置' }).click()
   const edit = page.getByRole('dialog', { name: '编辑 Mitce 账户' })
   await expect(edit.getByLabel('Mitce 金钥')).toHaveValue('')
   await expect(add).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(edit).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeHidden()
   await page.getByRole('button', { name: '添加', exact: true }).click()
   await expect(add.getByLabel('Mitce 金钥')).toHaveValue('')
   await page.keyboard.press('Escape')
   await expect(add).toBeHidden()
 
-  const catalog = page.getByRole('dialog', { name: '目录方案' })
-  await card.getByRole('button', { name: '目录方案' }).click()
-  await expect(catalog.getByText('请先测试连接')).toBeVisible()
-  await expect(catalog.getByRole('button', { name: '查看目录' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  const catalog = card
+  await openSettings()
   const api = `**/api/admin/provider-accounts/${account.id}`
   let failTest = true
   await page.route('**/api/admin/provider-accounts', route => {
@@ -64,15 +69,11 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   }) : route.fulfill({
     json: { account: { ...account, status: 'connected', balanceMicroUsd: 1250000, workspaceCount: 2, lastTestMessage: '连接成功' } },
   }))
-  await card.getByRole('button', { name: '测试连接' }).click()
+  await settings.getByRole('button', { name: '测试连接' }).click()
   await expect(page.locator('.sp-toast-message').getByText('Mitce 金钥没有所需权限', { exact: true })).toBeVisible()
-  await expect(card.getByText('连接失败', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card.getByText(/连接失败/)).toBeVisible()
   failTest = false
-  await card.getByRole('button', { name: '测试连接' }).click()
-  await expect(card.getByText('连接成功')).toBeVisible()
-  await expect(card.getByText(/\$1\.25/)).toBeVisible()
-  await expect(card.getByText('2', { exact: true })).toBeVisible()
-
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route(`${api}/catalog`, route => route.fulfill({ json: { countries: [{ code: 'JP', name: '日本' }], ipOptions: [{ id: 'ip', value: 3, enabled: true, traffic_surcharge: 1000 }] } }))
   await page.route(`${api}/payg-rate`, route => route.fulfill({ json: { lowestRatePerGb: 12000 } }))
@@ -84,34 +85,59 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   let empty = false
   await page.route(`${api}/workspaces`, route => route.fulfill({ json: { workspaces: empty ? [] : workspaces } }))
   await page.route(`${api}/traffic-plans`, route => route.fulfill({
-    json: { plans: empty ? [] : plans, workspaces: empty ? [] : [{ number: 'w', subscriptionStatus: 'active', termEnd: 1800000000000 }] },
+    json: { plans: empty ? [] : plans, workspaces: empty ? [] : [{ number: 'w', planName: '当前套餐', usedBytes: 2 ** 29, allowanceBytes: 2 ** 30, subscriptionStatus: 'active', termEnd: 1800000000000 }] },
   }))
   await page.route(`${api}/catalog/protocols?*`, route => route.fulfill({ json: { protocols: [{ id: 'ss', name: 'Shadowsocks' }] } }))
   await page.route(`${api}/catalog/speed-options?*`, route => route.fulfill({
     json: { regions: [{ id: 'hidden-region-id', speedOptions: [{ id: 'speed', value: 50, enabled: true, traffic_surcharge: 2000 }] }] },
   }))
-  await card.getByRole('button', { name: '目录方案' }).click()
-  await catalog.getByRole('button', { name: '查看目录' }).click()
+  await openSettings()
+  await settings.getByRole('button', { name: '测试连接' }).click()
+  await expect(settings.locator('.supply-test-result')).toHaveText('连接成功')
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeHidden()
+  await expect(card.getByText(/\$1\.25/)).toBeVisible()
+  await expect(card.getByText('2', { exact: true })).toBeVisible()
+  await expect(card.getByText('当前套餐')).toBeVisible()
+  await expect(card.getByText('512.00 MiB / 1.00 GiB')).toBeVisible()
   await expect(catalog.locator('dt').filter({ hasText: /^东京$/ })).toBeVisible()
   await expect(catalog.getByText(/\$0\.015\/GB/)).toBeVisible()
   await expect(catalog.getByText('hidden-region-id')).toHaveCount(0)
-  expect(await page.locator('body').evaluate(body => body.scrollWidth <= window.innerWidth)).toBe(true)
+  await expect.poll(() => page.locator('body').evaluate(body => body.scrollWidth <= window.innerWidth)).toBe(true)
 
   await expect(catalog.getByRole('table', { name: '工作区详情' }).getByRole('row').nth(1)).toContainText('东京工作区')
   await expect(catalog.getByRole('table', { name: '工作区详情' })).toContainText('2027')
   const tiers = catalog.getByRole('table', { name: '流量方案' })
-  await expect(tiers.getByRole('cell', { name: '0', exact: true })).toBeVisible()
+  await expect(tiers.locator('td').filter({ hasText: /^0$/ })).toBeVisible()
   await expect(tiers).toContainText('$2.50/月')
   await expect(tiers).toContainText('1.00 GiB')
-  await expect(tiers.getByRole('cell', { name: '—', exact: true })).toBeVisible()
+  await expect(tiers.locator('td').filter({ hasText: /^—$/ })).toBeVisible()
   await expect(catalog.getByText(/速率 · 50 Mbps.*0.002/)).toBeVisible()
   await expect(catalog.getByText(/并发 IP · 3 个.*0.001/)).toBeVisible()
+  if (process.env.MITCE_SHOTS) await expect(page.locator('.sp-toast-message')).toHaveCount(0, { timeout: 12_000 })
+  for (const width of [1920, 1280, 768, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1080 })
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      document.querySelector('.workspace-content')?.scrollTo({ top: 0, behavior: 'instant' })
+    })
+    for (const state of ['plans', 'settings']) {
+      if (state === 'settings') await openSettings()
+      await expect.poll(() => page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.workspace-content, .mitce-catalog, .mitce-catalog .supply-table, dialog[open]')]
+        .every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true)
+      if (process.env.MITCE_SHOTS) {
+        await page.waitForTimeout(500)
+        await page.screenshot({ path: `shots-mitce-page/${state}-${width}.png` })
+      }
+    }
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeHidden()
+  }
   empty = true
   await catalog.getByRole('button', { name: '刷新目录' }).click()
   await expect(catalog.getByText('暂无流量方案')).toBeVisible()
   await expect(catalog.getByText('暂无工作区')).toBeVisible()
 
-  await page.keyboard.press('Escape')
   const templates: Record<string, unknown>[] = []
   await page.route('**/api/admin/providers/templates', async route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { templates } })
@@ -177,8 +203,8 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await expect(page.getByText('暂无供应来源')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: '管理供应来源' })).toBeHidden()
-  await card.getByRole('button', { name: '账户操作' }).click()
-  await card.getByRole('button', { name: '删除账户' }).click()
+  await openSettings()
+  await settings.getByRole('button', { name: '删除账户' }).click()
   await page.getByRole('dialog', { name: '删除供应账户' }).getByRole('button', { name: '删除账户', exact: true }).click()
   await expect(card).toHaveCount(0)
 })

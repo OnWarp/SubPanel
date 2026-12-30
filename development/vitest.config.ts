@@ -40,6 +40,7 @@ export default defineConfig({
             'development/tests/ui/data-cache-sensitive.test.ts',
             'development/tests/ui/domain-primary-gate.test.ts',
             'development/tests/ui/layout-feedback-c1.test.ts',
+            'development/tests/ui/mitce-page.test.tsx',
             'development/tests/ui/redeem-generate-body.test.ts',
             'development/tests/ui/client-install-button.test.tsx',
             'development/tests/ui/distribution-user-flow.test.tsx',

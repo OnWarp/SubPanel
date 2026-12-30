@@ -47,3 +47,27 @@
   block-size: 2.75em;
   overflow: auto;
 }
+
+.supply-grid.supply-account-slot { grid-template-columns: minmax(0, 1fr); }
+.mitce-warning { color: var(--color-danger-text); }
+.mitce-catalog { container-type: inline-size; }
+.mitce-catalog :is(h3, p) { margin: 0; }
+.mitce-catalog h3 { font-size: 1rem; }
+.mitce-catalog table { min-width: 0; }
+.mitce-catalog :is(td, th) { overflow-wrap: anywhere; white-space: normal; }
+.mitce-catalog td:first-child { font-weight: 600; }
+@container (max-width: 700px) {
+  .mitce-catalog thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mitce-catalog :is(table, tbody, tr) { display: block; }
+  .mitce-catalog tr { padding-block: 10px; border-bottom: 1px solid var(--color-border); }
+  .mitce-catalog td {
+    height: auto;
+    display: grid;
+    grid-template-columns: 7em minmax(0, 1fr);
+    text-align: end;
+    border: 0;
+    padding: 4px 0;
+  }
+  .mitce-catalog td::before { content: attr(data-label); text-align: start; font-weight: 400; }
+}
+.mitce-settings .sp-form-field > .sp-form-field-label-row { width: max-content; }

@@ -1,4 +1,4 @@
-import { MITCE_API_KEY_PATTERN } from '../../../shared/provider-accounts.js'
+import { MITCE_API_BASE, MITCE_API_KEY_PATTERN } from '../../../shared/provider-accounts.js'
 import type {
   AnnouncementFeed,
   CatalogCountryRegionsResponse,
@@ -41,7 +41,7 @@ import type {
   WorkspaceUsageOverview,
 } from './types.js'
 
-export const MITCE_API_BASE = 'https://console.mitce.io/api/v1'
+export { MITCE_API_BASE }
 export const MITCE_TIMEOUT_MS = 8_000
 const maxResponseBytes = 4 * 1024 * 1024
 

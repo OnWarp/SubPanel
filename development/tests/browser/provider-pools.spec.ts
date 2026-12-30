@@ -61,6 +61,7 @@ for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async
     expect(writes.at(-1)).toEqual(['POST', path, body])
   }
   await page.goto('/operations/providers')
+  await click('连接设置')
   const toggle = page.getByRole('switch', { name: '自动开通' })
   await expect(toggle).not.toBeChecked()
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)

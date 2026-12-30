@@ -13,3 +13,5 @@ export type ProviderAccount = {
   workspaceCount: number | null
   createdAt: string
 }
+
+export const MITCE_API_BASE = 'https://console.mitce.io/api/v1'
