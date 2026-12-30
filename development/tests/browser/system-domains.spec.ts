@@ -681,6 +681,7 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
   await expect(panel(page).locator('.ops-footer')).toHaveText('共 4 个域名')
   expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.path)).toEqual(['/api/admin/system/domains/panel/panel-pending'])
 
+  await page.clock.install()
   state.deleteStatus = 409
   await openMenu(page, 'backup.example.com')
   await page.getByRole('button', { name: '删除 backup.example.com', exact: true }).click()
@@ -688,7 +689,6 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
   await expect(dialog.locator('.sp-toast').getByRole('alert')).toHaveText('主链接不能删除')
   await expect(panel(page).getByText('backup.example.com')).toBeVisible()
   const toast = dialog.locator('.sp-toast')
-  await page.clock.install()
   await dialog.getByRole('button', { name: '删除', exact: true }).focus()
   await page.clock.fastForward(8100)
   await expect(toast).toHaveCount(0)
