@@ -65,7 +65,7 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
     json: { account: { ...account, status: 'connected', balanceMicroUsd: 1250000, workspaceCount: 2, lastTestMessage: '连接成功' } },
   }))
   await card.getByRole('button', { name: '测试连接' }).click()
-  await expect(page.locator('.sp-toast')).toHaveText('Mitce 金钥没有所需权限')
+  await expect(page.locator('.sp-toast-message').getByText('Mitce 金钥没有所需权限', { exact: true })).toBeVisible()
   await expect(card.getByText('连接失败', { exact: true })).toBeVisible()
   failTest = false
   await card.getByRole('button', { name: '测试连接' }).click()
@@ -159,11 +159,11 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await select('并发 IP 选项', /3 个/)
   await expect(page.getByText(/预估成本 \$1.25/)).toBeVisible()
   await save.click()
-  await expect(page.locator('.sp-toast')).toContainText('请选择目录中可用的速率')
+  await expect(page.locator('.sp-toast-message').getByText('请选择目录中可用的速率')).toBeVisible()
   rejectSave = false
   await save.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.locator('.sp-toast')).toHaveText('套餐与供应配置已保存')
+  await expect(page.locator('.sp-toast-message').getByText('套餐与供应配置已保存', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: '本地测试套餐' }).first()).toBeVisible()
   await page.goto('/operations/providers')
   await page.getByRole('button', { name: '供应池管理' }).click()
@@ -291,7 +291,7 @@ test('switches upstream panels in both layouts and applies refresh directly', as
   await row.getByRole('button', { name: '更多操作' }).click()
   await row.getByRole('button', { name: '刷新' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('来源「Test subscription」已刷新')).toBeVisible()
+  await expect(page.locator('.sp-toast-message').getByText('刷新完成 · 1 成功', { exact: true })).toBeVisible()
   await expect(row.getByRole('cell', { name: /^(节点\s*)?1$/ })).toBeVisible()
 
   await row.getByRole('button', { name: '更多操作' }).click()
