@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, peekApi, watchApi, ApiClientError } from '../../app/api'
 import { Dialog } from '../../ui/Dialog'
-import { useToast, type ToastApi } from '../../ui/Toast'
+import { useToast } from '../../ui/Toast'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ListPage } from '../../ui/patterns/ListPage'
@@ -318,13 +318,7 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
   </div>
 }
 
-type ProgressToast = ToastApi & {
-  start?: (id: string, message: string) => void
-  update?: (id: string, message: string) => void
-  succeed?: (id: string, message: string) => void
-  fail?: (id: string, message: string, options: { retry: () => void }) => void
-  dismiss: (id: string) => void
-}
+
 
 export function DashboardPage() {
   const toast: ProgressToast = useToast()
@@ -476,8 +470,6 @@ export function DashboardPage() {
         <div className="admin-overview-more-content">
           <Button variant="secondary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}
             onClick={() => void start()}>立即拉取节点</Button>
-          {!toast.fail && current && (unreadable || ['failed', 'partial', 'interrupted'].includes(current.status)) &&
-            <Button type="button" onClick={() => reread(current)}>重新读取进度</Button>}
           {overview && <RuntimeSummary overview={overview}
             runtime={runtime} onRefreshRuntime={() => { void loadRuntime() }} refreshSummary={
             <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">

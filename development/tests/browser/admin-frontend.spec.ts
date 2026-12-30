@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seedRegisterVerification } from './verification-fixture'
 
-test.describe.serial('Administrator frontend', () => {
+test.describe('Administrator frontend', () => {
   async function loginAdmin(page: Page) {
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
@@ -148,18 +148,18 @@ test.describe.serial('Administrator frontend', () => {
     await expect(exceptions.getByText('上游余额不足')).toBeVisible()
     await expect(exceptions.getByText('2 个套餐将在 24 小时内到期')).toBeVisible()
     await expect(exceptions.getByRole('link', { name: '查看上游账户' })).toHaveAttribute('href', /\/operations\/providers/)
-    const more = page.locator('.admin-overview-more > summary')
+    const more = page.getByRole('button', { name: '更多', exact: true })
     await expect(page.getByRole('button', { name: '立即拉取节点' })).toBeHidden()
     await more.click()
     await expect(page.getByText('尚未执行', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: '' }).getByText('未启用')).toBeVisible()
     await page.getByRole('button', { name: '立即拉取节点' }).click()
-    await expect(page.getByRole('progressbar', { name: '来源拉取进度' })).toHaveAttribute('value', '1')
+    await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('拉取中 1/2')
     expect(requested).toBe(true)
     await expect.poll(() => reads).toBeGreaterThan(0)
     await page.setViewportSize({ width: 390, height: 844 })
-    await expect(page.getByRole('progressbar')).toBeVisible()
-    await more.click()
+    await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('拉取中 1/2')
+    await page.keyboard.press('Escape')
     const metric = metrics.getByRole('link', { name: '活跃用户 1', exact: true })
     await expect(metric).toHaveAttribute('href', '/users?status=enabled')
     await metric.click()
@@ -204,7 +204,7 @@ test.describe.serial('Administrator frontend', () => {
       json: { attempts: [], nextCursor: null },
     }))
     await loginAdmin(page)
-    await page.locator('.admin-overview-more > summary').click()
+    await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('button', { name: '来源结果', exact: true }).click()
     await page.getByRole('button', { name: '重试来源', exact: true }).click()
     await expect(page.getByText('重试成功', { exact: false })).toBeVisible()
