@@ -106,7 +106,7 @@ for (const width of [390, 1440]) {
       const checkLayout = async (tab: Page, path: string) => {
         await tab.goto(path)
         await expect(tab.locator('html')).toHaveAttribute('data-theme', colorScheme)
-        if (path === '/users' && width < 768) await expect(tab.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
+        if (path === '/users') await expect(tab.locator('.app-layout')).not.toHaveAttribute('data-mobile-bar')
         else await expect(tab.locator('.app-layout')).toHaveAttribute('data-mobile-bar', 'floating')
         const workspace = tab.locator('.app-layout > .workspace')
         // 桌面是内嵌面板（表面色、发丝边、16px 圆角、软阴影），

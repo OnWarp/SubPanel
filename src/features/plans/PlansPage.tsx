@@ -144,7 +144,7 @@ export function PlansPage() {
           loadingLabel={loading ? '正在加载套餐' : undefined}
           empty="暂无匹配套餐"
           summary={!loading ? `共 ${total} 个套餐` : undefined}
-          pagination={!loading ? { compact: true, page, pageCount: pageCountOf(total, PAGE_SIZE), onPageChange: setPage } : undefined}
+          pagination={{ compact: true, page, pageCount: pageCountOf(total, PAGE_SIZE), onPageChange: setPage }}
           rowActions={(plan) => {
             const deletion = planDeletion(plan)
             return <RowActions label={`${plan.name} 的操作`} actions={[

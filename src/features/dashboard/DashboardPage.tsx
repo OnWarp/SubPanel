@@ -6,6 +6,8 @@ import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, peekApi, watchApi, ApiClientError } from '../../app/api'
+import { Dialog } from '../../ui/Dialog'
+import { useToast, type ToastApi } from '../../ui/Toast'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ListPage } from '../../ui/patterns/ListPage'
@@ -254,7 +256,9 @@ function RefreshHistory() {
         {date(job.finishedAt)} · {jobLabels[job.status]}
       </Button>
     </li>)}</ul>
-    {selected && <RefreshDetails key={selected.id} job={selected} />}
+    {selected && <Dialog open title="来源结果" onClose={() => setSelected(null)}>
+      <RefreshDetails key={selected.id} job={selected} />
+    </Dialog>}
   </>
 }
 
@@ -314,13 +318,25 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
   </div>
 }
 
+type ProgressToast = ToastApi & {
+  start?: (id: string, message: string) => void
+  update?: (id: string, message: string) => void
+  succeed?: (id: string, message: string) => void
+  fail?: (id: string, message: string, options: { retry: () => void }) => void
+  dismiss: (id: string) => void
+}
+
 export function DashboardPage() {
+  const toast: ProgressToast = useToast()
+  const [more, setMore] = useState(false)
+  const [readRevision, setReadRevision] = useState(0)
+  const [unreadable, setUnreadable] = useState(false)
+  const tracking = useRef<string | null>(null)
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [current, setCurrent] = useState<Job | null>(null)
   const [detailsId, setDetailsId] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [loadError, setLoadError] = useState('')
-  const [actionError, setActionError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [revision, setRevision] = useState(0)
   const [settledRevision, setSettledRevision] = useState(-1)
@@ -355,54 +371,86 @@ export function DashboardPage() {
     const controller = new AbortController()
     api<AdminOverview>(overviewPath, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return
-      setLoadError(data.availability === 'unavailable' ? '状态服务暂不可用' : '')
+      if (data.availability === 'unavailable') throw new Error()
+      setLoadError('')
       setOverview(data)
-      setCurrent(data.nodeRefresh.data?.current ?? null)
+      // A late overview response must never interrupt a job already being polled.
+      setCurrent(previous => previous && isActive(previous) ? previous : data.nodeRefresh.data?.current ?? null)
     }).catch(() => {
-      if (!controller.signal.aborted) setLoadError('状态服务暂不可用')
+      if (controller.signal.aborted) return
+      if (revision) toast.notifyError('状态服务暂不可用')
+      setLoadError('状态服务暂不可用')
     }).finally(() => {
       if (!controller.signal.aborted) setSettledRevision(revision)
     })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, toast])
 
   const activeId = current && isActive(current) ? current.id : null
+  const reread = useCallback((job: Job) => {
+    setCurrent(job)
+    setUnreadable(false)
+    setReadRevision(n => n + 1)
+  }, [])
+
+  useEffect(() => () => {
+    if (toast.start && tracking.current) toast.dismiss(tracking.current)
+    tracking.current = null
+  }, [toast])
+
   useEffect(() => {
-    if (!visible || !activeId) return
-    const controller = new AbortController()
-    let timer: number | undefined
-    let failures = 0
-    async function poll(id: string) {
-      const path = `${jobsPath}/${id}`
-      try {
-        const { job } = await api<{ job: Job }>(path, { signal: controller.signal })
-        if (controller.signal.aborted) return
-        setCurrent(job)
-        failures = 0
-        setActionError('')
-        if (!isActive(job)) {
-          setRevision(n => n + 1)
-          return
-        }
-      } catch {
-        failures += 1
-        if (!controller.signal.aborted) setActionError('暂时无法读取拉取进度')
-      }
-      if (!controller.signal.aborted && failures < 4) {
-        timer = window.setTimeout(() => void poll(id), 1500 * 2 ** failures)
-      }
+    if (!current) return
+    const id = 'overview:' + current.id
+    const fail = (message: string) => {
+      if (toast.fail) toast.fail(id, message, { retry: () => reread(current) })
+      else toast.notifyError(message)
     }
-    timer = window.setTimeout(() => void poll(activeId), 800)
+    if (unreadable) {
+      fail('无法读取拉取进度')
+      return
+    }
+    if (!isActive(current)) {
+      tracking.current = null
+      const message = '拉取' + jobLabels[current.status] + ' · 成功 ' + current.succeeded + ' / 失败 ' + current.failed + ' / 跳过 ' + current.skipped
+      if (current.status !== 'success' && current.status !== 'empty') fail(message)
+      else if (toast.succeed) toast.succeed(id, message)
+      else toast.notify(message)
+      return
+    }
+    const message = '拉取中 ' + current.completed + '/' + current.total
+    if (tracking.current !== id) {
+      tracking.current = id
+      if (toast.start) toast.start(id, message)
+      else toast.notify(message)
+    } else if (toast.update) toast.update(id, message)
+    else toast.notify(message)
+  }, [current, unreadable, toast, reread])
+
+  useEffect(() => {
+    // Retry always reads the existing job, even after a terminal failure.
+    if (!visible || unreadable || !current || (!isActive(current) && !readRevision)) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const { job } = await api<{ job: Job }>(jobsPath + '/' + current.id, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setReadRevision(0)
+        setCurrent(job)
+        if (!isActive(job)) setRevision(n => n + 1)
+      } catch {
+        if (!controller.signal.aborted) setUnreadable(true)
+      }
+    }, readRevision ? 0 : 1500)
     return () => {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [activeId, visible, revision])
+  }, [current, visible, unreadable, readRevision])
 
   async function start() {
     if (submitting || activeId || !overview || loadError) return
     setSubmitting(true)
-    setActionError('')
+    setUnreadable(false)
     requestId.current ??= crypto.randomUUID()
     try {
       const { job } = await api<{ job: Job }>(jobsPath, { method: 'POST', body: jsonBody({ requestId: requestId.current }) })
@@ -410,7 +458,7 @@ export function DashboardPage() {
       setCurrent(job)
       if (!isActive(job)) setRevision(n => n + 1)
     } catch (cause) {
-      setActionError(cause instanceof ApiClientError && cause.status < 500 && cause.status > 0
+      toast.notifyError(cause instanceof ApiClientError && cause.status < 500 && cause.status > 0
         ? cause.message : '暂时无法启动拉取，请重试')
     } finally {
       setSubmitting(false)
@@ -422,33 +470,20 @@ export function DashboardPage() {
   const retryOverview = () => {
     if (!refreshing) setRevision(n => n + 1)
   }
-  return <ListPage title="管理员总览" header={{ actions:
-      <Button variant="primary" type="button" loading={refreshing} onClick={retryOverview}>刷新概览</Button>
-    }}>
+  return <ListPage title="管理员总览" header={{ actions: <>
+      <Button variant="primary" type="button" className="overview-refresh" loading={refreshing} onClick={retryOverview}>刷新概览</Button>
+      <Button variant="secondary" type="button" aria-haspopup="dialog" className="admin-overview-more"
+        onClick={() => { setMore(true); void loadRuntime() }}>更多</Button>
+    </> }}>
     <div className="admin-overview">
-      <DistributionSummary overview={overview ?? (refreshing ? undefined : null)} revision={revision} />
-      <details className="admin-overview-more" onToggle={event => { if (event.currentTarget.open) void loadRuntime() }}>
-        <summary>更多</summary>
+      {!overview && loadError ? <p role="alert">{loadError} <Button onClick={retryOverview}>重试</Button></p>
+        : <DistributionSummary overview={overview ?? undefined} revision={revision} />}
+      <Dialog open={more} title="更多" size="l" onClose={() => setMore(false)}>
         <div className="admin-overview-more-content">
           <Button variant="secondary" type="button" loading={submitting} disabled={!!activeId || !overview || !!loadError}
             onClick={() => void start()}>立即拉取节点</Button>
-          {loadError && <p role="alert">{loadError}</p>}
-          {current && isActive(current) && <section aria-labelledby="overview-progress-title">
-            <h2 id="overview-progress-title">当前拉取进度</h2>
-            <div role="status" className="admin-overview-progress">
-              {current.trigger === 'manual' ? '手动触发' : '定时触发'}
-              {current.startedAt && ` · 开始于 ${date(current.startedAt)}`} · {current.completed}/{current.total} 个来源
-              {current.total > 0 && <progress aria-label="来源拉取进度" value={current.completed} max={current.total} />}
-              <Timeline aria-label="拉取任务状态" steps={[{
-                key: current.status,
-                label: jobLabels[current.status],
-                kind: current.status === 'queued' ? 'thinking' : 'read',
-                state: current.status === 'queued' ? 'pending' : 'active',
-              }]} />
-            </div>
-          </section>}
-          {actionError && <p role="alert">{actionError}{activeId && <Button variant="secondary" type="button"
-            loading={refreshing} onClick={retryOverview}>重新读取进度</Button>}</p>}
+          {!toast.fail && current && (unreadable || ['failed', 'partial', 'interrupted'].includes(current.status)) &&
+            <Button type="button" onClick={() => reread(current)}>重新读取进度</Button>}
           {overview && <RuntimeSummary overview={overview}
             runtime={runtime} onRefreshRuntime={() => { void loadRuntime() }} refreshSummary={
             <section className="admin-overview-refresh" aria-labelledby="overview-refresh-title">
@@ -471,13 +506,17 @@ export function DashboardPage() {
               </>}
               {refresh?.lastCompleted && refresh.lastCompleted.id !== last?.id && <p>上次实际执行 · {date(refresh.lastCompleted.finishedAt)} · {jobLabels[refresh.lastCompleted.status]}</p>}
               <p>上次全部成功 · {refresh ? refresh.lastAllSucceededAt ? date(refresh.lastAllSucceededAt) : '暂无' : '—'}</p>
-              {last && detailsId === last.id && <RefreshDetails key={last.id} job={last} />}
+              {last && detailsId === last.id && <Dialog open title="来源结果" onClose={() => setDetailsId(null)}>
+                <RefreshDetails key={last.id} job={last} />
+              </Dialog>}
               {last && <Button variant="secondary" type="button" aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(open => !open)}>历史任务</Button>}
-              {historyOpen && <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />}
+              {historyOpen && <Dialog open title="历史任务" onClose={() => setHistoryOpen(false)}>
+                <RefreshHistory key={overview.nodeRefresh.data?.lastAttempt?.id} />
+              </Dialog>}
             </section>} />}
         </div>
-      </details>
+      </Dialog>
     </div>
   </ListPage>
 }

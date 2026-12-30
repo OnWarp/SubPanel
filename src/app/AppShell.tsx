@@ -1,5 +1,5 @@
 import { SiteLogo, useSiteBrand } from './site-brand'
-import { ChevronDown, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronDown, Menu, X, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserRound } from 'lucide-react'
 import { NavigationCountContext, type NavigationCounts, type NavigationCountSource } from './navigation-counts'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { PageFrame } from '../ui/PageFrame'
 import { AccountThemeControl } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { useMobileBarPreference } from './mobile-bar'
-import { useMobileViewport } from './layout'
+import { useMobileViewport, useTabletSidebar } from './layout'
 import { adminDomainForPath, adminDomains, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { userDock } from './user-navigation'
@@ -64,7 +64,7 @@ function UserCenter({ signOut, showIdentity, mobile }: { signOut: () => Promise<
 function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   signOut: () => Promise<void>
   onError: (message: string) => void
-  placement: 'sidebar' | 'topbar' | 'mobile'
+  placement: 'sidebar' | 'topbar'
   layout?: AdminLayout
   onLayoutChange?: (layout: AdminLayout) => void
 }) {
@@ -73,9 +73,10 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   const { pathname } = useLocation()
   const avatar = profile?.avatar.url
   return (
-    <div className={`user-center admin-account admin-account-${placement}${placement === 'mobile' ? ' mobile-user-center' : ''}`}>
+    <div className={`user-center admin-account admin-account-${placement}`}>
       <details key={pathname} onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.preventDefault()
           event.currentTarget.open = false
           event.currentTarget.querySelector('summary')?.focus()
         }
@@ -121,9 +122,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const admin = useAdminLayout()
   const mobileBar = useMobileBarPreference(user?.role === 'user' ? user.id : undefined)
   const isMobile = useMobileViewport()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return localStorage.getItem(sidebarStorageKey) === 'true' } catch { return false }
+  const tablet = useTabletSidebar()
+  const [collapsedPreference, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem(sidebarStorageKey) } catch { return null }
   })
+  const sidebarCollapsed = collapsedPreference === null ? tablet && user?.role === 'admin' : collapsedPreference === 'true'
   const [counts, setCounts] = useState<NavigationCounts>({})
   const reportCount = useCallback((to: NavigationCountSource, total: number) => {
     const destination = to === '/catalog/nodes' ? '/system/registration' : to
@@ -132,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebarId = useId()
   const toggleSidebar = () => {
     const next = !sidebarCollapsed
-    setSidebarCollapsed(next)
+    setSidebarCollapsed(String(next))
     try { localStorage.setItem(sidebarStorageKey, String(next)) } catch { /* use in-memory state */ }
   }
   const sidebarToggleLabel = sidebarCollapsed ? '展开侧栏' : '收起侧栏'
@@ -166,6 +169,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isMobileHome = isMobile && isAdmin && Boolean(matchPath('/dashboard', location.pathname))
 
   const hasAdminMobileNav = isAdmin && isMobile
+  const drawer = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => { drawer.current?.close() }, [location.key])
   const main = useRef<HTMLElement>(null)
 
   const signOut = async () => {
@@ -174,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={shell} data-mobile-bar={isAdmin ? (isMobile ? undefined : admin?.preferences.mobile.bar ?? 'floating') : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${!isMobile && !hasAdminTopbar && sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <div ref={shell} data-mobile-bar={isAdmin ? undefined : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${!isMobile && !hasAdminTopbar && sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       {!hasAdminTopbar && !hasAdminMobileNav && <aside id={sidebarId} className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
@@ -210,28 +215,40 @@ export function AppShell({ children }: { children: ReactNode }) {
           path={workspacePath}
           mainRef={isAdmin ? main : undefined}
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
-          leadingTools={isMobile && (
-            <Link className="site-mobile-brand" to={isAdmin ? '/dashboard' : '/me/plans'} title={brand.siteName} aria-label={brand.siteName}>
+          mobileAdmin={hasAdminMobileNav}
+          leadingTools={hasAdminMobileNav ? <>
+            <button type="button" className="icon-button admin-menu-trigger" aria-label="打开导航" aria-haspopup="dialog"
+              aria-controls={sidebarId} onClick={() => drawer.current?.showModal()}>
+              <Menu size={22} aria-hidden="true" />
+            </button>
+            {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
+          </> : isMobile && (
+            <Link className="site-mobile-brand" to="/me/plans" title={brand.siteName} aria-label={brand.siteName}>
               <SiteLogo />
-              {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
             </Link>
           )}
-          account={isMobile && (isAdmin
-            ? <AdminAccount placement="mobile" signOut={signOut} onError={setSignOutError} />
-            : <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />)}
+          account={isMobile && !isAdmin && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
         >
           {signOutError ? <p role="alert">{signOutError}</p> : null}
           <NavigationCountContext value={reportCount}>{children}</NavigationCountContext>
         </PageFrame>
         {!isAdmin && <UserMobileDock dock={userDock} path={location.pathname} isMobile={isMobile} />}
         {hasAdminMobileNav && (
-          <nav className="admin-mobile-dock" aria-label="管理快捷入口">
-            {adminDomains.map(({ to, label, icon: Icon }) => (
-              <Link key={to} to={to} aria-current={adminDomain?.to === to ? 'location' : undefined}>
-                <Icon size={20} aria-hidden="true" /><span>{label}</span>
-              </Link>
-            ))}
-          </nav>
+          <dialog id={sidebarId} ref={drawer} className="sidebar admin-drawer" aria-label="管理导航"
+            onClick={event => {
+              if (event.target instanceof Element && event.target.closest('a')) event.currentTarget.close()
+              else if (event.clientX > event.currentTarget.getBoundingClientRect().right) event.currentTarget.close()
+            }}
+            onClose={event => event.currentTarget.querySelector('details')?.removeAttribute('open')}>
+            <div className="sidebar-brand">
+              <div><strong>{brand.siteName}</strong></div>
+              <button type="button" className="icon-button sidebar-toggle" aria-label="关闭导航" onClick={() => drawer.current?.close()}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <AdminNavigation activeDomain={adminDomain} layout="sidebar" counts={counts} />
+            <AdminAccount placement="sidebar" signOut={signOut} onError={setSignOutError} />
+          </dialog>
         )}
     </div>
   )

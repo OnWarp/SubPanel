@@ -1,15 +1,16 @@
 import { useState } from 'react'
 
-export const mobileBarKey = 'subpanel:mobile-bar'
-export type MobileBarStyle = 'floating' | 'inset'
+const mobileBarKey = 'subpanel:mobile-bar'
+type MobileBarStyle = 'floating' | 'inset'
 
 // The stored floating/inset value is retained for compatibility; the
 // mobile shell is full-bleed with a flush bottom bar either way, so the
 // preference no longer changes mobile geometry and has no settings UI.
 
 function readStyle(key: string): MobileBarStyle {
+  if (key === mobileBarKey) return 'floating'
   try {
-    const saved = localStorage.getItem(key) ?? (key === mobileBarKey ? null : localStorage.getItem(mobileBarKey))
+    const saved = localStorage.getItem(key) ?? localStorage.getItem(mobileBarKey)
     return saved === 'inset' ? 'inset' : 'floating'
   } catch { return 'floating' }
 }

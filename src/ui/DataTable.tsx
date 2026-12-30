@@ -1,4 +1,5 @@
 import { Inbox } from 'lucide-react'
+import { useRetainedResult } from './use-retained-result'
 import type { ReactNode } from 'react'
 import { Skeleton } from './LoadingState'
 import { Pagination, type PaginationProps } from './Pagination'
@@ -55,12 +56,16 @@ function columnLabel(column: { header: ReactNode; label?: string }) {
 }
 
 export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagination, summary, toolbar, rowActions, refreshingLabel, flat = false, className }: DataTableProps<T>) {
+  const busy = Boolean(loadingLabel || refreshingLabel)
+  const previous = useRetainedResult(rows, busy)
+  const visibleRows = previous ?? (loadingLabel ? [] : rows)
+  const skeleton = busy && !visibleRows.length
   const columnCount = columns.length + Number(Boolean(rowActions))
   return (
     <>
       {toolbar}
       <div className={`sp-table-wrap${flat ? ' sp-table-flat' : ''}${className ? ` ${className}` : ''}`}>
-        {(loadingLabel || refreshingLabel) && <span className={loadingLabel ? 'sr-only' : 'sp-table-loading-label'} role="status">{loadingLabel ?? refreshingLabel}</span>}
+        {(loadingLabel || refreshingLabel) && <span className={skeleton ? 'sr-only' : 'sp-table-loading-label'} role="status">{loadingLabel ?? refreshingLabel}</span>}
         <table className="sp-table" aria-busy={Boolean(loadingLabel || refreshingLabel) || undefined}>
           <thead>
             <tr>
@@ -73,20 +78,20 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
             </tr>
           </thead>
           <tbody>
-            {loadingLabel ? [0, 1, 2].map((index) => (
+            {skeleton ? [0, 1, 2].map((index) => (
               <tr key={index} aria-hidden="true">
                 {columns.map((column) => (
                   <td key={column.key} data-label={columnLabel(column)} className={columnClass(column)}><Skeleton /></td>
                 ))}
                 {rowActions && <td className="sp-align-right" data-label="操作"><Skeleton /></td>}
               </tr>
-            )) : rows.length === 0 ? (
+            )) : visibleRows.length === 0 ? (
               <tr>
                 <td colSpan={columnCount} className="empty-row">{typeof empty === 'string' || empty == null
                   ? <span className="sp-table-empty"><Inbox size={20} aria-hidden="true" />{empty ?? '暂无数据'}</span>
                   : empty}</td>
               </tr>
-            ) : rows.map((row) => (
+            ) : visibleRows.map((row) => (
               <tr key={rowKey(row)}>
                 {columns.map((column) => {
                   const content = column.render
@@ -103,7 +108,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
             ))}
           </tbody>
         </table>
-        {(pagination || summary) ? <div className="sp-table-pagination">{summary ? <span className="sp-table-summary">{summary}</span> : null}{pagination ? <Pagination {...pagination} /> : null}</div> : null}
+        {(pagination || summary) ? <div className="sp-table-pagination" inert={busy}>{summary ? <span className="sp-table-summary">{summary}</span> : null}{pagination ? <Pagination {...pagination} /> : null}</div> : null}
       </div>
     </>
   )

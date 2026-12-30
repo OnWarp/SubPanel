@@ -23,7 +23,10 @@ export function ListExample({ scenario }: { scenario?: string }) {
   const state = failed ? { kind: 'error', message: '加载通知规则失败', onRetry: () => setFailed(false) } as const
     : scenario === 'loading' ? { kind: 'loading', label: '正在加载通知规则' } as const
     : pendingPage ? { kind: 'refreshing', label: '正在更新通知规则' } as const
-    : rows.length === 0 ? { kind: 'empty', content: <EmptyState title={query ? '暂无匹配规则' : '暂无通知规则'} /> } as const
+    : rows.length === 0 ? { kind: 'empty', content: <EmptyState title={query ? '暂无匹配规则' : '暂无通知规则'}
+      onReset={query ? () => { setQuery(''); setPage(1) } : undefined}>
+      <Button onClick={() => setMessage('已创建通知规则')}>创建通知规则</Button>
+    </EmptyState> } as const
     : { kind: 'ready' } as const
 
   function changePage(next: number) {
@@ -57,7 +60,7 @@ export function ListExample({ scenario }: { scenario?: string }) {
         }, { key: 'name', header: '名称' }],
         rows, rowKey: row => row.id,
         rowActions: () => <RowActions actions={[{ label: '查看规则', onClick: () => setMessage('已查看通知规则') }]} />,
-        pagination: scenario === 'loading' ? undefined : {
+        pagination: {
           compact: true, page, pageCount: scenario === 'empty' ? 1 : records.length, onPageChange: changePage,
         },
       }}

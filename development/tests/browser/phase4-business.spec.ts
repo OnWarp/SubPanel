@@ -456,11 +456,11 @@ test('real local API covers authorization, redemption, delivery and shell checks
         await page.setViewportSize({ width, height })
         await page.goto('/dashboard')
         await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
-        const dock = page.getByRole('navigation', { name: '管理快捷入口' })
-        if (width < 768) await expect(dock).toBeVisible()
-        else await expect(dock).toBeHidden()
+        const trigger = page.getByRole('button', { name: '打开导航' })
+        if (width < 768) await expect(trigger).toBeVisible()
+        else await expect(trigger).toBeHidden()
         const metrics = await page.evaluate((currentWidth) => {
-          const selector = currentWidth < 768 ? '.admin-mobile-dock a, .admin-account-mobile summary' : 'a, button'
+          const selector = currentWidth < 768 ? '.admin-menu-trigger' : 'a, button'
           const targets = Array.from(document.querySelectorAll(selector))
             .filter(element => element.getClientRects().length > 0)
             .map(element => {

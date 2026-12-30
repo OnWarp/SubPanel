@@ -338,53 +338,24 @@
 }
 
 @media (width < 768px) {
-  .admin-layout .workspace-content {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .admin-layout .tk-composer {
-    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .admin-mobile-dock {
+  .app-layout.admin-layout { --mobile-bar-height: 0px; }
+  .admin-layout .tk-composer { bottom: env(safe-area-inset-bottom, 0px); }
+  .admin-layout .admin-drawer[open] {
+    display: grid;
     position: fixed;
-    inset: auto 0 0 0;
-    z-index: var(--z-sidebar);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: calc(56px + env(safe-area-inset-bottom, 0px));
-    max-width: none;
+    inset: 0 auto 0 0;
+    width: min(300px, 88vw);
+    height: 100dvh;
+    max-height: none;
     margin: 0;
-    padding: 6px calc(8px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
     border: 0;
-    border-top: 1px solid var(--color-border);
     border-radius: 0;
-    box-shadow: none;
-    background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
-    backdrop-filter: blur(12px);
+    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+    padding-left: calc(12px + env(safe-area-inset-left, 0px));
   }
-
-  .admin-layout .admin-mobile-dock a {
-    flex-grow: 1;
-    flex-direction: column;
-    gap: 2px;
-    padding-inline: 0;
-    font-size: var(--font-xs);
-  }
-
-  .admin-layout .admin-mobile-dock a span {
-    max-width: none;
-    margin-inline-start: 0;
-    opacity: 1;
-    transform: none;
-  }
-
-  .admin-layout .admin-account-mobile { padding: 0; }
-  .admin-account-mobile .admin-account-info,
-  .admin-account-mobile .account-chevron { display: none; }
-
+  .admin-drawer::backdrop { background: rgb(0 0 0 / 35%); }
+  .admin-drawer :is(.icon-button, summary, .sidebar-nav a) { min-width: 44px; min-height: 44px; }
+  .admin-drawer .user-center nav { max-height: calc(100dvh - 90px); overflow-y: auto; }
 }
 
 /* Account rows sit at the sidebar bottom on every page (admin and user):
@@ -412,8 +383,7 @@
     background: var(--color-shell-sidebar-hover, var(--color-surface-subtle));
   }
 
-  .admin-account-topbar summary:hover,
-  .admin-account-mobile summary:hover {
+  .admin-account-topbar summary:hover {
     background: var(--color-surface-subtle);
   }
 }
@@ -453,17 +423,7 @@
 .section-tabs a { gap: 6px; }
 .section-tabs a svg { flex: none; }
 
-.admin-settings-more {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.admin-settings-more summary {
-  padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  font-weight: var(--weight-heading);
-}
+.settings-more-button { justify-self: start; }
 
 .admin-settings-more nav {
   display: grid;

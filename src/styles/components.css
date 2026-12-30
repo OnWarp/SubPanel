@@ -126,7 +126,7 @@
   font-size: var(--font-sm);
   line-height: var(--leading-body);
 }
-.sp-form-field:has(.sp-form-field-error) :where(input, select, textarea) { border-color: var(--color-danger); }
+.sp-form-field:has(.sp-form-field-error:not(:empty)) :where(input, select, textarea) { border-color: var(--color-danger); }
 
 /* SearchInput ------------------------------------------------------------ */
 .sp-search {
@@ -561,16 +561,6 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 @media (pointer: coarse) {
   .sp-dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: max(16px, 1em); }
 }
-@media (width < 768px) {
-  .sp-dialog[data-size]:not([data-placement], .admin-drawer) {
-    inset: calc(var(--dialog-viewport-top, 0px) + var(--dialog-safe-top) + var(--dialog-available-height))
-      auto auto calc(var(--dialog-viewport-left, 0px) + var(--dialog-safe-left) + var(--dialog-available-width) / 2);
-    translate: -50% -100%;
-  }
-  .sp-dialog[data-size]:not([data-placement], .admin-drawer) .sp-dialog-panel {
-    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .sp-dialog:modal .sp-dialog-panel { animation: sp-dialog-enter var(--motion-enter); }
   .sp-dialog:modal::backdrop { animation: sp-dialog-fade var(--motion-enter); }
@@ -636,6 +626,9 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     overflow-wrap: anywhere;
     white-space: normal;
   }
+  /* Reserve the same line and action heights in skeleton and result cards. */
+  .sp-table-wrap:not(.sp-table-flat) .sp-table td:not(.empty-row) { min-height: 40px; }
+  .sp-table-wrap:not(.sp-table-flat) .sp-table td[data-label="操作"] { min-height: 60px; }
   .sp-table td::before {
     content: attr(data-label);
     color: var(--color-text-muted);
@@ -779,7 +772,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
    together; the global reduced-motion rule collapses the durations. The
    label stays in the DOM (collapsed, not display:none) so every item keeps
    its accessible name. */
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) {
+.nav-dock .dock-item {
   position: relative;
   display: flex;
   flex: 1 1 0;
@@ -803,12 +796,12 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     background-color 240ms var(--ease-out),
     color 240ms var(--ease-out);
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) svg {
+.nav-dock .dock-item svg {
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)) span {
+.nav-dock .dock-item span {
   display: block;
   max-width: 0;
   margin-inline-start: 0;
@@ -821,19 +814,13 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     opacity 180ms var(--ease-out),
     transform 340ms var(--ease-out);
 }
-:is(
-  .nav-dock .dock-item.active,
-  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
-) {
+.nav-dock .dock-item.active {
   flex-grow: 1.7;
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font-weight: var(--weight-semibold);
 }
-:is(
-  .nav-dock .dock-item.active,
-  .admin-mobile-dock :is([aria-current], [aria-expanded="true"])
-) span {
+.nav-dock .dock-item.active span {
   max-width: 4em;
   margin-inline-start: 7px;
   opacity: 1;
@@ -841,15 +828,12 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   transition-delay: 0s, 0s, 70ms, 0s;
 }
 @media (hover: hover) {
-  :is(
-    .nav-dock .dock-item:not(.active),
-    .admin-mobile-dock :is(a:not([aria-current]), button:not([aria-expanded="true"]))
-  ):hover {
+  .nav-dock .dock-item:not(.active):hover {
     background: var(--color-surface-subtle);
     color: var(--color-text);
   }
 }
-:is(.nav-dock .dock-item, .admin-mobile-dock :is(a, button)):focus-visible {
+.nav-dock .dock-item:focus-visible {
   outline-offset: -3px;
 }
 
@@ -1175,4 +1159,28 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   .resource-card-actions button {
     min-height: 44px;
   }
+}
+
+.sp-form-field > .sp-form-field-error {
+  height: 2lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.sp-table-wrap:has(> .sp-table) { position: relative; }
+.sp-table-wrap > .sp-table-loading-label {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: 1;
+  background: var(--color-surface);
+  pointer-events: none;
+}
+.sp-table-wrap:has(> .sp-table-pagination) {
+  display: grid;
+  grid-template-rows: minmax(calc(var(--size-table-head) + 3 * var(--size-table-row)), auto) auto;
+  align-items: start;
+}
+.sp-table-wrap > .sp-table-pagination { grid-row: 2; }
+@media (width < 768px) {
+  .sp-table-wrap:has(> .sp-table-pagination) { grid-template-rows: minmax(200px, auto) auto; }
+  .sp-table tr[aria-hidden=true]:has(.sp-table-placeholder):not(:first-child) { display: none; }
 }

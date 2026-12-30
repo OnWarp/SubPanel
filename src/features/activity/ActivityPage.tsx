@@ -157,7 +157,7 @@ function ActivitySettings({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <Dialog open title="记录设置" placement="end" onClose={onClose} busy={saving}
+  return <Dialog open title="记录设置" onClose={onClose} busy={saving}
     footer={data && !error && <SettingsActionBar>
       <Button type="submit" form="activity-settings" variant="primary" loading={saving}>{saving ? '保存中' : '保存'}</Button>
     </SettingsActionBar>}>
@@ -292,7 +292,7 @@ export function ActivityPage() {
         move(data.nextCursor)
       }}>下一页</button>
     </nav>}
-    {id && <Dialog open placement="end" title="操作记录详情" onClose={close}><EventDetails id={id} /></Dialog>}
+    {id && <Dialog open title="操作记录详情" onClose={close}><EventDetails id={id} /></Dialog>}
     {settings && <ActivitySettings onClose={() => setSettings(false)} />}
   </ListPage>
 }

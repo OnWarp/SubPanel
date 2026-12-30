@@ -1,19 +1,16 @@
 import { LoadingScreen } from '../ui/LoadingState'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ThemeProvider, type ThemePreference } from '../theme/ThemeProvider'
-import { mobileBarKey, type MobileBarStyle } from './mobile-bar'
 
 export type AdminLayout = 'sidebar' | 'topbar'
 
 type AdminPreferences = {
   pc: { navigation: AdminLayout }
-  mobile: { bar: MobileBarStyle }
   theme: ThemePreference
 }
 
 const defaults: AdminPreferences = {
   pc: { navigation: 'sidebar' },
-  mobile: { bar: 'floating' },
   theme: 'light',
 }
 
@@ -29,7 +26,6 @@ function readPreferences(key: string): AdminPreferences | null {
       pc: {
         navigation: value?.pc?.navigation === 'topbar' ? 'topbar' : defaults.pc.navigation,
       },
-      mobile: { bar: value?.mobile?.bar === 'inset' ? 'inset' : defaults.mobile.bar },
       theme: value?.theme === 'light' || value?.theme === 'dark' || value?.theme === 'system' ? value.theme : defaults.theme,
     }
   } catch {
@@ -39,7 +35,15 @@ function readPreferences(key: string): AdminPreferences | null {
 
 function initializePreferences(key: string, migrateLegacy: boolean): AdminPreferences {
   const saved = readPreferences(key)
-  if (saved) return saved
+  if (saved) {
+    // Drop the former admin bar field without touching user dock preferences.
+    try {
+      if (JSON.parse(localStorage.getItem(key) ?? 'null')?.mobile !== undefined) {
+        localStorage.setItem(key, JSON.stringify(saved))
+      }
+    } catch { /* storage unavailable */ }
+    return saved
+  }
 
   let initial = defaults
   try {
@@ -50,7 +54,6 @@ function initializePreferences(key: string, migrateLegacy: boolean): AdminPrefer
         pc: {
           navigation: localStorage.getItem('subpanel:admin-layout') === 'topbar' ? 'topbar' : defaults.pc.navigation,
         },
-        mobile: { bar: localStorage.getItem(mobileBarKey) === 'inset' ? 'inset' : defaults.mobile.bar },
         theme: window.subpanelTheme.read(),
       }
     }

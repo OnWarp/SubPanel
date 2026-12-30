@@ -280,7 +280,7 @@ export function AgentAccessSection() {
       </ul>
     </Section>}
     {notice && <p role="status">{notice}</p>}
-    {dialog?.mode === 'details' && <Dialog open placement="end" title={dialog.connection.client} onClose={() => setDialog(null)}>
+    {dialog?.mode === 'details' && <Dialog open title={dialog.connection.client} onClose={() => setDialog(null)}>
       <DetailList items={connectionDetails(dialog.connection)} />
     </Dialog>}
     {dialog && dialog.mode !== 'details' && <ConfirmDialog open

@@ -259,11 +259,11 @@ export function UsersDirectory({
       {expiryLabel ? <button type="button" className="button secondary" onClick={onClearExpiry}>{expiryLabel}</button> : null}
     </FilterBar>}
     selection={view === 'active' && <>
-      {selectedIds.size > 0 && <div className="usr-batch">
+      <div className="usr-batch">
         <BatchToolbar selectedCount={selectedIds.size} totalCount={users.length}
           onSelectAll={() => onToggleAll(true)} onClear={() => onToggleAll(false)}
           actions={batchActions} busy={mutating} progress={batchProgress} />
-      </div>}
+      </div>
       {phase !== 'loading' && users.length > 0 && <div className="usr-select-all-narrow">
         <Checkbox type="checkbox" aria-label="选择全部用户" checked={allSelected}
           disabled={mutating} onChange={(event) => onToggleAll(event.currentTarget.checked)} />

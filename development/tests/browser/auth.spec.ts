@@ -165,7 +165,8 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page.getByRole('navigation', { name: '管理快捷入口' }).getByRole('link'))
+    await page.getByRole('button', { name: '打开导航' }).click()
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link'))
       .toHaveText(['概览', '套餐', '用户', '上游', '设置'])
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
@@ -189,7 +190,10 @@ test.describe.serial('SubPanel account shell', () => {
     await verifyAccountTheme(page, menu, 'topbar-1440')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const openMobileAccount = () => page.locator('.admin-account-mobile summary').click()
+    const openMobileAccount = async () => {
+      await page.getByRole('button', { name: '打开导航' }).click()
+      await page.locator('.admin-drawer .admin-account summary').click()
+    }
     await openMobileAccount()
     await verifyAccountTheme(page, menu, 'mobile-avatar-390')
 

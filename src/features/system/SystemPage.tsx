@@ -5,6 +5,7 @@ import { Input } from '../../ui/Controls'
 import { Button } from '../../ui/Button'
 import { AdminMailSection } from './AdminMailSection'
 import { Info, Plus } from 'lucide-react'
+import { Dialog } from '../../ui/Dialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
@@ -382,6 +383,7 @@ function MailSection() {
 const SECTIONS = ['site', 'registration', 'mail', 'user-settings', 'agent']
 
 export function SystemPage() {
+  const [more, setMore] = useState(false)
   const { section } = useParams()
   const location = useLocation()
   const query = new URLSearchParams(location.search)
@@ -426,7 +428,8 @@ export function SystemPage() {
   const pageNav = adminDomains.find(domain => domain.to === '/system/registration')?.section
   const title = pageNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
   return (
-    <SettingsPage title={title} width="list" className="system-settings-page"
+    <SettingsPage title={title} width="form" className="system-settings-page"
+      actions={<button className="button secondary settings-more-button" type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>更多</button>}
       navigation={pageNav && <SettingsTabs {...pageNav} />}>
       <div className="content-stack">
         {active === 'registration' ? <RegistrationSection /> : null}
@@ -442,15 +445,14 @@ export function SystemPage() {
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
         </>}
-        <details className="admin-settings-more">
-          <summary>更多</summary>
+        <Dialog open={more} title="更多设置" className="admin-settings-more" onClose={() => setMore(false)}>
           <nav aria-label="更多设置">
             {adminSettingsGroups.map(({ label, links }) => <div key={label}>
               <h2>{label}</h2>
               <ul>{links.map(({ to, label: linkLabel }) => <li key={to}><Link to={to}>{linkLabel}</Link></li>)}</ul>
             </div>)}
           </nav>
-        </details>
+        </Dialog>
       </div>
     </SettingsPage>
   )

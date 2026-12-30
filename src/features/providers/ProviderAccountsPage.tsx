@@ -1,10 +1,11 @@
+import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { sourcesAnchor } from '../../app/navigation'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { SourcesPage } from '../catalog/SourcesPage'
 import { providerSelection } from './provider-links'
 import { SupplyFocus } from './SupplyFocus'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Switch } from '../../ui/Switch'
 import { SupplyPanel } from './SupplyPanel'
 import { ProviderCatalog } from './ProviderCatalog'
@@ -31,6 +32,7 @@ const statusLabels = { untested: '未测试', connected: '已连接', failed: '�
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试'
 
 export function ProviderAccountsPage() {
+  const slots = useContext(PageHeaderSlots)
   const [params] = useSearchParams()
   const { hash } = useLocation()
   const navigate = useNavigate()
@@ -75,7 +77,13 @@ export function ProviderAccountsPage() {
     })
   }
 
-  return <SettingsPage title="上游" width="list" navigation={
+  return <SettingsPage title="上游" width="list"
+    actions={view === 'mitce' && <Button variant={adding ? 'secondary' : 'primary'} disabled={!accounts}
+      onClick={() => {
+        if (accounts?.length) setAdding(!adding)
+        else panel.current?.querySelector<HTMLInputElement>('input[name=name]')?.focus()
+      }}>{adding ? '取消添加' : '添加账户'}</Button>}
+    navigation={
     <SegmentedControl<UpstreamView> label="上游标签页" value={view} options={[...views]} onChange={selectView} />
   }>
     <div ref={panel} hidden={view !== 'mitce'} role="region" aria-label="Mitce">
@@ -83,9 +91,6 @@ export function ProviderAccountsPage() {
         {error && <SettingsSection error={error} onRetry={() => { setError(''); setAttempt(value => value + 1) }}>{null}</SettingsSection>}
         {!error && accounts === null && <p role="status">正在加载供应账户</p>}
         {tab === '账户' && accounts && focus && !accounts.some(a => a.id === focus) && <p role="status">未找到指定账户</p>}
-        {!!accounts?.length && <div className="supply-actions">
-          <Button variant={adding ? 'secondary' : 'primary'} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加账户'}</Button>
-        </div>}
         <div className="supply-grid">
           {accounts && (!accounts.length || adding) && <AccountCard onChange={next => { update(undefined, next); setAdding(false) }} />}
           {accounts?.map(account => <SupplyFocus key={account.id} active={focus === account.id}>
@@ -97,7 +102,9 @@ export function ProviderAccountsPage() {
       </div>
     </div>
     <div hidden={view !== 'sources'}>
-      <SourcesPage active={view === 'sources'} />
+      <PageHeaderSlots value={view === 'sources' ? slots : null}>
+        <SourcesPage active={view === 'sources'} />
+      </PageHeaderSlots>
     </div>
   </SettingsPage>
 }

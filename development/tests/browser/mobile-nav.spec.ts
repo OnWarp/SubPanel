@@ -15,7 +15,8 @@ const adminEntries = [
 ] as const
 
 const linkByName = (nav: Locator, name: string) => nav.getByRole('link', { name, exact: true })
-const dock = (page: Page) => page.getByRole('navigation', { name: '管理快捷入口', exact: true })
+const drawer = (page: Page) => page.locator('.admin-drawer').getByRole('navigation', { name: '主导航', exact: true })
+const openDrawer = (page: Page) => page.getByRole('button', { name: '打开导航' }).click()
 
 async function login(page: Page, username: string, password: string) {
   await page.goto('/login')
@@ -39,8 +40,10 @@ async function loginAdmin(page: Page) {
 }
 
 async function expectCurrentDomain(page: Page, label: string) {
-  await expect(dock(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(dock(page), label)).toHaveAttribute('aria-current', 'location')
+  await openDrawer(page)
+  await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['概览', '上游'].includes(label) ? 'page' : 'location')
+  await page.keyboard.press('Escape')
 }
 
 test.describe('Administrator mobile navigation', () => {
@@ -48,10 +51,52 @@ test.describe('Administrator mobile navigation', () => {
     await loginAdmin(page)
   })
 
+  test('keeps the same 390px shell and overlays the drawer in every domain', async ({ page }) => {
+    const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1)
+    for (const [, path] of adminEntries) {
+      await page.goto(path)
+      const top = page.locator('.workspace-topbar')
+      const title = top.locator(path === '/dashboard' ? '.mobile-topbar-title'
+        : path === '/system/registration' ? '.section-tabs' : '.topbar-title-slot')
+      await expect(title).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
+      near(trigger.x, 16)
+      near(trigger.y, 8)
+      near(trigger.width, 44)
+      near(trigger.height, 44)
+      const heading = (await title.boundingBox())!
+      near(heading.x, 68)
+      near(heading.y + heading.height / 2, 30)
+      const action = (await top.locator('.topbar-page-actions button').first().boundingBox())!
+      near(action.x, 16)
+      near(action.y, 60)
+      if (path === '/plans' || path === '/users') {
+        const input = (await top.locator('.topbar-search-slot input').boundingBox())!
+        near(input.x, 55)
+        near(input.y, 112)
+      }
+      await expect(page.locator('.admin-mobile-dock, .admin-layout[data-mobile-bar]')).toHaveCount(0)
+      await expect(page.locator('.admin-layout')).toHaveCSS('--mobile-bar-height', '0px')
+      const main = page.locator('main')
+      const before = await main.boundingBox()
+      await openDrawer(page)
+      const avatar = page.locator('.admin-drawer summary')
+      await expect(avatar).toBeInViewport({ ratio: 1 })
+      expect((await avatar.boundingBox())!.y).toBeGreaterThan(770)
+      expect(await main.boundingBox()).toEqual(before)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+      await page.keyboard.press('Escape')
+      await expect(top.locator('.admin-menu-trigger')).toBeFocused()
+      expect(await main.boundingBox()).toEqual(before)
+    }
+  })
+
   for (const [label, path] of adminEntries) {
     test(`navigates to ${path} and highlights only ${label}`, async ({ page }) => {
       if (path === '/dashboard') await page.goto('/catalog/nodes')
-      const link = linkByName(dock(page), label)
+      await openDrawer(page)
+      const link = linkByName(drawer(page), label)
       await expect(link).toHaveAttribute('href', path)
       await link.click()
       await expect(page).toHaveURL(url => url.pathname === path && !url.search && !url.hash)
@@ -152,18 +197,19 @@ test.describe('Administrator mobile navigation', () => {
   })
 
   for (const width of [320, 390, 767]) {
-    test(`fits the five-entry dock at ${width}px and switches to desktop at 768px`, async ({ page }) => {
+    test(`fits the five-entry drawer at ${width}px and switches to desktop at 768px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 390 })
-      await expect(dock(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
+      await openDrawer(page)
+      await expect(drawer(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
       const main = page.locator('main.workspace-content')
-      await expect(main).toHaveCSS('padding-bottom', '72px')
-      for (const link of await dock(page).getByRole('link').all()) {
+      await expect(main).toHaveCSS('padding-bottom', '16px')
+      for (const link of await drawer(page).getByRole('link').all()) {
         await expect(link).toBeInViewport({ ratio: 1 })
         await expect(link).toHaveCSS('height', '44px')
         expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44)
       }
       await page.setViewportSize({ width: 768, height: 844 })
-      await expect(dock(page)).toBeHidden()
+      await expect(drawer(page)).toBeHidden()
       await expect(page.locator('.sidebar').getByRole('navigation', { name: '主导航' })).toBeVisible()
       await expect(main).toHaveCSS('overflow-y', 'auto')
     })
