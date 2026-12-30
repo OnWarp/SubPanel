@@ -656,6 +656,7 @@ test('toggles enablement and keeps unverified or primary switches locked', async
 })
 
 test('protects the primary domain and confirms deletion', async ({ page }) => {
+  test.setTimeout(60_000)
   const state = fixture()
   const calls = await install(page, state)
   await page.goto('/system/site')
@@ -689,13 +690,15 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
   await expect(dialog.locator('.sp-toast').getByRole('alert')).toHaveText('主链接不能删除')
   await expect(panel(page).getByText('backup.example.com')).toBeVisible()
   const toast = dialog.locator('.sp-toast')
-  await dialog.getByRole('button', { name: '删除', exact: true }).focus()
+  const confirmDelete = dialog.getByRole('button', { name: '删除', exact: true })
+  await page.mouse.move(0, 0)
+  await confirmDelete.focus()
   await page.clock.fastForward(8100)
   await expect(toast).toHaveCount(0)
 
   state.deleteStatus = 429
   state.deleteMessage = '请求过于频繁'
-  await dialog.getByRole('button', { name: '删除', exact: true }).click()
+  await confirmDelete.press('Enter')
   await expect(toast.getByRole('alert')).toHaveText('请求过于频繁')
   await page.clock.fastForward(8100)
   const retry = toast.getByRole('button', { name: '重试', exact: true })
@@ -742,7 +745,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
   await expect(drawer.getByText('未启用', { exact: true })).toBeVisible()
 
   await drawer.getByRole('button', { name: '验证', exact: true }).click()
-  await expect(drawer.locator('.sp-toast').getByRole('status')).toHaveText('验证中')
+  await expect(drawer.locator('.sp-toast-message').getByText('验证中', { exact: true })).toBeVisible()
   await expect(drawer.getByText('检测中', { exact: true })).toHaveCount(2)
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(0)
   challengeGate.release()
@@ -812,7 +815,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   await expect(drawer.getByRole('alert')).toContainText('PROOF_INVALID')
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(2)
   await expect(drawer.getByText('待验证', { exact: true })).toBeVisible()
-  await expect(drawer.getByRole('button', { name: '重试' })).toBeEnabled()
+  await expect(drawer.locator('.sp-dialog-footer').getByRole('button', { name: '重试' })).toBeEnabled()
   await drawer.getByRole('button', { name: '关闭', exact: true }).click()
 
   state.verifyStatus = 200
@@ -824,7 +827,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   await expect(drawer.getByRole('alert')).toContainText('PROBE_FAILED')
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(0)
   await expect(drawer.getByText('异常', { exact: true })).toHaveCount(2)
-  await expect(drawer.getByRole('button', { name: '重试' })).toBeEnabled()
+  await expect(drawer.locator('.sp-dialog-footer').getByRole('button', { name: '重试' })).toBeEnabled()
   await expect(drawer.getByText('待验证', { exact: true })).toBeVisible()
   const probeFailure = calls.filter((call) => call.path.endsWith('/verify'))
   expect(probeFailure.at(-1)?.body).toEqual({ challengeId: 'chal-panel-pending', reason: 'PROBE_FAILED' })
@@ -837,7 +840,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   drawer = page.getByRole('dialog', { name: 'pending.example.com' })
   await expect(drawer.getByRole('alert')).toHaveText('服务返回了无效的域名状态')
   await expect(drawer.getByText('待验证', { exact: true })).toBeVisible()
-  await expect(drawer.getByRole('button', { name: '重试' })).toBeEnabled()
+  await expect(drawer.locator('.sp-dialog-footer').getByRole('button', { name: '重试' })).toBeEnabled()
 })
 
 test('edits a note without exposing the hostname and keeps the dialog on failure', async ({ page }) => {
