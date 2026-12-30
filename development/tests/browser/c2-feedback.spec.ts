@@ -43,3 +43,27 @@ for (const width of [390, 768, 1280, 1920]) {
     await expect(page.locator('#login-username')).toBeFocused()
   })
 }
+
+test('download preview closes the blank tab and reports a failed redirect', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const { pathname, search } = new URL(route.request().url())
+    if (pathname === '/api/bootstrap') return route.fulfill({ json: {
+      initialized: true, user: { id: 'fixture', username: 'fixture', role: 'admin', enabled: true },
+    } })
+    if (pathname === '/api/apps') return route.fulfill({ json: {
+      downloadsEnabled: true,
+      apps: [{ id: 'demo', name: '测试客户端', platforms: [
+        { id: 'win', platform: 'windows', downloadUrl: 'https://example.test/download' },
+      ] }],
+    } })
+    if (pathname === '/api/apps/demo' && search === '?download=win') return route.fulfill({ status: 503 })
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await page.goto('/apps')
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('article').getByRole('link', { name: '下载', exact: true }).click()
+  const tab = await popup
+  await expect(page.locator('.sp-toast-error')).toContainText('无法发起下载')
+  await expect.poll(() => tab.isClosed()).toBe(true)
+  await expect(page.getByText('测试客户端')).toBeVisible()
+})

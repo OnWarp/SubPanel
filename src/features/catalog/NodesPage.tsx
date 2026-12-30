@@ -197,7 +197,7 @@ export function NodesPage() {
     void catalogPreview<NodeDetails>(`/api/admin/catalog/nodes/${editing.id}/details`, {})
       .then((details) => { if (active) setConnection(details) }).catch(() => { if (active) toast.notifyError('加载连接参数失败，请关闭后重新打开') })
     return () => { active = false }
-  }, [editing])
+  }, [editing, toast])
 
   function openCreate(trigger: HTMLButtonElement) {
     editorTrigger.current = trigger
