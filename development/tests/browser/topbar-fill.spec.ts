@@ -21,11 +21,10 @@ test('fills the desktop workspace away from the selected navigation edge', async
   const topbar = page.locator('.admin-desktop-topbar')
   const sidebar = page.locator('.sidebar')
   const shellGap = 12
-  const maxContentWidth = 1080
   const routes = [
-    { path: '/dashboard', name: 'dashboard', card: '.content-page[data-width="list"]', ready: page.getByRole('region', { name: '待处理异常' }) },
-    { path: '/users', name: 'users', card: '.content-page[data-width="list"]', ready: page.getByRole('row', { name: /admin/i }) },
-    { path: '/system/registration', name: 'settings', card: '.content-page[data-width="list"]', ready: page.getByRole("heading", { name: "注册设置", exact: true }) },
+    { path: '/dashboard', name: 'dashboard', width: 'list', maxContentWidth: 1080, ready: page.getByRole('region', { name: '待处理异常' }) },
+    { path: '/users', name: 'users', width: 'list', maxContentWidth: 1080, ready: page.getByRole('row', { name: /admin/i }) },
+    { path: '/system/registration', name: 'settings', width: 'form', maxContentWidth: 840, ready: page.getByRole('heading', { name: '注册设置', exact: true }) },
   ]
 
   for (const layout of ['sidebar', 'topbar'] as const) {
@@ -35,9 +34,9 @@ test('fills the desktop workspace away from the selected navigation edge', async
       await expect(topbar).toBeVisible()
     }
 
-    for (const { path, name, card, ready } of routes) {
+    for (const { path, name, width, maxContentWidth, ready } of routes) {
       await page.goto(path)
-      const surface = main.locator(card)
+      const surface = main.locator(`.content-page[data-width="${width}"]`)
       await expect(surface).toBeVisible()
       await expect(ready).toBeVisible()
       await expect(page.locator('.workspace-topbar')).toHaveCSS('border-bottom-width', '1px')

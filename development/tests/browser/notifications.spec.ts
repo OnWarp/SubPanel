@@ -35,6 +35,6 @@ test('filters, pages and retries notification deliveries', async ({ page, baseUR
   await expect(page.getByRole('row', { name: /用户 1/ })).toBeVisible()
   await page.getByRole('button', { name: '下一页' }).click()
   await page.getByRole('row', { name: /用户 2/ }).getByRole('button', { name: '重试' }).click()
-  await expect(page.getByText('已重新排队')).toBeVisible()
+  await expect(page.locator('.sp-toast-message').getByText('已排队', { exact: true })).toBeVisible()
   await expect(page.getByText('暂无投递记录')).toBeVisible()
 })
