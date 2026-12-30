@@ -23,7 +23,8 @@ export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide =
     field.querySelector<HTMLElement>('input:not([type=hidden], :disabled), textarea, select, [role=combobox]')?.focus()
   }, [error])
   const controlId = htmlFor ?? id
-  const describedBy = [hint && `${id}-hint`, `${controlId}-error`].filter(Boolean).join(' ')
+  const errorId = `${id}-field-error`
+  const describedBy = [hint && `${id}-hint`, errorId].filter(Boolean).join(' ')
   const labelNode = <label className="sp-form-field-label" htmlFor={typeof children === 'function' ? controlId : htmlFor}>{label}</label>
   return (
     <div ref={row} data-invalid={error ? true : undefined} className={`sp-form-field${wide ? ' sp-form-field-wide' : ''}`}>
@@ -34,7 +35,7 @@ export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide =
         'aria-invalid': error ? true : undefined,
       }) : children}
       {hint ? <p className="sp-form-hint" id={`${id}-hint`}>{hint}</p> : null}
-      <p className="sp-form-field-error" id={`${controlId}-error`} role={error ? 'alert' : undefined} tabIndex={error ? 0 : undefined}>{error}</p>
+      <p className="sp-form-field-error" id={errorId} role={error ? 'alert' : undefined} tabIndex={error ? 0 : undefined}>{error}</p>
     </div>
   )
 }

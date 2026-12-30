@@ -18,8 +18,10 @@ describe('password recovery entry', () => {
   it('offers the email verification form when mail is configured', () => {
     const html = renderToStaticMarkup(<ToastProvider><PasswordRecovery mailConfigured /></ToastProvider>)
     expect(html).toContain('已绑定邮箱')
-    expect(html).toContain('aria-describedby="recovery-email-error"')
-    expect(html).toContain('id="recovery-email-error"')
+    const emailInput = html.match(/<input\b[^>]*\bid="recovery-email"[^>]*>/)?.[0]
+    const errorId = emailInput?.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(errorId).toMatch(/-field-error$/)
+    expect(html).toContain(`id="${errorId}"`)
     expect(html).toContain('发送验证码')
     expect(html).not.toContain('邮件服务未配置')
   })

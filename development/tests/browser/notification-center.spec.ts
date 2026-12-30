@@ -56,12 +56,8 @@ for (const width of [1440, 390]) {
       return parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
     })
     expect(frame.x + frame.width - button.x - button.width).toBeCloseTo(rightInset, 0)
-    if (width === 390) {
-      expect(button.y).toBeGreaterThanOrEqual(title.y + title.height)
-    } else {
-      expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
-      expect(Math.abs(button.y + button.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
-    }
+    expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
+    expect(Math.abs(button.y + button.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
     await capture('list')
 
     const status = page.getByLabel('状态', { exact: true })
@@ -164,7 +160,7 @@ test('notification settings edits policies, channels and template versions', asy
   await expect(page.getByText(/unknown variable/)).toBeVisible()
   await body.fill('管理员已向你发放套餐「{{planName}}」，请及时查看。')
   await page.getByRole('button', { name: '保存' }).click()
-  await expect(page.locator('.sp-toast')).toHaveText('模板已保存')
+  await expect(page.locator('.sp-toast-message').getByText('模板已保存', { exact: true })).toBeVisible()
   await expect(page.getByText('模板已保存', { exact: true })).toHaveCount(1)
 
   await expect(panel.getByRole('heading', { name: '版本记录' })).toBeVisible()
