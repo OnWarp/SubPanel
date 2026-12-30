@@ -217,10 +217,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
           mobileAdmin={hasAdminMobileNav}
           leadingTools={hasAdminMobileNav ? <>
-            <button type="button" className="icon-button admin-menu-trigger" aria-label="打开导航" aria-haspopup="dialog"
-              aria-controls={sidebarId} onClick={() => drawer.current?.showModal()}>
-              <Menu size={22} aria-hidden="true" />
-            </button>
+            <div className="admin-drawer-slot">
+              <button type="button" className="icon-button admin-menu-trigger" aria-label="打开导航" aria-haspopup="dialog"
+                aria-controls={sidebarId} onClick={() => drawer.current?.showModal()}>
+                <Menu size={22} aria-hidden="true" />
+              </button>
+            </div>
             {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
           </> : isMobile && (
             <Link className="site-mobile-brand" to="/me/plans" title={brand.siteName} aria-label={brand.siteName}>

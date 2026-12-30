@@ -281,6 +281,12 @@ describe('navigation ownership and route compatibility', () => {
     expect(menu).toContain('退出登录')
     expect(menu).not.toContain('底栏')
   })
+  it('reserves the mobile admin drawer slot without topbar branding or account controls', () => {
+    const html = render('/users', 'admin', true)
+    expect(html).toContain('admin-drawer-slot')
+    expect(html).not.toContain('site-mobile-brand')
+    expect(html.match(/<header class="workspace-topbar".*?<\/header>/s)?.[0]).not.toContain('admin-account')
+  })
   it.each(['/me/plans', '/nodes'])('renders %s with the same two desktop and mobile destinations', path => {
     expect(userSidebar.map(item => item.label)).toEqual(['我的套餐', '节点'])
     for (const [mobile, label] of [[false, '主导航'], [true, '快捷导航']] as const) {
@@ -316,6 +322,7 @@ describe('navigation ownership and route compatibility', () => {
     for (const [path, role] of [['/me/plans', 'user'], ['/nodes', 'user'], ['/users', 'admin']] as const) {
       const html = render(path, role, true)
       expect(html).toContain(role === 'admin' ? 'admin-menu-trigger' : 'site-mobile-brand')
+      expect(html.includes('site-mobile-brand')).toBe(role === 'user')
       expect(html).toContain('data-mobile-title="page"')
       expect(html).not.toContain('mobile-topbar-title')
     }

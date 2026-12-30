@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 移动端顶栏只有一个标题文字：管理员概览展示网站名，其余页展示页面标题，
-// 同一位置、同一字号字重；普通用户头像固定第一行右上角，胶囊选择器与标题同行靠右。
+// 移动端顶栏只有一个标题文字：管理员概览展示网站名，分段页由标签替代可见标题，
+// 同一位置、同一字号字重；普通用户头像固定第一行右上角。
 // 桌面端品牌在侧边栏，标题照常展示。
 
 const user = { id: 'topbar-user', username: 'reader', email: 'reader@example.test', role: 'user', enabled: true }
@@ -90,7 +90,7 @@ test('mobile user topbar shows the two page titles in the same position and type
   }
 })
 
-test('mobile admin topbar shows the site name on the overview and the page title with user actions and upstream capsule', async ({ page }, testInfo) => {
+test('mobile admin topbar shows the site name on the overview and the page title on users and fills the settings slot alongside the drawer trigger', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApis(page, admin)
 
@@ -114,7 +114,7 @@ test('mobile admin topbar shows the site name on the overview and the page title
   expect(users.heading!.fontWeight).toBe(dashboard.brandText!.fontWeight)
   expect(users.search).not.toBeNull()
   const actions = await topbar.locator('.topbar-page-actions').boundingBox()
-  expect(actions!.x).toBe(16)
+  expect(actions!.x).toBe(12)
   expect(actions!.y).toBeGreaterThan(users.heading!.bottom)
   expect(users.search!.y).toBeGreaterThan(actions!.y + actions!.height)
   expect(users.themeButtons).toBe(0)
@@ -125,7 +125,27 @@ test('mobile admin topbar shows the site name on the overview and the page title
   const upstream = await measureTopbar(page)
   expect(upstream.capsule!.y).toBeLessThan(upstream.heading!.bottom)
   expect(upstream.capsule!.bottom).toBeGreaterThan(upstream.heading!.y)
-  expect(Math.abs(upstream.capsule!.right - (upstream.topbar!.right - 16))).toBeLessThanOrEqual(1)
+  expect(Math.abs(upstream.capsule!.right - (upstream.topbar!.right - 12))).toBeLessThanOrEqual(1)
+  await page.goto('/system/agent')
+  const track = topbar.locator('.section-tabs')
+  await expect(track.locator('[aria-current]')).toHaveText('MCP')
+  await expect(topbar.locator('.brand-mark, .mobile-user-center')).toHaveCount(0)
+  expect(await topbar.locator('.admin-drawer-slot').boundingBox()).toMatchObject({ x: 12, width: 44, height: 44 })
+  expect(await track.boundingBox()).toMatchObject({ x: 64, width: 314 })
+  await expect(topbar.locator('h1')).toHaveText('MCP')
+  expect((await measureTopbar(page)).heading).toBeNull()
+  await page.setViewportSize({ width: 768, height: 844 })
+  await expect(topbar.locator('.admin-drawer-slot')).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(topbar.locator('.admin-drawer-slot').getByRole('button', { name: '打开导航' })).toBeVisible()
+  for (const label of ['MCP', '注册设置', '用户端设置']) {
+    const link = track.getByRole('link', { name: label })
+    if (label !== 'MCP') await link.click()
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    const box = (await link.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(66)
+    expect(box.x + box.width).toBeLessThanOrEqual(376)
+  }
 })
 
 test('keeps the desktop sidebar brand, plans title and redeem action', async ({ page }, testInfo) => {

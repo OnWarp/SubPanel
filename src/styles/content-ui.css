@@ -414,7 +414,7 @@
     .topbar-right-group { grid-area: 1 / 3; }
     .topbar-navigation-slot :is(.section-tabs a, .upd-plan-filters button) { padding-inline: 7px; }
 
-    &:has(.topbar-page-title > h1 + *) {
+    &:not(.admin-layout *):has(.topbar-page-title > h1 + *) {
       grid-template-columns: auto minmax(0, 1fr) fit-content(46%);
     }
     &:has(> .mobile-user-center) {
@@ -602,10 +602,13 @@
     grid-template-columns: 44px minmax(0, 1fr) fit-content(62%);
     grid-template-rows: 52px;
     row-gap: 0;
+    column-gap: 8px;
+    padding-inline: 12px;
     padding-top: calc(4px + env(safe-area-inset-top, 0px));
     padding-bottom: 4px;
   }
-  .admin-layout .admin-menu-trigger { grid-area: 1 / 1; width: 44px; }
+  .admin-layout .admin-drawer-slot { grid-area: 1 / 1; width: 44px; height: 44px; }
+  .admin-layout .admin-menu-trigger { width: 100%; }
   .admin-layout .mobile-topbar-title {
     grid-area: 1 / 2 / 2 / -1;
     overflow: hidden;
@@ -617,7 +620,10 @@
   .admin-layout .workspace-topbar .topbar-right-group { grid-area: 1 / 3; }
   .admin-layout .workspace-topbar:has(.section-tabs[data-variant=settings]) {
     .topbar-title-slot { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
-    .topbar-right-group { grid-column: 2 / -1; justify-content: flex-start; }
+    grid-template-columns: 44px minmax(0, 1fr);
+    .topbar-right-group { grid-area: 1 / 2; justify-content: flex-start; min-width: 0; }
+    :is(.topbar-navigation-slot, .page-header-navigation, .section-tabs) { width: 100%; min-width: 0; }
+    .section-tabs { scroll-padding-inline: 3px; }
   }
   .admin-layout .workspace-topbar .topbar-page-actions,
   .admin-layout .workspace-topbar .topbar-search-slot {
@@ -629,10 +635,4 @@
   .admin-layout .workspace-topbar .topbar-search-slot { order: 2; }
   .admin-layout .workspace-topbar .sp-search input { height: 44px; }
   .admin-layout .workspace .settings-action-bar-sticky { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
-}
-@media (width < 768px) {
-  html:has(.admin-layout) .sp-toast-stack {
-    inset: auto calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) auto;
-    transform: none;
-  }
 }

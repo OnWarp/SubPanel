@@ -578,7 +578,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
     bottom: var(--toast-bottom-inset);
     max-width: min(420px, calc(100vw - 24px - var(--toast-safe-left) - var(--toast-safe-right)));
   }
-  body:has(.admin-mobile-dock, .dock.nav-dock) .sp-toast-stack {
+  body:has(.dock.nav-dock) .sp-toast-stack {
     --toast-dock-height: 56px;
   }
   @supports (bottom: anchor(--sp-toast-footer top, 0px)) {

@@ -410,10 +410,10 @@ test.describe.serial('Administrator frontend', () => {
         await expect(section.getByRole('status')).toHaveCount(0)
         await expectFixedLayout()
         const bounds = (await stack.boundingBox())!
-        const dockTop = width < 768 ? (await page.locator('.admin-mobile-dock').boundingBox())!.y : 844
+        const viewportBottom = page.viewportSize()!.height
         const inset = width < 768 ? 12 : 20
         expect(Math.abs(width - bounds.x - bounds.width - inset)).toBeLessThanOrEqual(1)
-        expect(Math.abs(dockTop - bounds.y - bounds.height - inset)).toBeLessThanOrEqual(1)
+        expect(Math.abs(viewportBottom - bounds.y - bounds.height - inset)).toBeLessThanOrEqual(1)
         expect(bounds.width).toBeLessThanOrEqual(Math.min(420, width - 2 * inset))
         const inProgress = (await toast.elementHandle())!
         await expect(row.getByRole('button', { name: '更多操作' })).toBeDisabled()
@@ -467,14 +467,14 @@ test.describe.serial('Administrator frontend', () => {
     try {
       const toast = drawer.locator('.sp-toast')
       await expect(toast.getByRole('status')).toHaveText('检测中')
-      const dock = (await page.locator('.admin-mobile-dock').boundingBox())!
+      const viewportBottom = page.viewportSize()!.height
       const footer = drawer.locator('.sp-dialog-footer')
       const expectRightBottomAnchor = async (card: typeof toast, lowerEdge: number) => {
         const bounds = (await card.boundingBox())!
         expect(Math.abs(390 - bounds.x - bounds.width - 12)).toBeLessThanOrEqual(1)
         expect(Math.abs(lowerEdge - bounds.y - bounds.height - 12)).toBeLessThanOrEqual(1)
       }
-      await expectRightBottomAnchor(toast, Math.min(dock.y, (await footer.boundingBox())!.y))
+      await expectRightBottomAnchor(toast, (await footer.boundingBox())!.y)
 
       await page.evaluate(() => {
         const dialog = document.createElement('dialog')
@@ -490,12 +490,12 @@ test.describe.serial('Administrator frontend', () => {
       finishPreview()
       await expect(toast.getByRole('alert')).toHaveText('未检测到可导入节点')
       await drawer.getByRole('button', { name: '取消', exact: true }).click()
-      await expectRightBottomAnchor(toast, Math.min(dock.y, (await footer.boundingBox())!.y))
+      await expectRightBottomAnchor(toast, (await footer.boundingBox())!.y)
       await drawer.getByRole('button', { name: '放弃更改' }).click()
       await expect(drawer).toHaveCount(0)
       const pageToast = page.locator('body > .sp-toast-stack .sp-toast')
       await expect(pageToast.getByRole('alert')).toHaveText('未检测到可导入节点')
-      await expectRightBottomAnchor(pageToast, dock.y)
+      await expectRightBottomAnchor(pageToast, viewportBottom)
     } finally {
       finishPreview()
     }
