@@ -12,7 +12,7 @@ test.describe.serial('Administrator frontend', () => {
   const sidebar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
   async function openMoreSetting(page: Page, name: string) {
     await sidebar(page).getByRole('link', { name: '设置', exact: true }).click()
-    await page.locator('.admin-settings-more > summary').click()
+    await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('navigation', { name: '更多设置' }).getByRole('link', { name, exact: true }).click()
   }
 
@@ -234,11 +234,11 @@ test.describe.serial('Administrator frontend', () => {
     await page.getByRole('button', { name: '筛选', exact: true }).click()
     await expect(page).toHaveURL(/userId=usr_1/)
     await page.getByRole('row').filter({ hasText: '管理员登录' }).first().getByRole('link').click()
-    const drawer = page.getByRole('dialog', { name: '操作记录详情' })
-    await expect(drawer).toHaveAttribute('data-placement', 'end')
+    const drawer = page.getByRole('dialog', { name: '记录详情' })
+    await expect(drawer).toBeVisible()
     await expect(drawer.getByText('追踪 ID', { exact: true })).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
-    await expect(page.getByRole('heading', { name: '操作记录详情' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '记录详情' })).toBeVisible()
     await expect(drawer).toHaveCount(0)
     await page.goto('/users/usr_1')
     await page.getByRole('link', { name: '操作记录', exact: true }).click()

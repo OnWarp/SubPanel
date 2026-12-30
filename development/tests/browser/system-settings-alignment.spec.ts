@@ -107,7 +107,7 @@ for (const width of [390, 1440]) {
           const errorsBefore = testInfo.errors.length
           if (tab.file === 'distribution' || tab.file === 'audit-logs') {
             await page.goto('/system/registration')
-            await page.locator('.admin-settings-more > summary').click()
+            await page.getByRole('button', { name: '更多', exact: true }).click()
             await page.getByRole('navigation', { name: '更多设置' })
               .getByRole('link', { name: tab.name, exact: true }).click()
             await expect(page.getByRole('heading', { name: tab.name, exact: true })).toBeVisible()

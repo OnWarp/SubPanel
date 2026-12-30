@@ -685,8 +685,30 @@ test('protects the primary domain and confirms deletion', async ({ page }) => {
   await openMenu(page, 'backup.example.com')
   await page.getByRole('button', { name: '删除 backup.example.com', exact: true }).click()
   await dialog.getByRole('button', { name: '删除', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('主链接不能删除')
+  await expect(dialog.locator('.sp-toast').getByRole('alert')).toHaveText('主链接不能删除')
   await expect(panel(page).getByText('backup.example.com')).toBeVisible()
+  const toast = dialog.locator('.sp-toast')
+  await page.clock.install()
+  await dialog.getByRole('button', { name: '删除', exact: true }).focus()
+  await page.clock.fastForward(8100)
+  await expect(toast).toHaveCount(0)
+
+  state.deleteStatus = 429
+  state.deleteMessage = '请求过于频繁'
+  await dialog.getByRole('button', { name: '删除', exact: true }).click()
+  await expect(toast.getByRole('alert')).toHaveText('请求过于频繁')
+  await page.clock.fastForward(8100)
+  const retry = toast.getByRole('button', { name: '重试', exact: true })
+  await expect(retry).toBeVisible()
+  state.deleteStatus = 204
+  await retry.click()
+  await expect(dialog).toBeHidden()
+  const success = page.locator('body > .sp-toast-stack .sp-toast')
+  await expect(success.getByRole('status')).toHaveText('域名已删除')
+  await page.mouse.move(0, 0)
+  await page.clock.fastForward(3100)
+  await expect(success).toHaveCount(0)
+  await expect(panel(page).getByText('backup.example.com')).toHaveCount(0)
 })
 
 test('adds a domain and verifies it from the HTTPS probe', async ({ page, context }) => {
