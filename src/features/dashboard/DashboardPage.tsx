@@ -321,7 +321,7 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
 
 
 export function DashboardPage() {
-  const toast: ProgressToast = useToast()
+  const toast = useToast()
   const [more, setMore] = useState(false)
   const [readRevision, setReadRevision] = useState(0)
   const [unreadable, setUnreadable] = useState(false)
