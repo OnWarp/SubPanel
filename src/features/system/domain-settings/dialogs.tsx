@@ -1,3 +1,4 @@
+import { ApiClientError } from '../../../app/api'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Dialog } from '../../../ui/Dialog'
 import { FormSelect, Input } from '../../../ui/Controls'
@@ -146,7 +147,7 @@ export function AddDomainDialog({ open, kind, onClose, onAdd }: {
       onClose()
     } catch (cause) {
       const message = errorText(cause) || '添加域名失败'
-      if (cause instanceof ApiClientError && ['INVALID_HOSTNAME', 'DOMAIN_EXISTS'].includes(cause.code)) {
+      if (cause instanceof ApiClientError && (['INVALID_HOSTNAME', 'DOMAIN_EXISTS'].includes(cause.code) || (kind === 'panel' && [400, 409, 422].includes(cause.status)))) {
         setError(message)
         toast.dismiss(operation)
         document.getElementById(`${idPrefix}-hostname`)?.focus()

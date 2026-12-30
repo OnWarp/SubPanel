@@ -10,6 +10,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { AdvancedFields, FormField } from '../../ui/FormField'
 import { LoadingState } from '../../ui/LoadingState'
 import { Section } from '../../ui/Section'
+import './settings-feedback.css'
 import { useToast } from '../../ui/Toast'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import './site-settings.css'
@@ -187,7 +188,8 @@ export function SiteSettingsSection() {
           target?.focus()
         })
       } else {
-        setError(message)
+        if (cause instanceof ApiClientError && [409, 412].includes(cause.status)) setError(message)
+        else toast.notifyError(message)
       }
       setConflict(cause instanceof ApiClientError && (cause.status === 409 || cause.status === 412))
     } finally {
@@ -259,10 +261,10 @@ export function SiteSettingsSection() {
         <SitePreview draft={draft} files={files} />
       </div>
       <SettingsActionBar sticky>
-        <Button type="submit" variant="primary" disabled={busy || conflict || !dirty}>{busy ? '保存中' : '保存设置'}</Button>
+        <Button type="submit" variant="primary" disabled={busy || conflict || !dirty}>保存</Button>
       </SettingsActionBar>
     </form>}
-    <ConfirmDialog open={confirmMaintenance} title="开启维护模式？"
+    <ConfirmDialog open={confirmMaintenance} title="开启维护模式"
       description="用户端暂时不可用，订阅下载与管理员入口不受影响"
       confirmLabel="开启维护模式" danger onClose={() => setConfirmMaintenance(false)}
       onConfirm={() => { setConfirmMaintenance(false); void save(true) }} />

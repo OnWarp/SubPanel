@@ -11,7 +11,7 @@ import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/Resour
 import { Checkbox, FormSelect, Input, Textarea } from '../../ui/Controls'
 import { CheckCircle2, Plus, ShieldCheck, ShieldOff, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { errorMessage, api, peekApi, watchApi, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
+import { errorMessage, api, peekApi, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -21,7 +21,6 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DetailList } from '../../ui/DetailList'
 import { PasswordInput } from '../../ui/PasswordInput'
@@ -84,7 +83,6 @@ export function NodesPage() {
   const [loading, setLoading] = useState(() => catalog === null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [batchError, setBatchError] = useState('')
   const editorTrigger = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const [params, setParams] = useSearchParams()
@@ -124,31 +122,31 @@ export function NodesPage() {
   const [connectionDirty, setConnectionDirty] = useState(false)
   const [testClient, setTestClient] = useState('mihomo')
   const [testResult, setTestResult] = useState<{ outputNodes: number; body: string; diagnostics: Array<{ code: string; message: string }> } | null>(null)
+  const [invalidId, setInvalidId] = useState('')
+  const fieldProps = (id: string) => ({ id, 'aria-invalid': Boolean(editorError && invalidId === id), 'aria-describedby': 'node-editor-error' })
   const [editorError, setEditorError] = useState('')
   const [detail, setDetail] = useState<CatalogNode | null>(null)
   const [regionDraft, setRegionDraft] = useState<string>('auto')
   const [pending, setPending] = useState<BatchMutation | null>(null)
-  const [progress, setProgress] = useState('')
   const toast = useToast()
 
+  const loadedPath = useRef(catalog ? '/api/admin/catalog' : '')
   const load = useCallback(async () => {
-    setLoading(peekApi('/api/admin/catalog') === undefined)
+    setLoading(loadedPath.current !== '/api/admin/catalog')
     setError('')
     try {
-      await watchApi<CatalogResponse>('/api/admin/catalog', (next) => {
-        setCatalog(next)
-        reportCount('/catalog/nodes', next.nodes.length)
-        setSelected((current) => {
-          const retained = [...current].filter((id) => next.nodes.some((node) => node.id === id))
-          return retained.length === current.size ? current : new Set(retained)
-        })
-      })
+      const next = await api<CatalogResponse>('/api/admin/catalog')
+      loadedPath.current = '/api/admin/catalog'
+      setCatalog(next)
+      reportCount('/catalog/nodes', next.nodes.length)
+      setSelected(current => new Set([...current].filter(id => next.nodes.some(node => node.id === id))))
     } catch (cause) {
-      setError(errorMessage(cause, '加载节点失败'))
+      if (loadedPath.current === '/api/admin/catalog') toast.notifyError(errorMessage(cause, '加载节点失败'))
+      else setError(errorMessage(cause, '加载节点失败'))
     } finally {
       setLoading(false)
     }
-  }, [reportCount])
+  }, [reportCount, toast])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -197,9 +195,9 @@ export function NodesPage() {
     if (!editing) return
     let active = true
     void catalogPreview<NodeDetails>(`/api/admin/catalog/nodes/${editing.id}/details`, {})
-      .then((details) => { if (active) setConnection(details) }).catch(() => { if (active) setEditorError('加载连接参数失败，请关闭后重新打开') })
+      .then((details) => { if (active) setConnection(details) }).catch(() => { if (active) toast.notifyError('加载连接参数失败，请关闭后重新打开') })
     return () => { active = false }
-  }, [editing])
+  }, [editing, toast])
 
   function openCreate(trigger: HTMLButtonElement) {
     editorTrigger.current = trigger
@@ -229,11 +227,19 @@ export function NodesPage() {
     event.preventDefault()
     if (busy || invalidFields.length || (!editing && !adding)) return
     setEditorError('')
-    if (!nodeForm.displayName.trim()) {
-      setEditorError('请输入节点名称')
+    const invalid = Array.from(event.currentTarget.querySelectorAll('input')).find(input =>
+      !input.disabled && (!input.validity.valid || (input.required && !input.value.trim())))
+    if (invalid) {
+      const field = invalid.closest('.sp-form-field')?.querySelector<HTMLElement>('button[role="combobox"]') ?? invalid
+      setInvalidId(field.id)
+      setEditorError(invalid.validationMessage || '请填写此项')
+      field.focus()
       return
     }
     setBusy(true)
+    const task = 'node-save'
+    if (toast.start) toast.start(task, '正在保存节点')
+    else toast.notify('正在保存节点')
     try {
       const { displayName, enabled, retained, protocol, server, port, tags, region } = nodeForm
       await api(editing ? `/api/admin/catalog/nodes/${editing.id}` : '/api/admin/catalog/nodes', {
@@ -247,9 +253,12 @@ export function NodesPage() {
       setConnection(null)
       setTestResult(null)
       await load()
-      toast.notify('节点已更新')
+      if (toast.succeed) toast.succeed(task, '节点已更新')
+      else toast.notify('节点已更新')
     } catch (cause) {
-      setEditorError(errorMessage(cause, '保存节点失败'))
+      const reason = errorMessage(cause, '保存节点失败')
+      if (toast.fail) toast.fail(task, reason)
+      else toast.notifyError(reason)
     } finally {
       setBusy(false)
     }
@@ -266,7 +275,7 @@ export function NodesPage() {
       await load()
       toast.notify('节点副本已添加')
     } catch (cause) {
-      setEditorError(errorMessage(cause, '复制节点失败'))
+      toast.notifyError(errorMessage(cause, '复制节点失败'))
     } finally {
       setBusy(false)
     }
@@ -278,7 +287,7 @@ export function NodesPage() {
     try {
       setTestResult(await catalogPreview(`/api/admin/catalog/nodes/${editing.id}/test-output`, { client: testClient }))
     } catch (cause) {
-      setEditorError(errorMessage(cause, '转换测试失败'))
+      toast.notifyError(errorMessage(cause, '转换测试失败'))
     }
   }
 
@@ -297,6 +306,9 @@ export function NodesPage() {
   const saveRegion = async () => {
     if (!detail || busy) return
     setBusy(true)
+    const task = 'node-region'
+    if (toast.start) toast.start(task, '正在保存地区标注')
+    else toast.notify('正在保存地区标注')
     try {
       const result = await api<{ regionLabel: RegionLabel | null; regionLabelManual: boolean }>(
         `/api/admin/catalog/nodes/${detail.id}/region`,
@@ -304,9 +316,12 @@ export function NodesPage() {
       )
       setDetail({ ...detail, regionLabel: result.regionLabel ?? undefined, regionLabelManual: result.regionLabelManual })
       await load()
-      toast.notify('地区标注已保存')
+      if (toast.succeed) toast.succeed(task, '地区标注已保存')
+      else toast.notify('地区标注已保存')
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '保存地区标注失败'))
+      const reason = errorMessage(cause, '地区标注保存失败')
+      if (toast.fail) toast.fail(task, reason)
+      else toast.notifyError(reason)
     } finally {
       setBusy(false)
     }
@@ -317,12 +332,14 @@ export function NodesPage() {
     if (!ids.length) return
     setPending(null)
     setBusy(true)
-    setBatchError('')
+    const task = 'node-batch'
+    if (toast.start) toast.start(task, `正在处理 0/${ids.length}`)
+    else toast.notify(`正在处理 0/${ids.length}`)
     const failed = new Set<string>()
     let firstFailure = ''
     try {
       for (const [index, id] of ids.entries()) {
-        setProgress(`正在处理 ${index + 1}/${ids.length}`)
+        toast.update?.(task, `正在处理 ${index + 1}/${ids.length}`)
         try {
           const patch = action === 'enable'
             ? { enabled: true }
@@ -339,13 +356,18 @@ export function NodesPage() {
       }
       await load()
       setSelected(failed)
-      if (firstFailure) setBatchError(`${failed.size} 项未完成：${firstFailure}`)
+      if (firstFailure) {
+        const reason = `已完成 ${ids.length - failed.size}/${ids.length}，已选中 ${failed.size} 项未完成节点：${firstFailure}`
+        if (toast.fail) toast.fail(task, reason, { persistent: true })
+        else toast.notifyError(reason)
+      } else if (toast.succeed) toast.succeed(task, `批量操作已完成 ${ids.length}/${ids.length}`)
       else toast.notify('批量操作已完成')
     } catch (cause) {
-      setBatchError(errorMessage(cause, '批量操作失败'))
+      const reason = errorMessage(cause, '批量操作失败')
+      if (toast.fail) toast.fail(task, reason)
+      else toast.notifyError(reason)
     } finally {
       setBusy(false)
-      setProgress('')
     }
   }
 
@@ -418,8 +440,11 @@ export function NodesPage() {
           <NameOrder value={order} onChange={value => { setOrder(value); setPage(1) }} />
         </FilterBar>
         {error && <ErrorState message={error} onRetry={() => load()} />}
-        {batchError && <ErrorState message={batchError} />}
-        <BatchToolbar compact selectedCount={selected.size} totalCount={filteredNodes.length} onSelectAll={() => setSelected(new Set(filteredNodes.map((node) => node.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={actions} busy={busy} progress={progress} />
+        {selected.size > 0 && <div style={{ position: 'relative', height: 0, zIndex: 5 }}>
+          <div style={{ position: 'absolute', right: 0, bottom: 0, maxWidth: '100%', background: 'var(--color-surface-sunken)' }}>
+            <BatchToolbar compact selectedCount={selected.size} totalCount={filteredNodes.length} onSelectAll={() => setSelected(new Set(filteredNodes.map((node) => node.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={actions} busy={busy} />
+          </div>
+        </div>}
         {!catalog && error ? null : !loading && nodes.length === 0 ? (
           <EmptyState title="暂无节点"><Link className="button secondary" to={sourcesPath}>管理来源</Link></EmptyState>
         ) : (
@@ -453,7 +478,7 @@ export function NodesPage() {
           }</FormRow>
           <div className="dialog-inline-actions">
             <button className="button primary" type="button" disabled={busy} onClick={() => void saveRegion()}>
-              {busy ? '保存中' : '保存地区标注'}
+              保存
             </button>
           </div>
           <p className="dialog-note">手动修正后同步不覆盖</p>
@@ -465,33 +490,34 @@ export function NodesPage() {
         dirty={invalidFields.length > 0 || (!adding && connectionDirty) || JSON.stringify(nodeForm) !== JSON.stringify(nodeBaseline)}
         footer={(requestClose) => <>
           <button className="button secondary" type="button" onClick={requestClose} disabled={busy}>取消</button>
-          <button className="button primary" type="submit" form="node-editor-form" disabled={busy || invalidFields.length > 0}>{busy ? '保存中' : adding ? '保存节点' : '保存修改'}</button>
+          <button className="button primary" type="submit" form="node-editor-form" disabled={busy || invalidFields.length > 0}>保存</button>
         </>}
       >
-        {(editing || adding) && <form id="node-editor-form" className="form-stack" onSubmit={saveNode}>
+        {(editing || adding) && <form noValidate id="node-editor-form" className="form-stack" onSubmit={saveNode}>
+          <div id="node-editor-error" role={editorError ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{editorError}</div>
           <fieldset className="choice-section catalog-node-fields"><legend>基础信息</legend>
-            <FormRow label="节点名称">{control => <Input id={control.id} aria-label="节点名称" value={nodeForm.displayName} maxLength={256} onChange={(event) => { const displayName = event.currentTarget.value; setNodeForm((current) => ({ ...current, displayName })) }} required />}</FormRow>
-            <FormRow label="标签（逗号分隔）">{control => <Input id={control.id} value={nodeForm.tags} onChange={(event) => setNodeForm({ ...nodeForm, tags: event.currentTarget.value })} />}</FormRow>
+            <FormRow label="节点名称">{control => <Input {...fieldProps(control.id)} aria-label="节点名称" value={nodeForm.displayName} maxLength={256} onChange={(event) => { const displayName = event.currentTarget.value; setNodeForm((current) => ({ ...current, displayName })) }} required />}</FormRow>
+            <FormRow label="标签（逗号分隔）">{control => <Input {...fieldProps(control.id)} value={nodeForm.tags} onChange={(event) => setNodeForm({ ...nodeForm, tags: event.currentTarget.value })} />}</FormRow>
             <SwitchRow label="启用节点" checked={nodeForm.enabled} onChange={(enabled) => setNodeForm((current) => ({ ...current, enabled }))} />
             <SwitchRow label="无来源时保留" checked={nodeForm.retained} onChange={(retained) => setNodeForm((current) => ({ ...current, retained }))} />
           </fieldset>
           <fieldset className="choice-section catalog-node-fields"><legend>连接参数</legend>
-            <FormRow label="协议">{control => <FormSelect id={control.id} aria-label="协议" value={nodeForm.protocol} onChange={(event) => {
+            <FormRow label="协议">{control => <FormSelect {...fieldProps(control.id)} aria-label="协议" value={nodeForm.protocol} onChange={(event) => {
               setNodeForm({ ...nodeForm, protocol: event.currentTarget.value })
               setConnection((current) => current && { ...current, credentials: {} })
               setConnectionDirty(true)
             }} required disabled={!connection}><option value="">请选择协议</option>{protocolsSupported.map((item) => <option key={item}>{item}</option>)}</FormSelect>}</FormRow>
             {nodeForm.protocol && <>
-              <FormRow label="服务器">{control => <Input id={control.id} value={nodeForm.server} onChange={(event) => {
+              <FormRow label="服务器">{control => <Input {...fieldProps(control.id)} value={nodeForm.server} onChange={(event) => {
                 setNodeForm({ ...nodeForm, server: event.currentTarget.value }); setConnectionDirty(true)
               }} required disabled={!connection} />}</FormRow>
-              <FormRow label="端口">{control => <Input id={control.id} type="number" min={1} max={65535} value={nodeForm.port} onChange={(event) => {
+              <FormRow label="端口">{control => <Input {...fieldProps(control.id)} type="number" min={1} max={65535} value={nodeForm.port} onChange={(event) => {
                 setNodeForm({ ...nodeForm, port: event.currentTarget.value }); setConnectionDirty(true)
               }} required disabled={!connection} />}</FormRow>
               {connection && credentialKeys[nodeForm.protocol]?.map((key) => {
                 const CredentialInput = /^(password|privateKey|psk|auth|uuid)$/u.test(key) ? PasswordInput : Input
                 return <FormRow key={key} label={key} htmlFor={`credential-${key}`}>
-                <CredentialInput id={`credential-${key}`} autoComplete="off" value={String(connection.credentials[key] ?? '')}
+                <CredentialInput {...fieldProps(`credential-${key}`)} autoComplete="off" value={String(connection.credentials[key] ?? '')}
                   required={!['http', 'https', 'socks5'].includes(nodeForm.protocol)} onChange={(event) => {
                     setConnection({ ...connection, credentials: { ...connection.credentials, [key]: event.currentTarget.value } })
                     setConnectionDirty(true)
@@ -500,19 +526,21 @@ export function NodesPage() {
             </>}
           </fieldset>
           {connection && nodeForm.protocol && <details><summary>TLS / 传输</summary>
-            {(['tls', 'transport'] as const).map((key) => <FormRow key={key} error={invalidFields.includes(key) ? "请输入有效的 JSON 对象" : undefined} label={`${key}（JSON）`}>{control => <Textarea {...control} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
+            {(['tls', 'transport'] as const).map((key) => <FormRow key={key} label={`${key}（JSON）`}>{control => <><Textarea {...control} aria-invalid={invalidFields.includes(key)} aria-describedby={control.id + '-error'} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
                 onChange={(event) => updateJsonField(key, event.currentTarget)} />
+                <span id={control.id + '-error'} style={{ height: '1.5rem' }} aria-live="polite">{invalidFields.includes(key) ? '请输入有效的 JSON 对象' : ''}</span></>
             }</FormRow>)}
           </details>}
           <details><summary>高级原始字段</summary>
-            {connection && (['extensions', 'plugin'] as const).map((key) => <FormRow key={key} error={invalidFields.includes(key) ? "请输入有效的 JSON 对象" : undefined} label={`${key}（JSON）`}>{control => <Textarea {...control} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
+            {connection && (['extensions', 'plugin'] as const).map((key) => <FormRow key={key} label={`${key}（JSON）`}>{control => <><Textarea {...control} aria-invalid={invalidFields.includes(key)} aria-describedby={control.id + '-error'} defaultValue={JSON.stringify(connection[key] ?? {}, null, 2)}
                 onChange={(event) => updateJsonField(key, event.currentTarget)} />
+                <span id={control.id + '-error'} style={{ height: '1.5rem' }} aria-live="polite">{invalidFields.includes(key) ? '请输入有效的 JSON 对象' : ''}</span></>
             }</FormRow>)}
             {connection?.rawVariants.length ? <pre className="source-preview catalog-node-raw">{JSON.stringify(connection.rawVariants, null, 2)}</pre> : <p>暂无原始导入记录</p>}
           </details>
           {editing && <div className="form-stack">
             <button className="button secondary" type="button" disabled={busy} onClick={copyNode}>以此节点复制</button>
-            <FormRow label="转换目标">{control => <FormSelect id={control.id} value={testClient} onChange={(event) => { setTestClient(event.currentTarget.value); setTestResult(null) }}>
+            <FormRow label="转换目标">{control => <FormSelect {...fieldProps(control.id)} value={testClient} onChange={(event) => { setTestClient(event.currentTarget.value); setTestResult(null) }}>
               {['mihomo', 'singbox', 'surge', 'loon', 'quantumultx', 'v2rayn', 'nekobox', 'shadowrocket', 'generic'].map((client) => <option key={client}>{client}</option>)}
             </FormSelect>}</FormRow>
             <div className="sp-hint-row">
@@ -524,7 +552,6 @@ export function NodesPage() {
               {testResult.outputNodes > 0 && <details><summary>显示转换结果（含连接凭据）</summary><Textarea aria-label="转换结果" readOnly value={testResult.body} /></details>}
             </section>}
           </div>}
-          {editorError ? <StatusMessage tone="error">{editorError}</StatusMessage> : null}
         </form>}
       </Dialog>
 

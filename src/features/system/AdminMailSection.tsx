@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Dialog } from '../../ui/Dialog'
 import { Input, Textarea, FormSelect } from '../../ui/Controls'
@@ -5,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, jsonBody, peekApi, readData } from '../../app/api'
 import { AdvancedFields, FormActions, FormField, FormGroup } from '../../ui/FormField'
 import { Section } from '../../ui/Section'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { ErrorState } from '../../ui/ErrorState'
 import { Button } from '../../ui/Button'
 import { SectionAnchor } from '../../ui/SectionAnchor'
@@ -13,6 +13,7 @@ type Template={key:string;subject:string;body:string}
 type Broadcast={id:string;subject:string;status:string;total:number;sent:number;failed:number;created_at:string}
 
 export function AdminMailSection() {
+ const toast = useToast()
  const [templates, setTemplates] = useState(() => peekApi<{ templates: Template[] }>('/api/admin/mail-templates')?.templates ?? [])
  const [ready, setReady] = useState(() => peekApi('/api/admin/mail-templates') !== undefined)
  const editTrigger = useRef<HTMLButtonElement>(null)
@@ -37,11 +38,28 @@ export function AdminMailSection() {
     setReady(true)
    })
   } catch (cause) {
+   if (before) return toast.notifyError('刷新邮件模板失败')
    setError(cause instanceof Error ? cause.message : '加载失败')
   }
- }, [])
+ }, [toast])
  useEffect(()=>{void load()},[load])
- async function run(action:()=>Promise<unknown>, onSuccess?: () => void) {if (busy) return;setBusy(true);setError('');setResult('');try{const value=await action();const counts=value as {total?:number;processed?:number;sent?:number;failed?:number;skipped?:number}|null;setResult(counts && typeof counts.sent==='number' ? `处理 ${counts.processed ?? counts.total ?? 0}，发送 ${counts.sent}，失败 ${counts.failed ?? 0}，跳过 ${counts.skipped ?? 0}` : '已保存');await load();onSuccess?.()}catch(e){setError(e instanceof Error?e.message:'操作失败')}finally{setBusy(false)}}
+ async function run(action: () => Promise<unknown>, onSuccess?: () => void) {
+   if (busy) return
+   setBusy(true)
+   try {
+     const counts = await action() as { total?: number; processed?: number; sent?: number; failed?: number; skipped?: number } | null
+     if (typeof counts?.sent === 'number') {
+       setResult(`处理 ${counts.processed ?? counts.total ?? 0}，发送 ${counts.sent}，失败 ${counts.failed ?? 0}，跳过 ${counts.skipped ?? 0}`)
+       toast.notify('群发已处理')
+     } else toast.notify('操作成功')
+     await load()
+     onSuccess?.()
+   } catch (cause) {
+     toast.notifyError(cause instanceof Error ? cause.message : '操作失败')
+   } finally {
+     setBusy(false)
+   }
+ }
  return <>
  <div className="mail-tools">
  <SectionAnchor query="mailTab=templates">
@@ -49,7 +67,7 @@ export function AdminMailSection() {
  {error && !draft?<ErrorState message={error} onRetry={()=>void load()}/>:null}
  {!ready && !error ? <p role="status">正在加载邮件模板</p> : null}
  {ready ? <>
- {result?<p role="status">{result}</p>:null}
+
  <ul className="form-stack sys-mail-templates">
    {templates.map(template => <li key={template.key}>
      <button className="button secondary" type="button" disabled={busy} onClick={(event) => { editTrigger.current = event.currentTarget; setError(''); setDraft(template) }}>
@@ -79,7 +97,7 @@ export function AdminMailSection() {
        <Textarea id="mail-template-body" rows={10} required value={draft.body} disabled={busy}
          onChange={event => setDraft({ ...draft, body: event.currentTarget.value })} />
      </FormField>
-     {error && <StatusMessage tone="error">{error}</StatusMessage>}
+
      <div className="content-danger-zone">
        <button type="button" className="button secondary" disabled={busy} onClick={() => { setError(''); setResetting(true) }}>恢复默认</button>
      </div>
@@ -93,7 +111,7 @@ export function AdminMailSection() {
        setDraft(null)
      })
    }}>
-   {error && <StatusMessage tone="error">{error}</StatusMessage>}
+
  </ConfirmDialog>
  </> : null}
  </Section>
@@ -108,6 +126,7 @@ export function AdminMailSection() {
  </SectionAnchor>
  </div>
  <Section title="群发邮件">
+ <div style={{minHeight: '2lh'}}>{result}</div>
  {ready ? <>
  <form className="sys-form sp-form-stack" onSubmit={e=>{e.preventDefault();void run(()=>api('/api/admin/mail-broadcasts',{method:'POST',body:jsonBody({subject,body,target})}))}}>
  <FormGroup hintTip="无邮箱或未配置邮件服务计为失败">

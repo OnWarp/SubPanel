@@ -206,14 +206,14 @@ test('user notification preferences show bindings, the allowed matrix, language 
   await expect(expiringEmail).toBeVisible()
   await expect(expiringEmail).not.toBeChecked()
   await expiringEmail.click()
-  await expect(page.getByText('通知偏好已保存')).toBeVisible()
+  await expect(page.getByText('偏好已保存')).toBeVisible()
   await expect(expiringEmail).toBeChecked()
 
   // Language preference round-trips.
   const language = page.getByRole('combobox', { name: '通知语言', exact: true })
   await language.click()
   await page.getByRole('option', { name: 'en-US', exact: true }).click()
-  await expect(page.getByText('语言偏好已保存')).toBeVisible()
+  await expect(page.getByText('语言已更新')).toBeVisible()
   await expect(language).toHaveText('en-US')
 
   // The inbox starts empty and stays available.

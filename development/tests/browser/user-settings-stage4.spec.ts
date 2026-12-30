@@ -102,7 +102,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
     try {
       // Default: the redeem entry is visible and the code previews cleanly.
       await userPage.goto('/me/plans')
-      await expect(userPage.getByRole('button', { name: '兑换套餐' })).toBeVisible()
+      await expect(userPage.getByRole('button', { name: '兑换' })).toBeVisible()
       const preview = await userPage.evaluate(async code => {
         const response = await fetch('/api/me/plans/redeem/preview', {
           method: 'POST', credentials: 'same-origin',
@@ -113,7 +113,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       expect(preview).toEqual({ status: 200, code: undefined })
 
       await userPage.goto('/subscriptions')
-      await expect(userPage.getByRole('button', { name: '兑换套餐' })).toBeVisible()
+      await expect(userPage.getByRole('button', { name: '兑换' })).toBeVisible()
     } finally {
       await userPage.close()
     }
@@ -183,7 +183,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
 
       // The user opts in to one combo; the change saves immediately.
       await expiringEmail.click()
-      await expect(userPage.getByText('通知偏好已保存')).toBeVisible()
+      await expect(userPage.getByText('偏好已保存')).toBeVisible()
       await expect(expiringEmail).toBeChecked()
 
       // The administrator disables the combo: it disappears from the page.

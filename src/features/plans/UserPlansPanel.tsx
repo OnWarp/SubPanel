@@ -85,7 +85,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
       if (query.trim()) params.set('search', query.trim())
       if (statusFilter !== 'all') params.set('status', statusFilter)
-      setLoading(true)
+      if (!aggregate) setLoading(true)
       void api<{ aggregate: AggregateSubscription; instances: PlanInstance[] } & PageMeta>(`/api/admin/users/${encodeURIComponent(userId)}/plans?${params}`, { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
@@ -94,7 +94,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
           setTotal(result.total)
           setError('')
         })
-        .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
+        .catch((cause) => { if (!controller.signal.aborted) (aggregate ? toast.notifyError : setError)(errorText(cause, '加载套餐失败')) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }

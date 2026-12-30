@@ -1,3 +1,4 @@
+import { ToastProvider } from '../../../src/ui/Toast'
 import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -30,7 +31,7 @@ function sectionPage(section: string) {
     element: createElement(MineSettingsPage),
   }))
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/me/${section}`] },
-    createElement(SessionProvider, null, routes),
+    createElement(SessionProvider, null, createElement(ToastProvider, null, routes)),
   ))
 }
 

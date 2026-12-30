@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
@@ -153,6 +154,7 @@ function connectionDetails(connection: Connection) {
 
 export function AgentAccessSection() {
   const [query, setQuery] = useSearchParams()
+  const toast = useToast()
   const [state, setState] = useState<State | null>(null)
   const [approval, setApproval] = useState<Approval | null>(null)
   const [delivery, setDelivery] = useState<Delivery | null>(null)
@@ -173,7 +175,7 @@ export function AgentAccessSection() {
     const controller = new AbortController()
     void api<Approval>(`${path}/approvals/${encodeURIComponent(approvalId)}`, { signal: controller.signal })
       .then(setApproval)
-      .catch(() => { if (!controller.signal.aborted) setNotice('无法加载审批') })
+      .catch(() => { if (!controller.signal.aborted) setNotice('审批加载失败') })
     return () => controller.abort()
   }, [approvalId])
 
@@ -196,13 +198,13 @@ export function AgentAccessSection() {
 
   async function mutate(operation: () => Promise<unknown>) {
     setBusy(true)
-    setNotice('')
     try {
       await operation()
+      toast.notify('操作成功')
       await refresh()
       setDialog(null)
     } catch (error) {
-      setNotice(error instanceof Error ? error.message.replace(/[。.]$/, '') : '操作失败')
+      toast.notifyError(error instanceof Error ? error.message.replace(/[。.]$/, '') : '操作失败')
     } finally {
       setBusy(false)
     }
@@ -248,7 +250,7 @@ export function AgentAccessSection() {
           onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} /></FormRow>
         <p>服务地址 <code>{state?.address ?? '等待配置'}</code></p>
         <Button type="button" disabled={!state?.address} onClick={() => {
-          if (state?.address) void copyToClipboard(state.address).then(() => setNotice('地址已复制'), () => setNotice('无法复制地址'))
+          if (state?.address) void copyToClipboard(state.address).then(() => toast.notify('地址已复制'), () => toast.notifyError('无法复制地址'))
         }}>复制地址</Button>
       </Section>
       <Section title="连接">
@@ -258,7 +260,7 @@ export function AgentAccessSection() {
             <DetailList items={connectionDetails(connection)} variant="summary" />
             <RowActions label={`${connection.client} 更多操作`} actions={actions(connection)} />
           </li>)}
-        </ul> : <p>{state ? '暂无连接' : '正在加载连接'}</p>}
+        </ul> : <p>{state ? '暂无连接' : notice || '正在加载连接'}</p>}
       </Section>
     </>}
     {activeApproval && (() => {
@@ -279,7 +281,7 @@ export function AgentAccessSection() {
         {delivery.codes.map(code => <li key={code.id}><code>{('link' in code && code.link) || code.code}</code></li>)}
       </ul>
     </Section>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && (approvalId || deliveryId) && <Section title={approvalId ? '审批' : '交付'}><p role="alert">{notice}</p></Section>}
     {dialog?.mode === 'details' && <Dialog open title={dialog.connection.client} onClose={() => setDialog(null)}>
       <DetailList items={connectionDetails(dialog.connection)} />
     </Dialog>}

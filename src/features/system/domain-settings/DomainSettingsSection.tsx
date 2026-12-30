@@ -497,6 +497,7 @@ export function DomainSettingsSection({ showPlatforms = true, hideTitle = false,
       </ConfirmDialog>
       <NoteDialog item={noteItem} busy={busy} onClose={() => setNoteId(null)} onSave={saveNote} />
       <DomainDetail
+        site={fixedKind === 'panel'}
         key={detail ? `${detail.id}:${detail.nonce}` : undefined}
         item={active}
         request={active ? detail : null}

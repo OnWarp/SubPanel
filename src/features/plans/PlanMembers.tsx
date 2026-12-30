@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useEffect, useState } from 'react'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
@@ -23,6 +24,7 @@ const auditLabels: Record<string, string> = {
 }
 
 export function PlanMembers({ instanceId, admin = false, embedded = false }: { instanceId: string; admin?: boolean; embedded?: boolean }) {
+  const toast = useToast()
   const [data, setData] = useState<Members | null>(null)
   const [member, setMember] = useState('')
   const [reason, setReason] = useState('')
@@ -34,7 +36,7 @@ export function PlanMembers({ instanceId, admin = false, embedded = false }: { i
   useEffect(() => {
     const controller = new AbortController()
     void api<Members>(endpoint, { signal: controller.signal }).then(setData)
-      .catch(cause => { if (!controller.signal.aborted) setError(errorText(cause, '加载成员失败')) })
+      .catch(cause => { if (!controller.signal.aborted) (data ? toast.notifyError : setError)(errorText(cause, '加载成员失败')) })
     return () => controller.abort()
   }, [endpoint, revision])
 
@@ -42,10 +44,11 @@ export function PlanMembers({ instanceId, admin = false, embedded = false }: { i
     setBusy(true); setError('')
     try {
       await api(path, { method, body: jsonBody({ ...body, idempotencyKey: crypto.randomUUID() }) })
+      toast.notify('成员已更新')
       setMember(''); setRemoving(''); setReason('')
       setRevision(value => value + 1)
     } catch (cause) {
-      setError(errorText(cause, '更新成员失败'))
+      toast.notifyError(errorText(cause, '更新成员失败'))
     } finally {
       setBusy(false)
     }
@@ -53,7 +56,7 @@ export function PlanMembers({ instanceId, admin = false, embedded = false }: { i
 
   return <section className="form-stack" aria-label="成员">
     {!embedded && <h2>成员</h2>}
-    {error && <p role="alert">{error}</p>}
+    {!data && <p role={error ? 'alert' : 'status'}>{error || '正在加载成员'}</p>}
     {data && <>
       {!admin && (data.sharingAllowed
         ? <form onSubmit={event => { event.preventDefault(); void mutate(endpoint, 'POST', { memberUserId: member.trim() }) }}>

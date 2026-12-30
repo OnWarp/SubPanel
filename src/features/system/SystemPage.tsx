@@ -20,7 +20,6 @@ import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import { Section } from '../../ui/Section'
 import { SectionAnchor } from '../../ui/SectionAnchor'
 import { SettingsTabs } from '../../ui/SectionTabs'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { useToast } from '../../ui/Toast'
 import {
   toMailSettingsForm,
@@ -46,7 +45,6 @@ function RegistrationSection() {
   const [mode, setMode] = useState<RegistrationMode | null>(() => peekApi<{ mode: RegistrationMode }>('/api/admin/system/registration')?.mode ?? null)
   const [loading, setLoading] = useState(() => peekApi<{ mode: RegistrationMode }>('/api/admin/system/registration') === undefined)
   const [loadError, setLoadError] = useState('')
-  const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const toast = useToast()
 
@@ -69,28 +67,26 @@ function RegistrationSection() {
   const changeMode = async (next: RegistrationMode) => {
     if (!mode || mode === next || saving) return
     setSaving(true)
-    setSaveError('')
     try {
       const result = await api<{ mode: RegistrationMode }>('/api/admin/system/registration', {
         method: 'PUT',
         body: jsonBody({ mode: next }),
       })
       setMode(result.mode)
-      toast.notify('注册模式已更新')
+      toast.notify('已更新注册模式')
     } catch (cause) {
-      setSaveError(errorMessage(cause, '更新注册模式失败'))
+      toast.notifyError(errorMessage(cause, '更新注册模式失败'))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Section title="注册" actions={<HintTip text="邮箱白名单为空时不限制域名，名单内域名才可注册与绑定" />}>
+    <Section title="注册" actions={<HintTip text="留空不限域名" />}>
       {loading ? <LoadingState label="正在加载注册设置" /> : null}
       {!loading && loadError ? <div><ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /></div> : null}
       {!loading && !loadError && mode ? (
         <div className="sys-body">
-          {saveError && <StatusMessage tone="error">{saveError}</StatusMessage>}
           <FormField label="注册模式">
             <SegmentedControl label="注册模式" value={mode} disabled={saving}
               options={REGISTRATION_MODES}
@@ -104,6 +100,7 @@ function RegistrationSection() {
 }
 
 function EmailDomains() {
+  const [domainError, setDomainError] = useState('')
   const [domains, setDomains] = useState<EmailDomainEntry[]>(() =>
     (peekApi<{ domains: Array<EmailDomainEntry | string> }>('/api/admin/email-domains')?.domains ?? [])
       .map((entry) => typeof entry === 'string' ? { domain: entry } : entry))
@@ -147,6 +144,7 @@ function EmailDomains() {
       await load()
     } catch (cause) {
       if (isNotFound(cause)) setNotReady(true)
+      else if (cause instanceof ApiClientError && [400, 409, 422].includes(cause.status)) setDomainError(cause.message)
       else toast.notifyError(errorMessage(cause, '添加域名失败'))
     } finally {
       setBusy(false)
@@ -185,19 +183,20 @@ function EmailDomains() {
             <FormField label="邮箱域名白名单" htmlFor="sys-domain-input">
               <div className="sys-domain-add field-with-action">
                 <Input
-                  id="sys-domain-input"
+                  aria-describedby="domain-error" aria-invalid={!!domainError} id="sys-domain-input"
                   type="text"
                   inputMode="url"
                   placeholder="example.com"
                   value={draft}
                   disabled={busy}
-                  onChange={(event) => setDraft(event.currentTarget.value)}
+                  onChange={(event) => { setDomainError(''); setDraft(event.currentTarget.value) }}
                 />
                 <Button variant="primary" type="submit" loading={busy} aria-label="添加" title="添加域名" disabled={busy || draft.trim() === ''}>
                   <Plus aria-hidden="true" size={16} />
                   <span>添加</span>
                 </Button>
               </div>
+              <div id="domain-error" style={{height: '2lh', overflow: 'auto'}} role={domainError ? 'alert' : undefined}>{domainError}</div>
             </FormField>
           </form>
           {domains.length > 0 ? (
@@ -300,7 +299,7 @@ function MailSection() {
       toast.notify('测试邮件已发送')
     } catch (cause) {
       if (isNotFound(cause)) setTestNotReady(true)
-      else toast.notifyError(errorMessage(cause, '发送测试邮件失败'))
+      else toast.notifyError(errorMessage(cause, '测试邮件未发送'))
     } finally {
       setTestSending(false)
     }
@@ -325,8 +324,9 @@ function MailSection() {
             <FormField label="SMTP 主机" htmlFor="sys-mail-host">
               <Input id="sys-mail-host" type="text" placeholder="smtp.example.com" value={form.smtpHost} disabled={saving} onChange={(event) => setForm({ ...form, smtpHost: event.currentTarget.value })} />
             </FormField>
-            <FormField label="SMTP 端口" htmlFor="sys-mail-port" error={portError}>
-              <Input id="sys-mail-port" type="number" inputMode="numeric" min={1} max={65535} step={1} placeholder="465" value={form.smtpPort} disabled={saving} onChange={(event) => setForm({ ...form, smtpPort: event.currentTarget.value })} />
+            <FormField label="SMTP 端口" htmlFor="sys-mail-port">
+              <Input aria-describedby="port-error" aria-invalid={!!portError} id="sys-mail-port" type="number" inputMode="numeric" min={1} max={65535} step={1} placeholder="465" value={form.smtpPort} disabled={saving} onChange={(event) => setForm({ ...form, smtpPort: event.currentTarget.value })} />
+              <div id="port-error" style={{height: '2lh', overflow: 'auto'}} role={portError ? 'alert' : undefined}>{portError}</div>
             </FormField>
             <FormField label="SMTP 用户名" htmlFor="sys-mail-user">
               <Input id="sys-mail-user" type="text" autoComplete="off" value={form.smtpUser} disabled={saving} onChange={(event) => setForm({ ...form, smtpUser: event.currentTarget.value })} />

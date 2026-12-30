@@ -1,7 +1,7 @@
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { adminDomains } from '../../app/navigation'
-import { errorMessage, api, peekApi, watchApi, jsonBody } from '../../app/api'
+import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { Dialog } from '../../ui/Dialog'
@@ -16,7 +16,6 @@ import { Section } from '../../ui/Section'
 import { SectionAnchor } from '../../ui/SectionAnchor'
 import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
 import { renderMarkdown } from './markdown'
@@ -87,6 +86,8 @@ export function AdminKbPage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [articleForm, setArticleForm] = useState<ArticleForm>(EMPTY_ARTICLE_FORM)
   const [baseline, setBaseline] = useState(articleForm)
+  const [preview, setPreview] = useState(false)
+  const [categoryError, setCategoryError] = useState('')
   const [articleError, setArticleError] = useState('')
   const [formBusy, setFormBusy] = useState(false)
 
@@ -95,35 +96,38 @@ export function AdminKbPage() {
 
   const toast = useToast()
 
+  const loadedCategoriesPath = useRef(!categoriesLoading ? '/api/admin/kb/categories' : '')
+  const loadedArticlesPath = useRef(!articlesLoading ? articlesPath : '')
   const loadCategories = useCallback(async () => {
-    setCategoriesLoading(peekApi('/api/admin/kb/categories') === undefined)
+    setCategoriesLoading(loadedCategoriesPath.current !== '/api/admin/kb/categories')
     setCategoriesError('')
     try {
-      await watchApi<{ categories: KbCategory[] }>('/api/admin/kb/categories', (result) => setCategories(result.categories))
+      const next = await api<{ categories: KbCategory[] }>('/api/admin/kb/categories')
+      loadedCategoriesPath.current = '/api/admin/kb/categories'
+      setCategories(next.categories)
     } catch (cause) {
-      setCategories([])
-      setCategoriesError(errorMessage(cause, '加载分类失败'))
+      if (loadedCategoriesPath.current === '/api/admin/kb/categories') toast.notifyError(errorMessage(cause, '加载分类失败'))
+      else setCategoriesError(errorMessage(cause, '加载分类失败'))
     } finally {
       setCategoriesLoading(false)
     }
-  }, [])
+  }, [toast])
 
   const loadArticles = useCallback(async () => {
-    setArticlesLoading(peekApi(articlesPath) === undefined)
+    setArticlesLoading(loadedArticlesPath.current !== articlesPath)
     setArticlesError('')
     try {
-      await watchApi<ArticlesResult>(articlesPath, (result) => {
-        setArticles(result.articles)
-        setTotal(result.total)
-      })
+      const next = await api<ArticlesResult>(articlesPath)
+      loadedArticlesPath.current = articlesPath
+      setArticles(next.articles)
+      setTotal(next.total)
     } catch (cause) {
-      setArticles([])
-      setTotal(0)
-      setArticlesError(errorMessage(cause, '加载文章失败'))
+      if (loadedArticlesPath.current === articlesPath) toast.notifyError(errorMessage(cause, '加载文章失败'))
+      else setArticlesError(errorMessage(cause, '加载文章失败'))
     } finally {
       setArticlesLoading(false)
     }
-  }, [articlesPath])
+  }, [articlesPath, toast])
 
   useEffect(() => { loadCategories().catch(() => undefined) }, [loadCategories])
   useEffect(() => { loadArticles().catch(() => undefined) }, [loadArticles])
@@ -133,9 +137,11 @@ export function AdminKbPage() {
     if (categoryBusy) return
     const name = categoryForm.name.trim()
     if (!name) {
-      toast.notifyError('请填写分类名称')
+      setCategoryError('请填写分类名称')
+      document.getElementById('kb-category-name')?.focus()
       return
     }
+    setCategoryError('')
     setCategoryBusy(true)
     try {
       const payload = { name, sort: parseSort(categoryForm.sort) }
@@ -156,6 +162,7 @@ export function AdminKbPage() {
   }
 
   const editCategory = (category: KbCategory) => {
+    setCategoryError('')
     setCategoryForm({ id: category.id, name: category.name, sort: String(category.sort) })
   }
 
@@ -168,6 +175,7 @@ export function AdminKbPage() {
     const draft = { ...EMPTY_ARTICLE_FORM, categoryId: String(first.id) }
     setBaseline(draft)
     setArticleForm(draft)
+    setPreview(false)
     setArticleError('')
     setEditorOpen(true)
   }
@@ -187,6 +195,7 @@ export function AdminKbPage() {
       }
       setBaseline(draft)
       setArticleForm(draft)
+      setPreview(false)
       setArticleError('')
       setEditorOpen(true)
     } catch (cause) {
@@ -204,12 +213,16 @@ export function AdminKbPage() {
     const categoryId = Number.parseInt(articleForm.categoryId, 10)
     if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
       setArticleError('请选择分类')
+      document.getElementById('kb-category')?.focus()
       return
     }
     if (!title || !content) {
-      setArticleError('请填写标题和正文')
+      setPreview(false)
+      setArticleError(!title ? '请填写标题' : '请填写正文')
+      requestAnimationFrame(() => document.getElementById(!title ? 'kb-article-title-input' : 'kb-article-content')?.focus())
       return
     }
+    setArticleError('')
     setFormBusy(true)
     try {
       const payload = {
@@ -230,7 +243,7 @@ export function AdminKbPage() {
       setArticleForm(EMPTY_ARTICLE_FORM)
       await loadArticles()
     } catch (cause) {
-      setArticleError(errorMessage(cause, '保存文章失败'))
+      toast.notifyError(errorMessage(cause, '保存文章失败'))
     } finally {
       setFormBusy(false)
     }
@@ -318,7 +331,7 @@ export function AdminKbPage() {
     <ListPage title="知识库" className="kb-admin-page"
       navigation={opsNav && <ModuleTabs {...opsNav} />}
       header={{
-        actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建文章</Button>,
+        actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建</Button>,
       }}>
       <SectionAnchor query="kbTab=articles">
         <Section title="文章">
@@ -393,7 +406,7 @@ export function AdminKbPage() {
               <div className="kb-form-grid">
                 <FormField label="分类名称" htmlFor="kb-category-name">
                   <Input
-                    id="kb-category-name"
+                    aria-invalid={!!categoryError} aria-describedby="kb-category-error" id="kb-category-name"
                     type="text"
                     maxLength={60}
                     required
@@ -401,6 +414,7 @@ export function AdminKbPage() {
                     disabled={categoryBusy}
                     onChange={(event) => setCategoryForm({ ...categoryForm, name: event.currentTarget.value })}
                   />
+                  <div id="kb-category-error" role={categoryError ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{categoryError}</div>
                 </FormField>
                 <FormField label="排序" htmlFor="kb-category-sort" hintTip="越小越靠前">
                   <Input
@@ -423,7 +437,7 @@ export function AdminKbPage() {
                   </button>
                 ) : null}
                 <button className="button primary" type="submit" disabled={categoryBusy}>
-                  {categoryBusy ? '保存中' : categoryForm.id === null ? '创建分类' : '保存修改'}
+                  {categoryForm.id === null ? '创建' : '保存'}
                 </button>
               </div>
             </form>
@@ -443,19 +457,20 @@ export function AdminKbPage() {
         dirty={JSON.stringify(articleForm) !== JSON.stringify(baseline)}
         footer={(cancel) => <>
           <button className="button secondary" type="button" disabled={formBusy} onClick={cancel}>取消</button>
-          <button className="button primary" form="kb-article-editor" type="submit" disabled={formBusy}>{formBusy ? '保存中' : articleForm.id === null ? '创建文章' : '保存修改'}</button>
+          <button className="button primary" form="kb-article-editor" type="submit" disabled={formBusy}>{articleForm.id === null ? '创建' : '保存'}</button>
         </>}
       >
         <form id="kb-article-editor" className="kb-form" onSubmit={saveArticle} noValidate>
-          <FormField label="分类">
-            <FormSelect aria-label="文章分类" value={articleForm.categoryId} disabled={formBusy}
+          <div id="kb-article-error" role={articleError ? 'alert' : undefined} style={{ height: '2lh', overflow: 'auto', color: 'var(--color-danger)' }}>{articleError}</div>
+          <FormField label="分类" htmlFor="kb-category">
+            <FormSelect id="kb-category" aria-invalid={articleError === '请选择分类'} aria-describedby="kb-article-error" aria-label="文章分类"  value={articleForm.categoryId} disabled={formBusy}
               onChange={(event) => setArticleForm({ ...articleForm, categoryId: event.currentTarget.value })}>
               {articleCategoryOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </FormSelect>
           </FormField>
           <FormField label="标题" htmlFor="kb-article-title-input">
             <Input
-              id="kb-article-title-input"
+              aria-invalid={articleError === '请填写标题'} aria-describedby="kb-article-error" id="kb-article-title-input"
               type="text"
               maxLength={160}
               required
@@ -464,21 +479,21 @@ export function AdminKbPage() {
               onChange={(event) => setArticleForm({ ...articleForm, title: event.currentTarget.value })}
             />
           </FormField>
-          <FormField label="正文" htmlFor="kb-article-content" hintTip="Markdown">
-            <Textarea
-              id="kb-article-content"
-              rows={14}
-              maxLength={100_000}
-              required
-              value={articleForm.content}
-              disabled={formBusy}
-              onChange={(event) => setArticleForm({ ...articleForm, content: event.currentTarget.value })}
-            />
-          </FormField>
-          <section aria-label="预览">
-            <h3 className="kb-subtitle">预览</h3>
-            <div className="kb-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(articleForm.content) }} />
-          </section>
+          <div>
+            <button type="button" className="button secondary" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+              {preview ? '编辑正文' : '预览'}
+            </button>
+            <div style={{ height: '22rem', overflow: 'auto' }}>
+              {preview ? <section aria-label="预览" className="kb-markdown"
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(articleForm.content) }} />
+                : <FormField label="正文" htmlFor="kb-article-content" hintTip="Markdown">
+                  <Textarea id="kb-article-content" rows={14} maxLength={100_000} required
+                    aria-invalid={articleError === '请填写正文'} aria-describedby="kb-article-error"
+                    value={articleForm.content} disabled={formBusy}
+                    onChange={(event) => setArticleForm({ ...articleForm, content: event.currentTarget.value })} />
+                </FormField>}
+            </div>
+          </div>
           <div className="kb-form-grid">
             <FormField label="排序" htmlFor="kb-article-sort" hintTip="越小越靠前">
               <Input
@@ -502,7 +517,6 @@ export function AdminKbPage() {
               />
             </FormField>
           </div>
-          {articleError && <StatusMessage tone="error">{articleError}</StatusMessage>}
         </form>
       </Dialog>
 

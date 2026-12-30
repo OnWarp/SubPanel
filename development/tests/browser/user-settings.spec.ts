@@ -118,7 +118,7 @@ test('shows a revision conflict and reapplies the pending edit', async ({ page, 
   await expect(conflict).toContainText('默认视图')
   await expect(mail).toBeChecked({ checked: !mailBefore })
   await page.getByRole('button', { name: '刷新并重新应用' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '已载入最新版本，请确认修改后保存' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '已载入最新版本，请复核' })).toBeVisible()
   await expect(mail).toBeChecked({ checked: !mailBefore })
   await page.getByRole('button', { name: '保存更改' }).click()
   await expect(page.getByRole('status').filter({ hasText: '用户端设置已保存' })).toBeVisible()

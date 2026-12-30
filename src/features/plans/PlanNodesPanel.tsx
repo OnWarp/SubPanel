@@ -164,7 +164,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
       })
       applyResult(result, '纳入规则已保存')
     } catch (cause) {
-      toast.notifyError(errorText(cause, '保存纳入规则失败'))
+      toast.notifyError(errorText(cause, '保存规则失败'))
     } finally {
       setBusy('')
     }
@@ -182,14 +182,14 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
       })
       applyResult(result, '出站重命名已保存')
     } catch (cause) {
-      toast.notifyError(errorText(cause, '保存出站重命名失败'))
+      toast.notifyError(errorText(cause, '保存命名失败'))
     } finally {
       setBusy('')
     }
   }
 
   if (error) return <ErrorState message={error} onRetry={() => void load()} />
-  if (!data) return <p role="status">正在加载套餐节点</p>
+  if (!data) return <p role="status">正在加载节点</p>
 
   return (
     <div className="form-stack plan-nodes-panel">
@@ -286,7 +286,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
         {(catalog?.sources ?? []).length === 0 ? <p className="dialog-note">暂无来源</p> : null}
         <div className="dialog-inline-actions">
           <button className="button secondary" type="button" disabled={!rulesDirty || busy !== ''} onClick={() => void saveRules()}>
-            {busy === 'rules' ? '保存中' : '保存纳入规则'}
+            {busy === 'rules' ? '保存中' : '保存规则'}
           </button>
           {rulesDirty ? (
             <button className="button secondary" type="button" disabled={busy !== ''} onClick={() => setRulesDraft(null)}>撤销修改</button>
@@ -307,7 +307,7 @@ export function PlanNodesPanel({ planId, planName, onChanged }: {
         />
         <div className="dialog-inline-actions">
           <button className="button secondary" type="button" disabled={!renameDirty || busy !== ''} onClick={() => void saveRename()}>
-            {busy === 'rename' ? '保存中' : '保存出站重命名'}
+            {busy === 'rename' ? '保存中' : '保存命名'}
           </button>
           {renameDirty ? (
             <button className="button secondary" type="button" disabled={busy !== ''} onClick={() => setRenameDraft(null)}>撤销修改</button>

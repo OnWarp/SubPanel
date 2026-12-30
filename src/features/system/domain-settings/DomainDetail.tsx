@@ -21,7 +21,8 @@ function useCountdown(expiresAt: string | null): number | null {
   return Math.max(0, Math.ceil((end - now) / 1000))
 }
 
-export function DomainDetail({ item, request, onClose, onFailure, onVerified, verifyAbortRef }: {
+export function DomainDetail({ site, item, request, onClose, onFailure, onVerified, verifyAbortRef }: {
+  site?: boolean
   item: DomainItem | null
   request: DetailRequest | null
   onClose: () => void

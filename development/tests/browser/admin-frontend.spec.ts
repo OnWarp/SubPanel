@@ -28,7 +28,7 @@ test.describe.serial('Administrator frontend', () => {
       await page.getByLabel('管理员用户名').fill('Admin')
       await page.getByLabel('管理员密码').fill('correct horse battery staple')
       await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
-      await page.getByRole('button', { name: '创建管理员' }).click()
+      await page.getByRole('button', { name: '创建', exact: true }).click()
 
       await expect(page).toHaveURL(/\/login$/)
     }
@@ -782,7 +782,7 @@ test.describe.serial('Administrator frontend', () => {
     const row = page.getByRole('row', { name: /reset-target/ })
     await row.getByLabel('reset-target 的操作').click()
     await row.getByRole('menuitem', { name: '重置密码' }).click()
-    const dialog = page.getByRole('dialog', { name: '重置用户密码' })
+    const dialog = page.getByRole('dialog', { name: '重置密码' })
     await dialog.getByLabel('新密码', { exact: true }).fill('new reset target password')
     await dialog.getByLabel('确认新密码').fill('new reset target password')
     await dialog.getByRole('button', { name: '确认重置' }).click()

@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { OperationsActions } from '../admin/OperationsCard'
 import { FormSelect } from '../../ui/Controls'
 import { FilterBar } from '../../ui/FilterBar'
@@ -32,6 +33,7 @@ export function AdminTicketsPage() {
   if (statusFilter !== 'all') params.set('status', statusFilter)
   const path = `/api/admin/tickets?${params}`
   type Result = { tickets: Ticket[]; total: number }
+  const toast = useToast()
   const [tickets, setTickets] = useState<Ticket[]>(() => peekApi<Result>(path)?.tickets ?? [])
   const [total, setTotal] = useState(() => peekApi<Result>(path)?.total ?? 0)
   const [loading, setLoading] = useState(() => peekApi(path) === undefined)
@@ -46,13 +48,14 @@ export function AdminTicketsPage() {
         setTotal(result.total)
       })
     } catch (cause) {
+      if (peekApi(path)) return toast.notifyError(errorMessage(cause, '刷新工单队列失败'))
       setTickets([])
       setTotal(0)
       setLoadError(errorMessage(cause, '加载工单队列失败'))
     } finally {
       setLoading(false)
     }
-  }, [path])
+  }, [path, toast])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
 
@@ -122,7 +125,7 @@ export function AdminTicketsPage() {
           columns={columns}
           rows={tickets}
           rowKey={(ticket) => ticket.id}
-          empty={statusFilter === 'all' ? '暂无工单' : '暂无匹配工单'}
+          empty={statusFilter === 'all' ? '暂无工单' : '无匹配工单'}
           rowActions={(ticket) => (
             <OperationsActions label={`工单操作 ${ticket.title}`}>
               <Link className="button secondary" to={`/delivery/tickets/${ticket.id}`}>查看工单</Link>

@@ -1,0 +1,17 @@
+.site-settings-fields .sp-form-field,
+.user-settings .sp-form-field {
+  position: relative;
+  padding-bottom: 2lh;
+}
+.site-settings-fields .sp-form-field > .sp-form-field-error,
+.user-settings .sp-form-field > .sp-form-field-error {
+  position: absolute;
+  inset: auto 0 0;
+  max-height: 2lh;
+  overflow: auto;
+  margin: 0;
+}
+.user-settings > .settings-action-bar-sticky {
+  min-height: 5rem;
+  z-index: 4;
+}

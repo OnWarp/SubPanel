@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, ApiClientError, jsonBody } from '../../app/api'
@@ -45,13 +46,7 @@ function linkError(cause: unknown) {
   return subscriptionError(cause, '获取订阅链接失败，请重试')
 }
 
-type CopyFeedback = {
-  copied: boolean
-  onCopySuccess: () => void
-  onCopyStart: () => void
-}
-
-export function LinkActions({ instanceId, canImport, platforms, disabled, copied, onCopySuccess, onCopyStart, onCopied, maskedLink, children,
+export function LinkActions({ instanceId, canImport, platforms, disabled, onCopied, maskedLink, children,
   copyLabel, menuActions, copyInMenu = false, requestUrl = requestPackageUrl }: {
   instanceId: string | null
   canImport: boolean
@@ -64,9 +59,9 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, copied
   requestUrl?: (instanceId: string | null) => Promise<{ subscriptionUrl: string | null }>
   children?: ReactNode
   onCopied?: () => void
-} & CopyFeedback) {
+}) {
   const [pending, setPending] = useState<'copy' | 'import'>()
-  const [message, setMessage] = useState<string>()
+  const toast = useToast()
   const [dialog, setDialog] = useState<{ kind: 'import' | 'manual'; url: string }>()
   // run() awaits the link request while the clicked button is disabled by busy,
   // so the browser drops focus to <body> before the dialog opens. Keep the
@@ -75,21 +70,20 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, copied
   async function run(action: 'copy' | 'import') {
     if (pending) return
     setPending(action)
-    setMessage(undefined)
-    onCopyStart()
     try {
       const { subscriptionUrl: url } = await requestUrl(instanceId)
-      if (!url) { setMessage('未配置订阅主域，请联系管理员'); return }
+      if (!url) { toast.notifyError('未配置订阅主域，请联系管理员'); return }
       onCopied?.()
       if (action === 'import') { setDialog({ kind: 'import', url }); return }
       try {
         await copyToClipboard(url)
-        onCopySuccess()
+        toast.notify('链接已复制')
       } catch {
+        toast.notifyError('无法自动复制，请手动复制')
         setDialog({ kind: 'manual', url })
       }
     } catch (cause) {
-      setMessage(linkError(cause))
+      toast.notifyError(linkError(cause))
     } finally {
       setPending(undefined)
     }
@@ -115,7 +109,6 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, copied
           onClick={event => importAction.onClick(event.currentTarget)}>{importAction.label}</Button>}
       {children}
     </div>
-    <StatusMessage tone={copied ? 'success' : 'warning'}>{message ?? (copied ? '链接已复制' : '')}</StatusMessage>
     <Dialog open={Boolean(dialog)} title={dialog?.kind === 'manual' ? '手动复制订阅链接' : '导入客户端'} onClose={() => setDialog(undefined)} returnFocusRef={triggerRef}>
       {dialog?.kind === 'manual' && <div className="del-link-line"><Input className="del-link-text" aria-label="订阅链接" readOnly value={dialog.url} onFocus={event => event.currentTarget.select()} /></div>}
       {dialog?.kind === 'import' && <SubscriptionImports entries={platforms.map(({ platform, displayName }) => ({
@@ -127,9 +120,9 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, copied
 
 const order: Record<MyPlanStatus, number> = { active: 0, pending: 1, paused: 2, plan_disabled: 3, expired: 4 }
 
-function PackageRow({ item, duplicate, focused, platforms, domainConfigured, feedback, showLink }: {
+function PackageRow({ item, duplicate, focused, platforms, domainConfigured, showLink }: {
   item: Package; duplicate: boolean; focused: boolean
-  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean; feedback: CopyFeedback; showLink: boolean
+  platforms: SubscriptionPresentation['importPlatforms']; domainConfigured: boolean; showLink: boolean
 }) {
   const activationBlocked = item.activationStatus === 'pending' || item.activationStatus === 'activationExpired'
   const detail = `/me/plans/${encodeURIComponent(item.instanceId)}`
@@ -157,7 +150,7 @@ function PackageRow({ item, duplicate, focused, platforms, domainConfigured, fee
     </div>}
     <div className="stage2-package-actions">
       {showLink && <LinkActions maskedLink={item.subscriptionUrl} instanceId={item.instanceId} canImport={item.status === 'active' && item.nodeCount > 0}
-        platforms={platforms} disabled={!domainConfigured || !item.copyable} {...feedback} />}
+        platforms={platforms} disabled={!domainConfigured || !item.copyable} />}
       <details open={focused || undefined}>
         <summary>订阅详情</summary>
         <TrafficLedger {...item} />
@@ -177,27 +170,21 @@ export function PackageSubscriptions({ presentation, management }: {
   const [result, setResult] = useState<PackagesResponse>()
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
-  const [copied, setCopied] = useState<{ instanceId: string | null }>()
-  useEffect(() => {
-    if (!copied) return
-    const timeout = window.setTimeout(() => setCopied(undefined), 1500)
-    return () => window.clearTimeout(timeout)
-  }, [copied])
-  const feedback = (instanceId: string | null): CopyFeedback => ({
-    copied: copied?.instanceId === instanceId,
-    onCopySuccess: () => setCopied({ instanceId }),
-    onCopyStart: () => setCopied(current => current?.instanceId === instanceId ? undefined : current),
-  })
+  const toast = useToast()
+  const loaded = useRef(false)
   const [redeem, setRedeem] = useState(false)
   const [pagination, setPagination] = useState<{ focus: string | null; page: number }>()
   const reload = () => { setError(false); setRevision(value => value + 1) }
   useEffect(() => {
     const controller = new AbortController()
     void api<PackagesResponse>('/api/me/subscriptions?view=account', { signal: controller.signal, cache: 'no-store' })
-      .then(data => { if (!controller.signal.aborted) setResult(data) })
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .then(data => { if (!controller.signal.aborted) { loaded.current = true; setResult(data) } })
+      .catch(() => { if (!controller.signal.aborted) {
+        if (loaded.current) toast.notifyError('加载订阅失败')
+        else setError(true)
+      } })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, toast])
 
   const focusedId = params.get('subscription')
   const packages = [...(result?.packages ?? [])].sort((a, b) => order[a.status] - order[b.status] ||
@@ -212,7 +199,7 @@ export function PackageSubscriptions({ presentation, management }: {
   const expired = packages.filter(item => item.status === 'expired')
   const aggregate = result?.aggregate
   const row = (item: Package) => <PackageRow key={item.instanceId} item={item} duplicate={(names.get(item.name) ?? 0) > 1}
-    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} feedback={feedback(item.instanceId)} showLink />
+    focused={focusedId === item.instanceId} platforms={presentation.importPlatforms} domainConfigured={Boolean(aggregate?.domainConfigured)} showLink />
 
   return <ListPage title="我的订阅">
     <div className="page-stack upd-page upd-subs stage2-subscriptions">
@@ -231,7 +218,7 @@ export function PackageSubscriptions({ presentation, management }: {
             : !aggregate.copyable ? <StatusMessage tone="warning">订阅链接无法恢复，请联系管理员处理</StatusMessage>
             : aggregate.nodeCount === 0 && <p>{aggregate.activeCount ? '套餐有效，暂无可用节点' : '暂无有效套餐'}</p>}
           <LinkActions maskedLink={aggregate.subscriptionUrl} instanceId={null} canImport={aggregate.nodeCount > 0} platforms={presentation.importPlatforms}
-            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload} {...feedback(null)}>
+            disabled={!aggregate.domainConfigured || !aggregate.copyable || result.plans.total === 0} onCopied={reload}>
             {management(reload, aggregate.issued, aggregate.nodeCount > 0)}
           </LinkActions>
         </section>
@@ -246,7 +233,7 @@ export function PackageSubscriptions({ presentation, management }: {
           </details>}
         </section>
       </>}
-      <Button onClick={() => setRedeem(true)}>兑换套餐</Button>
+      <Button onClick={() => setRedeem(true)}>兑换</Button>
       <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)} onRedeemed={reload} />
     </div>
   </ListPage>

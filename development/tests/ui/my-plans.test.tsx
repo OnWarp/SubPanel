@@ -1,3 +1,4 @@
+import { ToastProvider } from '../../../src/ui/Toast'
 import { planDeletion } from '../../../src/features/plans/model'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -109,7 +110,7 @@ describe('plan status semantics', () => {
 })
 
 function render(node: Parameters<typeof createElement>[0]) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, createElement(node as never))))
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SessionProvider, null, createElement(ToastProvider, null, createElement(node as never)))))
 }
 
 const plansPath = '/api/me/plans?limit=20&status=all'
@@ -121,7 +122,7 @@ describe('my plans route rendering', () => {
     const { MyPlansPage } = await import('../../../src/features/plans/MyPlansPage')
     const html = render(MyPlansPage)
     expect(html).toContain('我的套餐')
-    expect(html).toContain('兑换套餐')
+    expect(html).toContain('兑换')
     expect(html).toContain('正在加载套餐')
     expect(html).not.toContain('套餐筛选')
     expect(html).not.toContain('暂无套餐')
@@ -134,7 +135,7 @@ describe('my plans route rendering', () => {
       await api(plansPath, { cache: 'no-store' })
       const html = render(MyPlansPage)
       expect(html).toContain('暂无套餐')
-      expect(html.split('>兑换套餐</button>')).toHaveLength(2)
+      expect(html.split('>兑换</button>')).toHaveLength(2)
     } finally {
       invalidateCache()
       vi.unstubAllGlobals()

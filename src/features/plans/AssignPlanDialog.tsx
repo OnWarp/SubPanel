@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import type { GrantResult } from '../../../shared/distribution'
 import { GrantRegionField } from './GrantRegionField'
 import { useEffect, useState } from 'react'
@@ -7,7 +8,6 @@ import { Dialog } from '../../ui/Dialog'
 import { FormField } from '../../ui/FormField'
 import { useAssignmentUserSearch } from './use-assignment-user-search'
 import { SearchInput } from '../../ui/SearchInput'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { DAY_SECONDS, errorText, type PlanDefinition } from './model'
 
 type Target = { id: string; label: string }
@@ -22,6 +22,7 @@ export function AssignPlanDialog({
   onClose: () => void
   onAssigned: () => void
 }) {
+  const toast = useToast()
   const [plans, setPlans] = useState<PlanDefinition[]>([])
   const [planId, setPlanId] = useState(fixedPlanId ?? '')
   const [region, setRegion] = useState('')
@@ -53,7 +54,7 @@ export function AssignPlanDialog({
       ? api<{ plan: PlanDefinition }>(`/api/admin/plan-definitions/${encodeURIComponent(fixedPlanId)}`, { signal: controller.signal }).then(result => [result.plan])
       : api<{ plans: PlanDefinition[] }>('/api/admin/plan-definitions?limit=200&status=enabled', { signal: controller.signal }).then(result => result.plans)
     void load.then(items => { if (!controller.signal.aborted) setPlans(items) })
-      .catch((cause) => { if (!controller.signal.aborted) setError(errorText(cause, '加载套餐失败')) })
+      .catch((cause) => { if (!controller.signal.aborted) toast.notifyError(errorText(cause, '加载套餐失败')) })
     return () => controller.abort()
   }, [fixedPlanId])
 
@@ -77,6 +78,12 @@ export function AssignPlanDialog({
     setBusy(true)
     setError('')
     let keepOpen = false
+    const id = crypto.randomUUID()
+    let completed = 0
+    let failures = 0
+    const progress = () => `分配套餐 ${completed}/${pending.length}`
+    if (toast.start) toast.start(id, progress())
+    else toast.notify(progress())
     for (const target of pending) {
       const body: Record<string, unknown> = {
         userId: target.id, planId, regionPreference: region || undefined, durationMode: mode, idempotencyKey: keys[target.id] ?? crypto.randomUUID(), remark: note.trim() || null,
@@ -84,13 +91,23 @@ export function AssignPlanDialog({
       if (mode === 'custom') body.durationSeconds = customDays * DAY_SECONDS
       try {
         const result = await api<GrantResult>('/api/admin/distribution/grant', { method: 'POST', body: jsonBody(body) })
+        if (result.status === 'failed') failures++
         keepOpen ||= result.status !== 'active'
         setResults(current => ({ ...current, [target.id]: { ok: result.status !== 'failed', message: result.message } }))
       } catch (cause) {
+        failures++
         keepOpen = true
         setResults((current) => ({ ...current, [target.id]: { ok: false, message: errorText(cause, '分配失败') } }))
       }
+      completed++
+      toast.update?.(id, progress())
     }
+    const message = progress() + (failures ? ` · 失败 ${failures}` : keepOpen ? ' · 请查看结果' : ' · 已完成')
+    if (failures) {
+      if (toast.fail) toast.fail(id, message)
+      else toast.notifyError(message)
+    } else if (toast.succeed) toast.succeed(id, message)
+    else toast.notify(message)
     setBusy(false)
     onAssigned()
     if (!keepOpen) onClose()
@@ -113,7 +130,7 @@ export function AssignPlanDialog({
       <div className="form-stack">
         {fixedPlanId ? null : (
           <FormField label="套餐">
-            <FormSelect aria-label="选择套餐" value={planId} onChange={(event) => { setPlanId(event.currentTarget.value); setRegion('') }}>
+            <FormSelect aria-label="选择套餐" aria-describedby="grant-error" aria-invalid={error.includes('套餐')} value={planId} onChange={(event) => { setPlanId(event.currentTarget.value); setRegion('') }}>
               <option value="">选择套餐</option>
               {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
             </FormSelect>
@@ -126,7 +143,7 @@ export function AssignPlanDialog({
             <option value="custom">自定义天数</option>
             <option value="permanent">永久</option>
           </FormSelect>
-          {mode === 'custom' ? <FormSelect aria-label="分配天数" value={days} onChange={event => setDays(event.currentTarget.value)}>{[1, 3, 7, 14, 15, 30, 45, 60, 90, 180, 365, 730].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect> : null}
+          {mode === 'custom' ? <FormSelect aria-label="分配天数" aria-describedby="grant-error" aria-invalid={error.includes('天数')} value={days} onChange={event => setDays(event.currentTarget.value)}>{[1, 3, 7, 14, 15, 30, 45, 60, 90, 180, 365, 730].map(n => <option key={n} value={n}>{n}</option>)}</FormSelect> : null}
         </FormField>
         <FormField label="备注" htmlFor="assign-note">
           <Textarea id="assign-note" aria-label="分配备注" value={note} maxLength={2000} rows={2} onChange={(event) => setNote(event.currentTarget.value)} />
@@ -149,7 +166,7 @@ export function AssignPlanDialog({
             ))}
           </ul>
         ) : null}
-        {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
+        <div id="grant-error" style={{height: '2lh', overflow: 'auto'}} role={error ? 'alert' : undefined}>{error}</div>
       </div>
     </Dialog>
   )

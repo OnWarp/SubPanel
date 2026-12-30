@@ -61,7 +61,7 @@ for (const width of [390, 1280]) test('套餐、用户和兑换码同页入口 '
   await click('返回用户列表')
   await click('用户管理操作')
   await click('兑换码')
-  await expect(page.getByRole('button', { name: '生成兑换码' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '生成' })).toBeVisible()
   await page.getByRole('link', { name: '返回用户' }).click()
   await expect(page).toHaveURL(/\/users$/)
   expect(writes).toEqual([])

@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useEffect, useState } from 'react'
 import { api, jsonBody, type UserSummary } from '../../app/api'
 
@@ -25,6 +26,7 @@ type Job = { jobId: string; state: string; counts: Record<string, number>;
 const endpoint = '/api/admin/plan-assignments'
 
 export function BatchAssignment({ planId, onAssigned }: { planId: string; onAssigned: () => void }) {
+  const toast = useToast()
   const [versions, setVersions] = useState<{ id: string; definition_version: number; created_at?: number }[]>([])
   const [version, setVersion] = useState('')
   const [query, setQuery] = useState('')
@@ -36,9 +38,8 @@ export function BatchAssignment({ planId, onAssigned }: { planId: string; onAssi
   const [jobId, setJobId] = useState(() => sessionStorage.getItem(`plan-assignment:${planId}`) ?? '')
   const [job, setJob] = useState<Job | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const input = { planId, templateVersionId: version, userIds: picked.map(user => user.id) }
-  const report = (cause: unknown) => setError(cause instanceof Error ? cause.message : '操作失败')
+  const report = (cause: unknown) => toast.notifyError(cause instanceof Error ? cause.message : '操作失败')
   const resetPreview = () => { setPreview(null); setKey(crypto.randomUUID()) }
 
   useEffect(() => {
@@ -52,29 +53,50 @@ export function BatchAssignment({ planId, onAssigned }: { planId: string; onAssi
     if (!jobId) return
     const controller = new AbortController()
     let timer: number
+    const id = `assignment:${jobId}`
+    let started = false
     async function refresh() {
       try {
         const result = await api<Job>(`${endpoint}/${encodeURIComponent(jobId)}?limit=100`, { signal: controller.signal })
         if (controller.signal.aborted) return
         setJob(result)
-        if (result.state === 'queued' || result.state === 'running') timer = window.setTimeout(() => void refresh(), 2500)
-        else onAssigned()
+        const message = `批量分配 · 成功 ${result.counts.success} · 失败 ${result.counts.failed} · 排队 ${result.counts.queued}`
+        if (result.state === 'queued' || result.state === 'running') {
+          if (started) toast.update?.(id, message)
+          else if (toast.start) toast.start(id, message)
+          else toast.notify(message)
+          started = true
+          timer = window.setTimeout(() => void refresh(), 2500)
+        } else {
+          if (started || !sessionStorage.getItem(id)) {
+            if (result.counts.failed) {
+              if (toast.fail) toast.fail(id, message)
+              else toast.notifyError(message)
+            } else if (toast.succeed) toast.succeed(id, message)
+            else toast.notify(message)
+            sessionStorage.setItem(id, 'done')
+          }
+          started = false
+          onAssigned()
+        }
       } catch (cause) {
-        if (!controller.signal.aborted) report(cause)
+        if (controller.signal.aborted) return
+        if (started && toast.fail) toast.fail(id, '加载分配进度失败')
+        else report(cause)
+        started = false
       }
     }
     void refresh()
-    return () => { controller.abort(); window.clearTimeout(timer) }
+    return () => { controller.abort(); window.clearTimeout(timer); if (started && toast.start) toast.dismiss(id) }
   }, [jobId, onAssigned])
 
   async function run(action: () => Promise<void>) {
-    setBusy(true); setError('')
+    setBusy(true)
     try { await action() } catch (cause) { report(cause) } finally { setBusy(false) }
   }
 
   return <section>
     <h3>批量分配</h3>
-    {error && <p role="alert">{error}</p>}
     <fieldset className="form-stack" disabled={busy}>
       <FormField label="固定版本"><FormSelect aria-label="固定版本" value={version} onChange={event => { setVersion(event.target.value); resetPreview() }}>
         {!versions.length && <option value="">暂无固定快照</option>}

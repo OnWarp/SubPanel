@@ -6,9 +6,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiClientError, errorMessage } from '../../app/api'
 import { useSession } from '../../app/session'
 import { Button } from '../../ui/Button'
-import { FormField } from '../../ui/FormField'
-import { PasswordRecovery } from './PasswordRecovery'
 import { useToast } from '../../ui/Toast'
+import { PasswordRecovery } from './PasswordRecovery'
 import { AuthFormError, AuthLayout, validateAuthFields, type AuthErrors } from './AuthLayout'
 
 export function LoginPage() {
@@ -67,7 +66,7 @@ export function LoginPage() {
         <AuthFormError id="login-error" message={error} />
         <Button variant="primary" type="submit" loading={submitting}>
           {!submitting && <LogIn aria-hidden="true" size={16} />}
-          {submitting ? '正在登录' : '登录'}
+          登录
         </Button>
       </form>
       <div className="auth-links">

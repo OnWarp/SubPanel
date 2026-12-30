@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { Ticket } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -61,16 +62,6 @@ function ProductFacts({ product, subscription }: { product?: DistributionProduct
   </>
 }
 
-function useCopyFeedback() {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => setCopied(false), 1500)
-    return () => window.clearTimeout(timer)
-  }, [copied])
-  return { copied, onCopySuccess: () => setCopied(true), onCopyStart: () => setCopied(false) }
-}
-
 function PlanCard({ plan, product, subscription, platforms, domainConfigured, focused, onChanged }: {
   plan: PlanListItem
   product?: DistributionProduct
@@ -86,7 +77,6 @@ function PlanCard({ plan, product, subscription, platforms, domainConfigured, fo
   useEffect(() => {
     if (focused) card.current?.scrollIntoView({ block: 'nearest' })
   }, [focused])
-  const copyFeedback = useCopyFeedback()
   const close = () => setDialog(undefined)
   const open = (name: CardDialog, button: HTMLButtonElement | null) => {
     trigger.current = button
@@ -123,8 +113,8 @@ function PlanCard({ plan, product, subscription, platforms, domainConfigured, fo
     {plan.status === 'pending' && !pending && <span>生效 {formatPlanTime(plan.startsAt)}</span>}
     <LinkActions instanceId={plan.instanceId} canImport={active && (subscription?.nodeCount ?? plan.nodeCount) > 0}
       platforms={platforms} disabled={!active || domainConfigured === false || subscription?.copyable === false}
-      copyLabel="复制订阅链接" menuActions={actions} {...copyFeedback} />
-    {active && domainConfigured === false && <HintTip text="暂无订阅域名，请联系管理员" />}
+      copyLabel="复制订阅链接" menuActions={actions} />
+    {active && domainConfigured === false && <p>暂无订阅域名，请联系管理员</p>}
     {active && domainConfigured !== false && subscription?.copyable === false && <HintTip text="订阅链接无法恢复，请联系管理员" />}
     <Dialog open={dialog === 'activate'} title="激活套餐" onClose={close} returnFocusRef={trigger}>
       {dialog === 'activate' && <PlanActivation instanceId={plan.instanceId} activation={plan}
@@ -160,21 +150,19 @@ function LatestNotice() {
 function AggregateLink({ aggregate, platforms, reload }: {
   aggregate: PackagesResponse['aggregate']; platforms: Platforms; reload: () => void
 }) {
-  const feedback = useCopyFeedback()
   return <section className="upd-plans-notice content-section" aria-label="聚合订阅">
     <strong>聚合订阅</strong>
     <HintTip text="包含所有有效套餐的节点" />
     <SubscriptionManagement canReset={aggregate.issued} onReset={reload} renderActions={actions =>
       <LinkActions instanceId={null} canImport={aggregate.nodeCount > 0} platforms={platforms} copyInMenu
         copyLabel="复制订阅链接" menuActions={actions} onCopied={aggregate.issued ? undefined : reload}
-        disabled={!aggregate.domainConfigured || !aggregate.copyable} {...feedback} />} />
+        disabled={!aggregate.domainConfigured || !aggregate.copyable} />} />
   </section>
 }
 
 function PreviousSubscription() {
   const { state, reload } = useUnifiedSubscription()
   const [legacyOpen, setLegacyOpen] = useState(false)
-  const feedback = useCopyFeedback()
   if (state.kind === 'legacy') return <section className="upd-plans-notice content-section" aria-label="旧订阅">
     <strong>旧订阅</strong>
     <RowActions actions={[{ label: '管理订阅', onClick: () => setLegacyOpen(true) }]} />
@@ -189,7 +177,7 @@ function PreviousSubscription() {
     <SubscriptionManagement canReset onReset={reload} renderActions={actions =>
       <LinkActions instanceId={null} canImport={summary.hasAvailableNodes} platforms={summary.importPlatforms} copyInMenu
         copyLabel="复制订阅链接" menuActions={actions} disabled={false}
-        requestUrl={async () => ({ subscriptionUrl: summary.subscriptionUrl })} {...feedback} />} />
+        requestUrl={async () => ({ subscriptionUrl: summary.subscriptionUrl })} />} />
   </section>
 }
 
@@ -197,8 +185,8 @@ function FocusedPlan({ instanceId, render }: {
   instanceId: string; render: (plan: PlanListItem, refreshDetail: () => void) => React.ReactNode
 }) {
   const { state, reload } = usePlanResource<{ plan: PlanDetail }>(`/api/me/plans/${encodeURIComponent(instanceId)}`, '套餐不可用')
-  if (state.kind === 'loading') return <LoadingState label="正在加载套餐" />
-  if (state.kind === 'error') return <p role="status">所选套餐不可用</p>
+  if (state.kind === 'loading') return <div role="status" aria-label="正在加载套餐" style={{ minHeight: 180 }}><Skeleton /><Skeleton /></div>
+  if (state.kind === 'error') return <p role="status">此套餐不可用</p>
   return render(state.data.plan, reload)
 }
 
@@ -225,7 +213,9 @@ export function MyPlansPage() {
   const { items = [], nextCursor, summary } = result ?? {}
   const empty = state.kind === 'ready' && summary?.total === 0
   const reminder = summary && reminderEnabled(user?.id) ? expiringSoonLabel(summary) : null
-  const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换套餐</Button>
+  const toast = useToast()
+  useEffect(() => { if (reminder) toast.notify(reminder) }, [reminder, toast])
+  const redeemAction = <Button variant="primary" onClick={() => setRedeemOpen(true)}><Ticket size={16} aria-hidden="true" />兑换</Button>
   const refresh = () => { reload(); distribution.reload(); subscriptions.reload(); presentation.reload() }
   const renderCard = (plan: PlanListItem, refreshDetail?: () => void) => <PlanCard key={plan.instanceId} plan={plan}
     focused={focusedId === plan.instanceId} product={products.get(plan.instanceId)} onChanged={() => { refresh(); refreshDetail?.() }}
@@ -233,8 +223,7 @@ export function MyPlansPage() {
 
   return <ListPage title="我的套餐" header={{ actions: empty ? undefined : redeemAction }}>
     <div className="page-stack upd-page upd-plans">
-      <LatestNotice />
-      {reminder && <p role="status">{reminder}</p>}
+      <div style={{ height: 64, overflow: 'auto' }}><LatestNotice /></div>
       {state.kind === 'error' ? <ErrorState message={state.message} onRetry={reload} />
         : pending && !result ? <div className="upd-plan-list upd-plan-skeleton" role="status" aria-label="正在加载套餐">
           <div className="upd-plan-card"><Skeleton /></div>

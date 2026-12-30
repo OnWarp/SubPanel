@@ -48,7 +48,7 @@ async function expectGeometry(dialog: Locator, viewport: Viewport, mobile: boole
   }).toEqual({ centeredX: true, alignedY: true, fits: true, width: mobile ? width - 32 : 840 })
   const body = dialog.locator('.sp-dialog-body')
   expect(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await expect(dialog.getByRole('button', { name: '保存客户端' })).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: '保存' })).toBeInViewport({ ratio: 1 })
 }
 
 function contrast(first: string, second: string) {

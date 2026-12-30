@@ -162,7 +162,7 @@ test('desktop user dialogs guard dirty content and one-time results', async ({ p
   const menu = page.getByLabel('member 的操作')
   await menu.click()
   await page.getByRole('menuitem', { name: '修改邮箱' }).click()
-  const edit = page.getByRole('dialog', { name: '编辑用户' })
+  const edit = page.getByRole('dialog', { name: '编辑' })
   await edit.getByLabel('邮箱').fill('member@example.test')
   await page.mouse.click(3, 3)
   await expect(edit.getByRole('button', { name: '继续编辑' })).toHaveCount(0)
@@ -177,7 +177,7 @@ test('desktop user dialogs guard dirty content and one-time results', async ({ p
 
   await menu.click()
   await page.getByRole('menuitem', { name: '重置密码' }).click()
-  const reset = page.getByRole('dialog', { name: '重置用户密码' })
+  const reset = page.getByRole('dialog', { name: '重置密码' })
   const input = randomUUID()
   await reset.getByLabel('新密码', { exact: true }).fill(input)
   await reset.getByLabel('确认新密码').fill(input)

@@ -1,10 +1,10 @@
+import { useToast } from '../../ui/Toast'
 import { useState } from 'react'
 import { api, errorMessage, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { FormSelect } from '../../ui/Controls'
 import { Dialog } from '../../ui/Dialog'
 import { FormActions, FormField } from '../../ui/FormField'
-import { StatusMessage } from '../../ui/StatusMessage'
 import { regionLabel, type DistributionProduct } from './distribution-model'
 
 /** Region picker shared by redeem, activation and change-region flows. */
@@ -40,30 +40,26 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
   const choices = (product.regions ?? []).filter(region => region !== product.region)
   const [region, setRegion] = useState('')
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [done, setDone] = useState(false)
-
+  const toast = useToast()
   const close = () => {
     if (busy) return
     setRegion('')
-    setMessage('')
-    setDone(false)
     onClose()
   }
 
   async function submit() {
     if (busy || !region) return
     setBusy(true)
-    setMessage('')
     try {
-      const result = await api<{ message?: string }>(
+      await api<{ message?: string }>(
         `/api/me/distribution/${encodeURIComponent(product.instanceId)}/region`,
         { method: 'POST', body: jsonBody({ region }) })
-      setDone(true)
-      setMessage(result.message ?? '换地区申请已提交，请稍后查看套餐')
+      toast.notify('换区申请已提交')
+      setRegion('')
+      onClose()
       onSubmitted()
     } catch (cause) {
-      setMessage(errorMessage(cause, '暂时无法换地区，请稍后再试'))
+      toast.notifyError(errorMessage(cause, '暂时无法换地区，请稍后再试'))
     } finally {
       setBusy(false)
     }
@@ -72,21 +68,12 @@ export function ChangeRegionDialog({ product, open, onClose, onSubmitted }: {
   return <Dialog open={open} onClose={close} title="换地区" appearance="content" size="m" busy={busy}
     description={`当前地区 ${regionLabel(product.region)}，订阅链接不变`}>
     <div className="sp-form-stack">
-      {done
-        ? <StatusMessage tone="success">{message}</StatusMessage>
-        : <>
-          <RegionField id={`change-region-${product.instanceId}`} label="目标地区" regions={choices}
-            value={region} onChange={setRegion} disabled={busy} allowAuto={false} />
-          {message ? <StatusMessage tone="error">{message}</StatusMessage> : null}
-        </>}
+      <RegionField id={`change-region-${product.instanceId}`} label="目标地区" regions={choices}
+        value={region} onChange={setRegion} disabled={busy} allowAuto={false} />
       <FormActions>
-        {done
-          ? <Button variant="primary" type="button" onClick={close}>完成</Button>
-          : <>
-            <Button variant="primary" type="button" disabled={busy || !region}
-              onClick={() => { void submit() }}>{busy ? '提交中' : '申请换地区'}</Button>
-            <Button type="button" disabled={busy} onClick={close}>取消</Button>
-          </>}
+        <Button variant="primary" type="button" disabled={busy || !region}
+          onClick={() => { void submit() }}>申请换地区</Button>
+        <Button type="button" disabled={busy} onClick={close}>取消</Button>
       </FormActions>
     </div>
   </Dialog>

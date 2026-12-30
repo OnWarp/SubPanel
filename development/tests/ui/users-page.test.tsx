@@ -140,7 +140,7 @@ describe('user management shell', () => {
     expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*发放套餐.*用户管理操作.*兑换码.*批量任务.*邀请用户/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')
-    expect(html).toContain('编辑用户')
+    expect(html).toContain('编辑')
     expect(html).toContain('edit-user-email')
     expect(html).not.toContain('注册邀请码')
   })

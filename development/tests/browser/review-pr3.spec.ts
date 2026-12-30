@@ -125,7 +125,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     await page.unroute(appsPath)
 
     await page.goto('/me/plans')
-    await page.getByRole('button', { name: '兑换套餐', exact: true }).first().click()
+    await page.getByRole('button', { name: '兑换', exact: true }).first().click()
     const redeem = page.getByRole('dialog', { name: '兑换套餐' })
     await redeem.getByLabel('兑换码').fill(codes[0].code)
     await redeem.getByRole('button', { name: '预览兑换' }).click()

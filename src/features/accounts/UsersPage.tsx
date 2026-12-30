@@ -7,7 +7,8 @@ import { UserDetail } from './UserDetailPage'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Copy, Ellipsis, KeyRound, Trash2, UserPlus, Users, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { errorMessage, api, peekApi, watchApi, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
+import { HintTip } from '../../ui/HintTip'
+import { ApiClientError, errorMessage, api, peekApi, watchApi, jsonBody, type AdminUsersResponse, type UserSummary } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
@@ -129,7 +130,6 @@ export function UsersDirectory({
   onRowAction,
   onBatch,
   onAssign,
-  batchProgress,
   onDetail, toolbarActions,
 }: {
   phase: DirectoryPhase
@@ -154,7 +154,6 @@ export function UsersDirectory({
   onRowAction: (action: RowAction, user: UserSummary, trigger: HTMLElement | null) => void
   onBatch: (action: BatchKind) => void
   onAssign?: () => void
-  batchProgress?: string
   onDetail?: (id: string) => void
   toolbarActions?: ReactNode
 }) {
@@ -235,7 +234,7 @@ export function UsersDirectory({
     },
   ]
 
-  const emptyTitle = view === 'trash' ? '回收站是空的'
+  const emptyTitle = view === 'trash' ? '回收站为空'
     : expiryLabel ? '暂无符合到期条件的用户'
     : query.trim() || statusFilter !== 'all' ? '暂无匹配用户'
     : '暂无用户，请先创建邀请'
@@ -262,7 +261,7 @@ export function UsersDirectory({
       <div className="usr-batch">
         <BatchToolbar selectedCount={selectedIds.size} totalCount={users.length}
           onSelectAll={() => onToggleAll(true)} onClear={() => onToggleAll(false)}
-          actions={batchActions} busy={mutating} progress={batchProgress} />
+          actions={batchActions} busy={mutating} />
       </div>
       {phase !== 'loading' && users.length > 0 && <div className="usr-select-all-narrow">
         <Checkbox type="checkbox" aria-label="选择全部用户" checked={allSelected}
@@ -314,7 +313,6 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set())
   const [batchConfirm, setBatchConfirm] = useState<Exclude<BatchKind, 'enable'> | null>(null)
   const [assignMode, setAssignMode] = useState<'search' | 'selected'>()
-  const [batchProgress, setBatchProgress] = useState('')
   const [confirmAction, setConfirmAction] = useState<{ kind: ConfirmKind; user: UserSummary } | null>(null)
   const [detail, setDetail] = useState('')
   const toast = useToast()
@@ -426,7 +424,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
       setEditUser(null)
       toast.notify('邮箱已更新')
     } catch (cause) {
-      setEditError(errorMessage(cause, '更新用户失败'))
+      (cause instanceof ApiClientError && [400, 409, 422].includes(cause.status) ? setEditError : toast.notifyError)(errorMessage(cause, '更新用户失败'))
     } finally {
       setMutating(false)
     }
@@ -482,11 +480,12 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         body: jsonBody({ newPassword }),
       })
       setUsers((current) => current.map((candidate) => candidate.id === resetUser.id ? { ...candidate, ...result.user, subscriptionCount: candidate.subscriptionCount } : candidate))
+      toast.notify('密码已重置')
       setTempPassword(result.temporaryPassword)
       setResetError('')
       form.reset()
     } catch (cause) {
-      setResetError(errorMessage(cause, '重置密码失败'))
+      toast.notifyError(errorMessage(cause, '重置密码失败'))
     } finally {
       setMutating(false)
     }
@@ -541,12 +540,16 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
     }
     setBatchConfirm(null)
     setMutating(true)
+    const taskId = crypto.randomUUID()
+    const initial = `正在处理 0/${targets.length}`
+    if (toast.start) toast.start(taskId, initial)
+    else toast.notify(initial)
     let firstFailure = ''
     const skipped = selectedRecords.filter((user) => !targets.some((target) => target.id === user.id)).map((user) => user.id)
     const failed = new Set<string>(skipped)
     try {
       for (const [index, user] of targets.entries()) {
-        setBatchProgress(`正在处理 ${index + 1}/${targets.length}`)
+        toast.update?.(taskId, `正在处理 ${index + 1}/${targets.length}`)
         try {
           if (action === 'delete') await api(`/api/admin/users/${user.id}`, { method: 'DELETE' })
           else await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: jsonBody({ enabled: action === 'enable' }) })
@@ -558,15 +561,19 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
       await load()
       setSelectedUsers(failed)
       const requestFailures = failed.size - skipped.length
-      if (firstFailure) toast.notifyError(`${requestFailures} 项未完成：${firstFailure}`)
-      else if (action === 'delete') toast.notify('已移入回收站')
-      else if (skipped.length) toast.notify('普通用户状态已更新，管理员状态未改')
-      else toast.notify('用户状态已更新')
+      const message = firstFailure ? `${requestFailures} 项未完成：${firstFailure}`
+        : action === 'delete' ? '已移入回收站' : skipped.length ? '普通用户状态已更新，管理员状态未改' : '用户状态已更新'
+      if (firstFailure) {
+        if (toast.fail) toast.fail(taskId, message)
+        else toast.notifyError(message)
+      } else if (toast.succeed) toast.succeed(taskId, message)
+      else toast.notify(message)
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '批量操作失败'))
+      const message = errorMessage(cause, '批量操作失败')
+      if (toast.fail) toast.fail(taskId, message)
+      else toast.notifyError(message)
     } finally {
       setMutating(false)
-      setBatchProgress('')
     }
   }
 
@@ -666,7 +673,6 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         onRowAction={onRowAction}
         onBatch={requestBatch}
         onAssign={view === 'active' ? () => setAssignMode('selected') : undefined}
-        batchProgress={batchProgress}
       />}
       {assignMode ? (
         <AssignPlanDialog
@@ -681,7 +687,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         busy={mutating}
         dirty={editUser !== null && editEmail !== (editUser.email ?? '')}
         onClose={() => { if (!mutating) setEditUser(null) }}
-        title="编辑用户"
+        title="编辑"
         size="m"
         appearance="content"
         footer={(requestClose) => <>
@@ -692,10 +698,10 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         <form id="edit-user-form" className="form-stack sp-form-stack" onSubmit={saveUser}>
           <p>{editUser?.username}</p>
           <FormField label="邮箱" htmlFor="edit-user-email">
-            <Input id="edit-user-email" name="email" type="email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} disabled={mutating} required />
+            <Input aria-describedby="edit-error" aria-invalid={!!editError} id="edit-user-email" name="email" type="email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} disabled={mutating} required />
           </FormField>
-          <StatusMessage tone="warning">保存后立即生效，无需验证码或确认邮件</StatusMessage>
-          {editError ? <StatusMessage tone="error">{editError}</StatusMessage> : null}
+          <div>立即生效 <HintTip text="保存后无需验证码或确认邮件" /></div>
+          <div id="edit-error" style={{height: '2lh', overflow: 'auto'}} role={editError ? 'alert' : undefined}>{editError}</div>
         </form>
       </Dialog>
 
@@ -706,7 +712,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         dirty={passwordDirty && !tempPassword}
         sensitive={!!tempPassword}
         onClose={closePasswordReset}
-        title="重置用户密码"
+        title="重置密码"
         appearance="content"
         footer={(requestClose) => tempPassword
           ? (
@@ -737,9 +743,9 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
               <Input id="reset-new-password" name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} disabled={mutating} required onChange={() => setPasswordDirty(true)} />
             </FormField>
             <FormField label="确认新密码" htmlFor="reset-confirm-password">
-              <Input id="reset-confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} disabled={mutating} required onChange={() => setPasswordDirty(true)} />
+              <Input aria-describedby="reset-error" aria-invalid={!!resetError} id="reset-confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} disabled={mutating} required onChange={() => setPasswordDirty(true)} />
             </FormField>
-            {resetError ? <StatusMessage tone="error">{resetError}</StatusMessage> : null}
+            <div id="reset-error" style={{height: '2lh', overflow: 'auto'}} role={resetError ? 'alert' : undefined}>{resetError}</div>
           </form>
         )}
       </Dialog>

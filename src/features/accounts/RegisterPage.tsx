@@ -1,3 +1,4 @@
+import { Skeleton } from '../../ui/LoadingState'
 import { Input } from '../../ui/Controls'
 import { PasswordInput } from '../../ui/PasswordInput'
 import { UserPlus } from 'lucide-react'
@@ -133,7 +134,7 @@ export function RegisterPage({ initialMode = null }: { initialMode?: Registratio
   if (mode === null) {
     return (
       <AuthLayout className="upd-auth" title="注册">
-        <p className="content-scope form-message" role="status">正在加载</p>
+        <div className="form-stack content-scope" role="status" aria-label="正在加载注册配置">{Array.from({ length: 6 }, (_, index) => <div key={index} style={{ minHeight: 88 }}><Skeleton /></div>)}</div>
       </AuthLayout>
     )
   }

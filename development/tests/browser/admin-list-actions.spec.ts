@@ -18,15 +18,15 @@ const pages: Array<{
   { path: '/users', title: '用户', tabs: '用户管理子页', actions: [...userActions, '发放套餐'], filter: filters },
   { path: '/invites', title: '邀请', tabs: '用户管理子页', actions: [...userActions, '创建邀请码'] },
   { path: '/users/recycle-bin', title: '回收站', tabs: '用户管理子页', actions: userActions, filter: filters },
-  { path: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建套餐'], filter: filters },
-  { path: '/delivery/redemptions', destination: '/users?panel=codes', title: '兑换码', tabs: '套餐管理导航', actions: ['生成兑换码'], filter: filters },
+  { path: '/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建'], filter: filters },
+  { path: '/delivery/redemptions', destination: '/users?panel=codes', title: '兑换码', tabs: '套餐管理导航', actions: ['生成'], filter: filters },
   { path: '/catalog/nodes', title: '节点', tabs: '系统设置导航', actions: ['添加节点'], filter: filters },
   { path: '/delivery/subscriptions', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/conversions', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/migration', destination: '/dashboard', title: '管理员总览', tabs: '' },
   { path: '/delivery/tickets', title: '工单', tabs: '用户管理子页', filter: filters },
   { path: '/operations/notices', title: '公告', tabs: '系统设置导航', actions: ['刷新', '新建公告'] },
-  { path: '/kb/manage', title: '知识库', tabs: '系统设置导航', actions: ['新建文章'], filter: filters },
+  { path: '/kb/manage', title: '知识库', tabs: '系统设置导航', actions: ['新建'], filter: filters },
   { path: '/catalog/apps', title: '客户端下载', tabs: '系统设置导航', actions: ['查看用户端', '添加客户端'], filter: filters },
   { path: '/activity-events', title: '操作记录', tabs: '操作记录分类', actions: ['记录设置'], filter: '.activity-filters' },
   { path: '/audit-logs', title: '审计日志', tabs: '系统设置导航', filter: filters },
@@ -54,7 +54,7 @@ async function loginAdmin(page: Page) {
     await page.getByLabel('管理员用户名').fill('Admin')
     await page.getByLabel('管理员密码').fill('correct horse battery staple')
     await page.getByLabel('初始化密钥').fill(process.env.BOOTSTRAP_SECRET!)
-    await page.getByRole('button', { name: '创建管理员' }).click()
+    await page.getByRole('button', { name: '创建', exact: true }).click()
     await expect(page).toHaveURL(/\/login$/)
   }
   await page.getByLabel('用户名', { exact: true }).fill('admin')

@@ -134,7 +134,7 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
     json: { accounts: [{ ...account, status: 'connected' }] },
   }))
   await page.goto('/plans')
-  await page.getByRole('button', { name: '新建套餐' }).click()
+  await page.getByRole('button', { name: '新建' }).click()
   await page.getByLabel('套餐名称').fill('本地测试套餐')
   await page.getByRole('combobox', { name: '供应来源' }).click()
   await page.getByRole('option', { name: /供应测试/ }).click()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { redeemGenerateBody } from '../../../src/features/plans/model'
 
-// Regression cover for "生成兑换码": the duration select is visible for every
+// Regression cover for "生成": the duration select is visible for every
 // non-renew purpose, so the request must always carry durationMode. It used to
 // be dropped as soon as a reissue receipt was filled in, which sent
 // durationSeconds against the server-side default mode and made the server

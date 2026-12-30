@@ -68,7 +68,6 @@ export function InviteCodesSection() {
   const [pendingDelete, setPendingDelete] = useState<InviteCodeItem | null>(null)
   const [pendingDisable, setPendingDisable] = useState<InviteCodeItem[] | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [progress, setProgress] = useState('')
   const toast = useToast()
 
   const load = useCallback(async () => {
@@ -108,10 +107,10 @@ export function InviteCodesSection() {
         body: jsonBody(body),
       })
       setCreated(result.invitations)
-      toast.notify(kind === 'multi' ? '邀请码已生成' : `已生成 ${result.invitations.length} 个邀请码`)
+      toast.notify(kind === 'multi' ? '邀请码已生成' : `已生成 ${result.invitations.length} 个`)
       await load()
     } catch (cause) {
-      setCreateError(errorMessage(cause, '生成邀请码失败'))
+      (cause instanceof Error && /数量|次数|过期时间/.test(cause.message) ? setCreateError : toast.notifyError)(errorMessage(cause, '生成邀请码失败'))
     } finally {
       setBusy(false)
     }
@@ -121,21 +120,28 @@ export function InviteCodesSection() {
     if (!pendingDisable || busy) return
     setBusy(true)
     const failed = new Set<string>()
+    const taskId = crypto.randomUUID()
+    const initial = `正在停用 0/${pendingDisable.length}`
+    if (toast.start) toast.start(taskId, initial)
+    else toast.notify(initial)
     let failure = ''
     try {
       for (const [index, item] of pendingDisable.entries()) {
-        setProgress(`正在处理 ${index + 1}/${pendingDisable.length}`)
+        toast.update?.(taskId, `正在处理 ${index + 1}/${pendingDisable.length}`)
         try { await api(`/api/admin/invitations/${item.id}`, { method: 'DELETE' }) }
         catch (cause) { failed.add(item.id); failure ||= errorMessage(cause, '停用邀请码失败') }
       }
       setSelected(failed)
       setPendingDisable(null)
-      if (failure) toast.notifyError(`${failed.size} 项未完成：${failure}`)
-      else toast.notify('邀请码已停用')
+      const message = failure ? `${failed.size} 项未完成：${failure}` : '已停用'
+      if (failure) {
+        if (toast.fail) toast.fail(taskId, message)
+        else toast.notifyError(message)
+      } else if (toast.succeed) toast.succeed(taskId, message)
+      else toast.notify(message)
       await load()
     } finally {
       setBusy(false)
-      setProgress('')
     }
   }
 
@@ -148,7 +154,7 @@ export function InviteCodesSection() {
       toast.notify('邀请码已删除')
       await load()
     } catch (cause) {
-      toast.notifyError(errorMessage(cause, '删除邀请码失败'))
+      toast.notifyError(errorMessage(cause, '无法删除邀请码'))
     } finally {
       setBusy(false)
     }
@@ -246,11 +252,11 @@ export function InviteCodesSection() {
       </FilterBar>
       {loadError ? <ErrorState message={loadError} onRetry={() => { load().catch(() => undefined) }} /> : (
         <>
-          <BatchToolbar selectedCount={selected.size} totalCount={selectable.length}
+          {selected.size > 0 && <div style={{ position: 'relative', height: 0, zIndex: 5 }}><div style={{ position: 'absolute', right: 0, maxWidth: '100%', background: 'var(--color-surface-sunken)' }}><BatchToolbar selectedCount={selected.size} totalCount={selectable.length}
             onSelectAll={() => setSelected(new Set(selectable.map((item) => item.id)))}
             onClear={() => setSelected(new Set())}
             actions={[{ key: 'disable', label: '停用', icon: Trash2, tone: 'danger', onClick: () => setPendingDisable(items.filter((item) => selected.has(item.id))) }]}
-            busy={busy} progress={progress} />
+            busy={busy} /></div></div>}
           {!loading && selectable.length > 0 ? (
             <div className="usr-select-all-narrow">
               <Checkbox
@@ -270,7 +276,7 @@ export function InviteCodesSection() {
             rowKey={(item) => item.id}
             empty={needle || filter !== "all" ? "暂无匹配邀请码" : "暂无邀请码"}
             loadingLabel={loading ? '正在加载邀请码' : undefined}
-            summary={loading ? undefined : `共 ${results.length} 个邀请码`}
+            summary={loading ? undefined : `共 ${results.length} 个`}
           />
         </>
       )}
@@ -314,7 +320,7 @@ export function InviteCodesSection() {
                     max={100000}
                     step={1}
                     inputMode="numeric"
-                    value={maxUses}
+                    aria-describedby="invite-error" aria-invalid={createError.includes('次数')} value={maxUses}
                     disabled={busy}
                     onChange={(event) => setMaxUses(event.currentTarget.value)}
                   />
@@ -328,7 +334,7 @@ export function InviteCodesSection() {
                     max={200}
                     step={1}
                     inputMode="numeric"
-                    value={count}
+                    aria-describedby="invite-error" aria-invalid={createError.includes('数量')} value={count}
                     disabled={busy}
                     onChange={(event) => setCount(event.currentTarget.value)}
                   />
@@ -338,13 +344,13 @@ export function InviteCodesSection() {
                 <DateTimeInput
                   id="sys-invite-expires"
                   type="datetime-local"
-                  value={expiresAt}
+                  aria-describedby="invite-error" aria-invalid={createError.includes('过期时间')} value={expiresAt}
                   disabled={busy}
                   onChange={(event) => setExpiresAt(event.currentTarget.value)}
                 />
               </FormField>
             </div>
-            {createError && <p role="alert">{createError}</p>}
+            <div id="invite-error" style={{height: '2lh', overflow: 'auto'}} role={createError ? 'alert' : undefined}>{createError}</div>
           </form>}
       </Dialog>
       <ConfirmDialog
