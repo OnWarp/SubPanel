@@ -51,8 +51,11 @@ export function useSupply<T>(path: string, version = 0, read = readSupply<T>, on
     }, cause => {
       if (signal.aborted) return
       const error = failure(cause).trim().replace(/[。.]$/, '')
-      if (onRefreshError && latest.current?.path === path) onRefreshError(error)
-      else setResult({ path, version, error })
+      if (onRefreshError && latest.current?.path === path && latest.current.data !== undefined) onRefreshError(error)
+      else {
+        latest.current = { path, version, error }
+        setResult(latest.current)
+      }
     })
     return () => controller.abort()
   }, [path, version, read, onRefreshError])

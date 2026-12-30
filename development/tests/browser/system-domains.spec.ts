@@ -344,6 +344,10 @@ function subscription(page: Page) {
   return page.getByRole('region', { name: '订阅域名', exact: true }).and(page.locator('.content-section'))
 }
 
+function addPlatform(page: Page) {
+  return page.getByRole('region', { name: '订阅平台展示', exact: true }).getByRole('button', { name: '添加', exact: true })
+}
+
 async function openMenu(page: Page, hostname: string) {
   await page.getByRole('button', { name: `${hostname} 更多操作` }).click()
 }
@@ -445,7 +449,7 @@ test('adds, edits and deletes a platform with a full replace payload', async ({ 
   const list = page.locator('.dom-platform-list')
   await expect(list.locator('.dom-platform-row')).toHaveCount(3)
 
-  await page.getByRole('button', { name: '添加平台' }).click()
+  await addPlatform(page).click()
   const addDialog = page.getByRole('dialog', { name: '添加平台' })
   await expect(addDialog).toBeVisible()
   await expect(addDialog).not.toHaveAttribute('data-placement')
@@ -507,7 +511,7 @@ test('validates platform keys, duplicates and the auto renderer inline', async (
   const state = fixture()
   await install(page, state)
   await page.goto('/operations/distribution')
-  await page.getByRole('button', { name: '添加平台' }).click()
+  await addPlatform(page).click()
   const dialog = page.getByRole('dialog', { name: '添加平台' })
 
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
@@ -594,7 +598,7 @@ test('selects a verified primary with the radio and restores a rejected switch',
   state.primaryStatus = 409
   const rejected = group.getByRole('radio', { name: 'old.example.com 主链接' })
   await rejected.click()
-  await expect(panel(page).getByRole('alert')).toHaveText('该域名不能设为主链接')
+  await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('该域名不能设为主链接')
   await expect(backup).toBeChecked()
   await expect(rejected).not.toBeChecked()
   await expect(rejected).toBeFocused()
@@ -639,7 +643,7 @@ test('toggles enablement and keeps unverified or primary switches locked', async
   await expect(oldSwitch).not.toBeChecked()
   gate.release()
   state.holdPatch = null
-  await expect(panel(page).getByRole('alert')).toHaveText('域名当前不可停用')
+  await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('域名当前不可停用')
   await expect(oldSwitch).toBeChecked()
   await expect(oldSwitch).toBeEnabled()
   await expect(oldSwitch).toBeFocused()
@@ -693,7 +697,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
   const calls = await install(page, state)
   await page.goto('/operations/distribution')
 
-  await subscription(page).getByRole('button', { name: '添加域名' }).click()
+  await subscription(page).getByRole('button', { name: '添加', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加域名' })
   await expect(dialog).toHaveAttribute('data-size', 'm')
   await expect(dialog).not.toHaveAttribute('data-placement')
@@ -716,7 +720,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
   await expect(drawer.getByText('未启用', { exact: true })).toBeVisible()
 
   await drawer.getByRole('button', { name: '验证', exact: true }).click()
-  await expect(drawer.getByRole('status').filter({ hasText: '正在验证' })).toBeVisible()
+  await expect(drawer.locator('.sp-toast').getByRole('status')).toHaveText('验证中')
   await expect(drawer.getByText('检测中', { exact: true })).toHaveCount(2)
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(0)
   challengeGate.release()
@@ -751,7 +755,7 @@ test('adds a domain and verifies it from the HTTPS probe', async ({ page, contex
     hostname: 'created.example.com', note: '订阅入口',
   })
 
-  await drawer.getByRole('button', { name: '关闭' }).click()
+  await drawer.getByRole('button', { name: '关闭', exact: true }).click()
   const createdSwitch = subscription(page).getByRole('switch', { name: 'created.example.com 启用' })
   await expect(createdSwitch).toBeEnabled()
   await expect(createdSwitch).not.toBeChecked()
@@ -775,7 +779,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(0)
   await expect(drawer.getByText('DNS', { exact: true })).toHaveCount(0)
   await expect(drawer.getByText('验证失败', { exact: true })).toBeVisible()
-  await drawer.getByRole('button', { name: '关闭' }).click()
+  await drawer.getByRole('button', { name: '关闭', exact: true }).click()
 
   state.verifyStatus = 422
   state.verifyReason = 'PROOF_INVALID'
@@ -787,7 +791,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   await expect(drawer.getByText('正常', { exact: true })).toHaveCount(2)
   await expect(drawer.getByText('待验证', { exact: true })).toBeVisible()
   await expect(drawer.getByRole('button', { name: '重试' })).toBeEnabled()
-  await drawer.getByRole('button', { name: '关闭' }).click()
+  await drawer.getByRole('button', { name: '关闭', exact: true }).click()
 
   state.verifyStatus = 200
   state.probeMode = 'fail'
@@ -802,7 +806,7 @@ test('reports verification failures and does not treat unchecked probes as healt
   await expect(drawer.getByText('待验证', { exact: true })).toBeVisible()
   const probeFailure = calls.filter((call) => call.path.endsWith('/verify'))
   expect(probeFailure.at(-1)?.body).toEqual({ challengeId: 'chal-panel-pending', reason: 'PROBE_FAILED' })
-  await drawer.getByRole('button', { name: '关闭' }).click()
+  await drawer.getByRole('button', { name: '关闭', exact: true }).click()
 
   state.probeMode = 'proof'
   state.verifyShape = 'empty'
@@ -860,7 +864,7 @@ test('keeps an empty create response from opening the verification drawer', asyn
   await dialog.getByLabel('域名', { exact: true }).fill('panel.example.test')
   await dialog.getByLabel('备注').fill('备注')
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('域名格式不正确')
+  await expect(dialog.getByLabel('域名', { exact: true })).toHaveAccessibleDescription('域名格式不正确')
   await expect(dialog.getByLabel('域名', { exact: true })).toHaveValue('panel.example.test')
   await expect(dialog.getByLabel('备注')).toHaveValue('备注')
 
@@ -890,23 +894,23 @@ test('covers loading, network, and permission states', async ({ page }) => {
   if (await raced.count()) await raced.getByRole('button', { name: '重试' }).click()
   await expect(loaded).toBeVisible()
 
-  const offline = fixture()
-  offline.abortList = true
-  await install(page, offline)
-  await page.reload()
-  await expect(panel(page).getByRole('alert')).toContainText('无法连接服务，请稍后重试')
+  // Start the error checks in a fresh tab so the loaded domains cannot be restored from session storage.
+  const errorPage = await page.context().newPage()
+  const read = fixture({ abortList: true })
+  await install(errorPage, read)
+  await errorPage.goto('/system/site')
+  const deniedAlert = panel(errorPage).getByRole('alert')
+  await expect(deniedAlert).toContainText('无法连接服务，请稍后重试')
 
-  const denied = fixture()
-  denied.listStatus = 403
-  await install(page, denied)
-  await page.reload()
-  const deniedAlert = panel(page).getByRole('alert')
+  read.abortList = false
+  read.listStatus = 403
+  await deniedAlert.getByRole('button', { name: '重试' }).click()
   await expect(deniedAlert).toBeVisible()
   if ((await deniedAlert.textContent())?.includes('无法连接服务')) await deniedAlert.getByRole('button', { name: '重试' }).click()
   await expect(deniedAlert).toContainText('没有域名管理权限')
-  denied.listStatus = 200
+  read.listStatus = 200
   await deniedAlert.getByRole('button', { name: '重试' }).click()
-  await expect(panel(page).getByText('primary.example.com')).toBeVisible()
+  await expect(panel(errorPage).getByText('primary.example.com')).toBeVisible()
 })
 
 test('centers both domain dialogs on desktop and at 390px', async ({ page }) => {
@@ -928,7 +932,7 @@ test('centers both domain dialogs on desktop and at 390px', async ({ page }) => 
   let dialog = page.getByRole('dialog', { name: '添加域名' })
   await expect(dialog).toBeVisible()
   await center(dialog, desktop)
-  await dialog.getByRole('button', { name: '关闭' }).click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
 
   await openMenu(page, 'primary.example.com')
   await page.getByRole('button', { name: '查看详情', exact: true }).click()
@@ -936,14 +940,14 @@ test('centers both domain dialogs on desktop and at 390px', async ({ page }) => 
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveAttribute('data-size', 'l')
   await center(dialog, desktop)
-  await dialog.getByRole('button', { name: '关闭' }).click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
 
   await page.setViewportSize({ width: 390, height: 844 })
   await panel(page).getByRole('button', { name: '添加域名' }).click()
   dialog = page.getByRole('dialog', { name: '添加域名' })
   await expect(dialog).toBeVisible()
   await center(dialog, 390)
-  await dialog.getByRole('button', { name: '关闭' }).click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
 
   await openMenu(page, 'primary.example.com')
   await page.getByRole('button', { name: '查看详情', exact: true }).click()

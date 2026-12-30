@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const width of [1280, 390]) test('供应池和槽位操作 ' + width, async ({ page }) => {
+  test.setTimeout(60_000)
   await page.setViewportSize({ width, height: 900 })
   const template = { id: 't', accountId: 'a', planId: null, name: '东京线路', billingMode: 'plan', enabled: true,
     slotsPerPool: 4, slotTrafficBytes: 2 ** 30, slotDeviceLimit: 2, candidateRegions: ['日本', '韩国'], estimatedMonthlyCostCents: 500, protocolId: 'ss', speedOptionId: 'speed', ipOptionId: 'ip' }

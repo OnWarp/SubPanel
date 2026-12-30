@@ -70,6 +70,9 @@ test('C1 feedback preserves the activity title, filters and first row', async ({
 
   const shots = process.env.C1_SHOTS
   if (!shots) return
+  await page.route('**/api/admin/system/domains', route => route.fulfill({ json: {
+    panel: [], subscription: [], primaryPanelDomainId: null, primarySubscriptionDomainId: null, restrictionEnabled: false,
+  } }))
   await mkdir(shots, { recursive: true })
   for (const [name, path, heading, ready] of [
     ['mitce', '/operations/providers', '上游', '暂无供应账户'],

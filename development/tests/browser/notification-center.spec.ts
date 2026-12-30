@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { seedRegisterVerification } from './verification-fixture'
 
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'member password 123'
-const userEmail = 'member@example.com'
 
 async function ensureAdmin(page: import('@playwright/test').APIRequestContext, baseURL: string) {
   const headers = { origin: baseURL }
@@ -172,6 +172,8 @@ test('notification settings edits policies, channels and template versions', asy
 
 test('user notification preferences show bindings, the allowed matrix, language and the inbox', async ({ page, baseURL }) => {
   await ensureAdmin(page.request, baseURL!)
+  const username = `member-${randomUUID().slice(0, 8)}`
+  const userEmail = `${username}@example.com`
   const headers = { origin: baseURL! }
   const adminApi = async (path: string, data: unknown, method = 'POST') =>
     page.request.fetch(`/api/admin${path}`, {
@@ -185,15 +187,15 @@ test('user notification preferences show bindings, the allowed matrix, language 
   const code = await seedRegisterVerification(userEmail)
   const registered = await page.request.post('/api/register', {
     headers,
-    data: { username: 'member', password: userPassword, email: userEmail, inviteCode: invite.code, code },
+    data: { username, password: userPassword, email: userEmail, inviteCode: invite.code, code },
   })
   expect(registered.ok()).toBe(true)
   // Registration signs the member in; land on the preference page directly.
   await page.goto('/me/notifications')
 
   await expect(page.getByRole('heading', { name: '通知偏好' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
-  await expect(page.getByText(`已绑定 ${userEmail}`)).toBeVisible()
+  await expect(page.getByRole('heading', { name: '通知渠道', exact: true })).toBeVisible()
+  await expect(page.getByText(`邮件：已绑定 ${userEmail}`, { exact: true })).toBeVisible()
 
   // The matrix lists only administrator-allowed combos; optional items start
   // off (default) and the user can switch them on.
@@ -206,9 +208,11 @@ test('user notification preferences show bindings, the allowed matrix, language 
   await expect(expiringEmail).toBeChecked()
 
   // Language preference round-trips.
-  await page.getByLabel('通知语言').click()
+  const language = page.getByRole('combobox', { name: '通知语言', exact: true })
+  await language.click()
   await page.getByRole('option', { name: 'en-US', exact: true }).click()
   await expect(page.getByText('语言偏好已保存')).toBeVisible()
+  await expect(language).toHaveText('en-US')
 
   // The inbox starts empty and stays available.
   await expect(page.getByRole('heading', { name: '站内通知' })).toBeVisible()
@@ -242,7 +246,7 @@ test('telegram channel: admin config form, bind-link flow through the webhook an
   await page.goto('/notifications/channels')
   const tgGroup = settingsPanel(page).getByRole('region', { name: 'Telegram', exact: true })
   await expect(tgGroup.getByLabel('Bot 用户名（可选）')).toHaveValue('site_bot')
-  await expect(tgGroup.getByRole('button', { name: '注册 Webhook' })).toBeVisible()
+  await expect(tgGroup.getByRole('button', { name: '注册', exact: true })).toBeVisible()
 
   // Register a member and open the preference page.
   await adminApi('/system/registration', { mode: 'invite' }, 'PUT')
@@ -259,9 +263,10 @@ test('telegram channel: admin config form, bind-link flow through the webhook an
   await expect(page.getByText('Telegram：未绑定')).toBeVisible()
 
   // Generate the bind link (short-lived, one-time, deep link with the token).
-  await page.getByRole('button', { name: '生成绑定链接' }).click()
-  const link = page.getByRole('link', { name: /t\.me\/site_bot\?start=/ })
+  await page.getByRole('button', { name: '生成绑定凭证', exact: true }).click()
+  const link = page.getByRole('link', { name: '打开 Telegram', exact: true })
   await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', /^https:\/\/t\.me\/site_bot\?start=/)
   const token = new URL(await link.getAttribute('href')!).searchParams.get('start')!
   expect(token).toMatch(/^[0-9a-f]{64}$/u)
 
@@ -288,6 +293,6 @@ test('telegram channel: admin config form, bind-link flow through the webhook an
   await page.reload()
   await expect(page.getByText('Telegram：已绑定 @tguser')).toBeVisible()
   await page.getByRole('button', { name: '解绑' }).click()
-  await expect(page.getByText('已解绑')).toBeVisible()
+  await expect(page.locator('.sp-toast')).toContainText('已解绑')
   await expect(page.getByText('Telegram：未绑定')).toBeVisible()
 })

@@ -120,10 +120,13 @@ function useActivityData<T>(path: string, readError = '无法加载记录', keep
   const [failedPath, setFailedPath] = useState('')
   const [attempt, setAttempt] = useState(0)
   const toast = useContractToast()
-  const retry = () => setAttempt(value => value + 1)
+  if (failedPath && failedPath !== path) setFailedPath('')
+  const retry = () => {
+    setFailedPath('')
+    setAttempt(value => value + 1)
+  }
   useEffect(() => {
     const controller = new AbortController()
-    setFailedPath('')
     void api<T>(path, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return
       latest.current = { path, data }
