@@ -1,18 +1,37 @@
-import { ArrowLeft, Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, Bell, ChevronRight, Pencil, ShieldCheck } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { useSession } from '../../app/session'
-import { SettingsPage } from '../../ui/patterns/SettingsPage'
-import { SwitchRow } from '../../ui/Switch'
 import { ApiClientError } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
+import { useSession } from '../../app/session'
+import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
-import { HintTip } from '../../ui/HintTip'
-import { formatProfileDate, useAccountProfile } from '../accounts/profile'
+import { Skeleton } from '../../ui/LoadingState'
+import { PageContainer } from '../../ui/PageContainer'
+import { PageHeader } from '../../ui/PageHeader'
+import { SettingsPage } from '../../ui/patterns/SettingsPage'
+import { SwitchRow } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
+import { formatProfileDate, useAccountProfile } from '../accounts/profile'
+import { useUserDirectory } from '../../app/user-navigation'
 import { NotificationInbox, NotificationPreferences } from './notification-preferences'
+import {
+  accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
+} from '../plans/my-plan-model'
+import { usePlanOverview } from '../plans/use-plan-overview'
 import { reminderEnabled, reminderKey } from './reminder'
+
+function MineFrame({ title, width = 'detail', children }: { title: string; width?: 'list' | 'detail' | 'form'; children: ReactNode }) {
+  return (
+    <PageContainer width={width}>
+      <div className="page-stack upd-page upd-mine">
+        <PageHeader title={title} />
+        {children}
+      </div>
+    </PageContainer>
+  )
+}
 
 function NotificationSettings() {
   const { user } = useSession()
@@ -30,8 +49,9 @@ function NotificationSettings() {
   return <section className="data-section user-account-card">
     <NotificationPreferences />
     <NotificationInbox />
-
-    <div className="upd-plan-actions"><SwitchRow label="到期提醒" checked={reminder} onChange={updateReminder} /><HintTip text="到期前 7 天提醒" /></div>
+    <h3>本地到期提醒</h3>
+    <SwitchRow label="到期提醒" checked={reminder} onChange={updateReminder} />
+    <p className="profile-hint">到期前 7 天提醒</p>
     {preferenceError ? <p role="alert">{preferenceError}</p> : null}
   </section>
 }
@@ -40,19 +60,36 @@ function SecuritySettings() {
   return <AccountPage embedded />
 }
 
-export function MineSettingsPage() {
-  const { section } = useParams()
-  if (section !== 'security' && section !== 'notifications') return <Navigate to="/me/plans" replace />
-  const security = section === 'security'
-  return <SettingsPage title={security ? '安全设置' : '通知偏好'}
-    leading={<Link className="upd-mine-back" to="/me/plans"><ArrowLeft size={16} aria-hidden="true" />我的套餐</Link>}>
-    <div className="page-stack upd-page upd-mine">
-      {security ? <><ProfileHeader /><SecuritySettings /><Link to="/me/notifications">通知偏好</Link></> : <NotificationSettings />}
-    </div>
-  </SettingsPage>
+const mineSettings = [
+  { path: 'security', label: '安全', icon: ShieldCheck, Content: SecuritySettings },
+  { path: 'notifications', label: '通知偏好', icon: Bell, Content: NotificationSettings },
+] as const
+
+// Old links keep working: subscription info moves to the subscription page and
+// the old redemption entry becomes My Plans.
+const mineRedirects: Record<string, string> = {
+  subscription: '/subscriptions',
+  subscriptions: '/subscriptions',
+  redemption: '/me/plans',
 }
 
-function ProfileHeader() {
+export function MineSettingsPage() {
+  const { section } = useParams()
+  const redirect = section ? mineRedirects[section] : undefined
+  if (redirect) return <Navigate to={redirect} replace />
+  const setting = mineSettings.find(item => item.path === section)
+  if (!setting) return <Navigate to="/me" replace />
+  const { label, Content } = setting
+  return (
+    <SettingsPage title={label} leading={<Link className="upd-mine-back" to="/me"><ArrowLeft size={16} aria-hidden="true" />个人中心</Link>}>
+      <div className="page-stack upd-page upd-mine">
+        <Content />
+      </div>
+    </SettingsPage>
+  )
+}
+
+function ProfileHeader({ overview }: { overview?: PlanOverview }) {
   const { user, refresh } = useSession()
   const { profile, update } = useAccountProfile(user)
   const [editing, setEditing] = useState<'display_name' | 'username' | null>(null)
@@ -60,11 +97,11 @@ function ProfileHeader() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const profileUsername = profile?.user?.username
-  const username = (typeof profileUsername === 'string' && profileUsername.trim()) || '用户名未设置'
-  const displayName = profile?.user.display_name
+  const username = (typeof profileUsername === 'string' && profileUsername.trim()) || overview?.user?.username || '用户名未设置'
+  const displayName = profile ? profile.user.display_name : overview?.user?.display_name
   const profileEmail = profile?.user?.email
-  const email = (typeof profileEmail === 'string' && profileEmail) || null
-  const avatar = profile?.avatar?.url
+  const email = (typeof profileEmail === 'string' && profileEmail) || overview?.user?.email || null
+  const avatar = overview?.user?.avatarUrl ?? profile?.avatar?.url
   const begin = (field: 'display_name' | 'username') => {
     setValue(field === 'username' ? username : displayName ?? '')
     setError('')
@@ -124,4 +161,110 @@ function ProfileHeader() {
       </form>
     </Dialog>
   </section>
+}
+
+function PlanOverviewCard({ overview, now, showRedeem }: { overview: PlanOverview; now: number; showRedeem: boolean }) {
+  const { plans, nodeCount } = overview
+  const heading = plans.accessStatus === 'active'
+    ? plans.hasPermanentActivePlan ? '订阅有效期' : '订阅有效期至'
+    : '订阅状态'
+  const bigValue = plans.accessStatus === 'active'
+    ? plans.hasPermanentActivePlan ? '长期有效' : plans.validUntil === null ? '—' : formatPlanDate(plans.validUntil)
+    : planStatusLine(plans)
+  const soon = expiringSoonText(plans, now)
+  const status = accessStatusLabels[plans.accessStatus]
+  const tone = plans.accessStatus === 'active' ? 'is-success' : plans.accessStatus === 'expired' ? 'is-muted' : 'is-neutral'
+  const meta = [soon, `${nodeCount} 个可用节点`].filter(Boolean).join(' · ')
+  return <section className="upd-mine-overview" aria-label="套餐概览">
+    <div className="upd-mine-overview-top">
+      <p className={`upd-mine-date ${tone}`}>
+        <span className="upd-mine-caption">{heading}</span>
+        <strong>{bigValue}</strong>
+        {plans.total > 0 && <span className={`upd-mine-status ${tone}`}>{status}</span>}
+      </p>
+      <p className="upd-mine-hint">{meta}</p>
+      {plans.total === 0 && showRedeem && <Link to="/subscriptions">去兑换套餐</Link>}
+    </div>
+    <MyPlansRow plans={plans} />
+  </section>
+}
+
+function MyPlansRow({ plans }: { plans?: PlanSummary }) {
+  const countLine = plans === undefined ? '套餐数量暂不可用'
+    : plans.total === 0 ? ''
+      : [plans.active ? `${plans.active} 个有效` : '', plans.expired ? `${plans.expired} 个已过期` : '',
+        plans.pending ? `${plans.pending} 个待生效` : '', plans.disabled ? `${plans.disabled} 个已停用` : '']
+        .filter(Boolean).join(' · ')
+  return <Link className="upd-mine-overview-link" to="/me/plans">
+    <p className="upd-mine-count">
+      <span className="upd-mine-caption">我的套餐</span>
+      <strong>{plans?.total ?? '—'} 个</strong>
+      {countLine && <span className="upd-mine-subcount">{countLine}</span>}
+    </p>
+    <ChevronRight size={18} aria-hidden="true" />
+  </Link>
+}
+
+function OverviewSkeleton() {
+  return <>
+    <section className="upd-mine-profile upd-mine-skeleton" aria-busy="true" aria-label="账户信息">
+      <Skeleton />
+      <div className="upd-mine-profile-text"><Skeleton /><Skeleton /></div>
+    </section>
+    <section className="upd-mine-overview upd-mine-skeleton" aria-busy="true" aria-label="套餐概览">
+      <div className="upd-mine-overview-top">
+        <Skeleton />
+        <div className="upd-mine-date"><Skeleton /><Skeleton /></div>
+      </div>
+      <Link className="upd-mine-overview-link" to="/me/plans">
+        <p className="upd-mine-count"><span className="upd-mine-caption">我的套餐</span><Skeleton /></p>
+        <ChevronRight size={18} aria-hidden="true" />
+      </Link>
+    </section>
+  </>
+}
+
+export function MinePage() {
+  const { user } = useSession()
+  return <MineContent key={user ? `${user.role}:${user.id}` : 'guest'} />
+}
+
+function MineContent() {
+  const directory = useUserDirectory()
+  const { state, reload } = usePlanOverview()
+  const entries = directory
+  const settingsNav = mineSettings
+  return <MineFrame title="个人中心">
+    {state.kind !== 'loading' && <ProfileHeader overview={state.kind === 'ready' ? state.data : undefined} />}
+    {state.kind === 'ready' ? <PlanOverviewCard overview={state.data} now={Date.now()} showRedeem />
+      : state.kind === 'error' ? (
+        <section className="upd-mine-overview" aria-label="套餐概览">
+          <div className="upd-mine-overview-top">
+            <ErrorState message={state.message} onRetry={reload} />
+          </div>
+          <MyPlansRow />
+        </section>
+      ) : <OverviewSkeleton />}
+    <section aria-labelledby="mine-directory-title">
+      <h2 id="mine-directory-title">常用功能</h2>
+      <nav className="upd-mine-menu" aria-labelledby="mine-directory-title">
+        {entries.map(({ id, to, label, icon: Icon }) => (
+          <Link key={id} to={to}>
+            <Icon size={19} aria-hidden="true" />
+            <span>{label}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        ))}
+      </nav>
+    </section>
+    <nav className="upd-mine-menu" aria-label="设置">
+      {settingsNav.map(({ path, label, icon: Icon }) => (
+        <Link key={path} to={`/me/${path}`}>
+          <Icon size={19} aria-hidden="true" />
+          <span>{label}</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      ))}
+    </nav>
+  </MineFrame>
 }
