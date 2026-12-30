@@ -77,7 +77,7 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, onCopi
       if (action === 'import') { setDialog({ kind: 'import', url }); return }
       try {
         await copyToClipboard(url)
-        toast.notify('链接已复制')
+        toast.succeed('subscription-link-copied', '链接已复制')
       } catch {
         toast.notifyError('无法自动复制，请手动复制')
         setDialog({ kind: 'manual', url })
