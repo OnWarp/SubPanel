@@ -9,6 +9,7 @@ const querySchema = z.object({
   view: z.enum(['all', 'subscriptions']).default('all'),
   instance: z.string().min(1).max(512).optional(),
   q: z.string().trim().max(200).default(''),
+  region: z.string().max(100).default(''),
   protocol: z.string().max(100).default(''),
   cursor: z.string().max(8192).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -32,14 +33,16 @@ const compareKey = ([name, id]: [string, string], [otherName, otherId]: [string,
   compare(name, otherName) || compare(id, otherId)
 
 export function projectNodeBrowser({ effectivePlans, nodes, nodeIdsByInstance }: Entitlement,
-  { view, instance, q, protocol, after, limit }: ReturnType<typeof parseNodeBrowserQuery>, username = '') {
+  { view, instance, q, protocol, region, after, limit }: ReturnType<typeof parseNodeBrowserQuery>, username = '') {
   // 节点页的订阅展示名同样按 套餐名称.用户名 规则显示。
   const plans = effectivePlans.map(plan => ({ id: plan.instance_id, name: subscriptionDisplayName(plan.id, username) }))
     .sort((a, b) => compareKey([a.name, a.id], [b.name, b.id]))
   if (instance && !plans.some(plan => plan.id === instance)) throw subscriptionNotFound()
   const needle = q.toLowerCase()
-  const matches = nodes.filter(node => node.displayName.toLowerCase().includes(needle) && (!protocol || node.protocol === protocol))
+  const matches = nodes.filter(node => node.displayName.toLowerCase().includes(needle)
+    && (!region || node.regionLabel === region) && (!protocol || node.protocol === protocol))
   const matchingIds = new Set(matches.map(node => node.id))
+  const regions = [...new Set(nodes.flatMap(node => node.regionLabel ? [node.regionLabel] : []))].sort()
   const protocols = [...new Set(nodes.map(node => node.protocol))].sort()
   const groups = plans.map(plan => {
     let count = 0
@@ -55,15 +58,15 @@ export function projectNodeBrowser({ effectivePlans, nodes, nodeIdsByInstance }:
     .filter(node => !after || compareKey(key(node), after) > 0)
     .sort((a, b) => compareKey(key(a), key(b))).slice(0, limit + 1)
   const nextCursor = page.length > limit ? JSON.stringify(key(page[limit - 1])) : null
-  const rows = page.slice(0, limit).map(({ id, displayName, protocol }) => ({
-    id, name: displayName, protocol,
+  const rows = page.slice(0, limit).map(({ id, displayName, protocol, regionLabel }) => ({
+    id, name: displayName, protocol, regionLabel: regionLabel ?? null,
     subscriptions: plans.filter(plan => nodeIdsByInstance.get(plan.id)?.has(id)),
   }))
   return {
     hasActiveSubscription: plans.length > 0,
     total: nodes.length,
     matched: scope.length,
-    protocols,
+    protocols, regions,
     groups: view === 'subscriptions' && !instance ? groups : [],
     nodes: rows,
     nextCursor,

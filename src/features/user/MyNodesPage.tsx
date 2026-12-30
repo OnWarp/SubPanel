@@ -1,3 +1,4 @@
+import { regionLabel } from '../plans/distribution-model'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { subscriptionError, unifiedSubscriptionPath } from '../delivery/unified-subscription'
@@ -244,12 +245,13 @@ function LegacyMyNodesPage() {
   )
 }
 
-type BrowserNode = Pick<UserNode, 'id' | 'name' | 'protocol' | 'subscriptions'>
+type BrowserNode = UserNode & { latencyMs?: number | null }
 type NodeBrowserResponse = {
   hasActiveSubscription: boolean
   nodes: BrowserNode[]
   total: number
   matched: number
+  regions?: string[]
   protocols: string[]
   groups: Array<NodeRef & { count: number }>
   nextCursor: string | null
@@ -273,6 +275,10 @@ function useNodeBrowser(path: string) {
 
 const browserColumns: Array<DataTableColumn<BrowserNode>> = [
   { key: 'name', header: '节点名', render: node => <strong>{node.name}</strong> },
+  { key: 'region', header: '地区', render: node => regionLabel(node.regionLabel) },
+  { key: 'status', header: '状态', render: () => <span className="upd-status upd-status-ok"><i aria-hidden="true" />可用</span> },
+  { key: 'latency', header: '延迟', render: ({ latencyMs }) =>
+    typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0 ? `${latencyMs} ms` : '—' },
   { key: 'protocol', header: '协议', render: node => node.protocol && <StatusBadge tone="muted" size="xs">{node.protocol}</StatusBadge> },
   { key: 'subscriptions', header: '所属订阅', render: ({ subscriptions: [first, ...others] }) =>
     first && <div className="node-subscription-names">{first.name}{others.length > 0 && <details>
@@ -307,24 +313,25 @@ function InstanceRows({ path }: { path: string }) {
     next={value => setCursors([...cursors, value])} />
 }
 
-function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onChange }: {
-  view: 'all' | 'subscriptions'; query: string; protocol: string; selected: string | null; allowSwitch: boolean
+function UnifiedNodeBrowser({ view, query, protocol, region, selected, allowSwitch, onChange }: {
+  view: 'all' | 'subscriptions'; query: string; protocol: string; region: string; selected: string | null; allowSwitch: boolean
   onChange: (changes: Record<string, string | null>, replace?: boolean) => void
 }) {
-  const filterKey = JSON.stringify([query, protocol])
+  const filterKey = JSON.stringify([query, protocol, region])
   const [pages, setPages] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] })
   const cursors = pages.key === filterKey ? pages.cursors : []
   const setCursors = (next: string[]) => setPages({ key: filterKey, cursors: next })
   if (pages.key !== filterKey) setCursors([])
   const filters = new URLSearchParams({ view, q: query, protocol })
+  if (region) filters.set('region', region)
   const cursor = cursors.at(-1)
   const page = new URLSearchParams(filters)
   if (cursor) page.set('cursor', cursor)
   const { result, retry } = useNodeBrowser(`${nodeBrowserPath}?${page}`)
   const error = result?.error
   const data = result?.data
-  const filtered = Boolean(query.trim() || protocol)
-  const clear = () => onChange({ q: null, protocol: null })
+  const filtered = Boolean(query.trim() || protocol || region)
+  const clear = () => onChange({ q: null, protocol: null, region: null })
   if (error instanceof ApiClientError && error.code === 'UNIFIED_SUBSCRIPTION_DISABLED') return <LegacyMyNodesPage />
 
   const groups = data?.groups ?? []
@@ -340,8 +347,13 @@ function UnifiedNodeBrowser({ view, query, protocol, selected, allowSwitch, onCh
       </FormSelect>}
       <SearchInput label="搜索节点" placeholder="搜索节点" value={query}
         onChange={value => onChange({ q: value || null }, true)} />
-      <details className="upd-more-filters" open={protocol ? true : undefined}>
+      <details className="upd-more-filters" open={protocol || region ? true : undefined}>
         <summary>更多筛选</summary>
+        <FormSelect aria-label="按地区筛选" value={region} onChange={event => onChange({ region: event.target.value || null })}>
+          <option value="">全部地区</option>
+          {[...new Set([...(data?.regions ?? []), ...(region ? [region] : [])])].map(value =>
+            <option key={value} value={value}>{regionLabel(value)}</option>)}
+        </FormSelect>
         <FormSelect aria-label="按协议筛选" value={protocol} onChange={event => onChange({ protocol: event.target.value || null })}>
           <option value="">全部协议</option>
           {[...new Set([...(data?.protocols ?? []), ...(protocol ? [protocol] : [])])].map(value =>
@@ -383,7 +395,7 @@ export function MyNodesPage() {
   const query = params.get('q') ?? ''
   const protocol = params.get('protocol') ?? ''
   const selected = params.get('instance')
-  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} selected={selected} allowSwitch
+  return <UnifiedNodeBrowser key={view} view={view} query={query} protocol={protocol} region={params.get('region') ?? ''} selected={selected} allowSwitch
     onChange={(changes, replace) => {
       const next = new URLSearchParams(params)
       for (const [name, value] of Object.entries(changes)) {
