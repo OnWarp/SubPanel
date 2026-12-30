@@ -11,7 +11,7 @@ export type ContractToastApi = {
   dismiss(id?: string): void
 }
 
-type CompatibleToast = Partial<ContractToastApi> & ReturnType<typeof useToast>
+type CompatibleToast = Pick<ContractToastApi, 'notify' | 'notifyError' | 'dismiss'> & Partial<ContractToastApi>
 
 export function adaptContractToast(toast: CompatibleToast): ContractToastApi {
   if (toast.start && toast.update && toast.succeed && toast.fail) return toast as ContractToastApi
