@@ -157,7 +157,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       expect(apps.apps).toEqual(expect.any(Array))
       await directory(userPage).getByRole('link', { name: '下载' }).click()
       await expect(userPage.getByRole('heading', { name: '客户端下载' })).toBeVisible()
-      await expect(userPage.getByText('APP 下载暂未开放')).toHaveCount(0)
+      await expect(userPage.getByText('下载暂未开放', { exact: true })).toHaveCount(0)
     } finally {
       await userPage.close()
     }
@@ -175,7 +175,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       // items start off by default (the user opts in themselves).
       await userPage.goto('/me/notifications')
       await expect(userPage.getByRole('heading', { name: '通知偏好' })).toBeVisible()
-      await expect(userPage.getByRole('heading', { name: '渠道绑定状态' })).toBeVisible()
+      await expect(userPage.getByRole('heading', { name: '通知渠道', exact: true })).toBeVisible()
       await expect(userPage.getByRole('heading', { name: '站内通知' })).toBeVisible()
       await expect(userPage.getByRole('switch', { name: /· 站内/ })).toHaveCount(0)
       const expiringEmail = userPage.getByRole('switch', { name: '套餐即将到期 · 邮件' })
@@ -187,18 +187,16 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await expect(expiringEmail).toBeChecked()
 
       // The administrator disables the combo: it disappears from the page.
-      await page.request.fetch('/api/admin/notifications/policies', {
-        headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'email', priority: 'disabled' }),
-      })
+      await expect(await page.request.patch('/api/admin/notifications/policies', {
+        headers, data: { eventId: 'user_plan.expiring', channelId: 'email', priority: 'disabled' },
+      })).toBeOK()
       await userPage.goto('/me/notifications')
       await expect(expiringEmail).toHaveCount(0)
 
       // Re-allowing resurfaces the stored opt-in.
-      await page.request.fetch('/api/admin/notifications/policies', {
-        headers: { ...headers, 'content-type': 'application/json' },
-        method: 'PATCH', data: JSON.stringify({ eventId: 'user_plan.expiring', channelId: 'email', priority: 'optional' }),
-      })
+      await expect(await page.request.patch('/api/admin/notifications/policies', {
+        headers, data: { eventId: 'user_plan.expiring', channelId: 'email', priority: 'optional' },
+      })).toBeOK()
       await userPage.goto('/me/notifications')
       await expect(expiringEmail).toBeChecked()
     } finally {

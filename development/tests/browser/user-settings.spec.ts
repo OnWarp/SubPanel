@@ -39,7 +39,7 @@ test('renders the settings sections on desktop and phone', async ({ page, baseUR
   for (const name of ['首页', '节点', '个人中心']) {
     await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
   }
-  // The user dock is fixed to plans and nodes; there is no dock editor.
+  // The unified settings page does not expose a dock editor.
   await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '导航', level: 2 })).toHaveCount(0)
   const home = page.locator('#user-settings-home')
