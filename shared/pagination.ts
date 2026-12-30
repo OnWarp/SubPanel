@@ -21,3 +21,12 @@ export function pageCountOf(total: number, limit: number) {
   if (limit <= 0) return 1
   return Math.max(1, Math.ceil(total / limit))
 }
+
+export function parsePagination(query: Record<string, string | undefined>): { page: number; pageSize: number } {
+  const page = Number.parseInt(query.page ?? '', 10)
+  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
+  return {
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
+  }
+}

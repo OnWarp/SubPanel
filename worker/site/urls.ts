@@ -1,4 +1,5 @@
 import { queryFirst, type AppDatabase } from '../db/db.js'
+import { hasAsciiControlOrSpace } from './redirect.js'
 import { readSiteSettingsRow } from './settings-service.js'
 
 type DomainPurpose = 'panel' | 'subscription'
@@ -22,13 +23,6 @@ const FRESH_VERIFIED_HOST = `SELECT d.hostname AS hostname FROM domain_bindings 
   WHERE b.purpose = ? AND b.enabled = 1 AND d.verification_status = 'verified'
     AND d.verified_at IS NOT NULL AND d.verified_at >= ? AND d.retired_at IS NULL
     AND (d.access_scope = 'both' OR d.access_scope = ?)`
-
-function hasAsciiControlOrSpace(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    if (value.charCodeAt(index) <= 0x20) return true
-  }
-  return false
-}
 
 export function normalizeAppPath(path: string): string | null {
   if (typeof path !== 'string' || path.length === 0 || path.length > 2048) return null

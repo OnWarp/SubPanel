@@ -3,8 +3,9 @@ import { executeWebAction } from '../admin/actions/web.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
+import { parsePagination } from '../../shared/pagination.js'
 import { apiError } from '../platform/api-error.js'
-import { readJson } from '../platform/http.js'
+import { readJson, requirePositiveIntId } from '../platform/http.js'
 import { createNoticeSchema, createTicketSchema, replyTicketSchema, updateNoticeSchema } from './schema.js'
 import {
   TicketError,
@@ -19,21 +20,13 @@ import {
 import { searchVisibleNotices } from './repository.js'
 
 const emptySchema = z.object({}).default({})
-const recordIdPattern = /^[1-9]\d*$/u
-
-function requireId(value: string | undefined, code: string, message: string): number {
-  if (!value || !recordIdPattern.test(value)) throw apiError(404, code, message)
-  const id = Number(value)
-  if (!Number.isSafeInteger(id)) throw apiError(404, code, message)
-  return id
-}
 
 function requireTicketId(value: string | undefined): number {
-  return requireId(value, 'TICKET_NOT_FOUND', '工单不存在')
+  return requirePositiveIntId(value, 'TICKET_NOT_FOUND', '工单不存在')
 }
 
 function requireNoticeId(value: string | undefined): number {
-  return requireId(value, 'NOTICE_NOT_FOUND', '公告不存在')
+  return requirePositiveIntId(value, 'NOTICE_NOT_FOUND', '公告不存在')
 }
 
 function raise(error: unknown): never {
@@ -46,15 +39,6 @@ async function run<T>(operation: () => Promise<T>): Promise<T> {
     return await operation()
   } catch (error) {
     raise(error)
-  }
-}
-
-function parsePagination(query: Record<string, string | undefined>): { page: number, pageSize: number } {
-  const page = Number.parseInt(query.page ?? '', 10)
-  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
-  return {
-    page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
   }
 }
 

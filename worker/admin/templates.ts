@@ -1,3 +1,4 @@
+import { escapeHtml } from '../platform/http.js'
 import { PublicSiteConfigService } from '../site/public-config-service.js'
 
 export const templateDefaults = {
@@ -29,8 +30,4 @@ export function brandedMailHtml(brand: { siteName: string; logoUrl: string | nul
     ? '<img width="48" height="48" alt="" src="' + escapeHtml(brand.logoUrl) + '">'
     : ''
   return '<header>' + logo + '<strong>' + escapeHtml(brand.siteName) + '</strong></header>' + textHtml(text)
-}
-
-function escapeHtml(text: string): string {
-  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }

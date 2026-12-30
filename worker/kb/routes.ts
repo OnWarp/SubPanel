@@ -3,8 +3,9 @@ import { executeWebAction } from '../admin/actions/web.js'
 import { requireFeature } from '../accounts/feature-access.js'
 import { Hono } from 'hono'
 import type { AppEnv } from '../app-env.js'
+import { parsePagination } from '../../shared/pagination.js'
 import { apiError } from '../platform/api-error.js'
-import { readJson } from '../platform/http.js'
+import { readJson, requirePositiveIntId } from '../platform/http.js'
 import {
   createArticleSchema,
   createCategorySchema,
@@ -20,19 +21,12 @@ import {
 
 const recordIdPattern = /^[1-9]\d*$/u
 
-function requireId(value: string | undefined, code: string, message: string): number {
-  if (!value || !recordIdPattern.test(value)) throw apiError(404, code, message)
-  const id = Number(value)
-  if (!Number.isSafeInteger(id)) throw apiError(404, code, message)
-  return id
-}
-
 function requireCategoryId(value: string | undefined): number {
-  return requireId(value, 'KB_CATEGORY_NOT_FOUND', '知识库分类不存在')
+  return requirePositiveIntId(value, 'KB_CATEGORY_NOT_FOUND', '知识库分类不存在')
 }
 
 function requireArticleId(value: string | undefined): number {
-  return requireId(value, 'KB_ARTICLE_NOT_FOUND', '知识库文章不存在')
+  return requirePositiveIntId(value, 'KB_ARTICLE_NOT_FOUND', '知识库文章不存在')
 }
 
 function raise(error: unknown): never {
@@ -45,15 +39,6 @@ async function run<T>(operation: () => Promise<T>): Promise<T> {
     return await operation()
   } catch (error) {
     raise(error)
-  }
-}
-
-function parsePagination(query: Record<string, string | undefined>): { page: number, pageSize: number } {
-  const page = Number.parseInt(query.page ?? '', 10)
-  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
-  return {
-    page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
   }
 }
 

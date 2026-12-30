@@ -138,3 +138,20 @@ export async function readJson<TSchema extends z.ZodType>(
   c.set('validatedBody', result.data)
   return result.data
 }
+
+const POSITIVE_INT_ID_PATTERN = /^[1-9]\d*$/u
+
+export function requirePositiveIntId(value: string | undefined, code: string, message: string): number {
+  if (!value || !POSITIVE_INT_ID_PATTERN.test(value)) throw apiError(404, code, message)
+  const id = Number(value)
+  if (!Number.isSafeInteger(id)) throw apiError(404, code, message)
+  return id
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}

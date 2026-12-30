@@ -1,3 +1,4 @@
+import { parsePagination } from '../../shared/pagination.js'
 import { countAdminUsers, listAdminUsers, type AdminUserFilters } from './d1-repository.js'
 import { accountsUseD1, readAccounts } from './repository.js'
 import { toPublicAccountUser, toPublicUser } from './schema.js'
@@ -11,15 +12,6 @@ const parseAdminUserFilters = (query: Record<string, string | undefined>): Admin
     deleted: query.deleted === 'only' || query.deleted === 'all' ? query.deleted : 'active',
     expirySoon: query.expiry === 'soon',
     planExpiryDays: query.expiry === 'plans-24h' ? 1 : query.expiry === 'plans-7d' ? 7 : undefined,
-  }
-}
-
-const parsePagination = (query: Record<string, string | undefined>): { page: number, pageSize: number } => {
-  const page = Number.parseInt(query.page ?? '', 10)
-  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
-  return {
-    page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
   }
 }
 

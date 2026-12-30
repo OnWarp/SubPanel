@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { parsePagination } from '../../shared/pagination.js'
 import type { AppEnv } from '../app-env.js'
 import type { RegionLabel } from '../catalog/node-rules.js'
 import { EntitlementResolver, planUserEnabled, readPlanUser } from '../plans/entitlements.js'
@@ -43,18 +44,6 @@ export function projectUserNodes(
       subscriptions: plans.filter(plan => nodeIdsByInstance.get(plan.id)?.has(node.id)),
     }))
     .sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans') || left.id.localeCompare(right.id))
-}
-
-// Copied from the admin users list (worker/accounts/admin-routes.ts) so every
-// paginated list shares one parameter contract: page defaults to 1 and
-// pageSize defaults to 20, clamped to 100.
-const parsePagination = (query: Record<string, string | undefined>): { page: number, pageSize: number } => {
-  const page = Number.parseInt(query.page ?? '', 10)
-  const pageSize = Number.parseInt(query.pageSize ?? '', 10)
-  return {
-    page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, 100) : 20,
-  }
 }
 
 export type UserNodeFilters = {

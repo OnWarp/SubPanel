@@ -1,5 +1,6 @@
 
 import { PublicSiteConfigService } from '../site/public-config-service.js'
+import { escapeHtml } from '../platform/http.js'
 import { brandedMailHtml, templateContent } from '../admin/templates.js'
 import { mailReferenceKeys, resolveMailSecretReference } from './mail-secret-ref.js'
 import { env as workerEnv } from 'cloudflare:workers'
@@ -218,14 +219,6 @@ const PURPOSE_LINES: Record<VerificationPurpose, { zh: string; en: string }> = {
   bind_email: { zh: '用途：绑定邮箱', en: 'Purpose: email binding' },
   change_email: { zh: '用途：更换邮箱', en: 'Purpose: email change' },
   reset_password: { zh: '用途：重置密码', en: 'Purpose: password reset' },
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 export function verificationEmailContent(message: EmailVerificationMessage, siteName = 'SubPanel'): Omit<MailMessage, 'to'> {

@@ -4,7 +4,7 @@
 
 const RELATIVE_PATH = /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=@%/-]*$/u
 
-function hasAsciiControlOrSpace(value: string): boolean {
+export function hasAsciiControlOrSpace(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     if (value.charCodeAt(index) <= 0x20) return true
   }

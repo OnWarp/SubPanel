@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineAdminAction, type ActionContext } from '../admin/actions/registry.js'
 import { ApiError, apiError } from '../platform/api-error.js'
 import { definitionFilters, editInput, instanceEditInput, instanceFilters, instanceRenewInput, versionInput } from './admin-input.js'
+import { requireGlobalScope } from './admin-runtime.js'
 import { definitionUsersResult, pageMetaResult, planDefinitionResult, planInstanceResult } from './admin-result.js'
 import { listDefinitionUsers } from './definition-users.js'
 import { assignmentPreview, listAssignmentVersions, previewAssignment } from './assignments.js'
@@ -127,10 +128,6 @@ export const previewPlanDefinition = defineAdminAction({
     }
   },
 })
-
-function requireGlobalScope(userScope: 'all' | readonly string[]) {
-  if (userScope !== 'all') throw apiError(403, 'FORBIDDEN', '操作未获授权')
-}
 
 export const listPlanDefinitions = defineAdminAction({
   id: 'plan_definitions_list',

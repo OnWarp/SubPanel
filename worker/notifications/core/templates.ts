@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../platform/http.js'
 import type { NotificationEventDefinition } from './registry.js'
 
 // Template engine (P1). One main template per event (channel '*'), optional
@@ -206,14 +207,6 @@ function formatTemporal(name: string, value: unknown): string {
 /** Interpolate `{{variables}}`; unknown or missing values render as empty. */
 export function interpolate(text: string, values: Record<string, unknown>): string {
   return text.replace(VARIABLE_PATTERN, (_, name: string) => formatTemporal(name, values[name]))
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 /** Restricted Markdown: a small safe subset (bold, italic, inline code,
