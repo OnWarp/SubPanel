@@ -35,14 +35,12 @@ type Viewport = { width: number; height: number; left?: number; top?: number }
 
 async function expectGeometry(dialog: Locator, viewport: Viewport, mobile: boolean) {
   const { width, height, left = 0, top = 0 } = viewport
-  const verticalAnchor = dialog.page().viewportSize()!.width < 768 ? 1 : .5
-  const availableHeight = height - (verticalAnchor === 1 ? 56 : 0)
   await expect.poll(async () => {
     const bounds = await dialog.boundingBox()
     return bounds && {
       centeredX: Math.abs(bounds.x + bounds.width / 2 - left - width / 2) < 1,
-      alignedY: Math.abs(bounds.y + bounds.height * verticalAnchor - top - availableHeight * verticalAnchor) < 1,
-      fits: bounds.height <= availableHeight * (mobile ? .9 : .88) + 1,
+      alignedY: Math.abs(bounds.y + bounds.height / 2 - top - height / 2) < 1,
+      fits: bounds.height <= height * (mobile ? .9 : .88) + 1,
       width: Math.round(bounds.width),
     }
   }).toEqual({ centeredX: true, alignedY: true, fits: true, width: mobile ? width - 32 : 840 })
@@ -87,7 +85,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(panel).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(36, 36, 36)')
         await expect(panel).toHaveCSS('animation-name', 'none')
         await expect(dialog).toHaveCSS('color', theme === 'light' ? 'rgb(17, 17, 17)' : 'rgb(240, 240, 240)')
-        await expect(panel).toHaveCSS('border-radius', width < 768 ? '12px 12px 0px 0px' : '12px')
+        await expect(panel).toHaveCSS('border-radius', '12px')
         expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(theme === 'light' ? 'rgba(17, 17, 17, 0.32)' : 'rgba(0, 0, 0, 0.55)')
         const nameField = dialog.getByLabel('名称', { exact: true })
         await nameField.click()
