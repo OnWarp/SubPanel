@@ -134,11 +134,8 @@ test.describe('plan page polish', () => {
     // 顶栏搜索在内容区上方，状态筛选在内容区筛选栏里。
     expect(m.status!.y).toBeGreaterThan(m.search!.bottom)
     expect(m.docScrollWidth).toBeLessThanOrEqual(m.viewport)
-    if (m.search && m.contentPage) {
-      expect(m.search.right).toBeLessThanOrEqual(m.contentPage.right + 1)
-      expect(m.search.width).toBeLessThanOrEqual(301)
-      expect(m.search.right).toBeLessThanOrEqual(m.viewport)
-    }
+    expect(m.search!.left).toBeCloseTo(12, 0)
+    expect(m.search!.right).toBeCloseTo(m.viewport - 12, 0)
     await page.getByLabel('搜索套餐').click()
     await page.waitForTimeout(200)
     const f = await measure(page)
