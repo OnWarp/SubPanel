@@ -124,6 +124,13 @@ const sourceForm = (source: CatalogSource): SourceForm => ({
 const EMPTY_SOURCES: CatalogSource[] = []
 const EMPTY_NODES: CatalogNode[] = []
 const MAX_FILE_BYTES = 5 * 1024 * 1024
+const REFRESH_TOAST = 'remote-source-refresh'
+const BATCH_TOAST = 'source-batch-action'
+const PREVIEW_TOAST = 'source-preview'
+
+function toastMessage(message: string) {
+  return message.trimEnd().replace(/[。.]$/u, '')
+}
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiClientError || cause instanceof Error ? cause.message : fallback
@@ -175,8 +182,8 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const [loading, setLoading] = useState(() => catalog === null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [batchError, setBatchError] = useState('')
-  const [warning, setWarning] = useState('')
+  const operationInProgress = useRef(false)
+  const [refreshFailures, setRefreshFailures] = useState<Record<string, string>>({})
   const searchRef = useRef<HTMLInputElement>(null)
   const [params] = useSearchParams()
   const { hash } = useLocation()
@@ -206,14 +213,13 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const [syncRuns, setSyncRuns] = useState<SyncRun[] | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
   const [editorError, setEditorError] = useState('')
-  const [batchProgress, setBatchProgress] = useState('')
   const [pendingBatch, setPendingBatch] = useState<PendingBatch | null>(null)
   const createButton = useRef<HTMLButtonElement>(null)
   const editorTrigger = useRef<HTMLButtonElement | null>(null)
   const toast = useToast()
 
-  const load = useCallback(async () => {
-    setLoading(peekApi('/api/admin/catalog') === undefined)
+  const load = useCallback(async (afterMutation = false) => {
+    if (!afterMutation) setLoading(peekApi('/api/admin/catalog') === undefined)
     setError('')
     try {
       await watchApi<CatalogResponse>('/api/admin/catalog', (next) => {
@@ -224,11 +230,13 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         })
       })
     } catch (cause) {
-      setWarning('')
-      setError(errorMessage(cause, '加载来源失败'))
+      const message = errorMessage(cause, '加载来源失败')
+      if (afterMutation) return toastMessage(message)
+      setError(message)
     } finally {
       setLoading(false)
     }
+    return ''
   }, [])
 
   useEffect(() => { load().catch(() => undefined) }, [load])
@@ -318,13 +326,15 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   }
 
   const previewSource = async () => {
-    if (busy || previewBusy) return
+    if (operationInProgress.current || previewBusy) return
     if (!form.content.trim()) {
       setEditorError('请先填写来源内容')
       return
     }
+    operationInProgress.current = true
     setPreviewBusy(true)
     setEditorError('')
+    toast.start(PREVIEW_TOAST, '检测中')
     try {
       const result = await api<PreviewResult>('/api/admin/catalog/preview', {
         method: 'POST',
@@ -332,21 +342,23 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
       })
       setPreview(result)
       setPreviewContent(form.content)
+      toast.dismiss(PREVIEW_TOAST)
     } catch (cause) {
       setPreview(null)
       setPreviewWarnings([])
       if (cause instanceof ApiClientError && cause.code === 'IMPORT_ZERO_NODES' && Array.isArray(cause.details)) {
         setPreviewWarnings(cause.details)
       }
-      setEditorError(errorMessage(cause, '预览来源失败'))
+      toast.fail(PREVIEW_TOAST, toastMessage(errorMessage(cause, '预览来源失败')))
     } finally {
+      operationInProgress.current = false
       setPreviewBusy(false)
     }
   }
 
   const saveSource = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!editor || busy || previewBusy) return
+    if (!editor || operationInProgress.current) return
     setEditorError('')
     if (!form.name.trim()) {
       setEditorError('请输入来源名称')
@@ -360,6 +372,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
       setEditorError('请先预览来源内容')
       return
     }
+    operationInProgress.current = true
     setBusy(true)
     try {
       if (editor === 'create') {
@@ -378,9 +391,12 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        await load()
-        if (form.type === 'remote' && result.source) await executeRefresh([result.source])
-        else toast.notify(`来源「${form.name.trim()}」已添加`)
+        if (form.type === 'remote' && result.source) await refreshSources([result.source])
+        else {
+          const reloadFailure = await load(true)
+          if (reloadFailure) toast.notifyError(`来源已添加 · 列表更新失败：${reloadFailure}`)
+          else toast.notify(`来源「${form.name.trim()}」已添加`)
+        }
       } else {
         const sourceId = editor?.id
         if (!sourceId) throw new Error('来源编辑状态已失效')
@@ -414,15 +430,16 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         setEditor(null)
         setPreview(null)
         setPreviewWarnings([])
-        await load()
-        toast.notify(`来源「${form.name.trim()}」已更新`)
+        const reloadFailure = await load(true)
+        if (reloadFailure) toast.notifyError(`来源已更新 · 列表更新失败：${reloadFailure}`)
+        else toast.notify(`来源「${form.name.trim()}」已更新`)
       }
     } catch (cause) {
-      setWarning('')
       const message = errorMessage(cause, '保存来源失败')
       setEditorError(message)
-      toast.notifyError(message)
+      toast.notifyError(toastMessage(message))
     } finally {
+      operationInProgress.current = false
       setBusy(false)
     }
   }
@@ -438,16 +455,16 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
 
   const executeBatch = async (action: PendingBatch) => {
     const ids = [...selected]
-    if (!ids.length) return
+    if (!ids.length || operationInProgress.current) return
+    operationInProgress.current = true
     setPendingBatch(null)
     setBusy(true)
-    setBatchError('')
-    setWarning('')
+    toast.start(BATCH_TOAST, `正在处理 1/${ids.length}`)
     const failed = new Set<string>()
     const failures: string[] = []
     try {
       for (const [index, id] of ids.entries()) {
-        setBatchProgress(`正在处理 ${index + 1}/${ids.length}`)
+        toast.update(BATCH_TOAST, `正在处理 ${index + 1}/${ids.length}`)
         try {
           if (action === 'delete') await api(`/api/admin/catalog/sources/${id}`, { method: 'DELETE' })
           else await api(`/api/admin/catalog/sources/${id}`, { method: 'PUT', body: jsonBody({ enabled: action === 'enable' }) })
@@ -456,15 +473,18 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
           failures.push(errorMessage(cause, '请求失败'))
         }
       }
-      await load()
+      const reloadFailure = await load(true)
       setSelected(failed)
-      if (failures.length) setBatchError(`${failures.length} 项未完成：${failures[0]}`)
-      else toast.notify(action === 'delete' ? '来源已删除' : '批量操作已完成')
+      const summary = failures.length ? toastMessage(`${failures.length} 项未完成：${failures[0]}`)
+        : action === 'delete' ? '来源已删除' : '批量操作已完成'
+      if (reloadFailure) toast.fail(BATCH_TOAST, `${summary} · 列表更新失败：${reloadFailure}`)
+      else if (failures.length) toast.fail(BATCH_TOAST, summary)
+      else toast.succeed(BATCH_TOAST, summary)
     } catch (cause) {
-      setBatchError(errorMessage(cause, '批量操作失败'))
+      toast.fail(BATCH_TOAST, toastMessage(errorMessage(cause, '批量操作失败')))
     } finally {
+      operationInProgress.current = false
       setBusy(false)
-      setBatchProgress('')
     }
   }
 
@@ -517,17 +537,14 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   return (
     <div className="page-stack resource-pages phase3-catalog sources-page">
       <section ref={sectionRef} id={sourcesAnchor.slice(1)} className="catalog-data-section" aria-label="远程订阅">
-        <FilterBar actions={<Button ref={createButton} variant="primary" onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
+        <FilterBar actions={<Button ref={createButton} variant="primary" disabled={busy} onClick={openCreate}><Plus aria-hidden="true" size={17} />添加来源</Button>} className="catalog-filters sources-toolbar" searchRef={searchRef}
           onReset={query || statusFilter !== 'all' ? () => updateFilters({ q: '', status: '' }) : undefined}>
           <SearchInput placement="inline" inputRef={searchRef} label="搜索来源" placeholder="搜索来源" value={query} onChange={q => updateFilters({ q })} />
           <label className="filter-field"><span>状态</span><FormSelect aria-label="来源状态" value={statusFilter} onChange={(event) => updateFilters({ status: event.currentTarget.value === 'all' ? '' : event.currentTarget.value })}>{STATUS_FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</FormSelect></label>
           <NameOrder value={order} onChange={setOrder} />
         </FilterBar>
         {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
-        {warning ? <StatusMessage tone="warning">{warning}</StatusMessage> : null}
-        {batchError && <ErrorState message={batchError} />}
-        {batchProgress && !selected.size && <p role="status">{batchProgress}</p>}
-        <BatchToolbar compact selectedCount={selected.size} totalCount={filteredSources.length} onSelectAll={() => setSelected(new Set(filteredSources.map((source) => source.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={batchActions} busy={busy} progress={batchProgress} />
+        <BatchToolbar compact selectedCount={selected.size} totalCount={filteredSources.length} onSelectAll={() => setSelected(new Set(filteredSources.map((source) => source.id)))} onClear={() => { setSelected(new Set()); searchRef.current?.focus() }} actions={batchActions} busy={busy} />
         {!catalog && error ? null : !loading && sources.length === 0 ? (
           <EmptyState title="暂无来源" />
         ) : (
@@ -568,14 +585,15 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
           </> : <>
             {form.type === 'file' ? <FormRow label="来源文件">{control => <FileInput id={control.id} aria-label="来源文件" type="file" accept=".txt,.conf,.json,.yaml,.yml,text/plain,application/json,application/yaml,text/yaml" onChange={(event) => { loadFile(event).catch(() => setEditorError('读取文件失败')) }} />}</FormRow> : null}
             <FormRow label="来源内容">{control => <Textarea id={control.id} aria-label="来源内容" value={form.content} onChange={(event) => updateForm('content', event.currentTarget.value)} rows={8} placeholder="粘贴订阅或节点内容" required={editor === 'create'} />}</FormRow>
-            <div className="dialog-inline-actions"><button className="button secondary" type="button" onClick={previewSource} disabled={previewBusy || busy}><FileUp aria-hidden="true" size={16} />{previewBusy ? '检测中' : '预览'}</button></div>
+            <div className="dialog-inline-actions"><button className="button secondary" type="button" onClick={previewSource} disabled={previewBusy || busy}><FileUp aria-hidden="true" size={16} />预览</button></div>
           </>}
           {editor !== 'create' && <details className="sources-advanced">
             <summary onClick={() => {
               if (editor.type === 'remote') void api<{ runs: SyncRun[] }>(`/api/admin/catalog/sources/${editor.id}/sync-runs`)
-                .then(({ runs }) => setSyncRuns(runs)).catch((cause) => setEditorError(errorMessage(cause, '加载同步记录失败')))
+                .then(({ runs }) => setSyncRuns(runs)).catch((cause) => toast.notifyError(toastMessage(errorMessage(cause, '加载同步记录失败'))))
             }}>同步详情</summary>
             <p className="dialog-note">格式 {formatLabel(editor.detectedFormat)} · 最近同步 {formatDate(editor.lastSuccessAt)}</p>
+            {Object.hasOwn(refreshFailures, editor.id) && <p className="dialog-note">{editor.name}：{refreshFailures[editor.id]}</p>}
             <ImportWarnings warnings={editor.warnings} />
             {editor.sync?.firstFailureAt && <p>首次失败 {formatDate(editor.sync.firstFailureAt)} · 连续失败 {editor.sync.consecutiveFailures} 次</p>}
             <ul>{syncRuns?.map((run) => <li key={run.id}><span className="sp-timeline-marker"
@@ -640,44 +658,52 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     </div>
   )
 
-  async function executeRefresh(remote: CatalogSource[], selectedCount?: number) {
-    setBatchError('')
-    const skipped = (selectedCount ?? remote.length) - remote.length
-    setWarning(skipped > 0 && remote.length > 0 ? `已跳过 ${skipped} 个非远程来源` : '')
+  async function executeRefresh(remote: CatalogSource[], selectedCount = remote.length) {
+    if (operationInProgress.current) return
     if (!remote.length) {
-      setBatchError('请选择远程订阅来源')
+      toast.notifyError('请选择远程订阅来源')
       return
     }
+    operationInProgress.current = true
     setBusy(true)
-    const failures: string[] = []
     try {
-      for (const [index, source] of remote.entries()) {
-        setBatchProgress(`正在刷新 ${index + 1} / ${remote.length}`)
-        try {
-          const result = await api<{ success: boolean; source?: CatalogSource }>(
-            `/api/admin/catalog/sources/${source.id}/refresh`, { method: 'POST' },
-          )
-          if (!result.success) {
-            const code = result.source?.lastErrorCode
-            throw new Error((code && refreshReasons[code]) || '未能获取可用节点，请检查来源设置')
-          }
-        } catch (cause) {
-          failures.push(`${source.name}：${errorMessage(cause, '刷新失败')}`)
-        }
-      }
-      await load()
-      const summary = selectedCount === undefined
-        ? failures.length ? `刷新失败 · ${failures[0]}` : `来源「${remote[0].name}」已刷新`
-        : `刷新成功 ${remote.length - failures.length} 个 · 失败 ${failures.length} 个`
-      if (failures.length) {
-        setBatchError(selectedCount === undefined ? summary : failures.join('；'))
-        toast.notifyError(summary)
-      } else {
-        toast.notify(summary)
-      }
+      await refreshSources(remote, selectedCount - remote.length)
     } finally {
+      operationInProgress.current = false
       setBusy(false)
-      setBatchProgress('')
     }
+  }
+
+  async function refreshSources(remote: CatalogSource[], skipped = 0) {
+    toast.start(REFRESH_TOAST, `刷新中 1/${remote.length}`)
+    const failures = new Map<string, string>()
+    for (const [index, source] of remote.entries()) {
+      toast.update(REFRESH_TOAST, `刷新中 ${index + 1}/${remote.length}`)
+      try {
+        const result = await api<{ success: boolean; source?: CatalogSource }>(
+          `/api/admin/catalog/sources/${source.id}/refresh`, { method: 'POST' },
+        )
+        if (!result.success) {
+          const code = result.source?.lastErrorCode
+          throw new Error((code && refreshReasons[code]) || '未能获取可用节点，请检查来源设置')
+        }
+      } catch (cause) {
+        failures.set(source.id, toastMessage(errorMessage(cause, '刷新失败')))
+      }
+    }
+    setRefreshFailures(previous => {
+      const next = { ...previous }
+      for (const source of remote) delete next[source.id]
+      return { ...next, ...Object.fromEntries(failures) }
+    })
+    const reloadFailure = await load(true)
+    const succeeded = remote.length - failures.size
+    const summary = succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
+    const failureCount = failures.size ? ` · ${failures.size} 失败` : ''
+    const skipCount = skipped ? ` · ${skipped} 跳过` : ''
+    const result = `${summary}${failureCount}${skipCount}`
+    if (reloadFailure) toast.fail(REFRESH_TOAST, `${result} · 列表更新失败：${reloadFailure}`)
+    else if (failures.size) toast.fail(REFRESH_TOAST, result)
+    else toast.succeed(REFRESH_TOAST, result)
   }
 }
