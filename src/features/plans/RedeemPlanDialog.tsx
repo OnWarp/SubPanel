@@ -178,7 +178,7 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
         </dl>}
         {candidate && 'quotaBytes' in candidate && <p>额度记录 · {formatQuotaBytes(candidate.beforeQuotaBytes)} → {formatQuotaBytes(candidate.quotaBytes)} · 该实例有效期内</p>}
       </> : <StatusMessage tone="warning">没有符合兑换条件的套餐</StatusMessage>)}
-      {message ? <StatusMessage tone="error">{message}</StatusMessage> : null}
+      <div className="sp-form-field-error" style={{ minHeight: '1lh' }} role="alert">{message}</div>
       <FormActions>
         <button className="button primary" type="submit" disabled={busy || !canSubmit}>{busy ? '处理中' : preview ? '确认兑换' : '预览兑换'}</button>
         <button className="button secondary" type="button" disabled={busy} onClick={close}>取消</button>

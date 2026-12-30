@@ -445,7 +445,7 @@
 .upd-subs .del-status-head h2 { font-size: var(--font-lg); }
 
 @media (width < 1200px) {
-  .upd-nodes .sp-table :is(th, td):nth-child(5) { display: none; }
+  .upd-nodes .node-table .sp-table :is(th, td):nth-child(5) { display: none; }
 }
 
 .upd-nodes .sp-table th {

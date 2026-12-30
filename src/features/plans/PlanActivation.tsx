@@ -1,3 +1,4 @@
+import { useToast } from '../../ui/Toast'
 import { useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
 import { api, jsonBody } from '../../app/api'
@@ -12,13 +13,12 @@ export function PlanActivation({ instanceId, activation, regions, onActivated }:
 }) {
   const key = useRef(crypto.randomUUID())
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { notifyError } = useToast()
   const [region, setRegion] = useState('')
   if (activation.activationStatus === 'activationExpired') return <p>激活期限已过，请联系管理员</p>
   if (activation.activationStatus !== 'pending') return null
   async function activate() {
     setBusy(true)
-    setError('')
     try {
       await api(`/api/me/plans/${encodeURIComponent(instanceId)}/activate`, {
         method: 'POST',
@@ -26,7 +26,7 @@ export function PlanActivation({ instanceId, activation, regions, onActivated }:
       })
       onActivated()
     } catch (cause) {
-      setError(errorText(cause, '激活失败'))
+      notifyError(errorText(cause, '激活失败'))
     } finally {
       setBusy(false)
     }
@@ -34,8 +34,7 @@ export function PlanActivation({ instanceId, activation, regions, onActivated }:
   return <div>
     {activation.activationDeadline != null && <p>激活截止 {formatPlanTime(activation.activationDeadline)}</p>}
     {regions && regions.length > 0 && <RegionField id={`activate-region-${instanceId}`}
-      regions={regions} value={region} onChange={setRegion} disabled={busy} />}
+      regions={regions} value={region} onChange={value => { setRegion(value); key.current = crypto.randomUUID() }} disabled={busy} />}
     <Button disabled={busy} onClick={() => void activate()}>{busy ? '激活中' : '激活套餐'}</Button>
-    {error && <p role="alert">{error}</p>}
   </div>
 }
