@@ -43,6 +43,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await page.route('**/api/kb', route => route.fulfill({ json: { categories: [] } }))
       await page.route('**/api/apps', route => route.fulfill({ json: { downloadsEnabled: false, apps: [] } }))
       await page.route('**/api/me/shared-plans', route => route.fulfill({ json: { items: [] } }))
+      await page.route('**/api/me/distribution', route => route.fulfill({ json: [] }))
+      await page.route('**/api/me/subscriptions?view=account', route => route.fulfill({ json: { packages: [] } }))
       await page.route('**/api/me/notifications/bindings', route => route.fulfill({ json: { items: [] } }))
       await page.route('**/api/me/notifications/locale', route => route.fulfill({ json: { locale: 'zh-CN', options: ['zh-CN'] } }))
       await page.route('**/api/me/notifications/preferences', route => route.fulfill({ json: { items: [] } }))

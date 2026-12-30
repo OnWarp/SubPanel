@@ -24,6 +24,7 @@ for (const width of [390, 1440]) {
     } })).status()).toBe(201)
 
     await page.addInitScript(() => {
+      performance.setResourceTimingBufferSize(1000)
       const marks = new Set<string>()
       const mark = (name: string) => {
         if (marks.has(name)) return
