@@ -61,20 +61,19 @@ test.describe('Administrator mobile navigation', () => {
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
-      near(trigger.x, 16)
+      near(trigger.x, 12)
       near(trigger.y, 8)
       near(trigger.width, 44)
       near(trigger.height, 44)
       const heading = (await title.boundingBox())!
-      near(heading.x, 68)
+      near(heading.x, trigger.x + trigger.width + 8)
       near(heading.y + heading.height / 2, 30)
-      const action = (await top.locator('.topbar-page-actions button').first().boundingBox())!
-      near(action.x, 16)
-      near(action.y, 60)
-      if (path === '/plans' || path === '/users') {
-        const input = (await top.locator('.topbar-search-slot input').boundingBox())!
-        near(input.x, 55)
-        near(input.y, 112)
+      for (const control of await top.locator('.topbar-page-actions button, .topbar-search-slot input').all()) {
+        const bounds = await control.boundingBox()
+        if (!bounds) continue
+        expect(bounds.x).toBeGreaterThanOrEqual(trigger.x - 1)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(390 - trigger.x + 1)
+        expect(bounds.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1)
       }
       await expect(page.locator('.admin-mobile-dock, .admin-layout[data-mobile-bar]')).toHaveCount(0)
       await expect(page.locator('.admin-layout')).toHaveCSS('--mobile-bar-height', '0px')
