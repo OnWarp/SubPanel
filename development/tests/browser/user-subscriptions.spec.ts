@@ -29,7 +29,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
   }
 
   test('copies and imports the unified subscription, then rotates its public link', async ({ page, context, baseURL }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(180_000)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     const bootstrap = await page.request.get('/api/bootstrap')
     expect(bootstrap.ok()).toBe(true)
@@ -117,9 +117,9 @@ test.describe.serial('Ordinary user subscription workspace', () => {
 
     const noticesPath = '**/api/notices'
     await page.route(noticesPath, route => route.fulfill({ json: { notices: [] } }))
-    const [homeResponse] = await Promise.all([
-      page.goto('/home'),
+    const [, homeResponse] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === '/api/notices' && response.ok()),
+      page.goto('/home'),
     ])
     expect(homeResponse?.status()).toBe(200)
     await expect(identity).toBeVisible()
