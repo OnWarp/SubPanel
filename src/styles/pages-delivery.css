@@ -88,14 +88,9 @@
 }
 
 /* User subscriptions ---------------------------------------------------- */
-/*
- * Desktop reading column. --size-content-max is 1360px; 720px sits inside
- * that cap so the same mobile stack stays centered and readable on desktop
- * (link text plus a 240px QR, without stretching to the full content width).
- */
 .del-user-column {
   display: grid;
-  width: min(100%, 720px);
+  width: 100%;
   max-width: 100%;
   min-width: 0;
   margin-inline: auto;

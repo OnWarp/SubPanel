@@ -1,15 +1,12 @@
 .admin-overview {
   display: grid;
-  max-width: calc(4 * 228px + 3 * var(--space-3));
   gap: 1rem;
   overflow-wrap: anywhere;
 }
 
 .admin-overview > section {
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  padding: 20px var(--space-5);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-4);
   min-width: 0;
 }
 
@@ -26,13 +23,12 @@
 
 .admin-overview-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, min(100%, 228px));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
 @container (width < 948px) {
-  .admin-overview { max-width: calc(2 * 228px + var(--space-3)); }
-  .admin-overview-metrics { grid-template-columns: repeat(2, minmax(0, 228px)); }
+  .admin-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .topbar-page-actions .overview-refresh { min-width: 5em; }
@@ -152,8 +148,7 @@
   gap: var(--space-4);
 }
 
-.admin-overview-operations > section,
-.admin-overview-metric {
+.admin-overview-operations > section {
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--color-border);
@@ -163,13 +158,14 @@
 }
 
 .admin-overview-metric {
+  min-width: 0;
+  padding-block: var(--space-2);
   display: grid;
   gap: var(--space-1);
   color: var(--color-text-muted);
 }
 
 .admin-overview-metric:hover {
-  border-color: var(--color-primary);
   color: var(--color-accent-text);
 }
 

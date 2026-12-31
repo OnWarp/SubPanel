@@ -449,6 +449,9 @@ test.describe('Administrator frontend', () => {
         expect(Math.abs(width - bounds.x - bounds.width - inset)).toBeLessThanOrEqual(1)
         expect(Math.abs(viewportBottom - bounds.y - bounds.height - inset)).toBeLessThanOrEqual(1)
         expect(bounds.width).toBeLessThanOrEqual(Math.min(420, width - 2 * inset))
+        await expect(toast).toHaveCSS('font-size', '16px')
+        await expect(toast.locator('.sp-toast-message > svg')).toHaveCSS('width', '22px')
+        expect((await toast.boundingBox())!.width).toBeGreaterThanOrEqual(Math.min(320, width - 2 * inset))
         const inProgress = (await toast.elementHandle())!
         await expect(row.getByRole('button', { name: '更多操作' })).toBeDisabled()
         await expect(section.getByRole('row', { name: /Other remote/ }).getByRole('button', { name: '更多操作' })).toBeEnabled()

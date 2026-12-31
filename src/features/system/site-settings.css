@@ -21,11 +21,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Label column is the shared 120px; cap the control column so inputs do
-   not stretch away from their labels on wide screens. */
-.site-settings-fields .sp-form-field {
-  max-width: 560px;
-}
 
 .site-settings-preview {
   overflow-wrap: anywhere;
