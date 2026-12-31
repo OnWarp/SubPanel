@@ -42,44 +42,37 @@ function nav(html: string, label: string) {
 function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]) }
 const drawerNav = (html: string) => nav(html.match(/<dialog[^>]*admin-drawer[\s\S]*?<\/dialog>/)?.[0] ?? '', '主导航')
 const destinations = [
-  '/admin', '/admin/plans', '/admin/users', '/admin/upstream', '/admin/settings/registration',
-  '/admin/users/invites', '/admin/users/recycle-bin', '/admin/tickets', '/admin/redeem-codes',
-  '/admin/nodes', '/admin/notices', '/admin/knowledge', '/admin/downloads', '/admin/distribution',
-  '/admin/notifications', '/admin/activity', '/admin/audit',
+  '/admin', '/admin/plans', '/admin/users', '/admin/upstream', '/admin/nodes',
+  '/admin/notices', '/admin/notifications', '/admin/settings/registration',
 ]
-const groups = ['管理', '用户管理', '节点', '内容与分发', '记录与通知']
 
 describe('navigation ownership and route compatibility', () => {
-  it('renders identical expanded sidebar groups on desktop and mobile', () => {
+  it('renders only the same primary entries on desktop and in the mobile drawer', () => {
     const path = '/admin/users/invites'
     const desktop = nav(render(path), '主导航')
     const mobile = drawerNav(render(path, 'admin', true))
     for (const sidebar of [desktop, mobile]) {
       expect(links(sidebar)).toEqual(destinations)
-      expect([...sidebar.matchAll(/role="group" aria-label="([^"]+)"/g)].map(match => match[1])).toEqual(groups)
-      expect(sidebar.match(/aria-current="page"/g)).toHaveLength(1)
-      expect(sidebar).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
+      expect(sidebar).not.toContain('role="group"')
+      expect(sidebar.match(/aria-current=/g)).toHaveLength(1)
+      expect(sidebar).toMatch(/<a(?=[^>]*href="\/admin\/users")(?=[^>]*aria-current="location")/)
     }
   })
 
   it.each([
+    ['用户板块导航', '/admin/users', ['/admin/users', '/admin/users/invites', '/admin/users/recycle-bin', '/admin/tickets', '/admin/redeem-codes']],
+    ['内容板块导航', '/admin/notices', ['/admin/notices', '/admin/knowledge', '/admin/downloads', '/admin/distribution']],
+    ['记录板块导航', '/admin/notifications', ['/admin/notifications', '/admin/activity', '/admin/audit']],
     ['系统设置导航', '/admin/settings/registration', ['/admin/settings/registration', '/admin/settings/mail', '/admin/settings/site', '/admin/settings/users', '/admin/settings/mcp']],
   ] as const)('keeps %s visible across its routes and highlights the current tab', (label, owner, paths) => {
     for (const path of paths) {
-      const tabs = nav(render(path), label)
+      const html = render(path)
+      const tabs = nav(html, label)
       expect(links(tabs)).toEqual(paths)
       expect(tabs.match(/aria-current="page"/g)).toHaveLength(1)
       expect(tabs).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
       expect(adminDomainForPath(path)?.to).toBe(owner)
-    }
-  })
-
-  it('keeps each former More destination in one sidebar entry', () => {
-    const html = render('/admin/settings/registration')
-    expect(html).not.toContain('更多设置')
-    expect(html).not.toContain('admin-settings-more')
-    for (const path of destinations.slice(9)) {
-      expect(links(html).filter(link => link === path)).toHaveLength(1)
+      expect(nav(html, '主导航')).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="location")`))
     }
   })
 
@@ -102,14 +95,14 @@ describe('navigation ownership and route compatibility', () => {
   })
 
   it.each([
-    ['/admin/plans/plan_1', '/admin/plans'],
-    ['/admin/users/user_1', '/admin/users'],
-    ['/admin/users/recycle-bin/', '/admin/users/recycle-bin'],
-    ['/admin/tickets/ticket_1', '/admin/tickets'],
-    ['/admin/activity/event_1', '/admin/activity'],
-  ])('matches detail route %s under its sidebar link', (path, owner) => {
+    ['/admin/plans/plan_1', '/admin/plans', 'page'],
+    ['/admin/users/user_1', '/admin/users', 'location'],
+    ['/admin/users/recycle-bin/', '/admin/users', 'location'],
+    ['/admin/tickets/ticket_1', '/admin/users', 'location'],
+    ['/admin/activity/event_1', '/admin/notifications', 'location'],
+  ])('matches detail route %s under its sidebar link', (path, owner, current) => {
     expect(adminDomainForPath(path)?.to).toBe(owner)
-    expect(drawerNav(render(path, 'admin', true))).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="page")`))
+    expect(drawerNav(render(path, 'admin', true))).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="${current}")`))
   })
 
   it.each([
@@ -120,17 +113,17 @@ describe('navigation ownership and route compatibility', () => {
   ])('keeps %s in the notification domain with URL-driven settings', (path, settingsOpen) => {
     const html = render(path)
     expect(adminDomainForPath(path)?.to).toBe('/admin/notifications')
-    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="page")/)
+    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="location")/)
     expect(html).toContain('<h1>通知中心</h1>')
     expect(html).toContain('加载投递记录')
     expect(html).toContain(`aria-expanded="${settingsOpen}"`)
-    expect(nav(html, '通知中心导航')).toBe('')
+    expect(nav(html, '记录板块导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="page")/)
     expect(Boolean(nav(html, '通知设置分区'))).toBe(settingsOpen)
     if (settingsOpen) expect(nav(html, '通知设置分区')).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
   })
 
-  it('keeps settings tab queries on navigation', () => {
-    expect(nav(render('/admin/users/invites/?keep=1'), '用户管理子页')).toBe('')
+  it('preserves settings queries and drops unrelated queries when leaving a user page', () => {
+    expect(nav(render('/admin/users/invites/?keep=1'), '用户板块导航')).toMatch(/<a(?=[^>]*href="\/admin\/users\/invites")(?=[^>]*aria-current="page")/)
     expect(links(nav(render('/admin/settings/mail?keep=1'), '系统设置导航'))).toContain('/admin/settings/users?keep=1')
   })
   it.each([

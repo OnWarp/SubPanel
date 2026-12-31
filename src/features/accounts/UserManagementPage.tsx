@@ -1,3 +1,5 @@
+import { adminUserTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { useState } from 'react'
 import { SubscriptionBatchJobs } from '../delivery/SubscriptionBatchJobs'
 import { Navigate, useLocation } from 'react-router-dom'
@@ -24,7 +26,7 @@ export function UserManagementPage() {
     { label: '批量任务', onClick: () => setJobs(true) },
   ]} />
   return (
-    <ListPage title={title}>
+    <ListPage title={title} navigation={<SettingsTabs {...adminUserTabs} />}>
       {invite ? <InvitesPage /> : <UsersPage key={pathname} view={trash ? 'trash' : 'active'} toolbarActions={actions} />}
       {jobs && <SubscriptionBatchJobs request={null} choosingPlan={false} plans={[]} platforms={{}}
         historyOpen onCloseHistory={() => setJobs(false)} onClear={() => undefined}

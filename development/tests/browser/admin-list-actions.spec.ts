@@ -15,24 +15,24 @@ const pages: Array<{
   actions?: string[]
   filter?: string
 }> = [
-  { path: '/admin/users', title: '用户', tabs: '用户管理子页', actions: [...userActions, '发放套餐'], filter: filters },
-  { path: '/admin/users/invites', title: '邀请', tabs: '用户管理子页', actions: ['创建邀请码'] },
-  { path: '/admin/users/recycle-bin', title: '回收站', tabs: '用户管理子页', actions: userActions, filter: filters },
+  { path: '/admin/users', title: '用户', tabs: '用户板块导航', actions: [...userActions, '发放套餐'], filter: filters },
+  { path: '/admin/users/invites', title: '邀请', tabs: '用户板块导航', actions: ['创建邀请码'] },
+  { path: '/admin/users/recycle-bin', title: '回收站', tabs: '用户板块导航', actions: userActions, filter: filters },
   { path: '/admin/plans', title: '套餐', tabs: '套餐管理导航', actions: ['新建'], filter: filters },
-  { path: '/admin/redeem-codes', destination: '/admin/redeem-codes', title: '兑换码', tabs: '套餐管理导航', actions: ['生成'], filter: filters },
+  { path: '/admin/redeem-codes', destination: '/admin/redeem-codes', title: '兑换码', tabs: '用户板块导航', actions: ['生成'], filter: filters },
   { path: '/admin/nodes', title: '节点', tabs: '', actions: ['添加节点'], filter: filters },
   { path: '/delivery/subscriptions', destination: '/admin', title: '管理员总览', tabs: '' },
   { path: '/delivery/conversions', destination: '/admin', title: '管理员总览', tabs: '' },
   { path: '/delivery/migration', destination: '/admin', title: '管理员总览', tabs: '' },
-  { path: '/admin/tickets', title: '工单', tabs: '用户管理子页', filter: filters },
-  { path: '/admin/notices', title: '公告', tabs: '', actions: ['刷新', '新建公告'] },
-  { path: '/admin/knowledge', title: '知识库', tabs: '', actions: ['新建'], filter: filters },
-  { path: '/admin/downloads', title: '客户端下载', tabs: '', actions: ['查看用户端', '添加客户端'], filter: filters },
-  { path: '/admin/activity', title: '操作记录', tabs: '操作记录分类', actions: ['设置'], filter: '.activity-filters' },
-  { path: '/admin/audit', title: '审计日志', tabs: '', filter: filters },
+  { path: '/admin/tickets', title: '工单', tabs: '用户板块导航', filter: filters },
+  { path: '/admin/notices', title: '公告', tabs: '内容板块导航', actions: ['刷新', '新建公告'] },
+  { path: '/admin/knowledge', title: '知识库', tabs: '内容板块导航', actions: ['新建'], filter: filters },
+  { path: '/admin/downloads', title: '客户端下载', tabs: '内容板块导航', actions: ['查看用户端', '添加客户端'], filter: filters },
+  { path: '/admin/activity', title: '操作记录', tabs: '记录板块导航', actions: ['设置'], filter: '.activity-filters' },
+  { path: '/admin/audit', title: '审计日志', tabs: '记录板块导航', filter: filters },
   { path: '/admin/settings/registration', title: '注册设置', tabs: '系统设置导航' },
   { path: '/admin/settings/mail', title: '邮件设置', tabs: '系统设置导航' },
-  { path: '/system/distribution', destination: '/admin/distribution', title: '订阅分发', tabs: '' },
+  { path: '/system/distribution', destination: '/admin/distribution', title: '订阅分发', tabs: '内容板块导航' },
   { path: '/system/status', destination: '/admin', title: '管理员总览', tabs: '' },
   { path: '/system/user-navigation', destination: '/admin/settings/users', title: '用户端设置', tabs: '系统设置导航' },
   { path: '/system/home-shortcuts', destination: '/admin/settings/users#user-settings-home', title: '用户端设置', tabs: '系统设置导航' },
@@ -112,8 +112,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         }
         const title = await position(page.getByRole('heading', { name: entry.title, level: 1, exact: true }))
         if (!entry.tabs) return
-        const merged = ['用户管理子页', '套餐管理导航'].includes(entry.tabs)
-        const nav = page.getByRole('navigation', { name: entry.tabs, exact: true })
+        const merged = entry.tabs === '套餐管理导航'
+        const nav = page.locator('.topbar-navigation-slot').getByRole('navigation', { name: entry.tabs, exact: true })
         if (merged) await expect(nav).toHaveCount(0)
         const tabs = merged ? title : await position(nav)
         const filter = entry.filter ? await position(page.locator(entry.filter)) : null
@@ -149,17 +149,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           expect.soft(tabs.x, `${entry.path} tabs to the right of the drawer`).toBeGreaterThanOrEqual(drawer.x + drawer.width)
         }
         if (filter) expect.soft(tabs.y + tabs.height, `${entry.path} tabs above filters`).toBeLessThanOrEqual(filter.y + 1)
-        const preserveInviteLayout = entry.path === '/invites'
+        const preserveInviteLayout = entry.path === '/admin/users/invites'
+        const headerActions = ['/admin/knowledge', '/admin/activity'].includes(entry.path)
         for (const { name: label, box, inHeader } of actions) {
           const action = `${entry.path} ${label}`
           expect.soft(box.x, `${action} inside the viewport on the left`).toBeGreaterThanOrEqual(-1)
           expect.soft(box.x + box.width, `${action} inside the viewport on the right`).toBeLessThanOrEqual(viewport.width + 1)
-          if (!(preserveInviteLayout && userActions.includes(label)) && !['/kb/manage', '/activity-events'].includes(entry.path)) {
+          if (!headerActions && !preserveInviteLayout) {
             await expect(page.locator('.sp-filter-bar .content-toolbar-actions')
               .getByRole(label === '查看用户端' ? 'link' : 'button', { name: label, exact: true })).toBeVisible()
             expect.soft(inHeader, `${action} in its original content area`).toBe(false)
             expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
-          } else if (!merged && viewport.width < 768) {
+          } else if (preserveInviteLayout) {
+            expect.soft(inHeader, `${action} in the invitation section`).toBe(false)
+            expect.soft(box.y, `${action} below tabs`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
+          } else if (viewport.width < 768) {
             expect.soft(inHeader, `${action} in its page header`).toBe(true)
             expect.soft(box.y, `${action} below the navigation row`).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
           } else {

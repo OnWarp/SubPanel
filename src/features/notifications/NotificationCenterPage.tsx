@@ -1,3 +1,4 @@
+import { adminRecordTabs } from '../../app/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -600,7 +601,7 @@ export function NotificationCenterPage() {
 
   return (
     <PageContainer width="list" className="system-settings-page">
-      <PageHeader title="通知中心" trailing={
+      <PageHeader title="通知中心" navigation={<SettingsTabs {...adminRecordTabs} />} actions={
         <Button ref={settingsButton} size="page" aria-haspopup="dialog" aria-expanded={settingsOpen}
           onClick={() => { void navigate(settingsTabs[0].to, { replace: true }) }}>
           <Settings size={16} aria-hidden="true" />通知设置

@@ -1,10 +1,12 @@
+import { adminContentTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 
 
 export function DistributionPage() {
   return (
-    <SettingsPage title="订阅分发" width="list" className="system-settings-page">
+    <SettingsPage title="订阅分发" navigation={<SettingsTabs {...adminContentTabs} />} width="list" className="system-settings-page">
       <div className="content-stack">
         <DomainSettingsSection fixedKind="subscription" showRestriction={false} />
       </div>

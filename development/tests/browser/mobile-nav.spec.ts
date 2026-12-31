@@ -11,6 +11,9 @@ const adminEntries = [
   ['套餐', '/admin/plans'],
   ['用户', '/admin/users'],
   ['上游', '/admin/upstream'],
+  ['节点', '/admin/nodes'],
+  ['内容', '/admin/notices'],
+  ['记录', '/admin/notifications'],
   ['设置', '/admin/settings/registration'],
 ] as const
 
@@ -42,7 +45,7 @@ async function loginAdmin(page: Page) {
 async function expectCurrentDomain(page: Page, label: string) {
   await openDrawer(page)
   await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', label === '设置' ? 'location' : 'page')
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['用户', '内容', '记录', '设置'].includes(label) ? 'location' : 'page')
   await page.keyboard.press('Escape')
 }
 
@@ -53,11 +56,11 @@ test.describe('Administrator mobile navigation', () => {
 
   test('keeps the same 390px shell and overlays the drawer in every domain', async ({ page }) => {
     const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1)
-    for (const [, path] of adminEntries) {
+    for (const [label, path] of adminEntries) {
       await page.goto(path)
       const top = page.locator('.workspace-topbar')
       const title = top.locator(path === '/admin' ? '.mobile-topbar-title'
-        : path === '/admin/settings/registration' ? '.section-tabs' : '.topbar-title-slot')
+        : ['用户', '内容', '记录', '设置'].includes(label) ? '.section-tabs' : '.topbar-title-slot')
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
@@ -103,30 +106,14 @@ test.describe('Administrator mobile navigation', () => {
     })
   }
 
-  for (const [path, label, section, tab] of [
-    ['/admin/users/invites', '邀请', '用户管理子页', '邀请'],
-    ['/admin/users/recycle-bin', '回收站', '用户管理子页', '回收站'],
-  ] as const) {
-    test(`highlights the owning domain on direct entry to ${path}`, async ({ page }) => {
-      await page.goto(path)
-      await expect(page).toHaveURL(url => url.pathname === path)
-      const tabs = page.getByRole('navigation', { name: section, exact: true })
-      await expect(tabs).toHaveCount(0)
-      await expect(page.getByRole('heading', { name: tab, exact: true })).toBeVisible()
-      await expectCurrentDomain(page, label)
-      await page.reload()
-      await expectCurrentDomain(page, label)
-    })
-  }
-
   test('highlights the notification center after closing a notification deep link', async ({ page }) => {
     await page.goto('/notifications/templates')
     const settings = page.getByRole('dialog', { name: '通知设置' })
     await expect(settings.getByRole('link', { name: '模板' })).toHaveAttribute('aria-current', 'page')
     await settings.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(page).toHaveURL('/admin/notifications')
-    await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
-    await expectCurrentDomain(page, '通知中心')
+    await expect(page.getByRole('navigation', { name: '记录板块导航' }).locator('a[aria-current]')).toHaveText('通知中心')
+    await expectCurrentDomain(page, '记录')
   })
 
   test('redirects the legacy user-navigation entry to user settings', async ({ page }) => {
@@ -170,8 +157,8 @@ test.describe('Administrator mobile navigation', () => {
 
     await page.goto('/delivery/tickets/1')
     await expect(page.getByRole('region', { name: '回复工单' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: '用户管理子页' })).toHaveCount(0)
-    await expectCurrentDomain(page, '工单')
+    await expect(page.getByRole('heading', { name: '移动导航工单', level: 1, exact: true })).toBeVisible()
+    await expectCurrentDomain(page, '用户')
   })
 
   test('keeps the end of a long node list reachable', async ({ page }) => {
@@ -198,7 +185,7 @@ test.describe('Administrator mobile navigation', () => {
     test(`scrolls the full drawer at ${width}px and switches to desktop at 768px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 390 })
       await openDrawer(page)
-      await expect(drawer(page).getByRole('group', { name: '管理', exact: true }).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
+      await expect(drawer(page).getByRole('link').locator('span:not(.nav-count)')).toHaveText(adminEntries.map(([label]) => label))
       const main = page.locator('main.workspace-content')
       await expect(main).toHaveCSS('padding-bottom', '16px')
       for (const link of await drawer(page).getByRole('link').all()) {

@@ -1,5 +1,5 @@
 import { BookOpen, ChevronRight, Layers3, Ticket, UserRound } from 'lucide-react'
-import { adminDomainForPath, adminSidebarGroups } from '../app/navigation'
+import { adminDomainForPath, sectionTabForPath } from '../app/navigation'
 import { useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
@@ -9,11 +9,11 @@ import { PageHeaderSlots } from './page-header-slots'
 function Breadcrumb({ title }: { title: string }) {
   const { pathname } = useLocation()
   const path = pathname.replace(/\/$/u, '')
+  const adminPath = path.toLowerCase()
   const item = adminDomainForPath(path)
-  const group = item && adminSidebarGroups.find(({ links }) => links.includes(item))
-  const parent = item && item.to !== path && !item.section ? item
-    : item && item.label !== title && (!group || item.section) ? item
-    : item && group && group !== adminSidebarGroups[0] ? { icon: item.icon, label: group.label }
+  const tab = item?.section && sectionTabForPath(item.section.tabs, path)
+  const parent = item && tab?.includeChildren && tab.to !== adminPath && tab.label !== title ? { ...tab, icon: item.icon }
+    : item && (item.section || item.to !== adminPath) ? item
     : path.startsWith('/me/plans/') ? { icon: Layers3, label: '我的套餐', to: '/me/plans' }
     : path.startsWith('/me/') ? { icon: UserRound, label: '个人中心', to: '/me' }
     : path.startsWith('/knowledge/') ? { icon: BookOpen, label: '知识库', to: '/knowledge' }
@@ -23,7 +23,7 @@ function Breadcrumb({ title }: { title: string }) {
   const Icon = parent.icon
   return <nav aria-label="面包屑">
     <Icon size={15} aria-hidden="true" />
-    {'to' in parent && parent.to !== path ? <Link to={parent.to}>{parent.label}</Link> : parent.label}
+    {parent.to !== adminPath ? <Link to={parent.to}>{parent.label}</Link> : parent.label}
     <ChevronRight size={14} aria-hidden="true" />
     <span aria-current="page">{title}</span>
   </nav>

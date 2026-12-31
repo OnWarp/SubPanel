@@ -1,3 +1,5 @@
+import { adminUserTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { useToast } from '../../ui/Toast'
 import { OperationsActions } from '../admin/OperationsCard'
 import { FormSelect } from '../../ui/Controls'
@@ -107,7 +109,7 @@ export function AdminTicketsPage() {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   return (
-    <ListPage title="工单">
+    <ListPage title="工单" navigation={<SettingsTabs {...adminUserTabs} />}>
       <FilterBar>
         <label className="filter-field">
           <span>工单状态</span>

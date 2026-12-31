@@ -1,3 +1,5 @@
+import { adminContentTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { FilterBar } from '../../ui/FilterBar'
 import { SearchInput } from '../../ui/SearchInput'
 import { RelativeTime } from '../admin-resources/RelativeTime'
@@ -297,7 +299,7 @@ export function NoticesSection() {
     </div>
   )
 
-  return <ListPage title="公告">
+  return <ListPage title="公告" navigation={<SettingsTabs {...adminContentTabs} />}>
     {content}
   </ListPage>
 }

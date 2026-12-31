@@ -1,7 +1,7 @@
 import { Bot, Globe, Mail, Settings2, UserPlus, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { matchesSectionTab, type SectionTab } from '../app/navigation'
+import { sectionTabForPath, type SectionTab } from '../app/navigation'
 import { useMobileViewport } from '../app/layout'
 import { revealMobileTab } from './mobile-tab-scroll'
 
@@ -20,6 +20,7 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, re
   activeTo?: string
 }) {
   const { pathname, search } = useLocation()
+  const currentTo = activeTo ?? sectionTabForPath(tabs, pathname)?.to
   const mobile = useMobileViewport()
   const track = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -31,12 +32,12 @@ export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, re
     const item = current.getBoundingClientRect()
     const frame = nav.getBoundingClientRect()
     nav.scrollLeft += item.left - frame.left - (frame.width - item.width) / 2
-  }, [pathname, activeTo, mobile])
+  }, [pathname, currentTo, mobile])
   return (
     <nav ref={track} className="section-tabs" data-variant={variant} aria-label={label}>
       {tabs.map(tab => {
         const Icon = icons[tab.to]
-        const active = activeTo === undefined ? matchesSectionTab(tab, pathname) : activeTo === tab.to
+        const active = currentTo === tab.to
         return (
           <Link key={tab.to} replace={replace} to={tab.to + (preserveSearch ? search : '')} className={active ? 'active' : undefined} aria-current={active ? 'page' : undefined}>
             {Icon && <Icon aria-hidden="true" size={15} />}{tab.label}

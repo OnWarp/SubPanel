@@ -1,3 +1,5 @@
+import { adminContentTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
@@ -355,7 +357,7 @@ export function AppsPage() {
 
 
   return (
-    <ListPage title="客户端下载">
+    <ListPage title="客户端下载" navigation={<SettingsTabs {...adminContentTabs} />}>
       <div className="page-stack app-page ops-page phase3-catalog">
       <section className="page-stack" aria-label="客户端列表">
         <FilterBar className="app-filters" actions={<>

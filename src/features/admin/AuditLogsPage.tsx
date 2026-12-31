@@ -1,3 +1,5 @@
+import { adminRecordTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, peekApi } from '../../app/api'
@@ -61,7 +63,7 @@ export function AuditLogsPage() {
 
   const pagination = result?.data.pagination
   return (
-    <ListPage title="审计日志" className="system-settings-page">
+    <ListPage title="审计日志" navigation={<SettingsTabs {...adminRecordTabs} />} className="system-settings-page">
       <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>

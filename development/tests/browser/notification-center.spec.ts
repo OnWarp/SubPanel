@@ -37,27 +37,27 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL('/admin/notifications')
     if (width < 768) await page.getByRole('button', { name: '打开导航' }).click()
     const shellNav = page.getByRole('navigation', { name: '主导航', exact: true })
-    await expect(shellNav.getByRole('link', { name: '通知中心', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(shellNav.getByRole('link', { name: '记录', exact: true })).toHaveAttribute('aria-current', 'location')
     if (width < 768) await page.keyboard.press('Escape')
     await expect(page.getByRole('heading', { name: '通知中心', exact: true })).toBeVisible()
     await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: '记录板块导航' }).locator('a[aria-current]')).toHaveText('通知中心')
     await expect(page.getByLabel('发放套餐 邮件 优先级')).toHaveCount(0)
 
     const header = page.locator('.workspace-topbar')
     const trigger = settingsButton(page)
-    await expect(header.locator('.topbar-trailing-slot').getByRole('button', { name: '通知设置' })).toBeVisible()
+    await expect(header.locator('.topbar-page-actions').getByRole('button', { name: '通知设置' })).toBeVisible()
     const button = (await trigger.boundingBox())!
     await expect(header.locator('.theme-control')).toHaveCount(0)
-    const title = (await header.locator('.topbar-title-slot').boundingBox())!
+    const tabs = (await header.getByRole('navigation', { name: '记录板块导航' }).boundingBox())!
     const frame = (await header.boundingBox())!
     const rightInset = await header.evaluate(element => {
       const style = getComputedStyle(element)
       return parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
     })
-    expect(frame.x + frame.width - button.x - button.width).toBeCloseTo(rightInset, 0)
-    expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
-    expect(Math.abs(button.y + button.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
+    expect(frame.x + frame.width - tabs.x - tabs.width).toBeCloseTo(rightInset, 0)
+    if (width < 768) expect(button.y).toBeGreaterThanOrEqual(tabs.y + tabs.height)
+    else expect(button.x + button.width).toBeLessThanOrEqual(tabs.x)
     await capture('list')
 
     const status = page.getByLabel('状态', { exact: true })

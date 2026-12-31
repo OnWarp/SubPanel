@@ -1,3 +1,4 @@
+import { adminRecordTabs } from '../../app/navigation'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -14,7 +15,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { Button } from '../../ui/Button'
 import { FormSelect, Input } from '../../ui/Controls'
 import { SettingsActionBar } from '../../ui/SettingsActionBar'
-import { SectionTabs } from '../../ui/SectionTabs'
+import { ModuleTabs, SettingsTabs } from '../../ui/SectionTabs'
 import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import './activity.css'
 
@@ -321,9 +322,10 @@ export function ActivityPage() {
   </PageContainer>
 
   return <ListPage title="操作记录" header={{ actions: <Button onClick={() => setSettings(true)}>设置</Button> }}
-    navigation={<SectionTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
+    navigation={<SettingsTabs {...adminRecordTabs} />}>
+    <ModuleTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,
-    }))} activeTo={`${pagePath}?${tabQuery(category)}`} />}>
+    }))} activeTo={`${pagePath}?${tabQuery(category)}`} />
     <ActivityFilters key={JSON.stringify([...params].filter(([key]) => key !== 'cursor'))}
       params={params} subscription={subscription} onApply={query => { setHistory([]); setParams(query) }} />
     <div className="activity-list-slot">{error ? <ErrorState message="无法加载记录" onRetry={retry} /> :

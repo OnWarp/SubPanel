@@ -1,3 +1,5 @@
+import { adminUserTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { Button } from '../../ui/Button'
 import { formatQuotaBytes } from './traffic-model'
 import { Plus } from 'lucide-react'
@@ -240,7 +242,7 @@ export function RedeemCodes() {
   ]
 
   return (
-    <ListPage title="兑换码" header={{ leading: <Link to="/admin/users">返回用户</Link> }}>
+    <ListPage title="兑换码" navigation={<SettingsTabs {...adminUserTabs} />} header={{ leading: <Link to="/admin/users">返回用户</Link> }}>
       <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索兑换码" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">

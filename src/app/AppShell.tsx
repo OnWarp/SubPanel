@@ -10,7 +10,7 @@ import { AccountThemeControl } from '../theme/ThemeMenu'
 import { useSession } from './session'
 import { useMobileBarPreference } from './mobile-bar'
 import { useMobileViewport } from './layout'
-import { adminDomainForPath, adminMainGroup, adminSidebarGroups, userSidebar, navigationActive } from './navigation'
+import { adminDomainForPath, adminLinks, userSidebar, navigationActive } from './navigation'
 import { useAdminLayout, type AdminLayout } from './admin-layout'
 import { UserNavigationContext, useUserNavigation } from './user-navigation'
 import { UserMobileDock } from './UserMobileDock'
@@ -23,13 +23,12 @@ const adminLayoutOptions = [
 ] as const
 
 function AdminNavigation({ layout, counts }: {
-  counts?: NavigationCounts
+  counts: NavigationCounts
   layout: AdminLayout | 'sections'
 }) {
   const { pathname } = useLocation()
   const activeLink = adminDomainForPath(pathname)
-  const groups = layout === 'topbar' ? [adminMainGroup]
-    : layout === 'sections' ? adminSidebarGroups.slice(1) : adminSidebarGroups
+  const links = adminLinks.filter(link => layout === 'sidebar' || Boolean(link.secondary) === (layout === 'sections'))
   const nav = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     if (layout === 'topbar' || nav.current?.closest('dialog')) return
@@ -39,25 +38,20 @@ function AdminNavigation({ layout, counts }: {
   return (
     <nav ref={nav} className={layout === 'topbar' ? 'admin-top-navigation' : 'sidebar-nav admin-sidebar-nav'}
       aria-label={layout === 'sections' ? '管理板块' : '主导航'}>
-      {groups.map(({ label, links }) => (
-        <div className="admin-nav-group" key={label} role={layout === 'topbar' ? undefined : 'group'}
-          aria-label={layout === 'topbar' ? undefined : label}>
-          {layout !== 'topbar' && <h2 aria-hidden="true">{label}</h2>}
-          {links.map(link => {
-            const { to, label: text, icon: Icon } = link
-            const active = link === activeLink
-            const count = counts?.[to]
-            return (
-              <Link key={to} to={to} className={active ? 'active' : undefined}
-                aria-current={active ? (link.section ? 'location' : 'page') : undefined}
-                title={layout === 'topbar' ? undefined : text} aria-label={text}>
-                {layout === 'topbar' ? text : <><Icon aria-hidden="true" size={18} /><span>{text}</span>
-                  {count != null && <span className="nav-count" aria-hidden="true">{count}</span>}</>}
-              </Link>
-            )
-          })}
-        </div>
-      ))}
+      {links.map(link => {
+        const { to, label, icon: Icon } = link
+        const active = link === activeLink
+        const count = counts[to]
+        return (
+          <Link key={to} to={to} className={active ? 'active' : undefined}
+            aria-current={active ? (link.section ? 'location' : 'page') : undefined}
+            title={layout === 'topbar' ? undefined : label} aria-label={label}>
+            {layout !== 'topbar' && <Icon aria-hidden="true" size={18} />}
+            <span>{label}</span>
+            {count != null && <span className="nav-count" aria-hidden="true">{count}</span>}
+          </Link>
+        )
+      })}
     </nav>
   )
 }
@@ -261,7 +255,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
           <div className="admin-topbar-brand"><SiteLogo /><strong translate="no">{brand.siteName}</strong></div>
-          <AdminNavigation layout="topbar" />
+          <AdminNavigation layout="topbar" counts={counts} />
           <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
       )}

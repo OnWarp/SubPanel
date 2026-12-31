@@ -1,3 +1,5 @@
+import { adminContentTabs } from '../../app/navigation'
+import { SettingsTabs } from '../../ui/SectionTabs'
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
@@ -325,7 +327,7 @@ export function AdminKbPage() {
       : '暂无匹配文章'
 
   return (
-    <ListPage title="知识库" className="kb-admin-page"
+    <ListPage title="知识库" navigation={<SettingsTabs {...adminContentTabs} />} className="kb-admin-page"
       header={{
         actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建</Button>,
       }}>

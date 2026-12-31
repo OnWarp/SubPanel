@@ -1,12 +1,13 @@
 import {
-  Bell, BookOpen, Download, FileClock, Gift, History, Home, Layers3, LayoutDashboard, Megaphone, Network,
-  Rss, Send, Server, SlidersHorizontal, Ticket, Trash2, UserPlus, UserRound, Users, type LucideIcon,
+  Bell, Home, Layers3, LayoutDashboard, Megaphone, Network, Rss, Server, SlidersHorizontal, UserRound, Users,
+  type LucideIcon,
 } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
-type AdminLink = NavItem & { exact?: boolean; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
+type AdminSection = { label: string; tabs: readonly SectionTab[]; preserveSearch?: boolean }
+type AdminLink = NavItem & { exact?: boolean; secondary?: boolean; section?: AdminSection }
 
 export const upstreamPath = '/admin/upstream'
 export const sourcesAnchor = '#subscription-sources'
@@ -30,53 +31,61 @@ export const adminSettingsTabs = {
   ],
 }
 
-export const adminMainGroup = { label: '管理', links: [
+export const adminUserTabs = {
+  label: '用户板块导航',
+  tabs: [
+    { to: '/admin/users', label: '用户', includeChildren: true },
+    { to: '/admin/users/invites', label: '邀请' },
+    { to: '/admin/users/recycle-bin', label: '回收站' },
+    { to: '/admin/tickets', label: '工单', includeChildren: true },
+    { to: '/admin/redeem-codes', label: '兑换码' },
+  ],
+} satisfies AdminSection
+
+export const adminContentTabs = {
+  label: '内容板块导航',
+  tabs: [
+    { to: '/admin/notices', label: '公告' },
+    { to: '/admin/knowledge', label: '知识库' },
+    { to: '/admin/downloads', label: '客户端下载' },
+    { to: '/admin/distribution', label: '订阅分发' },
+  ],
+} satisfies AdminSection
+
+export const adminRecordTabs = {
+  label: '记录板块导航',
+  tabs: [
+    { to: '/admin/notifications', label: '通知中心', includeChildren: true },
+    { to: '/admin/activity', label: '操作记录', includeChildren: true },
+    { to: '/admin/audit', label: '审计日志' },
+  ],
+} satisfies AdminSection
+
+export const adminLinks: readonly AdminLink[] = [
   { to: '/admin', label: '概览', icon: LayoutDashboard, exact: true },
   { to: '/admin/plans', label: '套餐', icon: Layers3 },
-  { to: '/admin/users', label: '用户', icon: Users },
+  { to: '/admin/users', label: '用户', icon: Users, section: adminUserTabs },
   { to: upstreamPath, label: '上游', icon: Server },
+  { to: '/admin/nodes', label: '节点', icon: Network, secondary: true },
+  { to: '/admin/notices', label: '内容', icon: Megaphone, section: adminContentTabs, secondary: true },
+  { to: '/admin/notifications', label: '记录', icon: Bell, section: adminRecordTabs, secondary: true },
   { to: '/admin/settings/registration', label: '设置', icon: SlidersHorizontal, section: adminSettingsTabs },
-] satisfies AdminLink[] }
-
-export const adminSidebarGroups: { label: string; links: AdminLink[] }[] = [
-  adminMainGroup,
-  { label: '用户管理', links: [
-    { to: '/admin/users/invites', label: '邀请', icon: UserPlus },
-    { to: '/admin/users/recycle-bin', label: '回收站', icon: Trash2 },
-    { to: '/admin/tickets', label: '工单', icon: Ticket },
-    { to: '/admin/redeem-codes', label: '兑换码', icon: Gift },
-  ] },
-  { label: '节点', links: [
-    { to: '/admin/nodes', label: '节点目录', icon: Network },
-  ] },
-  { label: '内容与分发', links: [
-    { to: '/admin/notices', label: '公告', icon: Megaphone },
-    { to: '/admin/knowledge', label: '知识库', icon: BookOpen },
-    { to: '/admin/downloads', label: '客户端下载', icon: Download },
-    { to: '/admin/distribution', label: '订阅分发', icon: Send },
-  ] },
-  { label: '记录与通知', links: [
-    { to: '/admin/notifications', label: '通知中心', icon: Bell },
-    { to: '/admin/activity', label: '操作记录', icon: History },
-    { to: '/admin/audit', label: '审计日志', icon: FileClock },
-  ] },
 ]
 
-export function matchesSectionTab(tab: SectionTab, path: string) {
-  return Boolean(matchPath({ path: tab.to, end: !tab.includeChildren }, path))
-}
-
-export function adminDomainForPath(path: string) {
-  let active: AdminLink | undefined
-  for (const { links } of adminSidebarGroups) {
-    for (const link of links) {
-      const matches = link.section
-        ? link.section.tabs.some(tab => matchesSectionTab(tab, path))
-        : matchPath({ path: link.to, end: link.exact ?? false }, path)
-      if (matches && (!active || link.to.length > active.to.length)) active = link
+export function sectionTabForPath(tabs: readonly SectionTab[], path: string) {
+  let active: SectionTab | undefined
+  for (const tab of tabs) {
+    if (matchPath({ path: tab.to, end: !tab.includeChildren }, path) && (!active || tab.to.length > active.to.length)) {
+      active = tab
     }
   }
   return active
+}
+
+export function adminDomainForPath(path: string) {
+  return adminLinks.find(link => link.section
+    ? sectionTabForPath(link.section.tabs, path)
+    : matchPath({ path: link.to, end: link.exact ?? false }, path))
 }
 
 export const userSidebar: NavItem[] = [
