@@ -59,7 +59,7 @@ describe('account security', () => {
     const { sessions } = await listed.json() as { sessions: Array<{ id: string | null }> }
     expect(sessions.map(session => session.id)).toEqual([null, expect.any(String)])
     const revoke = (id: string) => exports.default.fetch(`${root}/sessions/${id}`, {
-      ...withCookie(current), method: 'DELETE',
+      ...withCookie(current, { method: 'DELETE', headers: { origin: TEST_ORIGIN } }),
     })
     expect((await revoke(crypto.randomUUID())).status).toBe(404)
     expect((await revoke(sessions[1].id!)).status).toBe(200)

@@ -74,6 +74,7 @@ export const SOFT_DELETE_MIGRATION_NAME = '0004_user_soft_delete.sql'
 export const D1_TABLES = [
   'admin_mail_items',
   'admin_mail_jobs',
+  'admin_sessions',
   'admin_test_deliveries',
   'allowed_email_domains',
   'app_platforms',

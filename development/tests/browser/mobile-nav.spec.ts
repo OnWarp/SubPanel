@@ -173,7 +173,7 @@ test.describe('Administrator mobile navigation', () => {
     }))
     await page.goto('/catalog/nodes')
     const main = page.getByRole('main')
-    const section = main.getByRole('region', { name: '节点', exact: true })
+    const section = main.getByRole('region', { name: '节点目录', exact: true })
     await expect(section.locator('tbody tr')).toHaveCount(20)
     const pagination = section.locator('.sp-table-pagination')
     await expect(pagination).not.toBeInViewport()
