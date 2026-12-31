@@ -189,12 +189,12 @@ function ToastCard({ toast, store }: { toast: ToastEntry; store: ToastStore }) {
       pause()
     }}>
     <div className="sp-toast-message" aria-live="polite" role={toast.tone === 'error' ? 'alert' : 'status'}>
-      <Icon size={18} aria-hidden="true" />
+      <Icon size={22} aria-hidden="true" />
       <span>{toast.message}</span>
     </div>
     {toast.retry && <button type="button" className="button secondary sp-toast-retry" onClick={() => store.retry(toast.id)}>重试</button>}
     {toast.tone !== 'progress' && <button type="button" className="icon-button sp-toast-close" aria-label="关闭通知" onClick={() => store.remove(toast.id)}>
-      <X size={16} aria-hidden="true" />
+      <X size={18} aria-hidden="true" />
     </button>}
   </div>
 }

@@ -38,8 +38,6 @@
   container-type: inline-size;
 }
 
-.content-page[data-width='detail'] { max-width: 1200px; }
-.content-page[data-width='form'] { max-width: 840px; }
 .content-page > *, .content-section > * { min-width: 0; }
 
 .content-page .page-header {
@@ -154,9 +152,9 @@
 .content-page .sp-table-wrap:not(.sp-table-flat) {
   min-width: 0;
   overflow-x: hidden;
-  border: 1px solid var(--content-border);
-  border-radius: var(--content-panel-radius);
-  background: var(--content-surface);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .content-page .sp-table :is(th, td) { border-color: var(--content-border); }
@@ -523,43 +521,35 @@
   --shell-title: 20px;
   --font-metric: 22px;
   --size-content-max: 100%;
-  --detail-max: 100%;
 }
 @media (width > 640px) {
   .app-layout {
-    --shell-edge: 24px;
+    --shell-edge: 20px;
     --shell-title: 22px;
     --font-metric: 24px;
-    --size-content-max: 880px;
-    --detail-max: 880px;
   }
 }
 @media (width > 1024px) {
   .app-layout {
-    --shell-edge: 32px;
+    --shell-edge: 20px;
     --shell-title: 24px;
     --font-metric: 26px;
-    --size-content-max: 1080px;
-    --detail-max: 1200px;
   }
 }
 @media (width > 1440px) {
   .app-layout {
-    --shell-edge: 40px;
+    --shell-edge: 28px;
     --shell-title: 26px;
     --font-metric: 28px;
     --font-body: 15px;
     --font-sm: 13px;
     --font-xs: 13px;
-    --size-content-max: 1320px;
-    --detail-max: 1320px;
     font-size: var(--font-body);
   }
   .content-page { gap: 24px; }
 }
 .app-layout .workspace .workspace-topbar,
 .app-layout .workspace .workspace-content:has(.content-page) { padding-inline: var(--shell-edge); }
-.content-page[data-width='detail'] { max-width: var(--detail-max); }
 @media (width < 768px) {
   .workspace-topbar .topbar-page-title h1 {
     white-space: nowrap;
@@ -635,4 +625,41 @@
   .admin-layout .workspace-topbar .topbar-search-slot { order: 2; }
   .admin-layout .workspace-topbar .sp-search input { height: 44px; }
   .admin-layout .workspace .settings-action-bar-sticky { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Embedded pages share the workspace surface. Dialogs keep their own chrome. */
+.workspace-content :is(
+  .content-section, .data-section, .object-card, .sp-table-wrap,
+  .sp-stat-card, .sp-notice-carousel, .empty-state, .appu-item,
+  .upd-home-identity, .upd-home-notices, .upd-home-shortcuts,
+  .upd-mine-panel, .upd-mine-overview, .upd-mine-menu,
+  .upd-plan-card, .upd-plan-detail, .subscription-detail-fields
+):not(dialog *) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.workspace-content :is(
+  .content-section, .object-card, .upd-home-identity, .upd-home-notices,
+  .upd-home-shortcuts, .upd-mine-panel, .upd-plan-card, .upd-plan-detail
+):not(dialog *) { padding: 0; }
+
+.workspace-content :is(.content-section + .content-section, .data-section + .data-section,
+  .upd-home > section + section, .upd-mine-menu, .upd-plan-card):not(dialog *) {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.workspace-content .content-page .sp-form-field:not(dialog *) { max-width: none; }
+
+@media (width < 768px) {
+  .workspace-content .sp-table-wrap:not(.sp-table-flat) .sp-table tbody tr:not(dialog *) {
+    margin: 0;
+    padding-inline: 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+  }
 }

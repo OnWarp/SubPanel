@@ -148,6 +148,10 @@ export function SiteSettingsSection() {
     setBusy(true)
     setError('')
     setFieldError(null)
+    const total = BRAND_ASSET_FIELDS.filter(field => files[field]).length
+    const operation = total ? crypto.randomUUID() : null
+    let completed = 0
+    if (operation) toast.start(operation, `正在上传 0/${total}`)
     let uploading: AssetField | undefined
     try {
       const patch: Record<string, unknown> = {}
@@ -163,8 +167,10 @@ export function SiteSettingsSection() {
           body: image.file,
         })
         patch[field] = asset.id
+        if (operation) toast.update(operation, `正在上传 ${++completed}/${total}`)
       }
       uploading = undefined
+      if (operation) toast.update(operation, '正在保存站点设置')
       const { settings } = await api<{ settings: Settings }>(settingsUrl, {
         method: 'PATCH',
         headers: { 'If-Match': `"${saved.version}"` },
@@ -173,12 +179,14 @@ export function SiteSettingsSection() {
       setDraft(settings)
       setSaved(settings)
       BRAND_ASSET_FIELDS.forEach((field) => updateFile(field))
-      toast.notify('站点设置已保存')
+      if (operation) toast.succeed(operation, '站点设置已保存')
+      else toast.notify('站点设置已保存')
       window.dispatchEvent(new Event('site-settings-saved'))
     } catch (cause) {
       const message = cause instanceof ApiClientError ? cause.message : '保存站点设置失败'
       const details = cause instanceof ApiClientError ? cause.details : null
       const detailField = details && typeof details === 'object' && 'field' in details ? details.field : null
+      if (operation) toast.fail(operation, message)
       const field = uploading ?? detailField
       if (typeof field === 'string') {
         setFieldError({ field, message })
@@ -189,7 +197,7 @@ export function SiteSettingsSection() {
         })
       } else {
         if (cause instanceof ApiClientError && [409, 412].includes(cause.status)) setError(message)
-        else toast.notifyError(message)
+        else if (!operation) toast.notifyError(message)
       }
       setConflict(cause instanceof ApiClientError && (cause.status === 409 || cause.status === 412))
     } finally {

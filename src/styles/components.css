@@ -392,8 +392,9 @@
   z-index: var(--z-toast);
   display: grid;
   justify-items: end;
-  gap: 8px;
-  width: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 420px;
   max-width: min(420px, calc(100vw - 40px));
   margin: 0;
   padding: 0;
@@ -405,13 +406,15 @@
 .sp-toast {
   display: flex;
   align-items: center;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  padding: 10px 10px 10px 16px;
+  min-width: min(320px, 100%);
+  max-width: 100%;
   border: 1px solid var(--color-border-strong);
   border-inline-start: 3px solid var(--toast-color);
   border-radius: var(--radius-menu);
   background: var(--color-surface-raised);
   color: var(--color-text);
-  font-size: var(--font-body);
+  font-size: 16px;
   font-weight: var(--weight-regular);
   animation: sp-toast-in var(--motion-enter) both;
   line-height: var(--leading-body);

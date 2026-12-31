@@ -5,7 +5,7 @@
  */
 
 /* Personal center: profile row, overview card, settings list. */
-.page-stack.upd-mine { gap: var(--space-3); width: 100%; max-width: 720px; margin-inline: auto; }
+.page-stack.upd-mine { gap: var(--space-3); width: 100%; margin-inline: auto; }
 
 .upd-mine-profile {
   display: flex;
@@ -299,8 +299,7 @@
 
 .upd-plan-list {
   display: grid;
-  max-width: 1112px;
-  grid-template-columns: repeat(auto-fill, min(100%, 360px));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 16px;
   min-width: 0;
 }
@@ -545,7 +544,6 @@
 .upd-sub-packages {
   box-sizing: border-box;
   width: 100%;
-  max-width: 720px;
   margin-inline: auto;
 }
 

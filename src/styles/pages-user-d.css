@@ -297,7 +297,7 @@
 
 .upd-mine .sp-switch { min-height: var(--size-touch-target); }
 
-.upd-subs.page-stack { width: min(100%, 720px); }
+.upd-subs.page-stack { width: 100%; }
 
 .upd-subs .upd-sub-primary,
 .upd-subs .user-subscription-overview,
