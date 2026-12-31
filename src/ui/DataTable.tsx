@@ -65,7 +65,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, loadingLabel, pagin
     <>
       {toolbar}
       <div className={`sp-table-wrap${flat ? ' sp-table-flat' : ''}${className ? ` ${className}` : ''}`}>
-        {(loadingLabel || refreshingLabel) && <span className={skeleton ? 'sr-only' : 'sp-table-loading-label'} role="status">{loadingLabel ?? refreshingLabel}</span>}
+        {(loadingLabel || refreshingLabel) && <span className={skeleton ? 'sr-only' : 'sp-table-loading-label'} role="status">{(loadingLabel ?? refreshingLabel)?.replace(/…?$/u, '…')}</span>}
         <table className="sp-table" aria-busy={Boolean(loadingLabel || refreshingLabel) || undefined}>
           <thead>
             <tr>

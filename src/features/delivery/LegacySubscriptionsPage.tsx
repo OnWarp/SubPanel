@@ -234,7 +234,7 @@ export function LegacySubscriptionsPage() {
 
       <Dialog open={qrOpen && !!primaryLink} title="订阅二维码" size="s" sensitive onClose={() => setQrOpen(false)}>
         {linkQr?.loading && <p role="status">正在生成二维码</p>}
-        {linkQr?.dataUrl && <img className="del-qr" src={linkQr.dataUrl} alt="订阅二维码" />}
+        {linkQr?.dataUrl && <img width={192} height={192} className="del-qr" src={linkQr.dataUrl} alt="订阅二维码" />}
         {!linkQr && error && <StatusMessage tone="error">{error}</StatusMessage>}
       </Dialog>
       <ConfirmDialog open={resetOpen} title="重置订阅令牌" description="重置后旧链接会立即失效，请重新添加到客户端" confirmLabel="确认重置" danger busy={busy} returnFocusRef={resetButtonRef} onClose={() => { setError(''); setResetOpen(false) }} onConfirm={() => resetToken()}>

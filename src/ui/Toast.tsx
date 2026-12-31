@@ -188,7 +188,7 @@ function ToastCard({ toast, store }: { toast: ToastEntry; store: ToastStore }) {
       focused.current = event.currentTarget.contains(event.relatedTarget)
       pause()
     }}>
-    <div className="sp-toast-message" role={toast.tone === 'error' ? 'alert' : 'status'}>
+    <div className="sp-toast-message" aria-live="polite" role={toast.tone === 'error' ? 'alert' : 'status'}>
       <Icon size={18} aria-hidden="true" />
       <span>{toast.message}</span>
     </div>

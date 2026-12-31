@@ -4,7 +4,7 @@ import { ThemeMenu } from '../../theme/ThemeMenu'
 
 export function AuthBrand({ linked = false }: { linked?: boolean }) {
   const { siteName } = useSiteBrand()
-  const content = <><SiteLogo /><span>{siteName}</span></>
+  const content = <><SiteLogo /><span translate="no">{siteName}</span></>
   return linked
     ? <a className="brand" href="/" aria-label={`${siteName} 首页`}>{content}</a>
     : <span className="brand">{content}</span>

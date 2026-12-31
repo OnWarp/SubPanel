@@ -1,3 +1,4 @@
+import { useListLocation } from '../../../src/ui/use-list-location'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -149,9 +150,29 @@ describe('user management shell', () => {
     const html = shell('/invites')
     expect(html).toContain('content-page')
     expect(html).toContain('邀请用户')
+    expect(html).toContain('href="/invites"')
+    expect(html).toContain('href="/users/recycle-bin"')
     expect(html).toContain('注册邀请码')
     expect(html).toMatch(/aria-label="搜索邀请码".*class="content-toolbar-actions".*创建邀请码/)
     expect(html).toContain('正在加载邀请码')
     expect(html).not.toContain('edit-user-form')
+  })
+})
+
+describe('directory links', () => {
+  function LocationProbe() {
+    const { status, page } = useListLocation(['enabled', 'disabled'] as const)
+    return createElement('output', null, status + '/' + page)
+  }
+
+  it.each([
+    ['?status=disabled&page=3', 'disabled/3'],
+    ['?status=enabled&panel=codes', 'enabled/1'],
+    ['?status=archived&page=-1', 'all/1'],
+    ['?page=2.5', 'all/1'],
+    ['?page=Infinity', 'all/1'],
+  ])('reads supported filters from %s', (search, expected) => {
+    expect(renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/users${search}`] },
+      createElement(LocationProbe)))).toBe(`<output>${expected}</output>`)
   })
 })

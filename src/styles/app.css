@@ -611,3 +611,39 @@ tbody tr:last-child td { border-bottom: 0; }
   color: var(--color-text);
 }
 .site-mobile-brand .brand-mark { width: 30px; height: 30px; }
+
+.skip-content {
+  position: fixed;
+  inset: max(8px, env(safe-area-inset-top)) auto auto max(8px, env(safe-area-inset-left));
+  z-index: 999;
+  padding: 12px 16px;
+  background: var(--color-surface-raised);
+  color: var(--color-accent-text);
+  border-radius: var(--radius-pill);
+}
+.skip-content:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+:where(a, button, summary, label, input, select, textarea) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
+}
+:where(h1, h2, h3, h4, h5, h6) {
+  text-wrap: balance;
+  scroll-margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+:where(p, dd, td, code, .sp-form-field-label) { overflow-wrap: anywhere; }
+:where(.sp-table, .sp-stat-value, .nav-count, time) { font-variant-numeric: tabular-nums; }
+:where(summary, [tabindex]):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+:is(.sp-search, .password-input, .search-field):focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+select { background-color: var(--color-surface); color: var(--color-text); }
+.workspace-content, .sp-dialog-body { scroll-padding-block: 12px 76px; }
+.sp-dialog-body, .admin-drawer, .sp-select-menu { overscroll-behavior: contain; }
+@media (pointer: fine) {
+  html { overscroll-behavior: none; }
+}
+@media (width < 768px), (pointer: coarse) {
+  body :is(input:not([type=checkbox],[type=radio]), textarea, select) { font-size: max(16px, 1rem); }
+  body:has(.dock) .workspace-content { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .sp-hint-tip-button { position: relative; }
+  .sp-hint-tip-button::after { content: ""; position: absolute; inset: -10px; }
+}

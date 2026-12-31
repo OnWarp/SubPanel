@@ -5,5 +5,5 @@ export type TrafficLedgerData = {
 }
 
 export function formatQuotaBytes(bytes: number) {
-  return `${bytes.toLocaleString()} 字节`
+  return `${bytes.toLocaleString()}\u00a0字节`
 }

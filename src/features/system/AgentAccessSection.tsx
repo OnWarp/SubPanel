@@ -248,7 +248,7 @@ export function AgentAccessSection() {
       <Section title="连接与授权">
         <FormRow label="启用 MCP"><Switch ariaLabel="启用 MCP" checked={state?.enabled ?? false} disabled={busy || !state}
           onChange={enabled => void mutate(() => api(path, { method: 'PUT', body: jsonBody({ enabled }) }))} /></FormRow>
-        <p>服务地址 <code>{state?.address ?? '等待配置'}</code></p>
+        <p>服务地址 <code translate="no">{state?.address ?? '等待配置'}</code></p>
         <Button type="button" disabled={!state?.address} onClick={() => {
           if (state?.address) void copyToClipboard(state.address).then(() => toast.notify('地址已复制'), () => toast.notifyError('无法复制地址'))
         }}>复制地址</Button>
@@ -278,7 +278,7 @@ export function AgentAccessSection() {
     {deliveryId && delivery && <Section title={delivery.kind === 'invitations' ? '邀请码交付' : '兑换码交付'}>
       <p>{delivery.kind === 'invitations' ? '这些邀请链接只显示一次' : `批次 ${delivery.batchId}。这些兑换码只显示一次`}</p>
       <ul>
-        {delivery.codes.map(code => <li key={code.id}><code>{('link' in code && code.link) || code.code}</code></li>)}
+        {delivery.codes.map(code => <li key={code.id}><code translate="no">{('link' in code && code.link) || code.code}</code></li>)}
       </ul>
     </Section>}
     {notice && (approvalId || deliveryId) && <Section title={approvalId ? '审批' : '交付'}><p role="alert">{notice}</p></Section>}

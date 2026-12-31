@@ -35,7 +35,7 @@ export function FormRow({ label, error, hint, hintTip, children, htmlFor, wide =
         'aria-invalid': error ? true : undefined,
       }) : children}
       {hint ? <p className="sp-form-hint" id={`${id}-hint`}>{hint}</p> : null}
-      <p className="sp-form-field-error" id={errorId} role={error ? 'alert' : undefined} tabIndex={error ? 0 : undefined}>{error}</p>
+      <p className="sp-form-field-error" id={errorId} aria-live="polite">{error}</p>
     </div>
   )
 }

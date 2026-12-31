@@ -3,6 +3,17 @@ import { DEFAULT_SITE_BRAND, type PublicSiteConfig } from '../../shared/site-bra
 import { useTheme } from '../theme/ThemeProvider'
 
 const BrandContext = createContext<PublicSiteConfig>(DEFAULT_SITE_BRAND)
+const TitleContext = createContext<(title: string) => void>(() => {})
+
+// eslint-disable-next-line react/only-export-components -- Shared title and site branding lifecycle.
+export function usePageTitle(title: string) {
+  const publish = useContext(TitleContext)
+  useEffect(() => {
+    publish(title)
+    return () => publish('')
+  }, [publish, title])
+}
+
 const defaultImage = '/logo.png'
 
 // Stored accents from the retired indigo era map to the neutral accent instead of
@@ -68,6 +79,7 @@ export function useSiteBrand() {
 }
 
 export function SiteBrandProvider({ children }: { children: ReactNode }) {
+  const [pageTitle, setPageTitle] = useState('')
   const [brand, setBrand] = useState(DEFAULT_SITE_BRAND)
 
   useEffect(() => {
@@ -111,7 +123,10 @@ export function SiteBrandProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    document.title = brand.siteName
+    document.title = pageTitle ? `${pageTitle} · ${brand.siteName}` : brand.siteName
+  }, [brand.siteName, pageTitle])
+
+  useEffect(() => {
     document.documentElement.lang = brand.defaultLocale
     const style = document.documentElement.style
     const normalized = brand.accentColor.trim().toUpperCase()
@@ -124,7 +139,7 @@ export function SiteBrandProvider({ children }: { children: ReactNode }) {
       if (value) style.setProperty(property, value)
       else style.removeProperty(property)
     }
-  }, [brand.accentColor, brand.defaultLocale, brand.siteName])
+  }, [brand.accentColor, brand.defaultLocale])
 
   useEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
@@ -141,12 +156,12 @@ export function SiteBrandProvider({ children }: { children: ReactNode }) {
     return () => { image.onload = null; image.onerror = null }
   }, [brand.faviconUrl])
 
-  return <BrandContext value={brand}>{children}</BrandContext>
+  return <BrandContext value={brand}><TitleContext value={setPageTitle}>{children}</TitleContext></BrandContext>
 }
 
 function LogoImage({ sources }: { sources: string[] }) {
   const [index, setIndex] = useState(0)
-  return <img className="brand-mark" src={sources[index]} alt="" onError={() => {
+  return <img width={32} height={32} fetchPriority="high" className="brand-mark" src={sources[index]} alt="" onError={() => {
     setIndex((previous) => Math.min(previous + 1, sources.length - 1))
   }} />
 }

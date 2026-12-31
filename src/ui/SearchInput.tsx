@@ -27,6 +27,9 @@ export function SearchInput({ value, onChange, placeholder, label, maxLength, di
       <Input
         ref={inputRef}
         type="search"
+        name="q"
+        autoComplete="off"
+        enterKeyHint="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder ?? label ?? '搜索'}

@@ -10,8 +10,8 @@ const notices = [
 
 const announcements = (page: Page) => page.getByRole('region', { name: '公告', exact: true })
 const summary = (page: Page) => page.getByRole('region', { name: '服务摘要' })
-const subscriptions = (page: Page) => summary(page).getByRole('button', { name: /有效订阅.*2/ })
-const nodes = (page: Page) => summary(page).getByRole('button', { name: /可用节点.*3/ })
+const subscriptions = (page: Page) => summary(page).getByRole('link', { name: /有效订阅.*2/ })
+const nodes = (page: Page) => summary(page).getByRole('link', { name: /可用节点.*3/ })
 
 async function mockHome(page: Page, homeNotices = notices) {
   await page.route('**/api/**', route => {
@@ -50,8 +50,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 1000
       const summaryBox = await summary(page).boundingBox()
       const stats = summary(page).locator('.identity-stats')
       const grid = await stats.boundingBox()
-      const left = await stats.locator('.object-card').filter({ has: page.getByRole('button', { name: /有效订阅/ }) }).boundingBox()
-      const right = await stats.locator('.object-card').filter({ has: page.getByRole('button', { name: /可用节点/ }) }).boundingBox()
+      const left = await stats.locator('.object-card').filter({ has: page.getByRole('link', { name: /有效订阅/ }) }).boundingBox()
+      const right = await stats.locator('.object-card').filter({ has: page.getByRole('link', { name: /可用节点/ }) }).boundingBox()
       if (!noticeBox || !summaryBox || !grid || !left || !right) throw new Error('Expected visible homepage sections and stats')
 
       expect(noticeBox.y + noticeBox.height).toBeLessThan(summaryBox.y)

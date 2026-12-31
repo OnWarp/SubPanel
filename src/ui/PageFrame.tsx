@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { PageHeaderSlots } from './page-header-slots'
 
-export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileTitle, children }: {
+export function PageFrame({ path, historyKey, leadingTools, tools, account, mainRef, mobileTitle, children }: {
   path: string
+  historyKey?: string
   /** Mobile only: 'brand' shows the site name as the topbar title and
    * visually hides the page heading; 'page' shows the page title. */
   mobileTitle?: 'brand' | 'page'
@@ -12,6 +13,35 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileT
   mainRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
+  // The workspace scrolls independently of window. Retry restoration while
+  // async content grows, stopping as soon as the user takes over.
+  const positions = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const main = document.getElementById('workspace-content')
+    if (!main || !historyKey) return
+    const saved = positions.current
+    const top = saved.get(historyKey)
+    let observer: ResizeObserver | undefined
+    if (top && main.firstElementChild) {
+      const restore = () => {
+        main.scrollTop = top
+        if (main.scrollTop >= top - 1) observer?.disconnect()
+      }
+      observer = new ResizeObserver(restore)
+      observer.observe(main.firstElementChild)
+      restore()
+    }
+    const stop = () => observer?.disconnect()
+    const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown']
+    inputs.forEach(type => main.addEventListener(type, stop, { passive: true }))
+    return () => {
+      stop()
+      inputs.forEach(type => main.removeEventListener(type, stop))
+      saved.set(historyKey, main.scrollTop)
+      if (saved.size > 64) saved.delete(saved.keys().next().value!)
+    }
+  }, [historyKey, path])
+
   const [breadcrumb, setBreadcrumb] = useState<HTMLDivElement | null>(null)
   const [title, setTitle] = useState<HTMLDivElement | null>(null)
   const [search, setSearch] = useState<HTMLDivElement | null>(null)
@@ -40,7 +70,7 @@ export function PageFrame({ path, leadingTools, tools, account, mainRef, mobileT
             <div ref={setNavigation} id="page-navigation-slot" className="topbar-navigation-slot" />
           </div>
         </header>
-        <main key={path} ref={mainRef} tabIndex={mainRef ? -1 : undefined} className="workspace-content content-scope">
+        <main key={path} ref={mainRef} id="workspace-content" tabIndex={-1} className="workspace-content content-scope">
           {children}
         </main>
       </div>

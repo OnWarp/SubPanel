@@ -4,7 +4,7 @@ import { GrantRegionField } from './GrantRegionField'
 import { formatQuotaBytes } from './traffic-model'
 import type { ActivationState } from './my-plan-model'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { formatCode } from '../../../shared/redemption-code'
 import { api, ApiClientError, jsonBody } from '../../app/api'
 import { Dialog } from '../../ui/Dialog'
@@ -53,7 +53,6 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
   onClose: () => void
   onRedeemed: (instance: RedeemedInstance) => void
 }) {
-  const navigate = useNavigate()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const toast = useToast()
@@ -149,7 +148,9 @@ export function RedeemPlanDialog({ open, onClose, onRedeemed }: {
           : formatPlanDate(result.effect && 'afterExpiry' in result.effect ? result.effect.afterExpiry : result.instance.expiresAt)}</dd></div>
       </dl>
       <FormActions>
-        <button className="button primary" type="button" onClick={() => { close(); navigate({ pathname: '/me/plans', search: new URLSearchParams({ subscription: result.instance.id }).toString() }) }}>查看套餐</button>
+        <Link className="button primary" onClick={event => {
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) close()
+        }} to={{ pathname: '/me/plans', search: new URLSearchParams({ subscription: result.instance.id }).toString() }}>查看套餐</Link>
         <button className="button secondary" type="button" onClick={close}>完成</button>
       </FormActions>
     </div> : <form className="sp-form-stack" onSubmit={event => { void submit(event) }}>

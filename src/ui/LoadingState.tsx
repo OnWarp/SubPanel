@@ -6,7 +6,7 @@ const pulseScale = ['scaleY(1)', 'scaleY(1.55)', 'scaleY(1)']
 const pulseTiming = {
   duration: 1.2,
   ease: [.2, .7, .3, 1] as [number, number, number, number],
-  repeat: Infinity,
+  repeat: 2,
 }
 
 function LoadingIndicator() {
@@ -52,7 +52,7 @@ export function LoadingState({ label = '正在加载' }: LoadingStateProps) {
   return (
     <div className="sp-loading" role="status" aria-live="polite">
       <LoadingIndicator />
-      <span className="sp-loading-label">{label}</span>
+      <span className="sp-loading-label">{label.endsWith('…') ? label : `${label}…`}</span>
     </div>
   )
 }
@@ -61,7 +61,7 @@ export function LoadingScreen() {
   return <main className="loading-screen" role="status">
     <span className="sp-loading">
       <LoadingIndicator />
-      <span>正在加载</span>
+      <span>正在加载…</span>
     </span>
   </main>
 }

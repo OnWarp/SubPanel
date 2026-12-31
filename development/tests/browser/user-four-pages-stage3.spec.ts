@@ -56,8 +56,8 @@ test.use({ viewport: { width: 390, height: 844 } })
 test('renders all four sections and links reminders and announcements to their destinations', async ({ page }) => {
   const forbidden = await mockHome(page)
   await page.goto('/home')
-  await expect(identity(page).getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
-  await expect(identity(page).getByRole('button', { name: /可用节点.*3/ })).toBeVisible()
+  await expect(identity(page).getByRole('link', { name: /有效订阅.*2/ })).toBeVisible()
+  await expect(identity(page).getByRole('link', { name: /可用节点.*3/ })).toBeVisible()
   await expect(identity(page).locator('img')).toHaveCount(0)
   for (const value of ['测试昵称', user.username, user.email, user.id]) {
     await expect(page.getByText(value, { exact: true })).toHaveCount(0)
@@ -86,12 +86,12 @@ for (const failure of ['overview', 'notices'] as const) {
     await page.goto('/home')
     await expect(shortcuts(page).getByRole('link')).toHaveText(['节点', '下载'])
     if (failure === 'overview') {
-      await expect(identity(page).getByRole('alert')).toHaveText('加载摘要失败')
+      await expect(identity(page).getByRole('alert')).toHaveText('摘要加载失败，请刷新重试')
       await expect(identity(page).getByRole('button')).toHaveCount(0)
       await expect(announcement(page).getByRole('list').getByRole('link')).toHaveCount(3)
     } else {
-      await expect(announcement(page).getByRole('alert')).toHaveText('加载公告失败')
-      await expect(identity(page).getByRole('button', { name: /可用节点.*3/ })).toBeVisible()
+      await expect(announcement(page).getByRole('alert')).toHaveText('公告加载失败，请刷新重试')
+      await expect(identity(page).getByRole('link', { name: /可用节点.*3/ })).toBeVisible()
     }
   })
 }

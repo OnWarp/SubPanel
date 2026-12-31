@@ -78,6 +78,15 @@ export function Dialog({
 }: DialogProps) {
   const rejectOpen = useRef(onClose)
   useLayoutEffect(() => { rejectOpen.current = onClose }, [onClose])
+  useLayoutEffect(() => {
+    if (!open || !dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [open, dirty])
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const stayButton = useRef<HTMLButtonElement>(null)

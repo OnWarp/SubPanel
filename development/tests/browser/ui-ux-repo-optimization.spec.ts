@@ -110,8 +110,8 @@ for (const width of [390, 1440]) {
       const identity = page.getByRole('region', { name: '服务摘要' })
 
       await page.goto('/home')
-      await expect(identity.getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
-      await expect(identity.getByRole('button', { name: /可用节点.*3/ })).toBeVisible()
+      await expect(identity.getByRole('link', { name: /有效订阅.*2/ })).toBeVisible()
+      await expect(identity.getByRole('link', { name: /可用节点.*3/ })).toBeVisible()
       await snapshot('home')
 
       await page.goto('/subscriptions')
@@ -183,7 +183,7 @@ test('keeps home summary cards actionable and links each reminder to its plan', 
   await page.goto('/home')
   const summary = page.getByRole('region', { name: '服务摘要' })
   await expect(summary.getByText(/点击查看/)).toHaveCount(0)
-  await expect(summary.getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
+  await expect(summary.getByRole('link', { name: /有效订阅.*2/ })).toBeVisible()
   const reminders = page.getByRole('region', { name: '需要处理的事' })
   await expect(reminders.getByRole('link')).toHaveCount(2)
   for (const [index, name] of names.entries()) {
@@ -518,7 +518,7 @@ for (const theme of ['light', 'dark'] as const) {
       await checkIndicator(status, '正在加载摘要')
       overview.release()
       await expect(status).toHaveCount(0)
-      await expect(summary.getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
+      await expect(summary.getByRole('link', { name: /有效订阅.*2/ })).toBeVisible()
     } finally {
       bootstrap.release()
       overview.release()

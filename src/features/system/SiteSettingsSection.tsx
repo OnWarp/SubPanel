@@ -53,7 +53,7 @@ function SitePreview({ draft, files }: { draft: Settings; files: DraftFiles }) {
   return <aside className="site-settings-preview" aria-label="草稿预览">
     <Section title="登录页预览">
       <div className="site-preview-login">
-        <div className="brand"><img className="brand-mark" src={logo} alt="" /><strong>{name}</strong></div>
+        <div className="brand"><img width={32} height={32} loading="lazy" className="brand-mark" src={logo} alt="" /><strong translate="no">{name}</strong></div>
         {draft.siteDescription && <p>{draft.siteDescription}</p>}
         <Button variant="primary" tabIndex={-1} aria-disabled="true" style={/^#[0-9a-f]{6}$/iu.test(draft.accentColor) ? { backgroundColor: draft.accentColor } : undefined}>登录</Button>
         {draft.footerText && <p>{draft.footerText}</p>}

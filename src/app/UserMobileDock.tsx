@@ -11,8 +11,8 @@ export function UserMobileDock({ dock, path = '/home', isMobile, preview = false
         const className = `dock-item nav-dock-item${current === id ? ' active' : ''}`
         const content = <><Icon aria-hidden="true" size={23} /><span>{label}</span></>
         return preview
-          ? <span key={id} className={className}>{content}</span>
-          : <Link key={id} to={to} className={className} aria-current={isMobile && current === id ? 'page' : undefined}>{content}</Link>
+          ? <span key={id} data-long={label.length > 2 || undefined} className={className}>{content}</span>
+          : <Link key={id} data-long={label.length > 2 || undefined} to={to} className={className} aria-current={isMobile && current === id ? 'page' : undefined}>{content}</Link>
       })}
     </nav>
   )

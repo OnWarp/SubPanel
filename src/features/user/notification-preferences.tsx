@@ -94,7 +94,7 @@ function TelegramBindingPanel({ binding, onChanged }: { binding: Binding; onChan
     {detail?.configured && link ? (
       <p role="status">
         一次性绑定凭证
-        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">打开 Telegram</a> : <>请向站点 Bot 发送 <code>/start {link.token}</code></>}
+        {link.url ? <a href={link.url} target="_blank" rel="noreferrer">打开 Telegram</a> : <>请向站点 Bot 发送 <code translate="no">/start {link.token}</code></>}
         <br />有效期至 {new Date(link.expiresAt).toLocaleString()}
       </p>
     ) : null}

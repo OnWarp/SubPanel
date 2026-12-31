@@ -36,12 +36,21 @@ input.sp-checkbox {
   margin: 0;
   flex: 0 0 16px;
   vertical-align: middle;
-  border-width: 1.5px;
+  position: relative;
+  border: 1.5px solid var(--color-border-control);
   border-radius: var(--radius-check);
   cursor: pointer;
 }
 @media (hover: hover) {
   input.sp-checkbox:hover:not(:checked, :disabled) { border-color: var(--color-text-muted); }
+}
+input.sp-checkbox::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+@media (width < 768px), (pointer: coarse) {
+  input.sp-checkbox::before { inset: -15px; }
 }
 input.sp-checkbox:checked { background: var(--color-primary); border-color: var(--color-primary); }
 input.sp-checkbox:checked::after {

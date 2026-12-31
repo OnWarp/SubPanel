@@ -1,3 +1,4 @@
+import { Avatar } from '../ui/Avatar'
 import { SiteLogo, useSiteBrand } from './site-brand'
 import { ChevronDown, Menu, X, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, Rss, ShieldCheck, UserRound } from 'lucide-react'
 import { NavigationCountContext, type NavigationCounts, type NavigationCountSource } from './navigation-counts'
@@ -49,7 +50,7 @@ function UserCenter({ signOut, showIdentity, mobile }: { signOut: () => Promise<
   const { profile } = useAccountProfile()
   const [error, setError] = useState('')
   return <div className={mobile ? 'user-center mobile-user-center' : 'user-center'}><details onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary title="用户中心" aria-label="用户中心">
-    {showIdentity && profile ? <img src={profile.avatar.url} alt="" width={32} height={32} /> : <UserRound size={24} aria-hidden="true" />}
+    {showIdentity && profile ? <Avatar src={profile.avatar.url} size={32} /> : <UserRound size={24} aria-hidden="true" />}
     {!mobile && <span>{showIdentity ? profile?.user.email ?? user?.email ?? user?.username : '用户中心'}</span>}
     <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
     </summary><nav aria-label="账号菜单">
@@ -84,7 +85,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
         }
       }}>
         <summary title="管理员账号菜单" aria-label={`${user?.username ?? ''}，管理员账号菜单`}>
-          {avatar ? <img src={avatar} alt="" width={32} height={32} /> : <UserRound className="admin-avatar" size={32} aria-hidden="true" />}
+          <Avatar src={avatar} size={32} className="admin-avatar" />
           <span className="admin-account-info"><strong>{user?.username}</strong></span>
           <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
         </summary>
@@ -191,10 +192,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div ref={shell} data-mobile-bar={isAdmin ? undefined : mobileBar.style} className={`app-layout${isAdmin ? ' admin-layout' : ''}${hasAdminTopbar ? ' admin-topbar-layout' : ''}${!isMobile && !hasAdminTopbar && sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      <a className="skip-content" href="#workspace-content">跳至正文</a>
       {!hasAdminTopbar && !hasAdminMobileNav && <aside id={sidebarId} className="sidebar">
         <div className="sidebar-brand">
           <SiteLogo />
-          <div><strong>{brand.siteName}</strong></div>
+          <div><strong translate="no">{brand.siteName}</strong></div>
           {!isMobile && <button className="icon-button sidebar-toggle" type="button" onClick={toggleSidebar}
             aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId}>
             <SidebarToggleIcon size={18} aria-hidden="true" />
@@ -217,13 +219,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>}
       {hasAdminTopbar && (
         <header className="admin-desktop-topbar">
-          <div className="admin-topbar-brand"><SiteLogo /><strong>{brand.siteName}</strong></div>
+          <div className="admin-topbar-brand"><SiteLogo /><strong translate="no">{brand.siteName}</strong></div>
           <AdminNavigation activeDomain={adminDomain} layout="topbar" />
           <AdminAccount placement="topbar" layout={adminLayout} onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />
         </header>
       )}
         <PageFrame
           path={workspacePath}
+          historyKey={location.key}
           mainRef={isAdmin ? main : undefined}
           mobileTitle={isMobile ? (isMobileHome ? 'brand' : 'page') : undefined}
           leadingTools={hasAdminMobileNav ? <>
@@ -233,11 +236,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Menu size={22} aria-hidden="true" />
               </button>
             </div>
-            {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
+            {isMobileHome && <strong translate="no" className="mobile-topbar-title">{narrowBrand}</strong>}
           </> : isMobile && (
             <Link className="site-mobile-brand" to="/home" title={brand.siteName} aria-label={brand.siteName}>
               <SiteLogo />
-              {isMobileHome && <strong className="mobile-topbar-title">{narrowBrand}</strong>}
+              {isMobileHome && <strong translate="no" className="mobile-topbar-title">{narrowBrand}</strong>}
             </Link>
           )}
           account={isMobile && !isAdmin && <UserCenter key={location.pathname} mobile showIdentity signOut={signOut} />}
@@ -258,7 +261,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }}
             onClose={event => event.currentTarget.querySelector('details')?.removeAttribute('open')}>
             <div className="sidebar-brand">
-              <div><strong>{brand.siteName}</strong></div>
+              <div><strong translate="no">{brand.siteName}</strong></div>
               <button type="button" className="icon-button sidebar-toggle" aria-label="关闭导航" onClick={() => drawer.current?.close()}>
                 <X size={20} aria-hidden="true" />
               </button>

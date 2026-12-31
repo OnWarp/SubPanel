@@ -445,7 +445,7 @@ export function SystemPage() {
         {active === 'agent' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
         </>}
-        <Dialog open={more} title="更多设置" className="admin-settings-more" onClose={() => setMore(false)}>
+        <Dialog open={more} appearance="content" placement="end" title="更多设置" className="admin-settings-more" onClose={() => setMore(false)}>
           <nav aria-label="更多设置">
             {adminSettingsGroups.map(({ label, links }) => <div key={label}>
               <h2>{label}</h2>

@@ -45,10 +45,14 @@
 }
 
 .upd-home .sp-quick-entry {
+  border: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
   min-height: var(--size-touch-target);
   padding: var(--space-3);
 }
 
+.upd-home .sp-quick-entry:is(:hover, :focus-visible) { background: var(--color-surface-subtle); }
 .upd-home .sp-quick-entry-icon { color: var(--color-text-muted); }
 
 /* New homepage sections */
@@ -179,7 +183,7 @@
 
 .user-quick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 164px));
   gap: var(--space-3);
 }
 

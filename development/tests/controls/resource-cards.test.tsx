@@ -17,11 +17,11 @@ describe('admin resource list cards', () => {
   ])('renders the title, search and loading table for $title', ({ Page, id, title, search, action, paged }) => {
     const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter>)
     const card = html.split(`aria-labelledby="${id}">`)[1].split('</section>')[0]
-    const heading = card.split('</header>')[0]
+    const heading = html.split('</header>')[0]
 
     expect(heading).toContain(`<h1 id="${id}">${title}</h1>`)
     expect(html.match(/<h1\b/g)).toHaveLength(1)
-    expect(heading).toContain(`${action}</button>`)
+    expect(card).toContain(`${action}</button>`)
     expect(card).toContain(`aria-label="${search}"`)
     expect(card).toContain(`role="status">正在加载${title}`)
     expect(card).toMatch(/<table[^>]*aria-busy="true"/)
@@ -84,8 +84,8 @@ describe('admin resource list cards', () => {
     const id = html.match(/popoverTarget="([^"]+)"/i)?.[1]
     expect(id).toBeTruthy()
     expect(html).toContain(`id="${id}" popover="auto"`)
-    expect(html).toContain('>查看详情</button>')
-    expect(html).toContain('disabled="">临时操作</button>')
+    expect(html).toContain('<span>查看详情</span></button>')
+    expect(html).toContain('disabled=""><span>临时操作</span></button>')
   })
 
   it('uses compact paging in the card and keeps numbered paging for existing callers', () => {

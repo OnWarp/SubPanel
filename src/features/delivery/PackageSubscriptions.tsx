@@ -101,7 +101,7 @@ export function LinkActions({ instanceId, canImport, platforms, disabled, onCopi
   const actions = [...(copyInMenu ? [{ label, disabled: disabled || Boolean(pending), onClick: (trigger: HTMLButtonElement | null) => invoke('copy', trigger) }] : []),
     ...(importAction ? [importAction] : []), ...(menuActions ?? [])]
   return <>
-    {maskedLink && <div className="del-link-line"><code className="del-link-text">{maskedLink}</code>{copy}</div>}
+    {maskedLink && <div className="del-link-line"><code translate="no" className="del-link-text">{maskedLink}</code>{copy}</div>}
     <div className="upd-import-actions">
       {!maskedLink && !copyInMenu && copy}
       {menuActions ? actions.length > 0 && <RowActions actions={actions} />

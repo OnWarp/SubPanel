@@ -83,8 +83,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -231,6 +231,9 @@
   color: var(--color-text-muted);
 }
 .loading-screen .sp-loading { color: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-loading { animation: sp-reveal 180ms step-end; }
+}
 .sp-loading-indicator {
   display: inline-flex;
   align-items: center;
@@ -705,15 +708,16 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   border-top-color: transparent;
   border-radius: 50%;
   opacity: .7;
-  animation: sp-spin .7s linear infinite;
+  animation: sp-spin .7s linear 180ms 6, sp-reveal 180ms step-end;
 }
+@keyframes sp-reveal { from { opacity: 0; } }
 @keyframes sp-spin { to { transform: rotate(360deg); } }
 @keyframes sp-toast-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sp-spinner { animation-duration: 1.6s; }
+  .sp-spinner { animation: none; }
   .sp-toast, .content-skeleton, .sp-table-placeholder { animation: none; }
 }
 
@@ -765,67 +769,63 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   }
 }
 
-/* Mobile dock: expanding capsule tabs ---------------------------------------
-   One shape for the administrator dock and the user dock (and its settings
-   preview): unselected items are icon-only, the selected item grows into an
-   accent capsule with its label. Width, label reveal, and colors transition
-   together; the global reduced-motion rule collapses the durations. The
-   label stays in the DOM (collapsed, not display:none) so every item keeps
-   its accessible name. */
+/* Keep the hit areas stable. Each icon moves away from the selected
+   destination while the compact fill expands under its own label. */
+.nav-dock { justify-content: space-around; }
+.user-navigation-preview { display: flex; }
 .nav-dock .dock-item {
-  position: relative;
   display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 44px;
   min-width: 44px;
   height: 44px;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
+  align-items: center;
+  justify-content: center;
   color: var(--color-text-muted);
-  font-size: var(--font-body);
-  font-weight: var(--weight-medium);
-  line-height: 1.15;
-  text-align: center;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: flex-grow 340ms var(--ease-out),
-    background-color 240ms var(--ease-out),
-    color 240ms var(--ease-out);
-}
-.nav-dock .dock-item svg {
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-}
-.nav-dock .dock-item span {
-  display: block;
-  max-width: 0;
-  margin-inline-start: 0;
-  overflow: hidden;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
+  transition: transform 280ms var(--ease-out), color 160ms ease;
+}
+.nav-dock .dock-item svg { flex: none; width: 20px; height: 20px; }
+.nav-dock .dock-item span {
+  overflow: hidden;
+  max-width: 0;
   opacity: 0;
-  transform: translateX(-4px);
-  transition: max-width 340ms var(--ease-out),
-    margin-inline-start 340ms var(--ease-out),
-    opacity 180ms var(--ease-out),
-    transform 340ms var(--ease-out);
+  transform: translateX(-6px);
+  transition: opacity 160ms ease, transform 240ms var(--ease-out);
 }
 .nav-dock .dock-item.active {
-  flex-grow: 1.7;
-  background: var(--color-accent);
+  --expand: 12px;
+  /* Offset half the added width on either side to keep sibling origins
+     stable. Their transform supplies the squeeze, without animating layout. */
+  flex-basis: calc(44px + 2 * var(--expand));
+  margin-inline: calc(-1 * var(--expand));
+  padding-inline: 8px;
+  gap: 4px;
   color: var(--color-accent-contrast);
-  font-weight: var(--weight-semibold);
+  background: var(--color-accent);
 }
 .nav-dock .dock-item.active span {
-  max-width: 4em;
-  margin-inline-start: 7px;
+  max-width: 3em;
   opacity: 1;
   transform: none;
-  transition-delay: 0s, 0s, 70ms, 0s;
+}
+.nav-dock .dock-item.active[data-long] { --expand: 19px; }
+.nav-dock:has(> :nth-child(5)) .dock-item.active {
+  --expand: 10px;
+  padding-inline: 5px;
+}
+.nav-dock:has(> :nth-child(5)) .dock-item.active[data-long] {
+  --expand: 13px;
+  font-size: 12px;
+}
+.nav-dock .dock-item:has(~ .active) { transform: translateX(-8px); }
+.nav-dock .active ~ .dock-item { transform: translateX(8px); }
+@media (width < 360px) {
+  .nav-dock .dock-item.active { margin-inline: -8px; }
+  .nav-dock .dock-item:has(~ .active) { transform: translateX(-4px); }
+  .nav-dock .active ~ .dock-item { transform: translateX(4px); }
 }
 @media (hover: hover) {
   .nav-dock .dock-item:not(.active):hover {
@@ -946,7 +946,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 .sp-notice-count { color: var(--color-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-notice-carousel > .icon-button { flex-shrink: 0; }
 .sp-stat-card, .sp-quick-entry { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-text); }
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--space-3); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, min(100%, 220px)); gap: var(--space-3); }
 .sp-stat-label { font-size: var(--font-lg); font-weight: var(--weight-regular); }
 .sp-stat-body { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); width: 100%; padding: var(--space-5); text-align: start; }
 .object-card .sp-stat-body { color: inherit; text-decoration: none; padding: 0; }
@@ -1050,12 +1050,11 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-surface) 70%, transparent), transparent);
   background-size: 200% 100%;
   background-repeat: no-repeat;
-  animation: sp-skeleton 1.4s ease-in-out infinite;
+  animation: sp-skeleton 1.4s ease-in-out 180ms 3;
 }
 .sp-table-placeholder { width: 65%; height: var(--space-3); }
 @keyframes sp-skeleton {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+  50% { opacity: .48; }
 }
 
 .sp-filter-more { max-width: 100%; }
@@ -1112,7 +1111,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   color: var(--color-text);
 }
 
-.resource-card-actions button {
+.resource-card-actions :is(a, button) {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1129,10 +1128,10 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
   cursor: pointer;
 }
 
-.resource-card-actions button > svg { flex: none; }
+.resource-card-actions :is(a, button) > svg { flex: none; }
 
-.resource-card-actions button:hover:not(:disabled),
-.resource-card-actions button:focus-visible {
+.resource-card-actions :is(a, button):hover:not(:disabled),
+.resource-card-actions :is(a, button):focus-visible {
   background: var(--color-surface-subtle);
 }
 
@@ -1156,7 +1155,7 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 }
 
 @media (width < 768px) {
-  .resource-card-actions button {
+  .resource-card-actions :is(a, button) {
     min-height: 44px;
   }
 }
@@ -1183,4 +1182,17 @@ body:has(.sp-dialog:modal) :is(.workspace-content, .sidebar .sidebar-nav) {
 @media (width < 768px) {
   .sp-table-wrap:has(> .sp-table-pagination) { grid-template-rows: minmax(200px, auto) auto; }
   .sp-table tr[aria-hidden=true]:has(.sp-table-placeholder):not(:first-child) { display: none; }
+}
+
+/* Let the browser skip offscreen rows while retaining native find and focus. */
+.sp-select-menu:has(> :nth-child(51)) > .sp-select-option,
+.appu-grid:has(> :nth-child(51)) > .appu-item {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
+}
+@media (width < 768px) {
+  .sp-table tbody:has(> :nth-child(51)) > tr {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 240px;
+  }
 }

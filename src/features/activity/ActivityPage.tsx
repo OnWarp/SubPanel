@@ -111,7 +111,7 @@ function EventDetails({ id }: { id: string }) {
       d.expiresAt === null ? '长期有效' : d.expiresAt === undefined ? undefined : displayTime(d.expiresAt)],
     ['追踪 ID', event.trace_id, true],
   ] as const
-  return <DetailList items={fields.map(([label, value, mono]) => ({ id: label, label, value: mono && value != null ? <code>{value}</code> : value ?? '—' }))} />
+  return <DetailList items={fields.map(([label, value, mono]) => ({ id: label, label, value: mono && value != null ? <code translate="no">{value}</code> : value ?? '—' }))} />
 }
 
 function useActivityData<T>(path: string, readError = '无法加载记录', keepPrevious = false) {

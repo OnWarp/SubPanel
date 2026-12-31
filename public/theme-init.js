@@ -21,6 +21,7 @@
     const mode = resolve(preference)
     document.documentElement.dataset.theme = mode
     document.documentElement.style.colorScheme = mode
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'dark' ? '#131313' : '#FAFAFA')
     return mode
   }
 

@@ -269,6 +269,19 @@ async function expectActiveItem(dock: Locator, label: string) {
       .map((link) => getComputedStyle(link).backgroundColor))
   expect.soft(inactive, 'unselected links have a different background').not.toContain(fill.color)
   await expectRounded(active, 'selected item', 999)
+  const sizes = await dock.locator('a').evaluateAll(links => links.map(link => ({
+    current: link.hasAttribute('aria-current'),
+    width: link.getBoundingClientRect().width,
+    label: link.querySelector('span')!.getBoundingClientRect().width,
+  })))
+  const selected = sizes.find(item => item.current)!
+  expect(selected.width).toBeLessThan(390 / sizes.length * .8)
+  expect(selected.label).toBeGreaterThan(0)
+  for (const peer of sizes.filter(item => !item.current)) {
+    expect(peer.width).toBeGreaterThanOrEqual(44)
+    expect(peer.width).toBeLessThan(selected.width)
+    expect(peer.label).toBe(0)
+  }
 }
 
 test('ordinary user has four flush-bar links and a subtle selected item', async ({ page, browser, baseURL }) => {

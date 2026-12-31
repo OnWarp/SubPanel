@@ -150,8 +150,8 @@ test('aligns five local account fixtures with the actual subscription output', a
   const homeSummary = async (tab: Page, active: number, nodes: number) => {
     await tab.goto('/home')
     const summary = tab.getByRole('region', { name: '服务摘要' })
-    await expect(summary.getByRole('button', { name: new RegExp(`有效订阅.*${active}`) })).toBeVisible()
-    await expect(summary.getByRole('button', { name: new RegExp(`可用节点.*${nodes}`) })).toBeVisible()
+    await expect(summary.getByRole('link', { name: new RegExp(`有效订阅.*${active}`) })).toBeVisible()
+    await expect(summary.getByRole('link', { name: new RegExp(`可用节点.*${nodes}`) })).toBeVisible()
     return summary
   }
   await multi.tab.addInitScript(key => localStorage.setItem(key, '1'), `subpanel:expiry-reminder:${multi.id}`)
@@ -161,10 +161,10 @@ test('aligns five local account fixtures with the actual subscription output', a
   await expiry.click()
   await expect(multi.tab).toHaveURL(url => url.pathname === `/me/plans/${a}`)
   await multi.tab.goBack()
-  await multiSummary.getByRole('button', { name: /有效订阅/ }).click()
+  await multiSummary.getByRole('link', { name: /有效订阅/ }).click()
   await expect(multi.tab).toHaveURL(/\/subscriptions$/)
   await multi.tab.goBack()
-  await multiSummary.getByRole('button', { name: /可用节点/ }).click()
+  await multiSummary.getByRole('link', { name: /可用节点/ }).click()
   await expect(multi.tab).toHaveURL(/\/nodes$/)
   await homeSummary(legacy.tab, 1, 1)
   await homeSummary(member.tab, 0, 0)

@@ -294,7 +294,7 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
             {item.sourceId && ` · ${item.sourceId}`}
             {cron?.ranAt && <div>开始 {date(cron.ranAt)}</div>}
             {item.observedAt && <div>{item.id === 'scheduler' ? '完成 ' : ''}{date(item.observedAt)}</div>}
-            {cron?.errorCode && <div><code>{cron.errorCode}</code></div>}
+            {cron?.errorCode && <div><code translate="no">{cron.errorCode}</code></div>}
           </td>
         </tr>})}</tbody>
       </table>
@@ -459,7 +459,7 @@ export function DashboardPage() {
     if (!refreshing) setRevision(n => n + 1)
   }
   return <ListPage title="管理员总览" header={{ actions: <>
-      <Button variant="primary" type="button" className="overview-refresh" loading={refreshing} onClick={retryOverview}>刷新概览</Button>
+      <Button variant="primary" type="button" className="overview-refresh" loading={refreshing} aria-label="刷新概览" onClick={retryOverview}>刷新</Button>
       <Button variant="secondary" type="button" aria-haspopup="dialog" className="admin-overview-more"
         onClick={() => { setMore(true); void loadRuntime() }}>更多</Button>
     </> }}>

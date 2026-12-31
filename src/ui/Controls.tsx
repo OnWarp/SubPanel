@@ -3,17 +3,64 @@ import { Select, type SelectOption } from './Select'
 
 type InputProps = ComponentPropsWithRef<'input'>
 
-/** Native editing semantics with project styling and inline constraint errors */
-export function Input({ className = '', onInvalid, onChange, ...props }: InputProps) {
-  const [error, setError] = useState('')
-  const errorId = useId()
-  return <><input {...props} className={`sp-input ${className}`} aria-invalid={error ? true : props['aria-invalid']} aria-describedby={[props['aria-describedby'], error ? errorId : ''].filter(Boolean).join(' ') || undefined} onInvalid={(event) => { onInvalid?.(event); if (!event.defaultPrevented) { event.preventDefault(); setError(event.currentTarget.validationMessage) } }} onChange={(event) => { if (error) setError(event.currentTarget.validationMessage); onChange?.(event) }} />{error ? <span id={errorId} className="sp-form-field-error" role="alert">{error}</span> : null}</>
+function promptText(value?: string) {
+  return value && !value.endsWith('…') ? `${value.replace(/\.{3}$/, '')}…` : value
 }
 
-export function Textarea({ className = '', onInvalid, onChange, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+function useConstraint<T extends HTMLInputElement | HTMLTextAreaElement>(
+  props: React.HTMLAttributes<T> & { onChange?: React.ChangeEventHandler<T> },
+) {
   const [error, setError] = useState('')
   const errorId = useId()
-  return <><textarea {...props} className={`sp-textarea ${className}`} aria-invalid={error ? true : props['aria-invalid']} aria-describedby={[props['aria-describedby'], error ? errorId : ''].filter(Boolean).join(' ') || undefined} onInvalid={(event) => { onInvalid?.(event); if (!event.defaultPrevented) { event.preventDefault(); setError(event.currentTarget.validationMessage) } }} onChange={(event) => { if (error) setError(event.currentTarget.validationMessage); onChange?.(event) }} />{error ? <span id={errorId} className="sp-form-field-error" role="alert">{error}</span> : null}</>
+  return {
+    field: {
+      'aria-invalid': error ? true : props['aria-invalid'],
+      'aria-describedby': [props['aria-describedby'], error && errorId].filter(Boolean).join(' ') || undefined,
+      onInvalid(event: React.InvalidEvent<T>) {
+        props.onInvalid?.(event)
+        if (event.defaultPrevented) return
+        event.preventDefault()
+        const field = event.currentTarget
+        setError(field.validationMessage)
+        if (field.form?.querySelector(':invalid') === field) field.focus()
+      },
+      onChange(event: React.ChangeEvent<T>) {
+        if (error) setError(event.currentTarget.validationMessage)
+        props.onChange?.(event)
+      },
+    },
+    message: error ? <span id={errorId} className="sp-form-field-error" aria-live="polite">{error}</span> : null,
+  }
+}
+
+export function Input({ className = '', ...props }: InputProps) {
+  const { field, message } = useConstraint<HTMLInputElement>(props)
+  const literal = ['email', 'url', 'password', 'search'].includes(props.type ?? '')
+    || ['username', 'one-time-code', 'current-password', 'new-password'].includes(props.autoComplete ?? '')
+  return <>
+    <input spellCheck={literal ? false : undefined} {...props} {...field}
+      placeholder={promptText(props.placeholder)} className={`sp-input ${className}`} />
+    {message}
+  </>
+}
+
+export function Textarea({ className = '', ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const { field, message } = useConstraint<HTMLTextAreaElement>(props)
+  return <>
+    <textarea {...props} {...field} className={`sp-textarea ${className}`}
+      placeholder={promptText(props.placeholder)}
+      onKeyDown={event => {
+        props.onKeyDown?.(event)
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Enter'
+          || !(event.ctrlKey || event.metaKey)) return
+        const form = event.currentTarget.form
+        const submit = form?.querySelector<HTMLButtonElement | HTMLInputElement>('button[type=submit], button:not([type]), input[type=submit]')
+        if (!form || !submit || submit.matches(':disabled')) return
+        event.preventDefault()
+        if (!event.repeat) form.requestSubmit(submit)
+      }} />
+    {message}
+  </>
 }
 
 export function Checkbox({ className = '', ...props }: InputProps) {

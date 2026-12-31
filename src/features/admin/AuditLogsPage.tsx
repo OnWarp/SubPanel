@@ -84,8 +84,8 @@ export function AuditLogsPage() {
         loadingLabel={result ? undefined : '加载审计日志'} summary={pagination && `共 ${pagination.total} 条`}
         pagination={result && pagination ? { compact: true, page: result.page, pageCount: pagination.pageCount, onPageChange: next => { setPage(next); setAttempt(value => value + 1) } } : undefined} columns={[
         { key: 'action', header: '操作', render: (log) => <strong className="ops-main"><span><span className="sp-timeline-marker" data-kind="edit" aria-hidden="true" />{log.action}</span><span className="ops-meta">{log.created_at}</span></strong> },
-        { key: 'actor_user_id', header: '管理员', render: log => <code>{log.actor_user_id}</code> },
-        { key: 'target_type', header: '目标', render: (log) => <>{log.target_type} / <code>{log.target_id}</code></> },
+        { key: 'actor_user_id', header: '管理员', render: log => <code translate="no">{log.actor_user_id}</code> },
+        { key: 'target_type', header: '目标', render: (log) => <>{log.target_type} / <code translate="no">{log.target_id}</code></> },
         { key: 'detail', header: '详情' },
       ]} />}
       </div>

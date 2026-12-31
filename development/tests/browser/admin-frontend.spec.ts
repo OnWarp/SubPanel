@@ -753,7 +753,7 @@ test.describe('Administrator frontend', () => {
     await page.keyboard.press('Escape')
 
     await header.getByRole('button', { name: '用户管理操作' }).click()
-    await header.getByRole('button', { name: '邀请用户', exact: true }).click()
+    await header.getByRole('link', { name: '邀请用户', exact: true }).click()
     await expect(page).toHaveURL(/\/invites$/)
     await expect(page.getByRole('heading', { name: '注册邀请码' })).toBeVisible()
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom'
+import { autoUpdate, computePosition, offset, shift, size } from '@floating-ui/dom'
 import { Check, ChevronDown } from 'lucide-react'
 
 export type SelectOption = {
@@ -33,6 +33,12 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
     const menu = menuRef.current
     if (!open || !trigger || !menu) return
 
+    // Make room below the trigger instead of flipping the option order
+    // above it. A fixed footer may still leave less than one visible row.
+    const bottom = trigger.getBoundingClientRect().bottom
+    if (window.innerHeight - bottom < Math.min(menu.childElementCount * 44 + 20, 200)) {
+      trigger.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    }
     menu.showPopover()
     const cleanup = autoUpdate(trigger, menu, () => {
       void computePosition(trigger, menu, {
@@ -40,7 +46,6 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
         placement: 'bottom-end',
         middleware: [
           offset(4),
-          flip({ padding: 8 }),
           shift({ padding: 8 }),
           size({
             padding: 8,
@@ -48,13 +53,16 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
               const width = Math.max(0, availableWidth)
               menu.style.minWidth = `${Math.min(width, rects.reference.width)}px`
               menu.style.maxWidth = `${Math.min(width, 320)}px`
-              menu.style.maxHeight = `${Math.max(0, Math.min(availableHeight, 280))}px`
+              menu.style.maxHeight = `${Math.max(56, Math.min(availableHeight, 280))}px`
             },
           }),
         ],
       }).then(({ x, y }) => {
+        if (!menu.isConnected) return
+        const viewport = window.visualViewport
+        const edge = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
         menu.style.left = `${x}px`
-        menu.style.top = `${y}px`
+        menu.style.top = `${Math.min(y, edge - 64)}px`
       })
     })
     return () => {
@@ -93,6 +101,17 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
     if (disabled) setOpen(false)
   }, [disabled])
 
+  const move = (key: string) => {
+    const current = open ? active : options.findIndex(option => option.value === value)
+    const step = key === 'ArrowUp' || key === 'End' ? -1 : 1
+    const start = key === 'Home' ? 0 : key === 'End' ? options.length - 1
+      : current < 0 && step < 0 ? options.length - 1 : current + step
+    for (let index = start; index >= 0 && index < options.length; index += step) {
+      if (!options[index].disabled) return index
+    }
+    return Math.max(0, current)
+  }
+
   return (
     <div className="sp-select" ref={rootRef}>
       <button
@@ -113,7 +132,7 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
           if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
             event.preventDefault()
             setOpen(true)
-            setActive((current) => event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : Math.max(0, Math.min(options.length - 1, (open ? current : Math.max(0, options.findIndex((option) => option.value === value))) + (event.key === 'ArrowUp' ? -1 : 1))))
+            setActive(move(event.key))
           } else if (open && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault()
             if (options[active] && !options[active].disabled) onChange(options[active].value)
@@ -122,8 +141,8 @@ export function Select({ label, value, options, onChange, disabled, id, invalid,
             event.preventDefault()
             setOpen(false)
           } else if (event.key === 'Tab') setOpen(false)
-          else if (event.key.length === 1 && event.key !== ' ') {
-            const index = options.findIndex((option) => option.label.toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()))
+          else if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.nativeEvent.isComposing && event.key.length === 1 && event.key !== ' ') {
+            const index = options.findIndex((option) => !option.disabled && option.label.toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()))
             if (index >= 0) { event.preventDefault(); setActive(index); setOpen(true) }
           }
         }}

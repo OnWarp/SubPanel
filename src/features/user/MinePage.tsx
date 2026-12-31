@@ -1,3 +1,4 @@
+import { Avatar } from '../../ui/Avatar'
 import { useToast } from '../../ui/Toast'
 import { ArrowLeft, Bell, ChevronRight, Pencil, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -130,7 +131,7 @@ function ProfileHeader({ overview }: { overview?: PlanOverview }) {
   const renameUsername = profile?.canChangeUsername && <Button variant="secondary" onClick={() => begin('username')}>改名</Button>
   return <section className="upd-mine-profile" aria-label="账户信息">
     {avatar
-      ? <img className="profile-avatar" src={avatar} alt="" width={48} height={48} />
+      ? <Avatar className="profile-avatar" src={avatar} size={48} />
       : <span className="upd-mine-avatar-fallback" aria-hidden="true" />}
     <div className="upd-mine-profile-text">
       <div className="upd-mine-display-name">

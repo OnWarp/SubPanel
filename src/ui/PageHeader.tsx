@@ -2,6 +2,7 @@ import { BookOpen, ChevronRight, Layers3, Ticket, UserRound } from 'lucide-react
 import { adminDomainForPath, matchesSectionTab } from '../app/navigation'
 import { useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { usePageTitle } from '../app/site-brand'
 import { PageHeaderSlots } from './page-header-slots'
 
 function Breadcrumb({ path, title }: { path: string; title: string }) {
@@ -38,6 +39,7 @@ type PageHeaderProps = {
 }
 
 export function PageHeader({ title, id, actions, navigation, trailing, leading, status, description, showDescription = false }: PageHeaderProps) {
+  usePageTitle(title)
   const slots = useContext(PageHeaderSlots)
   const heading = (
     <div className="topbar-page-title">

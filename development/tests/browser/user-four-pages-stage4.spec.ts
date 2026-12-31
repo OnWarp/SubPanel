@@ -106,8 +106,8 @@ for (const width of [390, 1440]) {
       }
 
       await page.goto('/home')
-      await expect(identity(page).getByRole('button', { name: /有效订阅.*2/ })).toBeVisible()
-      await expect(identity(page).getByRole('button', { name: /可用节点.*3/ })).toBeVisible()
+      await expect(identity(page).getByRole('link', { name: /有效订阅.*2/ })).toBeVisible()
+      await expect(identity(page).getByRole('link', { name: /可用节点.*3/ })).toBeVisible()
       await expect(redeemButton(page)).toHaveCount(0)
       await snapshot('home')
 
@@ -192,7 +192,7 @@ test('opens redemption by keyboard, restores focus, and announces failure and su
   await expect(dialog.locator('.sp-toast-message').getByText('兑换成功', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '完成' }).click()
   await expect(dialog).toBeHidden()
-  await expect(identity(page).getByRole('button', { name: /有效订阅.*1/ })).toBeVisible()
+  await expect(identity(page).getByRole('link', { name: /有效订阅.*1/ })).toBeVisible()
   expect(fixture.overviewReads).toBeGreaterThan(readsBeforeRedemption)
   await expect(trigger).toHaveCount(0)
   expect(navigations).toEqual([])

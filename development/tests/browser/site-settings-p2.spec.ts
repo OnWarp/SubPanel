@@ -46,7 +46,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await name.fill('P2 Test Panel')
   await expect(saveButton(page)).toBeEnabled()
   await expect(page.getByRole('complementary', { name: '草稿预览' }).getByText('P2 Test Panel').first()).toBeVisible()
-  await expect(page).toHaveTitle(originalPublic.siteName)
+  await expect(page).toHaveTitle(`站点设置 · ${originalPublic.siteName}`)
   expect(await (await page.request.get(publicUrl)).json()).toEqual(originalPublic)
   await page.screenshot({ path: join(shots, 'p2-01-basic-draft.png'), fullPage: true })
 
@@ -72,7 +72,7 @@ test('saves the four tabs independently, locates errors and preserves drafts', a
   await expect(name).toHaveValue('P2 Test Panel')
   await saveButton(page).click()
   await expect.poll(async () => (await (await page.request.get(settingsUrl)).json()).settings.version).toBe(before.version + 2)
-  await expect(page).toHaveTitle('P2 Test Panel')
+  await expect(page).toHaveTitle('站点设置 · P2 Test Panel')
 
   await page.goto('/operations/distribution')
   await page.locator('.sys-domain-panel[aria-label="订阅域名"]')
@@ -193,7 +193,7 @@ test('publishes versioned images across the admin, auth and user views with dark
   expect(registered.status()).toBe(201)
   await guestPage.goto('/home')
   await expect(guestPage.locator('.site-mobile-brand img')).toHaveAttribute('src', replaced.logoDarkUrl)
-  await expect(guestPage).toHaveTitle(replaced.siteName)
+  await expect(guestPage).toHaveTitle(`首页 · ${replaced.siteName}`)
   await expect(guestPage.locator('link[rel="icon"]')).toHaveAttribute('href', replaced.faviconUrl)
   await guestPage.screenshot({ path: join(shots, 'p2-06-user-mobile.png'), fullPage: true })
   await guest.close()

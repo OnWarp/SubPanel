@@ -1,7 +1,7 @@
 import { Network, Rss } from 'lucide-react'
 import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { getHomeShortcutIcon, isHomeShortcutDestinationId, type HomeShortcutItem } from '../../../shared/home-shortcuts'
 import { api, peekSessionApi, type UserSummary } from '../../app/api'
 import { useSession } from '../../app/session'
@@ -75,7 +75,7 @@ function HomeNotices({ user }: { user: UserSummary }) {
         {recentNotices.map(notice => <li key={notice.id}>
           <Link to={`/notices?notice=${encodeURIComponent(notice.id)}`}>{notice.title}</Link>
         </li>)}
-      </ul> : <InlineMessage tone="error">加载公告失败</InlineMessage>}
+      </ul> : <InlineMessage tone="error">公告加载失败，请刷新重试</InlineMessage>}
     </section>
   )
 }
@@ -125,13 +125,12 @@ function useHomeResource<T>(path: string, revision = 0) {
 function ServiceSummary({ overview, failed, onRedeem }: {
   overview?: PlanOverview; failed?: boolean; onRedeem: () => void
 }) {
-  const navigate = useNavigate()
   return <section className="content-section upd-home-identity" aria-labelledby="home-identity">
     <h2 id="home-identity">服务摘要</h2>
     {overview ? <div className="identity-stats">
-      <StatCard icon={<Rss size={15} aria-hidden="true" />} label="有效订阅" value={String(overview.plans.active)} onClick={() => navigate('/subscriptions')} />
-      <StatCard icon={<Network size={15} aria-hidden="true" />} label="可用节点" value={String(overview.nodeCount)} onClick={() => navigate('/nodes')} />
-    </div> : failed ? <InlineMessage tone="error">加载摘要失败</InlineMessage> : <LoadingState label="正在加载摘要" />}
+      <StatCard icon={<Rss size={15} aria-hidden="true" />} label="有效订阅" value={String(overview.plans.active)} to="/subscriptions" />
+      <StatCard icon={<Network size={15} aria-hidden="true" />} label="可用节点" value={String(overview.nodeCount)} to="/nodes" />
+    </div> : failed ? <InlineMessage tone="error">摘要加载失败，请刷新重试</InlineMessage> : <LoadingState label="正在加载摘要" />}
     {overview?.plans.active === 0 && <Button className="identity-redeem" onClick={onRedeem}>兑换套餐</Button>}
   </section>
 }
@@ -152,7 +151,7 @@ function HomeReminders({ userId }: { userId: string }) {
   if (!failed && !reminders.length && packagesWithTrafficRecords < 2) return null
   return <section className="content-section upd-home-reminder" aria-labelledby="home-reminder">
     <h2 id="home-reminder">需要处理的事</h2>
-    {failed && <InlineMessage tone="error">加载提醒失败</InlineMessage>}
+    {failed && <InlineMessage tone="error">提醒加载失败，请刷新重试</InlineMessage>}
     {reminders.length > 0 && <ul className="upd-home-reminder-list">
       {reminders.map(({ item, text }) => <li key={item.instanceId}>
         <Link to={`/me/plans/${encodeURIComponent(item.instanceId)}`}>{item.name}</Link>
@@ -174,7 +173,7 @@ function AccountHome({ user }: { user: UserSummary }) {
     <RedeemPlanDialog open={redeem} onClose={() => setRedeem(false)}
       onRedeemed={() => setOverviewRevision(value => value + 1)} />
     <HomeReminders userId={user.id} />
-    {shortcuts.failed ? <InlineMessage tone="error">加载快捷入口失败</InlineMessage> : <HomeShortcuts items={shortcuts.data?.items ?? []} />}
+    {shortcuts.failed ? <InlineMessage tone="error">快捷入口加载失败，请刷新重试</InlineMessage> : <HomeShortcuts items={shortcuts.data?.items ?? []} />}
   </>
 }
 
@@ -182,7 +181,7 @@ export function HomePage() {
   const { user } = useSession()
   const isMobile = useMobileViewport()
   // 首页订阅摘要大卡已是订阅入口：顶栏「打开订阅」只在桌面端渲染。
-  return <ListPage title="首页" header={{ showDescription: true, description: '订阅与可用资源', actions: isMobile ? undefined : <Button as="link" variant="primary" to="/subscriptions">打开订阅</Button> }}>
+  return <ListPage title="首页" header={{ showDescription: true, description: '订阅与可用资源', actions: isMobile ? undefined : <Button as="link" variant="primary" aria-label="打开订阅" to="/subscriptions">订阅</Button> }}>
     <div className="page-stack nav-home upd-page upd-home">
       {user ? <AccountHome key={`${user.role}:${user.id}`} user={user} /> : <LoadingState label="正在加载摘要" />}
     </div>

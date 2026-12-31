@@ -1,3 +1,4 @@
+import { useListLocation } from '../../ui/use-list-location'
 import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useNavigationCount } from '../../app/navigation-counts'
 import { RelativeTime } from '../admin-resources/RelativeTime'
@@ -285,8 +286,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
   const expiryLabel = expiry === 'plans-24h' ? '24 小时内套餐到期'
     : expiry === 'plans-7d' ? '7 天内套餐到期' : expiry === 'soon' ? '7 日内到期' : undefined
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => searchParams.get('status') === 'enabled' ? 'enabled' : 'all')
-  const [page, setPage] = useState(1)
+  const { status: statusFilter, setStatus: changeStatusFilter, page, setPage } = useListLocation(['enabled', 'disabled'] as const)
   const params = new URLSearchParams({
     deleted: view === 'trash' ? 'only' : 'active',
     page: String(page),
@@ -327,6 +327,8 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         if (seq !== usersRequestSeq.current) return
         setUsers(result.users)
         setTotal(result.total)
+        const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+        if (page > last) setPage(last, true)
         if (view === 'active' && !needle && statusFilter === 'all' && !expiry) reportCount('/users', result.total)
         setLoadError('')
         setSelectedUsers((current) => {
@@ -337,7 +339,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
     } finally {
       if (seq === usersRequestSeq.current) setRefreshing(false)
     }
-  }, [usersPath, reportCount, view, needle, statusFilter, expiry])
+  }, [usersPath, reportCount, view, needle, statusFilter, expiry, page, setPage])
 
   const load = useCallback(async () => {
     await loadUsers()
@@ -370,11 +372,6 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
     })
   }, [users])
 
-  useEffect(() => {
-    const nextCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-    if (page > nextCount) setPage(nextCount)
-  }, [page, total])
-
   const retry = () => {
     setLoading(peekApi(usersPath) === undefined)
     setLoadError('')
@@ -393,13 +390,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
 
   const changeQuery = (value: string) => {
     setQuery(value)
-    setPage(1)
-  }
-
-  const changeStatusFilter = (value: string) => {
-    if (value !== 'all' && value !== 'enabled' && value !== 'disabled') return
-    setStatusFilter(value)
-    setPage(1)
+    if (page !== 1) setPage(1, true)
   }
 
   const copyTempPassword = async () => {
@@ -659,8 +650,8 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         onClearExpiry={() => {
           const next = new URLSearchParams(searchParams)
           next.delete('expiry')
+          next.delete('page')
           setSearchParams(next, { replace: true })
-          setPage(1)
         }}
         query={query}
         selectedIds={selectedUsers}

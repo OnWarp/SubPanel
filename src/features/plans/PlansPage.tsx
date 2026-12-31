@@ -1,3 +1,4 @@
+import { useListLocation } from '../../ui/use-list-location'
 import { PageHeaderSlots } from '../../ui/page-header-slots'
 import { useNavigationCount } from '../../app/navigation-counts'
 import { BatchAssignment } from './BatchAssignment'
@@ -53,8 +54,7 @@ export function PlansPage() {
   const reportCount = useNavigationCount()
   const toast = useToast()
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<'all' | PlanStatus>('all')
-  const [page, setPage] = useState(1)
+  const { status, setStatus, page, setPage } = useListLocation(['enabled', 'disabled', 'archived'] as const)
   const [plans, setPlans] = useState<PlanDefinition[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -78,6 +78,8 @@ export function PlansPage() {
           if (controller.signal.aborted) return
           setPlans(result.plans)
           setTotal(result.total)
+          const last = pageCountOf(result.total, PAGE_SIZE)
+          if (page > last) setPage(last, true)
           if (!query.trim() && status === 'all') reportCount('/plans', result.total)
           setError('')
         })
@@ -85,7 +87,7 @@ export function PlansPage() {
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [page, query, revision, status, reportCount])
+  }, [page, query, revision, status, reportCount, setPage])
 
   const reload = () => setRevision((value) => value + 1)
 
@@ -124,11 +126,11 @@ export function PlansPage() {
 
   return (
     <ListPage title="套餐" header={{ id: 'plans-title' }}>
-      <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all'); setPage(1) } : undefined}>
-        <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
+      <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all') } : undefined}>
+        <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); if (page !== 1) setPage(1, true) }} />
         <label className="filter-field">
           <span>状态</span>
-          <FormSelect aria-label="套餐状态" value={status} onChange={(event) => { setStatus(event.currentTarget.value as typeof status); setPage(1) }}>
+          <FormSelect aria-label="套餐状态" value={status} onChange={(event) => setStatus(event.currentTarget.value)}>
             <option value="all">全部状态</option>
             <option value="enabled">启用</option>
             <option value="disabled">停用</option>

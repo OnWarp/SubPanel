@@ -20,7 +20,7 @@ export function DiagnosticList({ items, href, highlight }: DiagnosticListProps) 
         return <li key={id} id={highlight ? id : undefined} tabIndex={highlight === id ? -1 : undefined}>
           <strong>{item.nodeName ?? item.nodeId}</strong>
           <span>{diagnosticDescription(item)}</span>
-          {item.fields?.length ? <code>{item.fields.join('、')}</code> : null}
+          {item.fields?.length ? <code translate="no">{item.fields.join('、')}</code> : null}
           {href && <Link to={`${href}#${encodeURIComponent(id)}`}>查看诊断</Link>}
         </li>
       })}

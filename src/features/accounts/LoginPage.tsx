@@ -23,6 +23,12 @@ export function LoginPage() {
   const [registrationOpen, setRegistrationOpen] = useState(false)
 
   useEffect(() => {
+    if (document.activeElement === document.body && window.matchMedia('(pointer: fine) and (min-width: 768px)').matches) {
+      username.current?.focus({ preventScroll: true })
+    }
+  }, [])
+
+  useEffect(() => {
     api<{ mode: string }>('/api/register/config')
       .then(({ mode }) => setRegistrationOpen(mode !== 'closed'))
       .catch(cause => {

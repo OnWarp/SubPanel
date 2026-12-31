@@ -1,5 +1,6 @@
 import { Check, Ellipsis } from 'lucide-react'
 import { useId, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from './Button'
 
 export type RowAction = {
@@ -8,8 +9,10 @@ export type RowAction = {
   danger?: boolean
   disabled?: boolean
   checked?: boolean
-  onClick: (trigger: HTMLButtonElement | null) => void
-}
+} & (
+  | { to: string; disabled?: never; onClick?: never }
+  | { to?: never; onClick: (trigger: HTMLButtonElement | null) => void }
+)
 
 export function RowActions({ actions, label = '更多操作' }: { actions: readonly RowAction[]; label?: string }) {
   const id = useId()
@@ -24,7 +27,11 @@ export function RowActions({ actions, label = '更多操作' }: { actions: reado
         <Ellipsis aria-hidden="true" size={18} />
       </Button>
       <div className="resource-card-actions sp-anchored-menu" id={id} ref={popup} popover="auto" role="group" aria-label="行操作">
-        {actions.map(({ label, accessibleLabel, danger, disabled, checked, onClick }) => (
+        {actions.map(({ label, accessibleLabel, danger, disabled, checked, onClick, to }) => to !== undefined ? (
+          <Link key={label} to={to} aria-label={accessibleLabel} onClick={() => popup.current?.hidePopover()}>
+            <span>{label}</span>
+          </Link>
+        ) : (
           <button
             className={danger ? 'resource-card-action-danger' : undefined}
             key={label}

@@ -144,7 +144,7 @@ test('assigns A, redeems permanent B and keeps the same import link after A expi
     expect((await retry).status()).toBe(200)
     await expect(redeem.getByText('兑换后立即生效')).toBeVisible()
     await expect(redeem.getByText('长期有效')).toBeVisible()
-    await redeem.getByRole('button', { name: '查看套餐', exact: true }).click()
+    await redeem.getByRole('link', { name: '查看套餐', exact: true }).click()
     await expect(page).toHaveURL(/\/me\/plans\/[^/]+$/)
 
     await page.goto('/subscriptions')
