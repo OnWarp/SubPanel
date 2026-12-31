@@ -5,7 +5,7 @@ import { readCatalog, writeCatalog } from '../../../worker/catalog/repository.js
 import type { Source } from '../../../worker/catalog/schema.js'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch.js'
 import { decodeSettingJson, getSetting } from '../../../worker/db/settings-repository.js'
-import { clearAccountsStorage } from '../../../worker/accounts/d1-repository.js'
+import { clearAccountsStorage, setUserEmail } from '../../../worker/accounts/d1-repository.js'
 import { runCron } from '../../../worker/operations/cron.js'
 import {
   ALERT_COOLDOWN_MS,
@@ -237,7 +237,8 @@ describe('source freshness alerts', () => {
     await clearAccountsStorage(env.DB)
     await markModuleReady(env.DB, ACCOUNTS_D1_READY_KEY, '1970-01-01T00:00:00.000Z')
     await setupAdmin()
-    await env.DB.prepare('UPDATE notification_channels SET enabled=0 WHERE id=?').bind('inapp').run()
+    await setUserEmail(env.DB, 'usr_1', { email: 'admin@example.test', emailNormalized: 'admin@example.test', emailVerifiedAt: T0 }, T0)
+    await env.DB.prepare("UPDATE notification_channels SET enabled=1 WHERE id='email'").run()
     setSourceAlertNotifier(null)
     const stale = remote({ lastSuccessAt: plus(T0, -5 * 60 * 60_000) })
     await evaluateSourceStaleness(env, [stale], T0)
@@ -247,7 +248,7 @@ describe('source freshness alerts', () => {
     expect(first.results[0].payload).toContain('同步超期')
     expect(first.results[0].payload).not.toContain('https://')
     const queued = await env.DB.prepare(`SELECT channel_id, status FROM notification_deliveries`).all<{ channel_id: string; status: string }>()
-    expect(queued.results).toEqual([{ channel_id: 'inapp', status: 'queued' }])
+    expect(queued.results).toEqual([{ channel_id: 'email', status: 'queued' }])
     await evaluateSourceStaleness(env, [stale], plus(T0, 60_000))
     const count = await env.DB.prepare('SELECT count(*) AS n FROM notification_events').first<number>('n')
     expect(count).toBe(1)

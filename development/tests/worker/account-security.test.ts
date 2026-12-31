@@ -1,5 +1,6 @@
 import { createFixtureAccount, setupContractedPlansAdmin } from './helpers'
-import { exports } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
+import { installActivitySchema } from './d1'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ADMIN_PASSWORD,
@@ -14,6 +15,7 @@ beforeEach(async () => {
   // the F01 security fix; the contracted fixture runs the same D1 mode as
   // production, with the full schema the admin user list joins against.
   await setupContractedPlansAdmin()
+  await installActivitySchema()
 })
 
 describe('account security', () => {
@@ -63,8 +65,19 @@ describe('account security', () => {
     expect((await revoke(sessions[1].id!)).status).toBe(200)
     expect((await exports.default.fetch(root, withCookie(other))).status).toBe(401)
     expect((await exports.default.fetch(root, withCookie(current))).status).toBe(200)
-    const history = await exports.default.fetch(`${root}/login-history`, withCookie(current))
-    expect(await history.json()).toEqual({ logins: [expect.any(String), expect.any(String)] })
+    await expect.poll(async () => {
+      const history = await exports.default.fetch(`${root}/login-history`, withCookie(current))
+      return history.json()
+    }).toEqual({ logins: [expect.any(String), expect.any(String)] })
+
+    const account = await createFixtureAccount('another-admin', 'another administrator password')
+    const { user } = await account.json<{ user: { id: string } }>()
+    await env.DB.prepare("UPDATE users SET role='admin' WHERE id=?").bind(user.id).run()
+    const foreign = await login('another-admin', 'another administrator password')
+    const foreignSession = await env.DB.prepare('SELECT id FROM admin_sessions WHERE user_id=?').bind(user.id).first<string>('id')
+    expect(foreignSession).toBeTruthy()
+    expect((await revoke(foreignSession!)).status).toBe(404)
+    expect((await exports.default.fetch(root, withCookie(foreign))).status).toBe(200)
   })
 
   it('clears the browser cookie on logout', async () => {
