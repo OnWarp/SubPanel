@@ -227,7 +227,7 @@ describe('user page presentation', () => {
     const { directory } = resolveUserNavigation(undefined, { knowledge: true, downloads: true })
     const html = page(createElement(UserNavigationContext, { value: directory }, createElement(MinePage)))
     const menu = html.match(/<nav[^>]*aria-labelledby="mine-directory-title"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
-    for (const path of ['/notices', '/kb', '/tickets', '/apps']) {
+    for (const path of ['/notices', '/knowledge', '/tickets', '/downloads']) {
       const href = `href="${path}"`
       expect(menu).toContain(href)
       expect(html.split(href)).toHaveLength(2)

@@ -16,12 +16,12 @@ test('manages Mitce accounts from operations on desktop and mobile', async ({ pa
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   await page.goto('/operations/distribution')
   const upstream = page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '上游', exact: true })
   await upstream.click()
   await expect(page.getByRole('heading', { name: '上游', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/operations\/providers$/)
+  await expect(page).toHaveURL(/\/admin\/upstream$/)
   await expect(upstream).toHaveAttribute('aria-current', 'page')
 
   const add = page.getByRole('dialog', { name: '添加 Mitce 账户' })
@@ -224,7 +224,7 @@ test('switches upstream panels in both layouts and applies refresh directly', as
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 
   await page.route('**/api/admin/provider-accounts', route => route.fulfill({ json: { accounts: [] } }))
 
@@ -311,7 +311,7 @@ test('switches upstream panels in both layouts and applies refresh directly', as
   await expect(mitce).toBeVisible()
 
   await page.goto('/catalog/sources?q=Test&status=enabled')
-  await expect(page).toHaveURL(/\/operations\/providers\?q=Test&status=enabled&view=sources$/)
+  await expect(page).toHaveURL(/\/admin\/upstream\?q=Test&status=enabled&view=sources$/)
   await expect(search).toHaveValue('Test')
   await expect(row).toContainText('正常')
   await row.getByRole('button', { name: '更多操作' }).click()

@@ -2,7 +2,7 @@ import { Button } from '../../ui/Button'
 import { formatQuotaBytes } from './traffic-model'
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api, jsonBody } from '../../app/api'
 import { copyToClipboard } from '../../app/clipboard'
 import { pageCountOf, type PageMeta } from '../../../shared/pagination'
@@ -35,10 +35,6 @@ function tone(status: RedeemStatus) {
   if (status === 'exhausted') return 'warning' as const
   if (status === 'expired') return 'danger' as const
   return 'muted' as const
-}
-
-export function RedeemCodesPage() {
-  return <Navigate to="/users?panel=codes" replace />
 }
 
 export function RedeemCodes() {
@@ -235,7 +231,7 @@ export function RedeemCodes() {
 
   const columns: Array<DataTableColumn<RedeemCode>> = [
     { key: 'code', header: '兑换码', render: (code) => code.masked },
-    { key: 'plan', header: '套餐', render: (code) => code.planName ? <Link to={`/plans/${encodeURIComponent(code.planId)}`}>{code.planName}</Link> : code.planId },
+    { key: 'plan', header: '套餐', render: (code) => code.planName ? <Link to={`/admin/plans/${encodeURIComponent(code.planId)}`}>{code.planName}</Link> : code.planId },
     { key: 'purpose', header: '用途', render: (code) => code.reconciliationPending ? `${purposeLabels[code.purpose]} · 待对账` : purposeLabels[code.purpose] },
     { key: 'duration', header: '时长 / 额度', render: (code) => code.purpose === 'renew' ? `${code.renewMonths} 个自然月` : code.purpose === 'traffic' ? formatQuotaBytes(code.trafficBytes ?? 0) : redeemDuration(code) },
     { key: 'uses', header: '已用 / 总数', render: (code) => `${code.usedCount} / ${code.maxUses}` },
@@ -244,7 +240,7 @@ export function RedeemCodes() {
   ]
 
   return (
-    <ListPage title="兑换码" header={{ leading: <Link to="/users">返回用户</Link> }}>
+    <ListPage title="兑换码" header={{ leading: <Link to="/admin/users">返回用户</Link> }}>
       <FilterBar actions={<Button variant="primary" onClick={openGenerate}><Plus aria-hidden="true" size={17} />生成</Button>} onReset={query || status !== 'all' || purposeFilter !== 'all' ? () => { setQuery(''); setStatus('all'); setPurposeFilter('all'); setPage(1) } : undefined}>
         <SearchInput label="搜索兑换码" placeholder="搜索兑换码" value={query} onChange={(value) => { setQuery(value); setPage(1) }} />
         <label className="filter-field">
@@ -360,7 +356,7 @@ export function RedeemCodes() {
           summary={`共 ${redemptionTotal} 条记录`}
           pagination={{ compact: true, page: redemptionPage, pageCount: pageCountOf(redemptionTotal, PAGE_SIZE), onPageChange: setRedemptionPage }}
           columns={[
-            { key: 'user', header: '用户', render: (row) => row.username ? <Link to={`/users/${encodeURIComponent(row.userId)}?tab=subscription`}>{row.username}</Link> : row.userId },
+            { key: 'user', header: '用户', render: (row) => row.username ? <Link to={`/admin/users/${encodeURIComponent(row.userId)}?tab=subscription`}>{row.username}</Link> : row.userId },
             { key: 'plan', header: '套餐', render: (row) => row.planName || '—' },
             { key: 'status', header: '实例状态', render: (row) => row.instanceStatus || '—' },
             { key: 'before', header: '原到期', render: (row) => formatInstant(row.beforeExpiry) },

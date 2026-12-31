@@ -5,11 +5,10 @@ import { Input } from '../../ui/Controls'
 import { Button } from '../../ui/Button'
 import { AdminMailSection } from './AdminMailSection'
 import { Info, Plus } from 'lucide-react'
-import { Dialog } from '../../ui/Dialog'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { errorMessage, api, peekApi, watchApi, ApiClientError, jsonBody } from '../../app/api'
-import { adminDomains, adminSettingsGroups } from '../../app/navigation'
+import { adminSettingsTabs } from '../../app/navigation'
 import { ErrorState } from '../../ui/ErrorState'
 import { FormField, FormGroup } from '../../ui/FormField'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -380,79 +379,28 @@ function MailSection() {
   )
 }
 
-const SECTIONS = ['site', 'registration', 'mail', 'user-settings', 'agent']
-
 export function SystemPage() {
-  const [more, setMore] = useState(false)
   const { section } = useParams()
-  const location = useLocation()
-  const query = new URLSearchParams(location.search)
-  const legacyQuery = query.get('section') ?? query.get('tab')
-  const legacy = legacyQuery ?? location.hash.slice(1)
-  const aliases: Record<string, string> = {
-    // Runtime status moved into the overview; old deep links land there.
-    status: '/dashboard',
-    // P2: the legacy Telegram notification section moved to the notification
-    // center; the old URL keeps working through this redirect.
-    notifications: '/notifications/deliveries',
-    'admin-mail': 'mail',
-    domain: '/operations/distribution',
-    distribution: '/operations/distribution',
-    'app-downloads': '/catalog/apps',
-    notices: '/operations/notices',
-    templates: '/plans',
-    // Stage 2: the navigation and shortcuts editors live in the unified page.
-    'user-navigation': '/system/user-settings',
-    'home-shortcuts': '/system/user-settings#user-settings-home',
-  }
-  const requested = section ?? legacy
-  const active = Object.hasOwn(aliases, requested) ? aliases[requested] : requested
-  const aliasedTarget = section === 'user-settings' && Object.hasOwn(aliases, legacy) ? aliases[legacy] : undefined
-  const userSettingsTarget = aliasedTarget?.startsWith('/system/user-settings#') ? aliasedTarget : undefined
-  const panelDomains = section === 'distribution' && query.get('domainKind') === 'panel'
-  if (!section || active !== requested || !SECTIONS.includes(active) || userSettingsTarget || panelDomains) {
-    const [pathname, targetHash] = (panelDomains ? '/system/site' : userSettingsTarget ?? (
-      active.startsWith('/') ? active : `/system/${SECTIONS.includes(active) ? active : 'registration'}`
-    )).split('#')
-    query.delete('section')
-    query.delete('tab')
-    if (panelDomains) {
-      query.delete('domainKind')
-      query.set('siteTab', 'domains')
-    }
-    const search = query.size ? `?${query}` : ''
-    const usedHashAlias = !section && legacyQuery === null && (SECTIONS.includes(requested) || Object.hasOwn(aliases, requested))
-    const hash = targetHash ? `#${targetHash}` : usedHashAlias ? '' : location.hash
-    return <Navigate replace to={pathname + search + hash} />
-  }
-  const pageNav = adminDomains.find(domain => domain.to === '/system/registration')?.section
-  const title = pageNav?.tabs.find(tab => tab.to === `/system/${active}`)?.label ?? '系统设置'
+  const { pathname, search, hash } = useLocation()
+  const tab = adminSettingsTabs.tabs.find(item => item.to === pathname.replace(/\/$/u, '').toLowerCase())
+  if (!tab) return <Navigate replace to={adminSettingsTabs.tabs[0].to + search + hash} />
   return (
-    <SettingsPage title={title} width="form" className="system-settings-page"
-      actions={<button className="button secondary settings-more-button" type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>更多</button>}
-      navigation={pageNav && <SettingsTabs {...pageNav} />}>
+    <SettingsPage title={tab.label} width="form" className="system-settings-page"
+      navigation={<SettingsTabs {...adminSettingsTabs} />}>
       <div className="content-stack">
-        {active === 'registration' ? <RegistrationSection /> : null}
-        {active === 'site' && <>
+        {section?.toLowerCase() === 'registration' ? <RegistrationSection /> : null}
+        {section?.toLowerCase() === 'site' && <>
           <SiteSettingsSection />
           <DomainSettingsSection fixedKind="panel" showPlatforms={false} />
         </>}
-        {active === 'mail' && <div className="mail-layout">
+        {section?.toLowerCase() === 'mail' && <div className="mail-layout">
           <SectionAnchor query="mailTab=service"><MailSection /></SectionAnchor>
           <AdminMailSection />
         </div>}
-        {active === 'user-settings' && <UserSettingsSection />}
-        {active === 'agent' && <>
+        {section?.toLowerCase() === 'users' && <UserSettingsSection />}
+        {section?.toLowerCase() === 'mcp' && <>
           <SectionAnchor query="agentTab=connections"><AgentAccessSection /></SectionAnchor>
         </>}
-        <Dialog open={more} appearance="content" placement="end" title="更多设置" className="admin-settings-more" onClose={() => setMore(false)}>
-          <nav aria-label="更多设置">
-            {adminSettingsGroups.map(({ label, links }) => <div key={label}>
-              <h2>{label}</h2>
-              <ul>{links.map(({ to, label: linkLabel }) => <li key={to}><Link to={to}>{linkLabel}</Link></li>)}</ul>
-            </div>)}
-          </nav>
-        </Dialog>
       </div>
     </SettingsPage>
   )

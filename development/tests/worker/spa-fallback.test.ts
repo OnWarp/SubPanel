@@ -28,6 +28,10 @@ describe('SPA fallback', () => {
     '/delivery/tickets', '/delivery/tickets/tkt_1', '/operations/notices', '/kb/manage', '/catalog/apps',
     '/system', '/system/registration', '/system/mail', '/system/distribution', '/operations/distribution', '/system/status', '/audit-logs',
     '/system/notices', '/system/app-downloads', '/account',
+    '/admin', '/admin/upstream', '/admin/nodes', '/admin/plans/plan_1', '/admin/redeem-codes',
+    '/admin/users/invites', '/admin/tickets/tkt_1', '/admin/settings/mcp',
+    '/admin/notifications/channels', '/admin/activity/event_1', '/admin/audit',
+    '/downloads', '/knowledge/article_1',
   ])('serves HTTP 200 for a browser document request to %s', async (path) => {
     const response = await exports.default.fetch(`${ORIGIN}${path}`, { headers: browserHeaders })
     expect(response.status).toBe(200)

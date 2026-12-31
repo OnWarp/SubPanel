@@ -6,10 +6,10 @@ const directory = (page: Page) => page.getByRole('navigation', { name: '常用�
 const defaultLabels = ['首页', '订阅', '节点', '我的']
 const fullDirectoryLinks = [
   ['首页', '/home'], ['订阅', '/subscriptions'], ['节点', '/nodes'], ['公告', '/notices'],
-  ['工单', '/tickets'], ['知识库', '/kb'], ['下载', '/apps'],
+  ['工单', '/tickets'], ['知识库', '/knowledge'], ['下载', '/downloads'],
 ] as const
 const defaultMobileDirectoryLinks = [
-  ['公告', '/notices'], ['工单', '/tickets'], ['知识库', '/kb'], ['下载', '/apps'],
+  ['公告', '/notices'], ['工单', '/tickets'], ['知识库', '/knowledge'], ['下载', '/downloads'],
 ] as const
 
 // navigationItems: undefined leaves /api/user/navigation unpublished (404),

@@ -24,7 +24,7 @@ function useDistribution<T>(path: string, parse: (value: unknown) => T | null, r
 
 const attentionLinks = [
   { key: 'sourceFailures', label: '来源刷新失败', suffix: '个来源刷新失败', to: upstreamSourcesPath('status=error') },
-  { key: 'expiringPlans', label: '24 小时内到期套餐', suffix: '个套餐将在 24 小时内到期', to: '/users?expiry=plans-24h' },
+  { key: 'expiringPlans', label: '24 小时内到期套餐', suffix: '个套餐将在 24 小时内到期', to: '/admin/users?expiry=plans-24h' },
 ] as const
 
 export function DistributionSummary({ overview, revision }: { overview: AdminOverview | null | undefined; revision: number }) {
@@ -34,8 +34,8 @@ export function DistributionSummary({ overview, revision }: { overview: AdminOve
   const fillRate = data?.pools.fillRate
   const metrics = [
     ['余额', data === undefined ? undefined : balance == null ? null : '$' + (balance / 100).toFixed(2), upstreamPath],
-    ['在售套餐', data === undefined ? undefined : data?.onSalePlans ?? null, '/plans'],
-    ['活跃用户', overview === undefined ? undefined : overview?.metrics.enabledUsers ?? null, '/users?status=enabled'],
+    ['在售套餐', data === undefined ? undefined : data?.onSalePlans ?? null, '/admin/plans'],
+    ['活跃用户', overview === undefined ? undefined : overview?.metrics.enabledUsers ?? null, '/admin/users?status=enabled'],
     ['池填充率', data === undefined ? undefined : fillRate == null ? null
       : fillRate.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 2 }), upstreamPath],
   ] as const

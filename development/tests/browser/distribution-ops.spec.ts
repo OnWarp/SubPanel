@@ -10,15 +10,15 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
     expect(setup.ok()).toBe(true)
   }
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/operations/providers')
+  await page.goto('/admin/upstream')
   await expect(page).toHaveURL(/\/login$/)
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 
   const metrics = page.getByRole('navigation', { name: '资源概览' })
-  await expect(metrics.getByRole('link', { name: '余额 —' })).toHaveAttribute('href', '/operations/providers')
+  await expect(metrics.getByRole('link', { name: '余额 —' })).toHaveAttribute('href', '/admin/upstream')
   await expect(metrics.getByRole('link', { name: '池填充率 0%' })).toBeVisible()
   await expect(page.getByText('暂无待处理异常')).toBeVisible()
 
@@ -59,7 +59,7 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
     },
   }))
   await page.getByRole('link', { name: '查看供应池' }).click()
-  await expect(page).toHaveURL(/\/operations\/providers\?view=mitce&tab=pool&focus=pool-1$/)
+  await expect(page).toHaveURL(/\/admin\/upstream\?view=mitce&tab=pool&focus=pool-1$/)
   await expect(page.getByRole('region', { name: 'Mitce', exact: true })).toBeVisible()
   await expect(page.locator('.supply-focus')).toBeVisible()
   await expect(page.locator('.supply-focus')).toContainText('槽位 2 / 2')

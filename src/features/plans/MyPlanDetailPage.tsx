@@ -119,7 +119,7 @@ export function MyPlanDetailPage() {
               <Button as="link" variant="primary" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>
                 查看此套餐订阅<ChevronRight size={16} aria-hidden="true" />
               </Button>
-              <Button as="link" to="/apps">下载客户端</Button>
+              <Button as="link" to="/downloads">下载客户端</Button>
             </>}
         </div>
       </>}

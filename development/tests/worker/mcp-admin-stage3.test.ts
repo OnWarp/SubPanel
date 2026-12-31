@@ -100,7 +100,7 @@ it('requires panel approval to close access and refuses expansion, self-approval
 
   const offered = await call('agent_service_update', { enabled: false })
   expect(offered.result?.structuredContent).toMatchObject({
-    state: 'approval_required', enabled: false, affectedConnections: 1, approvalUrl: expect.stringContaining('/system/agent?approval='),
+    state: 'approval_required', enabled: false, affectedConnections: 1, approvalUrl: expect.stringContaining('/admin/settings/mcp?approval='),
   })
   const approvalId = String(offered.result?.structuredContent?.approvalId)
   expect((await db.prepare("SELECT value FROM system_settings WHERE key='mcp_enabled'").first<{ value: string }>())?.value).toBe('true')

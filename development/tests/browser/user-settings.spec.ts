@@ -22,7 +22,7 @@ async function signIn(page: Page, baseURL: string) {
     })).status()).toBe(201)
   }
   await login(page, 'admin', password)
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 async function openSettings(page: Page) {
@@ -132,12 +132,12 @@ test('redirects the legacy entries to the unified sections', async ({ page, base
   test.setTimeout(60_000)
   await signIn(page, baseURL!)
   await page.goto('/system/user-navigation')
-  await expect(page).toHaveURL(/\/system\/user-settings$/)
+  await expect(page).toHaveURL(/\/admin\/settings\/users$/)
   await expect(page.locator('#user-settings-mine').getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
   await expect(page.locator('#user-settings-navigation')).toHaveCount(0)
 
   await page.goto('/system/home-shortcuts')
-  await expect(page).toHaveURL(/\/system\/user-settings#user-settings-home$/)
+  await expect(page).toHaveURL(/\/admin\/settings\/users#user-settings-home$/)
   await expect(page.getByRole('heading', { name: '首页', level: 2 })).toBeInViewport()
   await expect(page.locator('#user-settings-home').getByRole('button', { name: '添加外部链接' })).toBeVisible()
 })

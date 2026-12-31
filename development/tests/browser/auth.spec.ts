@@ -77,8 +77,8 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
+    await expect(page).toHaveURL(/\/admin$/)
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('group', { name: '管理', exact: true }).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
     await expect(page.locator('.workspace-topbar')).toHaveCSS('min-height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
     await page.getByRole('link', { name: '账户安全' }).click()
@@ -98,14 +98,14 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill('new correct horse password')
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     const restored = await page.request.post('/api/account/password', {
       headers: { origin: new URL(page.url()).origin },
       data: { currentPassword: 'new correct horse password', newPassword: adminPassword },
     })
     expect(restored.ok()).toBe(true)
     await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
-    await expect(page).toHaveURL(/\/users$/)
+    await expect(page).toHaveURL(/\/admin\/users$/)
   })
 
   test('creates an invited user, hides administrator navigation from that user, and disables the account', async ({ page }) => {
@@ -113,9 +113,9 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
-    await expect(page).toHaveURL(/\/users$/)
+    await expect(page).toHaveURL(/\/admin\/users$/)
 
     const origin = new URL(page.url()).origin
     const api = (path: string, data: unknown, method = 'POST') =>
@@ -135,7 +135,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.goto('/home')
     await expect(page).toHaveURL(/\/home$/)
     await expect(page.getByRole('link', { name: '用户', exact: true })).toHaveCount(0)
-    await expect(page.locator('a[href="/users"]')).toHaveCount(0)
+    await expect(page.locator('a[href="/admin/users"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -160,14 +160,14 @@ test.describe.serial('SubPanel account shell', () => {
     expect((await api('/api/login', { username: user.username, password })).status()).toBe(401)
   })
 
-  test('shows five administrator destinations on a phone without horizontal page overflow', async ({ page }) => {
+  test('shows the administrator navigation on a phone without horizontal page overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/login')
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await page.getByRole('button', { name: '打开导航' }).click()
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link'))
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('group', { name: '管理', exact: true }).getByRole('link'))
       .toHaveText(['概览', '套餐', '用户', '上游', '设置'])
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
@@ -179,7 +179,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     const menu = page.getByRole('navigation', { name: '管理员账号菜单' })
 
     await page.locator('.admin-account-sidebar summary').click()
@@ -261,9 +261,9 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('用户名', { exact: true }).fill('admin')
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
-    await expect(page).toHaveURL(/\/users$/)
+    await expect(page).toHaveURL(/\/admin\/users$/)
     await expect(page).toHaveTitle('SubPanel')
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户', exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))

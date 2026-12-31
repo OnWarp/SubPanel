@@ -10,10 +10,8 @@ test.describe('Administrator frontend', () => {
   }
 
   const sidebar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
-  async function openMoreSetting(page: Page, name: string) {
-    await sidebar(page).getByRole('link', { name: '设置', exact: true }).click()
-    await page.getByRole('button', { name: '更多', exact: true }).click()
-    await page.getByRole('navigation', { name: '更多设置' }).getByRole('link', { name, exact: true }).click()
+  async function openSidebarPage(page: Page, name: string) {
+    await sidebar(page).getByRole('link', { name, exact: true }).click()
   }
 
   const openSources = async (page: Page) => {
@@ -34,13 +32,13 @@ test.describe('Administrator frontend', () => {
     }
     await loginAdmin(page)
 
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
-    await expect(sidebar(page).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
-    await openMoreSetting(page, '节点目录')
-    await expect(page).toHaveURL(/\/catalog\/nodes$/)
-    await expect(sidebar(page).getByRole('link', { name: '设置', exact: true })).toHaveAttribute('aria-current', 'location')
+    await expect(sidebar(page).getByRole('group', { name: '管理', exact: true }).getByRole('link')).toHaveText(['概览', '套餐', '用户', '上游', '设置'])
+    await openSidebarPage(page, '节点目录')
+    await expect(page).toHaveURL(/\/admin\/nodes$/)
+    await expect(sidebar(page).getByRole('link', { name: '节点目录', exact: true })).toHaveAttribute('aria-current', 'page')
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -57,7 +55,7 @@ test.describe('Administrator frontend', () => {
         })
       }
       await loginAdmin(page)
-      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(page).toHaveURL(/\/admin$/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
 
       for (const layout of ['sidebar', 'topbar', 'mobile'] as const) {
@@ -147,7 +145,7 @@ test.describe('Administrator frontend', () => {
     const exceptions = page.getByRole('region', { name: '待处理异常' })
     await expect(exceptions.getByText('上游余额不足')).toBeVisible()
     await expect(exceptions.getByText('2 个套餐将在 24 小时内到期')).toBeVisible()
-    await expect(exceptions.getByRole('link', { name: '查看上游账户' })).toHaveAttribute('href', /\/operations\/providers/)
+    await expect(exceptions.getByRole('link', { name: '查看上游账户' })).toHaveAttribute('href', /\/admin\/upstream/)
     const more = page.getByRole('button', { name: '更多', exact: true })
     await expect(page.getByRole('button', { name: '立即拉取节点' })).toBeHidden()
     await more.click()
@@ -161,12 +159,12 @@ test.describe('Administrator frontend', () => {
     await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('拉取中 1/2')
     await page.keyboard.press('Escape')
     const metric = metrics.getByRole('link', { name: '活跃用户 1', exact: true })
-    await expect(metric).toHaveAttribute('href', '/users?status=enabled')
+    await expect(metric).toHaveAttribute('href', '/admin/users?status=enabled')
     await metric.click()
-    await expect(page).toHaveURL(/\/users\?status=enabled$/)
+    await expect(page).toHaveURL(/\/admin\/users\?status=enabled$/)
     await page.goto('/dashboard')
     await page.getByRole('listitem').filter({ hasText: '1 个来源刷新失败' }).getByRole('link', { name: '查看' }).click()
-    await expect(page).toHaveURL(/\/operations\/providers\?status=error&view=sources$/)
+    await expect(page).toHaveURL(/\/admin\/upstream\?status=error&view=sources$/)
     const sources = page.getByRole('region', { name: '远程订阅', exact: true })
     await expect(sources).toBeVisible()
     await expect(sources.getByRole('combobox', { name: '来源状态' })).toHaveText('需处理')
@@ -216,8 +214,8 @@ test.describe('Administrator frontend', () => {
 
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {
     await loginAdmin(page)
-    await expect(page).toHaveURL(/\/dashboard$/)
-    await openMoreSetting(page, '操作记录')
+    await expect(page).toHaveURL(/\/admin$/)
+    await openSidebarPage(page, '操作记录')
     await expect(page.getByRole('heading', { name: '操作记录', exact: true })).toBeVisible()
     const tabs = page.getByRole('navigation', { name: '操作记录分类' })
     await expect(tabs.getByRole('link')).toHaveText(['订阅拉取', '账号操作', '管理操作'])
@@ -242,14 +240,14 @@ test.describe('Administrator frontend', () => {
     await expect(drawer).toHaveCount(0)
     await page.goto('/users/usr_1')
     await page.getByRole('link', { name: '操作记录', exact: true }).click()
-    await expect(page).toHaveURL(/activity-events\?userId=usr_1$/)
+    await expect(page).toHaveURL(/\/admin\/activity\?userId=usr_1$/)
     await expect(page.getByLabel('用户 ID', { exact: true })).toHaveValue('usr_1')
   })
 
   test('previews and saves a source, then keeps the edit drawer open on backdrop clicks', async ({ page }) => {
     await loginAdmin(page)
     await openSources(page)
-    await expect(page).toHaveURL(/\/operations\/providers\?view=sources$/)
+    await expect(page).toHaveURL(/\/admin\/upstream\?view=sources$/)
     const card = page.getByRole('region', { name: '远程订阅', exact: true })
     await expect(page.getByRole('button', { name: '添加来源' })).toBeVisible()
     await expect(card.getByText('暂无来源')).toBeVisible()
@@ -328,7 +326,7 @@ test.describe('Administrator frontend', () => {
     await loginAdmin(page)
     await page.setViewportSize({ width: 800, height: 800 })
     await openSources(page)
-    await expect(page).toHaveURL(/\/operations\/providers\?view=sources$/)
+    await expect(page).toHaveURL(/\/admin\/upstream\?view=sources$/)
     const section = page.getByRole('region', { name: '远程订阅', exact: true })
     await expect(page.getByLabel('搜索来源')).toBeVisible()
     await expect(section.locator('.catalog-filters').getByLabel('来源状态')).toBeVisible()
@@ -413,7 +411,7 @@ test.describe('Administrator frontend', () => {
         await route.fulfill({ json: { success: true, source } })
       })
       await loginAdmin(page)
-      await expect(page).toHaveURL(/dashboard$/)
+      await expect(page).toHaveURL(/\/admin$/)
       await page.goto('/catalog/sources')
 
       const section = page.getByRole('region', { name: '远程订阅', exact: true })
@@ -495,7 +493,7 @@ test.describe('Administrator frontend', () => {
       await route.fulfill({ status: 422, json: { error: { code: 'IMPORT_ZERO_NODES', message: '未检测到可导入节点' } } })
     })
     await loginAdmin(page)
-    await expect(page).toHaveURL(/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.goto('/catalog/sources')
     await page.getByRole('button', { name: '添加来源' }).click()
     const drawer = page.getByRole('dialog', { name: '添加来源' })
@@ -672,8 +670,8 @@ test.describe('Administrator frontend', () => {
 
   test('filters nodes and batch disables a selected node', async ({ page }) => {
     await loginAdmin(page)
-    await openMoreSetting(page, '节点目录')
-    await expect(page).toHaveURL(/\/catalog\/nodes$/)
+    await openSidebarPage(page, '节点目录')
+    await expect(page).toHaveURL(/\/admin\/nodes$/)
     await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
     const nodeSection = page.locator('section[aria-labelledby="nodes-title"]')
     await expect(page.getByLabel('搜索节点')).toBeVisible()
@@ -742,9 +740,8 @@ test.describe('Administrator frontend', () => {
   test('adds invite-code batch controls while keeping the administrator from being disabled', async ({ page }) => {
     await loginAdmin(page)
     await sidebar(page).getByRole('link', { name: '用户', exact: true }).click()
-    await expect(page).toHaveURL(/\/users$/)
+    await expect(page).toHaveURL(/\/admin\/users$/)
     const topbar = page.locator('.workspace-topbar')
-    const header = page.locator('.sp-filter-bar')
     await expect(topbar.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '创建邀请', exact: true })).toHaveCount(0)
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
@@ -755,9 +752,8 @@ test.describe('Administrator frontend', () => {
     await expect(adminRow.getByRole('menuitem', { name: '停用' })).toBeDisabled()
     await page.keyboard.press('Escape')
 
-    await header.getByRole('button', { name: '用户管理操作' }).click()
-    await header.getByRole('link', { name: '邀请用户', exact: true }).click()
-    await expect(page).toHaveURL(/\/invites$/)
+    await openSidebarPage(page, '邀请')
+    await expect(page).toHaveURL(/\/admin\/users\/invites$/)
     await expect(page.getByRole('heading', { name: '注册邀请码' })).toBeVisible()
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
     const codes = page.getByRole('checkbox', { name: /选择邀请码/ })
@@ -785,7 +781,7 @@ test.describe('Administrator frontend', () => {
 
   test('keeps the password reset dialog open while its request is running', async ({ page }) => {
     await loginAdmin(page)
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     const api = async (method: 'PUT' | 'POST', path: string, data: Record<string, unknown>) => {
       const result = await page.evaluate(async ({ method, path, data }) => {
         const response = await fetch(path, {

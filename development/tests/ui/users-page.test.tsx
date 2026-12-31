@@ -59,7 +59,7 @@ describe('users directory', () => {
     expect(html).toContain('alone')
     expect(html).toContain('usr_1')
     expect(html).not.toContain('alone@')
-    expect(html).toContain('href="/users/usr_2"')
+    expect(html).toContain('href="/admin/users/usr_2"')
     expect(html).toContain('wuyang')
     expect(html).toContain('wuyang@example.com')
     expect(html).toContain('管理员')
@@ -135,10 +135,10 @@ describe('users directory', () => {
 
 describe('user management shell', () => {
   it('puts grants and the user menu beside the filters above the users list', () => {
-    const html = shell('/users')
+    const html = shell('/admin/users')
     expect(html).toContain('content-page')
     expect(html).toContain('<h1>用户</h1>')
-    expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*发放套餐.*用户管理操作.*兑换码.*批量任务.*邀请用户/)
+    expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*发放套餐.*用户管理操作.*批量任务/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')
     expect(html).toContain('编辑')
@@ -147,11 +147,10 @@ describe('user management shell', () => {
   })
 
   it('keeps invite management inside the same section', () => {
-    const html = shell('/invites')
+    const html = shell('/admin/users/invites')
     expect(html).toContain('content-page')
-    expect(html).toContain('邀请用户')
-    expect(html).toContain('href="/invites"')
-    expect(html).toContain('href="/users/recycle-bin"')
+    expect(html).toContain('<h1>邀请</h1>')
+    expect(html).not.toContain('用户管理操作')
     expect(html).toContain('注册邀请码')
     expect(html).toMatch(/aria-label="搜索邀请码".*class="content-toolbar-actions".*创建邀请码/)
     expect(html).toContain('正在加载邀请码')

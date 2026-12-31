@@ -77,7 +77,7 @@ test('captures the admin personal center section', async ({ page, baseURL }) => 
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   for (const width of [1440, 390] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await page.goto('/system/user-settings#user-settings-mine')
@@ -93,7 +93,7 @@ test('captures the user personal center and notification preferences', async ({ 
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   const username = await registerPlanUser(page, browser, baseURL!)
 
   const userPage = await browser.newPage({ baseURL })

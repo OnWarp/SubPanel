@@ -5,7 +5,6 @@ import { NameOrder, orderByName, type ResourceOrder } from '../admin-resources/N
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { useSearchParams } from 'react-router-dom'
 import { PageContainer } from '../../ui/PageContainer'
-import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { Button } from '../../ui/Button'
 import { ResourceRowActions, ResourceSelectAll } from '../admin-resources/ResourceCard'
 import { Checkbox, FormSelect, Input, Textarea } from '../../ui/Controls'
@@ -138,7 +137,7 @@ export function NodesPage() {
       const next = await api<CatalogResponse>('/api/admin/catalog')
       loadedPath.current = '/api/admin/catalog'
       setCatalog(next)
-      reportCount('/catalog/nodes', next.nodes.length)
+      reportCount('/admin/nodes', next.nodes.length)
       setSelected(current => new Set([...current].filter(id => next.nodes.some(node => node.id === id))))
     } catch (cause) {
       if (loadedPath.current === '/api/admin/catalog') toast.notifyError(errorMessage(cause, '加载节点失败'))
@@ -417,7 +416,7 @@ export function NodesPage() {
   ]
 
   return (
-    <ListPage title="节点" navigation={<AdminModuleTabs />} header={{ id: 'nodes-title' }}>
+    <ListPage title="节点" header={{ id: 'nodes-title' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
         <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}

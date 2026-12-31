@@ -116,7 +116,7 @@ function PlanCard({ plan, product, subscription, now, onChanged }: {
     </Link>
     {plan.status === 'active' && plan.activationStatus !== 'pending' && plan.activationStatus !== 'activationExpired' && <div className="upd-product-actions">
       <Button as="link" to={`/subscriptions?subscription=${encodeURIComponent(plan.instanceId)}`}>订阅链接</Button>
-      <Button as="link" to="/apps">下载客户端</Button>
+      <Button as="link" to="/downloads">下载客户端</Button>
       {canChangeRegion && <Button type="button" onClick={() => setRegionOpen(true)}>换地区</Button>}
     </div>}
     {supply && <ChangeRegionDialog product={product} open={regionOpen}

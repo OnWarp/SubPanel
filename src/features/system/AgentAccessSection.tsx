@@ -241,7 +241,7 @@ export function AgentAccessSection() {
   const activeApproval = approval?.id === approvalId ? approval : null
   return <>
     {detail ? <Section title={detail.client}>
-      <Link to="/system/agent">返回连接列表</Link>
+      <Link to="/admin/settings/mcp">返回连接列表</Link>
       <DetailList items={connectionDetails(detail)} />
       <RowActions actions={actions(detail).slice(1)} />
     </Section> : <>

@@ -267,7 +267,7 @@ for (const width of [1440, 1024, 390]) {
         await page.goto('/me')
         const directory = page.getByRole('navigation', { name: '常用功能' })
         const downloads = directory.getByRole('link', { name: '下载', exact: true })
-        await expect(downloads).toHaveAttribute('href', '/apps')
+        await expect(downloads).toHaveAttribute('href', '/downloads')
         await screenshot('mine-download')
       })
     }
@@ -436,7 +436,7 @@ for (const width of [1440, 1024, 390]) {
         },
       })
       await page.goto('/delivery/templates')
-      await expect(page).toHaveURL(/\/plans$/u)
+      await expect(page).toHaveURL(/\/admin\/plans$/u)
       await page.getByRole('button', { name: '新建' }).click()
       const dialog = page.getByRole('dialog', { name: '新建' })
       await verify(dialog, 'l', width)

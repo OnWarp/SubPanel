@@ -153,5 +153,5 @@ export function activePlanGuard(context: Pick<ActionContext, 'env' | 'principal'
 }
 
 export function approvalAddress(resource: string, id: string, kind: 'approval' | 'delivery' = 'approval') {
-  return new URL(`/system/agent?${kind}=${id}`, resource).href
+  return new URL(`/admin/settings/mcp?${kind}=${id}`, resource).href
 }

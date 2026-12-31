@@ -31,13 +31,13 @@ for (const width of [1440, 390]) {
     }
 
     await page.goto('/system/notifications')
-    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(page).toHaveURL('/admin/notifications')
     await expect(settingsPanel(page)).toBeHidden()
     await page.goto('/notifications')
-    await expect(page).toHaveURL('/notifications')
+    await expect(page).toHaveURL('/admin/notifications')
     if (width < 768) await page.getByRole('button', { name: '打开导航' }).click()
     const shellNav = page.getByRole('navigation', { name: '主导航', exact: true })
-    await expect(shellNav.getByRole('link', { name: '设置', exact: true })).toHaveAttribute('aria-current', 'location')
+    await expect(shellNav.getByRole('link', { name: '通知中心', exact: true })).toHaveAttribute('aria-current', 'page')
     if (width < 768) await page.keyboard.press('Escape')
     await expect(page.getByRole('heading', { name: '通知中心', exact: true })).toBeVisible()
     await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
@@ -76,7 +76,7 @@ for (const width of [1440, 390]) {
     ] as const) {
       const link = segments.getByRole('link', { name: label })
       await link.click()
-      await expect(page).toHaveURL(`/notifications/${path}`)
+      await expect(page).toHaveURL(`/admin/notifications/${path}`)
       await expect(link).toHaveAttribute('aria-current', 'page')
       await expect(ready).toBeVisible()
       const bounds = (await panel.boundingBox())!
@@ -88,7 +88,7 @@ for (const width of [1440, 390]) {
 
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
-    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(page).toHaveURL('/admin/notifications')
     await expect(trigger).toBeFocused()
     await expect(status).toHaveText('失败')
     expect(await page.evaluate(() => history.length)).toBe(historyLength)
@@ -99,7 +99,7 @@ for (const width of [1440, 390]) {
     await expect(segments.getByRole('link', { name: '策略' })).toHaveAttribute('aria-current', 'page')
     await capture('legacy-policies')
     await panel.getByRole('button', { name: '关闭', exact: true }).click()
-    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(page).toHaveURL('/admin/notifications')
     await expect(panel).toBeHidden()
     await capture('closed')
   })

@@ -8,7 +8,7 @@ import { DataTable } from '../../ui/DataTable'
 import { RowActions } from '../../ui/RowActions'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Input, Textarea, DateTimeInput } from '../../ui/Controls'
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { ErrorState } from '../../ui/ErrorState'
@@ -42,7 +42,7 @@ function toDateTimeInput(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function NoticesSection({ navigation }: { navigation: ReactNode }) {
+export function NoticesSection() {
   const [open, setOpen] = useState(false)
   const [formError, setFormError] = useState('')
   const [baseline, setBaseline] = useState(EMPTY_FORM)
@@ -297,7 +297,7 @@ export function NoticesSection({ navigation }: { navigation: ReactNode }) {
     </div>
   )
 
-  return <ListPage title="公告" navigation={navigation}>
+  return <ListPage title="公告">
     {content}
   </ListPage>
 }

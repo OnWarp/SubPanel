@@ -1,14 +1,12 @@
 import { ListPage } from '../../ui/patterns/ListPage'
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, peekApi } from '../../app/api'
-import { adminDomains } from '../../app/navigation'
 import { DateTimeInput, Input } from '../../ui/Controls'
 import { DataTable } from '../../ui/DataTable'
 import { FilterBar } from '../../ui/FilterBar'
 import { ErrorState } from '../../ui/ErrorState'
 import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import './audit-logs.css'
-import { SettingsTabs } from '../../ui/SectionTabs'
 
 type Log = {
   id: string
@@ -62,9 +60,8 @@ export function AuditLogsPage() {
   }, [page, action, actor, from, to, attempt, toast, invalidRange])
 
   const pagination = result?.data.pagination
-  const settingsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
   return (
-    <ListPage title="审计日志" className="system-settings-page" navigation={settingsNav && <SettingsTabs {...settingsNav} />}>
+    <ListPage title="审计日志" className="system-settings-page">
       <FilterBar className="audit-filters" moreActive={Boolean(from || to)}
         onReset={action || actor || from || to ? () => { setAction(''); setActor(''); setFrom(''); setTo(''); setPage(1) } : undefined}
         more={<>

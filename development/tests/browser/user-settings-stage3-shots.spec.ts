@@ -75,7 +75,7 @@ test('captures the admin unified page nodes section', async ({ page, baseURL }) 
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   for (const [name, hash] of [
     ['stage3-admin-nodes', '#user-settings-nodes'],
   ] as const) {
@@ -101,7 +101,7 @@ test('captures the user subscription and nodes pages', async ({ page, browser, b
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   const username = await registerPlanUser(page, browser, baseURL!)
 
   const userPage = await browser.newPage({ baseURL })

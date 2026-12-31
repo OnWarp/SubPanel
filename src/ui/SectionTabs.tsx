@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Bot, FileClock, Gift, Layers3, Mail, Megaphone, Network, Send, Settings2, Ticket, Trash2, UserPlus, Users, Globe, type LucideIcon } from 'lucide-react'
+import { Bot, Globe, Mail, Settings2, UserPlus, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { matchesSectionTab, type SectionTab } from '../app/navigation'
@@ -6,11 +6,8 @@ import { useMobileViewport } from '../app/layout'
 import { revealMobileTab } from './mobile-tab-scroll'
 
 const icons: Record<string, LucideIcon> = {
-  '/catalog/nodes': Network, '/plans': Layers3, '/delivery/redemptions': Gift,
-  '/users': Users, '/invites': UserPlus, '/users/recycle-bin': Trash2, '/delivery/tickets': Ticket,
-  '/operations/notices': Megaphone, '/kb/manage': BookOpen, '/catalog/apps': AppWindow,
-  '/system/user-settings': Settings2, '/operations/distribution': Send, '/system/registration': UserPlus,
-  '/system/mail': Mail, '/system/site': Globe, '/system/agent': Bot, '/audit-logs': FileClock,
+  '/admin/settings/registration': UserPlus, '/admin/settings/mail': Mail, '/admin/settings/site': Globe,
+  '/admin/settings/users': Settings2, '/admin/settings/mcp': Bot,
 }
 
 export function SectionTabs({ label, tabs, preserveSearch, variant, activeTo, replace }: {

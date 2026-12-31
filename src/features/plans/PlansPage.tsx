@@ -80,7 +80,7 @@ export function PlansPage() {
           setTotal(result.total)
           const last = pageCountOf(result.total, PAGE_SIZE)
           if (page > last) setPage(last, true)
-          if (!query.trim() && status === 'all') reportCount('/plans', result.total)
+          if (!query.trim() && status === 'all') reportCount('/admin/plans', result.total)
           setError('')
         })
         .catch((cause) => { if (!controller.signal.aborted) (plans.length ? toast.notifyError : setError)(errorText(cause, '加载套餐失败')) })
@@ -117,7 +117,7 @@ export function PlansPage() {
   }
 
   const columns: Array<DataTableColumn<PlanDefinition>> = [
-    { key: 'name', header: '名称', render: (plan) => <Link to={`/plans/${encodeURIComponent(plan.id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); setEditor(plan) } }}>{plan.name}</Link> },
+    { key: 'name', header: '名称', render: (plan) => <Link to={`/admin/plans/${encodeURIComponent(plan.id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); setEditor(plan) } }}>{plan.name}</Link> },
     { key: 'nodes', header: '节点', render: (plan) => `${plan.nodeCount} 个` },
     { key: 'duration', header: '默认时长', render: (plan) => formatDuration(plan.duration_seconds) },
     { key: 'users', header: '用户数', render: (plan) => plan.userCount },
@@ -216,7 +216,7 @@ function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [assigning, setAssigning] = useState(false)
   const refreshAssignments = useCallback(() => setRevision(value => value + 1), [])
-  const base = `/plans/${encodeURIComponent(id)}`
+  const base = `/admin/plans/${encodeURIComponent(id)}`
   const tabs = [
     { to: base, label: '概览' },
     { to: `${base}?tab=nodes`, label: '节点' },
@@ -261,7 +261,7 @@ function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
   return (
     <DetailPage
       title={plan?.name || '套餐详情'}
-      back={!embedded && <Link to="/plans">← 返回套餐管理</Link>}
+      back={!embedded && <Link to="/admin/plans">← 返回套餐管理</Link>}
       status={plan ? <StatusBadge tone={statusTone(plan.status)} size="sm">{planStatusLabel(plan.status)}</StatusBadge> : undefined}
       actions={plan ? <>
         {!embedded && <Button variant="secondary" type="button" onClick={() => setEditing(true)}>编辑</Button>}
@@ -298,7 +298,7 @@ function PlanDetail({ id, embedded }: { id: string; embedded?: boolean }) {
                 summary={`共 ${instanceTotal} 个实例`}
                 pagination={{ compact: true, page: instancePage, pageCount: pageCountOf(instanceTotal, PAGE_SIZE), onPageChange: setInstancePage }}
                 columns={[
-                  { key: 'user', header: '用户', render: (row) => <Link to={`/users/${encodeURIComponent(row.user_id)}?tab=subscription`}>{row.username || row.user_id}</Link> },
+                  { key: 'user', header: '用户', render: (row) => <Link to={`/admin/users/${encodeURIComponent(row.user_id)}?tab=subscription`}>{row.username || row.user_id}</Link> },
                   { key: 'source', header: '来源', render: (row) => sourceLabel(row.source) },
                   { key: 'start', header: '开始', render: (row) => formatInstant(row.starts_at) },
                   { key: 'end', header: '到期', render: (row) => formatInstant(row.expires_at) },

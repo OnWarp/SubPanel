@@ -1,7 +1,6 @@
 import { createContext, useContext } from 'react'
 
-type Destination = '/system/registration' | '/plans' | '/users'
-export type NavigationCountSource = '/catalog/nodes' | '/plans' | '/users'
-export type NavigationCounts = Partial<Record<Destination, number>>
+export type NavigationCountSource = '/admin/nodes' | '/admin/plans' | '/admin/users'
+export type NavigationCounts = Partial<Record<string, number>>
 export const NavigationCountContext = createContext<(to: NavigationCountSource, total: number) => void>(() => {})
 export const useNavigationCount = () => useContext(NavigationCountContext)

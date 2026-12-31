@@ -19,7 +19,7 @@ import { useContractToast } from '../layout-feedback/toast-contract-c1'
 import './activity.css'
 
 const endpoint = '/api/admin/activity-events'
-const pagePath = '/activity-events'
+const pagePath = '/admin/activity'
 const categories = { subscription: '订阅拉取', account: '账号操作', management: '管理操作' }
 const subscriptions: Record<string, string> = { aggregate: '聚合', package: '单套餐', member: '成员' }
 const outcomes: Record<string, string> = {

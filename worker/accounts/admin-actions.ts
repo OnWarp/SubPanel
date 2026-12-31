@@ -96,7 +96,7 @@ export const purgeRecycledUser = defineAdminAction({
         (id,grant_id,action_id,target_id,parameter_digest,target_version,grant_revision,expires_at)
         VALUES (?,?,'user_purge',?,?,?,?,?)`).bind(id, grantId, userId, digest, user.updatedAt, grant.revision, expiresAt).run()
       return { state: 'approval_required' as const, approvalId: id,
-        approvalUrl: new URL('/system/agent?approval=' + id, grant.resource).href, userId, expiresAt }
+        approvalUrl: new URL('/admin/settings/mcp?approval=' + id, grant.resource).href, userId, expiresAt }
     }
     const approval = await db.prepare(`SELECT expires_at, approved_at, consumed_at, target_version, grant_revision
       FROM mcp_approvals WHERE id=? AND grant_id=? AND action_id='user_purge' AND target_id=? AND parameter_digest=?`)

@@ -98,7 +98,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByLabel('用户名', { exact: true }).fill('admin')
       await page.getByLabel('密码', { exact: true }).fill(adminPassword)
       await page.getByRole('button', { name: '登录', exact: true }).click()
-      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(page).toHaveURL(/\/admin$/)
       await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
       return '登录后焦点顺序为用户名、密码、显示密码、登录'
     })
@@ -107,7 +107,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.goto('/users')
       await expect(page.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
       await page.goto('/delivery/templates')
-      await expect(page).toHaveURL(/\/plans$/)
+      await expect(page).toHaveURL(/\/admin\/plans$/)
       await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
       const registration = await page.evaluate(async () => {
         const response = await fetch('/api/admin/system/registration', {
@@ -188,7 +188,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await expect(page).toHaveURL(/\/home$/)
       await logout(page)
       await login(page, 'admin', adminPassword)
-      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(page).toHaveURL(/\/admin$/)
       const listed = await readJson(page, `/api/admin/users?q=${memberName}`)
       const user = (listed.users as { id: string; username: string }[]).find((item) => item.username === memberName)
       if (!user) throw new Error('注册用户未出现在管理列表')
@@ -207,7 +207,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
       })
       if (denied !== 401 && denied !== 403) throw new Error(`管理接口返回 ${denied}`)
       await page.goto('/users')
-      await expect(page).not.toHaveURL(/\/users$/)
+      await expect(page).not.toHaveURL(/\/admin\/users$/)
       await logout(page)
       await login(page, 'admin', adminPassword)
       return `管理接口返回 ${denied}`
@@ -528,7 +528,7 @@ async function login(page: Page, username: string, password: string) {
   await page.getByLabel('用户名', { exact: true }).fill(username)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/(dashboard|home)$/)
+  await expect(page).toHaveURL(/\/(admin|home)$/)
 }
 
 async function logout(page: Page) {
@@ -568,7 +568,7 @@ async function openSubscription(page: Page, username: string) {
   const row = page.getByRole('row', { name: new RegExp(username) })
   await row.getByLabel(`${username} 的操作`).click()
   await row.getByRole('menuitem', { name: '套餐', exact: true }).click()
-  await expect(page).toHaveURL(/\/users$/)
+  await expect(page).toHaveURL(/\/admin\/users$/)
   await expect(page.getByRole('region', { name: '用户详情' })).toBeVisible()
   await expect(page.getByRole('button', { name: '分配套餐' })).toBeVisible()
 }

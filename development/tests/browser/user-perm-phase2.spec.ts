@@ -47,7 +47,7 @@ test('checks feature access before showing member entry points, articles or down
     expect(registered.status()).toBe(201)
     const { user } = await registered.json()
     const shortcuts = member.getByRole('navigation', { name: '快捷入口' })
-    const downloadShortcut = shortcuts.locator('a[href="/apps"]')
+    const downloadShortcut = shortcuts.locator('a[href="/downloads"]')
     await member.goto('/home')
     await downloadShortcut.click()
     // 下载走同源代理链接，不再直出存储的下载地址。

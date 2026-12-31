@@ -52,7 +52,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
   test('serves a new platform key in its renderer format, then 404s after rename and delete', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173').origin })
     await login(page, 'admin', adminPassword)
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
 
     await post(page, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
     const inviteResult = await post(page, '/api/admin/invitations', { type: 'batch', count: 1 })
@@ -166,7 +166,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
 
   test('adds, edits and deletes a platform from the system page', async ({ page }) => {
     await login(page, 'admin', adminPassword)
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.goto('/system/distribution')
     const list = page.locator('.dom-platform-list')
     await expect(list.locator('.dom-platform-row')).toHaveCount(13)
@@ -209,7 +209,7 @@ test.describe.serial('Platform management end to end (real API, real local D1)',
 
   test('centers the domain add and detail dialogs on desktop and 390px', async ({ page }) => {
     await login(page, 'admin', adminPassword)
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.goto('/system/distribution')
     const panel = page.locator('.sys-domain-panel[aria-label="订阅域名"]')
     const addDomain = panel.getByRole('button', { name: '添加', exact: true })

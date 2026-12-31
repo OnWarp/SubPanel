@@ -37,7 +37,7 @@ export function KbArticlePage() {
       <PageHeader
         id="kb-article-title"
         title={article?.title ?? '文章'}
-        leading={<Link to="/kb">返回知识库</Link>}
+        leading={<Link to="/knowledge">返回知识库</Link>}
       />
 
       {loading && !article ? <LoadingState label="正在加载文章" /> : null}

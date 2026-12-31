@@ -22,7 +22,7 @@ async function signInAdmin(page: Page, baseURL: string) {
     })).status()).toBe(201)
   }
   await login(page, 'admin', adminPassword)
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 async function post(page: Page, path: string, data: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST') {

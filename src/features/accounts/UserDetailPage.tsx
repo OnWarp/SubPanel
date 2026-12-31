@@ -32,7 +32,7 @@ function UserOperationLogs({ userId }: { userId: string }) {
     return () => controller.abort()
   }, [retry, userId])
 
-  if (result === 'legacy') return <Link to="/audit-logs">审计日志</Link>
+  if (result === 'legacy') return <Link to="/admin/audit">审计日志</Link>
   if (result === 'error') return <ErrorState message="加载操作日志失败" onRetry={() => {
     setResult(undefined)
     setRetry(value => value + 1)
@@ -53,7 +53,7 @@ export function UserDetail({ id, embedded }: { id: string; embedded?: boolean })
   const [assigning, setAssigning] = useState(false)
   const [plansRevision, setPlansRevision] = useState(0)
   const tab = embedded ? null : params.get('tab')
-  const base = `/users/${encodeURIComponent(id)}`
+  const base = `/admin/users/${encodeURIComponent(id)}`
   const tabs = [
     { to: `${base}?tab=subscription`, label: '套餐' },
     { to: `${base}?tab=profile`, label: '基本信息' },
@@ -68,9 +68,9 @@ export function UserDetail({ id, embedded }: { id: string; embedded?: boolean })
     return () => controller.abort()
   }, [id, revision])
   return <DetailPage title={user?.email || user?.username || '用户详情'}
-      back={!embedded && <Link to="/users">← 返回用户管理</Link>}
+      back={!embedded && <Link to="/admin/users">← 返回用户管理</Link>}
       actions={user && <>
-        <Link to={`/activity-events?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>
+        <Link to={`/admin/activity?userId=${encodeURIComponent(user.id)}`}>操作记录</Link>
         <Button variant="primary" onClick={() => setAssigning(true)}>分配套餐</Button>
       </>}
       status={user && <StatusPill tone={user.enabled ? 'success' : 'neutral'}>{user.enabled ? '正常' : '已停用'}</StatusPill>}

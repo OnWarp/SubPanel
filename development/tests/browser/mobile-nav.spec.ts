@@ -7,11 +7,11 @@ test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedM
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'mobile nav user password'
 const adminEntries = [
-  ['概览', '/dashboard'],
-  ['套餐', '/plans'],
-  ['用户', '/users'],
-  ['上游', '/operations/providers'],
-  ['设置', '/system/registration'],
+  ['概览', '/admin'],
+  ['套餐', '/admin/plans'],
+  ['用户', '/admin/users'],
+  ['上游', '/admin/upstream'],
+  ['设置', '/admin/settings/registration'],
 ] as const
 
 const linkByName = (nav: Locator, name: string) => nav.getByRole('link', { name, exact: true })
@@ -36,13 +36,13 @@ async function loginAdmin(page: Page) {
     expect(setup.ok()).toBe(true)
   }
   await login(page, 'admin', adminPassword)
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 async function expectCurrentDomain(page: Page, label: string) {
   await openDrawer(page)
   await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['概览', '上游'].includes(label) ? 'page' : 'location')
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', label === '设置' ? 'location' : 'page')
   await page.keyboard.press('Escape')
 }
 
@@ -56,8 +56,8 @@ test.describe('Administrator mobile navigation', () => {
     for (const [, path] of adminEntries) {
       await page.goto(path)
       const top = page.locator('.workspace-topbar')
-      const title = top.locator(path === '/dashboard' ? '.mobile-topbar-title'
-        : path === '/system/registration' ? '.section-tabs' : '.topbar-title-slot')
+      const title = top.locator(path === '/admin' ? '.mobile-topbar-title'
+        : path === '/admin/settings/registration' ? '.section-tabs' : '.topbar-title-slot')
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
@@ -93,7 +93,7 @@ test.describe('Administrator mobile navigation', () => {
 
   for (const [label, path] of adminEntries) {
     test(`navigates to ${path} and highlights only ${label}`, async ({ page }) => {
-      if (path === '/dashboard') await page.goto('/catalog/nodes')
+      if (path === '/admin') await page.goto('/catalog/nodes')
       await openDrawer(page)
       const link = linkByName(drawer(page), label)
       await expect(link).toHaveAttribute('href', path)
@@ -104,8 +104,8 @@ test.describe('Administrator mobile navigation', () => {
   }
 
   for (const [path, label, section, tab] of [
-    ['/invites', '用户', '用户管理子页', '邀请'],
-    ['/users/recycle-bin', '用户', '用户管理子页', '回收站'],
+    ['/admin/users/invites', '邀请', '用户管理子页', '邀请'],
+    ['/admin/users/recycle-bin', '回收站', '用户管理子页', '回收站'],
   ] as const) {
     test(`highlights the owning domain on direct entry to ${path}`, async ({ page }) => {
       await page.goto(path)
@@ -113,26 +113,25 @@ test.describe('Administrator mobile navigation', () => {
       const tabs = page.getByRole('navigation', { name: section, exact: true })
       await expect(tabs).toHaveCount(0)
       await expect(page.getByRole('heading', { name: tab, exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: '用户管理操作' })).toBeVisible()
       await expectCurrentDomain(page, label)
       await page.reload()
       await expectCurrentDomain(page, label)
     })
   }
 
-  test('highlights Settings after closing a notification deep link', async ({ page }) => {
+  test('highlights the notification center after closing a notification deep link', async ({ page }) => {
     await page.goto('/notifications/templates')
     const settings = page.getByRole('dialog', { name: '通知设置' })
     await expect(settings.getByRole('link', { name: '模板' })).toHaveAttribute('aria-current', 'page')
     await settings.getByRole('button', { name: '关闭', exact: true }).click()
-    await expect(page).toHaveURL('/notifications/deliveries')
+    await expect(page).toHaveURL('/admin/notifications')
     await expect(page.getByRole('navigation', { name: '通知中心导航' })).toHaveCount(0)
-    await expectCurrentDomain(page, '设置')
+    await expectCurrentDomain(page, '通知中心')
   })
 
   test('redirects the legacy user-navigation entry to user settings', async ({ page }) => {
     await page.goto('/system/user-navigation')
-    await expect(page).toHaveURL(/\/system\/user-settings$/)
+    await expect(page).toHaveURL(/\/admin\/settings\/users$/)
     const tabs = page.getByRole('navigation', { name: '系统设置导航', exact: true })
     await expect(tabs).toHaveCount(1)
     await expect(linkByName(tabs, '用户端设置')).toHaveAttribute('aria-current', 'page')
@@ -172,7 +171,7 @@ test.describe('Administrator mobile navigation', () => {
     await page.goto('/delivery/tickets/1')
     await expect(page.getByRole('region', { name: '回复工单' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '用户管理子页' })).toHaveCount(0)
-    await expectCurrentDomain(page, '用户')
+    await expectCurrentDomain(page, '工单')
   })
 
   test('keeps the end of a long node list reachable', async ({ page }) => {
@@ -196,14 +195,15 @@ test.describe('Administrator mobile navigation', () => {
   })
 
   for (const width of [320, 390, 767]) {
-    test(`fits the five-entry drawer at ${width}px and switches to desktop at 768px`, async ({ page }) => {
+    test(`scrolls the full drawer at ${width}px and switches to desktop at 768px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 390 })
       await openDrawer(page)
-      await expect(drawer(page).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
+      await expect(drawer(page).getByRole('group', { name: '管理', exact: true }).getByRole('link')).toHaveText(adminEntries.map(([label]) => label))
       const main = page.locator('main.workspace-content')
       await expect(main).toHaveCSS('padding-bottom', '16px')
       for (const link of await drawer(page).getByRole('link').all()) {
-        await expect(link).toBeInViewport({ ratio: 1 })
+        await link.scrollIntoViewIfNeeded()
+        await expect(link).toBeInViewport({ ratio: 0.98 })
         await expect(link).toHaveCSS('height', '44px')
         expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44)
       }

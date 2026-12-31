@@ -49,7 +49,7 @@ test('captures the affected admin pages before and after the stage 2 wiring', as
   mkdirSync(shots, { recursive: true })
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 
   for (const [name, path] of [
     ['user-settings', '/system/user-settings'],
@@ -72,7 +72,7 @@ test('captures the user home page with dock and shortcuts', async ({ page, brows
   test.setTimeout(120_000)
   await ensureAdmin(page, baseURL!)
   await signIn(page, 'admin')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   const { username } = await registerInviteUser(page, baseURL!)
   const userPage = await browser.newPage({ baseURL })
   try {

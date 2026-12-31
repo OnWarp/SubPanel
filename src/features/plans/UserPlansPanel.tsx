@@ -213,7 +213,7 @@ export function UserPlansPanel({ userId, assignRevision }: { userId: string; ass
         })} />
     } },
     { key: 'name', header: '套餐', render: row => <div>
-      <Link to={`/plans/${encodeURIComponent(row.plan_id)}`}>{row.name}</Link>
+      <Link to={`/admin/plans/${encodeURIComponent(row.plan_id)}`}>{row.name}</Link>
       <div><small>{sourceLabel(row.source)} · {row.nodeCount} 个节点</small></div>
     </div> },
     { key: 'status', header: '生效状态', render: row => {

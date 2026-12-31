@@ -105,7 +105,7 @@ export function AdminTicketDetailPage() {
     <DetailPage
       title={ticket?.title ?? '工单详情'}
       status={status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
-      back={<Link to="/delivery/tickets">返回工单</Link>}
+      back={<Link to="/admin/tickets">返回工单</Link>}
       actions={(
         <span className="tk-head-actions">
           {ticket ? (

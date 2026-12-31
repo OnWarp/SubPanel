@@ -194,7 +194,7 @@ export function UsersDirectory({
       header: '用户',
       render: (user) => (
         <div className="usr-person">
-          {view === 'active' ? <Link className="usr-name" onClick={event => { if (onDetail && !event.ctrlKey && !event.metaKey) { event.preventDefault(); onDetail(user.id) } }} to={`/users/${encodeURIComponent(user.id)}`}>{user.username}</Link>
+          {view === 'active' ? <Link className="usr-name" onClick={event => { if (onDetail && !event.ctrlKey && !event.metaKey) { event.preventDefault(); onDetail(user.id) } }} to={`/admin/users/${encodeURIComponent(user.id)}`}>{user.username}</Link>
             : <strong className="usr-name">{user.username}</strong>}
           <span className="usr-meta">{userSecondary(user)}</span>
           {user.expiringPlans?.map(plan => {
@@ -329,7 +329,7 @@ export function UsersPage({ view = 'active', toolbarActions }: { view?: UsersVie
         setTotal(result.total)
         const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
         if (page > last) setPage(last, true)
-        if (view === 'active' && !needle && statusFilter === 'all' && !expiry) reportCount('/users', result.total)
+        if (view === 'active' && !needle && statusFilter === 'all' && !expiry) reportCount('/admin/users', result.total)
         setLoadError('')
         setSelectedUsers((current) => {
           const retained = [...current].filter((id) => result.users.some((user) => user.id === id))

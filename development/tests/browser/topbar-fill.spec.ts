@@ -15,7 +15,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill('correct horse battery staple')
   await page.getByRole('button', { name: '登录' }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   const workspace = page.locator('.workspace')
   const main = page.locator('.workspace-content')
   const topbar = page.locator('.admin-desktop-topbar')

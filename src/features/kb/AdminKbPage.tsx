@@ -1,6 +1,5 @@
 import { FormSelect, Input, Textarea } from '../../ui/Controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { adminDomains } from '../../app/navigation'
 import { errorMessage, api, peekApi, jsonBody } from '../../app/api'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
@@ -14,7 +13,6 @@ import { ListPage } from '../../ui/patterns/ListPage'
 import { RowActions } from '../../ui/RowActions'
 import { Section } from '../../ui/Section'
 import { SectionAnchor } from '../../ui/SectionAnchor'
-import { ModuleTabs } from '../../ui/SectionTabs'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Switch } from '../../ui/Switch'
 import { useToast } from '../../ui/Toast'
@@ -22,7 +20,6 @@ import { renderMarkdown } from './markdown'
 import { formatKbTime, type KbArticle, type KbArticleSummary, type KbCategory } from './types'
 
 const PAGE_SIZE = 20
-const opsNav = adminDomains.find((domain) => domain.to === '/system/registration')?.section
 
 type PublishedFilter = 'all' | 'true' | 'false'
 
@@ -329,7 +326,6 @@ export function AdminKbPage() {
 
   return (
     <ListPage title="知识库" className="kb-admin-page"
-      navigation={opsNav && <ModuleTabs {...opsNav} />}
       header={{
         actions: <Button variant="primary" onClick={openCreate} disabled={categories.length === 0}>新建</Button>,
       }}>

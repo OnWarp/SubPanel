@@ -46,7 +46,7 @@ test('套餐定义须显式分配才会成为用户套餐', async ({ page }) => 
   await dialog.getByRole('button', { name: '分配套餐', exact: true }).click()
   await expect(dialog).toBeHidden()
   const row = page.getByRole('row').filter({ hasText: plan.name })
-  await expect(row.getByRole('link', { name: plan.name })).toHaveAttribute('href', `/plans/${plan.id}`)
+  await expect(row.getByRole('link', { name: plan.name })).toHaveAttribute('href', `/admin/plans/${plan.id}`)
   await expect(row.getByText('有效', { exact: true })).toBeVisible()
   expect(assignments).toEqual([{
     userId: member.id, planId: plan.id, durationMode: 'inherit', idempotencyKey: expect.any(String), remark: null,
@@ -57,6 +57,6 @@ test('retired conversion deep link falls back to the administrator dashboard', a
   await page.route('**/api/bootstrap', route => route.fulfill({ json: { initialized: true, user: admin } }))
   await page.route('**/api/admin/plan-definitions**', route => route.fulfill({ json: { plans: [] } }))
   await page.goto('/delivery/conversions')
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   await expect(page.getByRole('heading', { name: '管理员总览', exact: true })).toBeVisible()
 })

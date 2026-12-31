@@ -1,14 +1,14 @@
-import { Home, type LucideIcon, LayoutDashboard, Network, Rss, Layers3, Server, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import {
+  Bell, BookOpen, Download, FileClock, Gift, History, Home, Layers3, LayoutDashboard, Megaphone, Network,
+  Rss, Send, Server, SlidersHorizontal, Ticket, Trash2, UserPlus, UserRound, Users, type LucideIcon,
+} from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 export type SectionTab = { to: string; label: string; includeChildren?: boolean }
-type AdminDomain = NavItem & {
-  matchPrefixes: string[]
-  section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean }
-}
+type AdminLink = NavItem & { exact?: boolean; section?: { label: string; tabs: SectionTab[]; preserveSearch?: boolean } }
 
-export const upstreamPath = '/operations/providers'
+export const upstreamPath = '/admin/upstream'
 export const sourcesAnchor = '#subscription-sources'
 export const sourcesPath = upstreamSourcesPath()
 
@@ -18,63 +18,65 @@ export function upstreamSourcesPath(search = '') {
   return upstreamPath + '?' + params.toString()
 }
 
-export const adminSettingsGroups = [
+export const adminSettingsTabs = {
+  label: '系统设置导航',
+  preserveSearch: true,
+  tabs: [
+    { to: '/admin/settings/registration', label: '注册设置' },
+    { to: '/admin/settings/mail', label: '邮件设置' },
+    { to: '/admin/settings/site', label: '站点设置' },
+    { to: '/admin/settings/users', label: '用户端设置' },
+    { to: '/admin/settings/mcp', label: 'MCP' },
+  ],
+}
+
+export const adminMainGroup = { label: '管理', links: [
+  { to: '/admin', label: '概览', icon: LayoutDashboard, exact: true },
+  { to: '/admin/plans', label: '套餐', icon: Layers3 },
+  { to: '/admin/users', label: '用户', icon: Users },
+  { to: upstreamPath, label: '上游', icon: Server },
+  { to: '/admin/settings/registration', label: '设置', icon: SlidersHorizontal, section: adminSettingsTabs },
+] satisfies AdminLink[] }
+
+export const adminSidebarGroups: { label: string; links: AdminLink[] }[] = [
+  adminMainGroup,
+  { label: '用户管理', links: [
+    { to: '/admin/users/invites', label: '邀请', icon: UserPlus },
+    { to: '/admin/users/recycle-bin', label: '回收站', icon: Trash2 },
+    { to: '/admin/tickets', label: '工单', icon: Ticket },
+    { to: '/admin/redeem-codes', label: '兑换码', icon: Gift },
+  ] },
   { label: '节点', links: [
-    { to: '/catalog/nodes', label: '节点目录' },
+    { to: '/admin/nodes', label: '节点目录', icon: Network },
   ] },
   { label: '内容与分发', links: [
-    { to: '/operations/notices', label: '公告' },
-    { to: '/kb/manage', label: '知识库' },
-    { to: '/catalog/apps', label: '客户端下载' },
-    { to: '/operations/distribution', label: '订阅分发' },
+    { to: '/admin/notices', label: '公告', icon: Megaphone },
+    { to: '/admin/knowledge', label: '知识库', icon: BookOpen },
+    { to: '/admin/downloads', label: '客户端下载', icon: Download },
+    { to: '/admin/distribution', label: '订阅分发', icon: Send },
   ] },
   { label: '记录与通知', links: [
-    { to: '/notifications', label: '通知中心' },
-    { to: '/activity-events', label: '操作记录' },
-    { to: '/audit-logs', label: '审计日志' },
+    { to: '/admin/notifications', label: '通知中心', icon: Bell },
+    { to: '/admin/activity', label: '操作记录', icon: History },
+    { to: '/admin/audit', label: '审计日志', icon: FileClock },
   ] },
-]
-
-export const adminDomains: AdminDomain[] = [
-  { to: '/dashboard', label: '概览', icon: LayoutDashboard, matchPrefixes: ['/dashboard'] },
-  {
-    to: '/plans', label: '套餐', icon: Layers3, matchPrefixes: ['/plans', '/delivery/redemptions'],
-    section: { label: '套餐管理导航', tabs: [
-      { to: '/plans', label: '套餐', includeChildren: true },
-      { to: '/delivery/redemptions', label: '兑换码' },
-    ] },
-  },
-  {
-    to: '/users', label: '用户', icon: Users, matchPrefixes: ['/users', '/invites', '/delivery/tickets'],
-    section: { label: '用户管理子页', preserveSearch: true, tabs: [
-      { to: '/users', label: '用户', includeChildren: true },
-      { to: '/invites', label: '邀请' },
-      { to: '/users/recycle-bin', label: '回收站' },
-      { to: '/delivery/tickets', label: '工单', includeChildren: true },
-    ] },
-  },
-  { to: upstreamPath, label: '上游', icon: Server, matchPrefixes: [upstreamPath] },
-  {
-    to: '/system/registration', label: '设置', icon: SlidersHorizontal,
-    matchPrefixes: ['/system', ...adminSettingsGroups.flatMap(group => group.links.map(link => link.to))],
-    section: { label: '系统设置导航', preserveSearch: true, tabs: [
-      { to: '/system/registration', label: '注册设置' },
-      { to: '/system/mail', label: '邮件设置' },
-      { to: '/system/site', label: '站点设置' },
-      { to: '/system/user-settings', label: '用户端设置' },
-      { to: '/system/agent', label: 'MCP' },
-    ] },
-  },
 ]
 
 export function matchesSectionTab(tab: SectionTab, path: string) {
-  if (tab.to === '/users' && matchPath('/users/recycle-bin', path)) return false
   return Boolean(matchPath({ path: tab.to, end: !tab.includeChildren }, path))
 }
 
 export function adminDomainForPath(path: string) {
-  return adminDomains.find(({ matchPrefixes }) =>
-    matchPrefixes.some(prefix => matchPath({ path: prefix, end: false }, path)))
+  let active: AdminLink | undefined
+  for (const { links } of adminSidebarGroups) {
+    for (const link of links) {
+      const matches = link.section
+        ? link.section.tabs.some(tab => matchesSectionTab(tab, path))
+        : matchPath({ path: link.to, end: link.exact ?? false }, path)
+      if (matches && (!active || link.to.length > active.to.length)) active = link
+    }
+  }
+  return active
 }
 
 export const userSidebar: NavItem[] = [
@@ -85,7 +87,6 @@ export const userSidebar: NavItem[] = [
 ]
 
 export function navigationActive(path: string, to: string) {
-  if (to === '/users') return path === '/invites' || path === '/users' || path.startsWith('/users/')
-  if (to === '/me') return !['/home', '/subscriptions', '/nodes'].includes(path)
-  return path === to || path.startsWith(to + '/')
+  const primary = userSidebar.find(item => matchPath({ path: item.to, end: false }, path))
+  return (primary?.to ?? '/me') === to
 }

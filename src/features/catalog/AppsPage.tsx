@@ -1,6 +1,5 @@
 import { RelativeTime } from '../admin-resources/RelativeTime'
 import { ListPage } from '../../ui/patterns/ListPage'
-import { AdminModuleTabs } from '../admin-resources/AdminModuleTabs'
 import { RowActions } from '../../ui/RowActions'
 import { Input, Textarea, FormSelect } from '../../ui/Controls'
 import { FilterBar } from '../../ui/FilterBar'
@@ -356,11 +355,11 @@ export function AppsPage() {
 
 
   return (
-    <ListPage title="客户端下载" navigation={<AdminModuleTabs />}>
+    <ListPage title="客户端下载">
       <div className="page-stack app-page ops-page phase3-catalog">
       <section className="page-stack" aria-label="客户端列表">
         <FilterBar className="app-filters" actions={<>
-          <Button as="link" variant="secondary" to="/apps">查看用户端</Button>
+          <Button as="link" variant="secondary" to="/downloads">查看用户端</Button>
           <Button ref={createButton} variant="primary" type="button" onClick={openCreate}>添加客户端</Button>
         </>}>
           <SearchInput className="app-search" label="搜索客户端" placeholder="搜索客户端" value={query} onChange={setQuery} />

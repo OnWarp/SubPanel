@@ -12,6 +12,6 @@ export function providerSelection(params: URLSearchParams) {
 }
 
 export function targetUrl({ kind, id }: { kind: 'account' | 'pool' | 'slot' | 'user'; id: string }) {
-  return kind === 'user' ? '/users/' + encodeURIComponent(id)
+  return kind === 'user' ? '/admin/users/' + encodeURIComponent(id)
     : upstreamPath + '?' + new URLSearchParams({ view: 'mitce', tab: kind, focus: id })
 }

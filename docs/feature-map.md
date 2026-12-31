@@ -9,10 +9,10 @@
 
 | 项目 | 数量 | 来源 |
 |---|---|---|
-| 前端 `<Route>` | 46 | `src/app/router.tsx` |
+| 前端 `<Route>` | 43 | `src/app/router.tsx` |
 | 页面组件（`*Page.tsx`） | 38 | `src/features/**` |
-| 管理员导航域 / 子页签 | 8 / 25 | `src/app/navigation.ts`（`adminDomains`） |
-| 系统设置分区 | 7 | `SECTIONS`，`src/features/system/SystemPage.tsx` |
+| 管理员侧栏板块 / 条目 | 5 / 17 | `src/app/navigation.ts`（`adminSidebarGroups`） |
+| 系统设置分区 | 5 | `adminSettingsTabs`，`src/app/navigation.ts` |
 | 用户端设置分区 | 5 | `userSettingsSections`，`shared/user-settings-registry.ts` |
 | Admin Action（= MCP Tool，1:1） | 218（read 83 / write 119 / high 16） | `development/tests/fixtures/admin-tools.json`，`node development/scripts/check-admin-actions.mjs` |
 | HTTP 路由（其中管理员） | 325（222） | Worker 挂载与 `development/tests/fixtures/admin-action-mapping.json` |
@@ -25,30 +25,31 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 
 | 域 | 子页签 / 路由 | 页面组件 | 主要 API | 主要 D1 表 | Admin Action |
 |---|---|---|---|---|---|
-| 概览 | `/dashboard` | `dashboard/DashboardPage` | `GET /api/admin/overview`、`/api/admin/stats`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `catalog_refresh_jobs/items/attempts`、`cron_task_status`、`cron_runs` | `overview_list`、`stats_list`、`catalog_refresh_jobs_*` |
-| 节点管理 | `/catalog/nodes` | `catalog/NodesPage`（地区标注展示/筛选、详情内手动修正） | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output`、`PUT …/nodes/:id/region` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
-| 节点管理 | `/catalog/sources` | `catalog/SourcesPage`（编辑内入站筛选关键词/开关、入站重命名+预览、过滤计数与名称） | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress / inbound） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
-| 套餐管理 | `/plans`、`/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
-| 套餐管理 | `/delivery/redemptions` | `plans/RedeemCodesPage` | `/api/admin/redeem-codes*`、`/redeem-code-batches/:id/disable`、`/traffic-grants/:id/revoke` | `redeem_codes`、`p5_redeem_batches`、`p5_redemption_effects`、`p5_traffic_grants` | `redeem_codes_*`、`redeem_code_batches_disable`、`traffic_grants_revoke` |
-| 用户管理 | `/users`、`/users/:id` | `accounts/UserManagementPage`、`UserDetailPage` | `/api/admin/users*`、`/users/:id/permissions`、`…/plans`、`…/template-bindings*`、`…/subscription/*`、`/user-plans*` | `users`、`user_permission_overrides`、`user_plans`、`plan_definitions`、`subscription_tokens`、`audit_logs`、`username_history` | `user_search`、`user_detail`、`user_update*`、`users_permissions_*`、`user_plan_*`、`user_plans_*`、`plan_assignments_*`、`users_template_bindings_*`、`users_subscription_*` |
-| 用户管理 | `/invites` | `accounts/UserManagementPage` → `InviteCodesSection` | `/api/admin/invitations*` | `invite_codes`、`invite_code_redemptions` | `invitations_*` |
-| 用户管理 | `/users/recycle-bin` | `accounts/UserManagementPage`（trash 视图） | `GET /api/admin/users?deleted=only`、`POST /users/:id/restore`、`…/purge` | `users`（软删列） | `user_recycle`、`user_restore`、`user_purge` |
-| 运营 | `/activity-events`、`/activity-events/:id` | `activity/ActivityPage` | `GET /api/admin/activity-events(/:id)`、`GET/PUT /api/admin/activity-settings` | `activity_events`、`activity_event_ips` | `activity_events_*`、`activity_settings_*` |
-| 运营 | `/notifications/{policies,channels,templates,deliveries,advanced}` | `notifications/NotificationCenterPage` | 通知中心一组（见 §5 双轨说明） | `notification_*` | `notification_center_*` |
-| 运营 | `/delivery/tickets`、`/delivery/tickets/:id` | `tickets/AdminTicketsPage`、`AdminTicketDetailPage` | `/api/admin/tickets*` | `tickets`、`ticket_replies` | `tickets_*` |
-| 运营 | `/operations/notices` | `system/AdminNoticesPage`（`NoticesSection`） | `/api/admin/notices*` | `notices` | `notices_*` |
-| 运营 | `/kb/manage` | `kb/AdminKbPage` | `/api/admin/kb/{categories,articles}*` | `kb_categories`、`kb_articles` | `kb_categories_*`、`kb_articles_*` |
-| 运营 | `/catalog/apps` | `catalog/AppsPage` | `/api/admin/apps*`、`GET/PUT /api/admin/system/app-downloads`（见 §4） | `apps`、`app_platforms` | `apps_*`、`system_app_downloads_*` |
-| 系统 | `/system/registration` | `system/SystemPage` | `GET/PUT /api/admin/system/registration`、`/api/admin/email-domains*` | `system_settings`、`allowed_email_domains` | `system_registration_*`、`email_domains_*` |
-| 系统 | `/system/mail` | `SystemPage` + `AdminMailSection` | `GET/PUT /api/admin/system/mail`、`/mail-templates*`、`/mail-broadcasts*`、`POST /mail/test` | `mail_templates`、`mail_broadcasts`、`admin_mail_jobs`、`admin_mail_items`、`admin_test_deliveries`、`system_settings` | `system_mail_*`、`mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
-| 系统 | `/system/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
-| 系统 | `/system/distribution` | `system/domain-settings/*` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*` |
-| 系统 | `/system/user-settings` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`，`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
-| 系统 | `/system/agent` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
-| 系统 | `/system/status` | 重定向到 `/dashboard`（运行状态已融合到概览） | `GET /api/admin/system/status`、`GET /api/admin/operations/status`（概览消费） | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
-| 系统 | `/audit-logs` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
+| 账户 | `/admin/account` | `accounts/AccountPage` | `/api/account*` | `users` | — |
+| 概览 | `/admin` | `dashboard/DashboardPage` | `GET /api/admin/overview`、`/api/admin/stats`、`/api/admin/catalog/refresh-jobs*`、`/api/admin/operations/status` | `catalog_refresh_jobs/items/attempts`、`cron_task_status`、`cron_runs` | `overview_list`、`stats_list`、`catalog_refresh_jobs_*` |
+| 节点管理 | `/admin/nodes` | `catalog/NodesPage`（地区标注展示/筛选、详情内手动修正） | `POST /api/admin/catalog/nodes`、`PATCH …/nodes/:id`、`POST …/nodes/:id/details`、`…/test-output`、`PUT …/nodes/:id/region` | `nodes`（含地区标注/原始名列）、`node_raw_variants` | `catalog_nodes_*`（含 `catalog_nodes_region_update`） |
+| 上游 | `/admin/upstream?view=sources` | `catalog/SourcesPage`（编辑内入站筛选关键词/开关、入站重命名+预览、过滤计数与名称） | `/api/admin/catalog/sources*`（含 refresh / preview-diff / confirm-sync / cancel-sync / sync-runs / egress / inbound） | `sources`（含入站筛选/重命名与过滤计数列）、`catalog_sync_runs`、`catalog_sync_leases`、`catalog_refresh_*` | `catalog_sources_*`（含 `catalog_sources_inbound_update`） |
+| 套餐管理 | `/admin/plans`、`/admin/plans/:id`（详情「节点」页签：按来源分组看成员、按地区/来源/名称选节点、来源自动纳入+地区限定、出站重命名+预览） | `plans/PlansPage`、`PlanDetailPage`、`PlanNodesPanel` | `/api/admin/plan-definitions*`（含 `…/preview`、`…/:id/duplicate`、`…/:id/users`、`…/:id/preview`、`…/:id/permanent`、`…/:id/assignment-versions`） | `plan_definitions`（含出站重命名列）、`plan_node_members`、`plan_source_rules`、`user_plans`、`p5_assignment_jobs/items` | `plan_definitions_*`、`plan_nodes_*`、`plan_source_rules_update`、`plan_outbound_rename_update` |
+| 用户管理 | `/admin/redeem-codes` | `plans/RedeemCodesPage` 的 `RedeemCodes` | `/api/admin/redeem-codes*`、`/redeem-code-batches/:id/disable`、`/traffic-grants/:id/revoke` | `redeem_codes`、`p5_redeem_batches`、`p5_redemption_effects`、`p5_traffic_grants` | `redeem_codes_*`、`redeem_code_batches_disable`、`traffic_grants_revoke` |
+| 用户管理 | `/admin/users`、`/admin/users/:id` | `accounts/UserManagementPage`、`UserDetailPage` | `/api/admin/users*`、`/users/:id/permissions`、`…/plans`、`…/template-bindings*`、`…/subscription/*`、`/user-plans*` | `users`、`user_permission_overrides`、`user_plans`、`plan_definitions`、`subscription_tokens`、`audit_logs`、`username_history` | `user_search`、`user_detail`、`user_update*`、`users_permissions_*`、`user_plan_*`、`user_plans_*`、`plan_assignments_*`、`users_template_bindings_*`、`users_subscription_*` |
+| 用户管理 | `/admin/users/invites` | `accounts/UserManagementPage` → `InviteCodesSection` | `/api/admin/invitations*` | `invite_codes`、`invite_code_redemptions` | `invitations_*` |
+| 用户管理 | `/admin/users/recycle-bin` | `accounts/UserManagementPage`（trash 视图） | `GET /api/admin/users?deleted=only`、`POST /users/:id/restore`、`…/purge` | `users`（软删列） | `user_recycle`、`user_restore`、`user_purge` |
+| 运营 | `/admin/activity`、`/admin/activity/:id` | `activity/ActivityPage` | `GET /api/admin/activity-events(/:id)`、`GET/PUT /api/admin/activity-settings` | `activity_events`、`activity_event_ips` | `activity_events_*`、`activity_settings_*` |
+| 记录与通知 | `/admin/notifications`、`/admin/notifications/{policies,channels,templates}` | `notifications/NotificationCenterPage` | 通知中心一组（见 §5 双轨说明） | `notification_*` | `notification_center_*` |
+| 运营 | `/admin/tickets`、`/admin/tickets/:id` | `tickets/AdminTicketsPage`、`AdminTicketDetailPage` | `/api/admin/tickets*` | `tickets`、`ticket_replies` | `tickets_*` |
+| 运营 | `/admin/notices` | `system/AdminNoticesPage`（`NoticesSection`） | `/api/admin/notices*` | `notices` | `notices_*` |
+| 运营 | `/admin/knowledge` | `kb/AdminKbPage` | `/api/admin/kb/{categories,articles}*` | `kb_categories`、`kb_articles` | `kb_categories_*`、`kb_articles_*` |
+| 运营 | `/admin/downloads` | `catalog/AppsPage` | `/api/admin/apps*`、`GET/PUT /api/admin/system/app-downloads`（见 §4） | `apps`、`app_platforms` | `apps_*`、`system_app_downloads_*` |
+| 系统 | `/admin/settings/registration` | `system/SystemPage` | `GET/PUT /api/admin/system/registration`、`/api/admin/email-domains*` | `system_settings`、`allowed_email_domains` | `system_registration_*`、`email_domains_*` |
+| 系统 | `/admin/settings/mail` | `SystemPage` + `AdminMailSection` | `GET/PUT /api/admin/system/mail`、`/mail-templates*`、`/mail-broadcasts*`、`POST /mail/test` | `mail_templates`、`mail_broadcasts`、`admin_mail_jobs`、`admin_mail_items`、`admin_test_deliveries`、`system_settings` | `system_mail_*`、`mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
+| 系统 | `/admin/settings/site` | `system/SiteSettingsSection` | `/api/admin/site/settings`、`/site/maintenance`、`/site/assets` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update`、`site_assets_upload` |
+| 系统 | `/admin/distribution` | `system/domain-settings/*` | `/api/admin/system/domains*`、`/system/domain-restriction`、`/system/subscription-platforms` | `domain_bindings`、`system_settings`、`subscription_platform_settings` | `system_domains_*`、`system_domain_restriction_update`、`system_subscription_platforms_*` |
+| 系统 | `/admin/settings/users` | `system/UserSettingsSection` + `UserNavigationSection` + `HomeShortcutsSection` | `GET/PUT /api/admin/system/user-settings`，`…/user-navigation`、`…/home-shortcuts`（兼容路径） | `system_settings`、`user_navigation_settings`、`home_shortcuts_settings`、`user_mail_preferences` | `system_user_settings_*`、`system_user_navigation_*`、`system_home_shortcuts_*` |
+| 系统 | `/admin/settings/mcp` | `system/AgentAccessSection` | `/api/admin/system/agent*` | `mcp_grants`、`mcp_connections` 相关表（`mcp_*`） | `agent_*` |
+| 系统 | `/system/status` | 重定向到 `/admin`（运行状态已融合到概览） | `GET /api/admin/system/status`、`GET /api/admin/operations/status`（概览消费） | `migration_runs`、`cron_runs`、`cron_task_status` | 无（`reason: status`） |
+| 系统 | `/admin/audit` | `admin/AuditLogsPage` | `GET /api/admin/audit-logs` | `audit_logs` | `audit_logs_list` |
 
-`/system/:section` 里只有 6 个 `SECTIONS` 成员，历史 `?section=` / `#` 值经 `aliases` 或默认注册设置跳转。`/delivery/templates` 是到 `/plans` 的旧书签重定向，`/notifications` 重定向到策略页。
+旧页面与规范路径的完整对照见 [B 线交付](../DONE-b.md)。设置页兼容历史查询参数和锚点，通知中心默认展示投递记录
 
 ## 2. 用户端入口（`src/app/router.tsx` → 页面 → API → 表）
 
@@ -61,44 +62,42 @@ MCP 工具名与 Admin Action id 一一对应，`worker/mcp/transport.ts` 按授
 | `/me/plans`、`/me/plans/:instanceId` | `plans/MyPlansPage`、`MyPlanDetailPage` | 角色 user | `/api/me/plans*` | `user_plans` |
 | `/me/security` | `accounts/AccountPage`（embedded） | 角色 user | `/api/account*` | `users`、`revoked_sessions` |
 | `/me/notifications` | `user/notification-preferences` | `user_settings.mine.show_notification_prefs_entry` | `/api/me/notifications*` | `notification_preferences`、`notification_read_states`、`notification_user_locales`、`notification_telegram_bindings`，浏览器本地到期提醒 |
-| `/me/display` | `MobileBarOptions` | 角色 user | 无（localStorage） | — |
 | `/notices` | `notices/NoticesPage` | 角色 user | `/api/notices` | `notices` |
-| `/kb`、`/kb/:id` | `kb/KbPage`、`KbArticlePage` | `KbAccess` 能力门禁 | `/api/kb*` | `kb_categories`、`kb_articles` |
+| `/knowledge`、`/knowledge/:id` | `kb/KbPage`、`KbArticlePage` | `KbAccess` 能力门禁 | `/api/kb*` | `kb_categories`、`kb_articles` |
 | `/tickets`、`/tickets/:id` | `tickets/TicketsPage`、`TicketDetailPage` | 角色 user | `/api/tickets*` | `tickets`、`ticket_replies` |
-| `/apps` | `apps/AppsPage` | `app.download` 能力 + `show_app_downloads` | `/api/apps`、`/api/apps/:id` | `apps`、`app_platforms` |
-| `/account` | `accounts/AccountPage` | 角色 admin | `/api/account*` | `users` |
-| `/s/:token`、`/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/invites/:token`、`/api/setup|login|register*` | `invite_codes`、`users` |
+| `/downloads` | `apps/AppsPage` | `app.download` 能力 + `show_app_downloads` | `/api/apps`、`/api/apps/:id` | `apps`、`app_platforms` |
+| `/invite/:token`、`/setup`、`/login`、`/register` | 公开页 | 无 | `/api/invites/:token`、`/api/setup|login|register*` | `invite_codes`、`users` |
 
-移动端底栏（`user-destinations.ts`）与「我的」目录共用 `resolveUserNavigation`。移动端目录会略过底栏已显示的项。管理员在 `/system/user-settings#user-settings-navigation` 配置的项目经 `GET /api/user/navigation` 下发，60 秒刷新一次。
+移动端底栏（`user-destinations.ts`）与「我的」目录共用 `resolveUserNavigation`。移动端目录会略过底栏已显示的项。管理员在 `/admin/settings/users#user-settings-navigation` 配置的项目经 `GET /api/user/navigation` 下发，60 秒刷新一次。
 
 ## 3. 设置入口逐项
 
 | 功能 | 唯一编辑入口 | 读取/展示入口 | 数据 | 动作 |
 |---|---|---|---|---|
-| 注册模式 | `/system/registration` | 同页 | `system_settings.registration_mode` | `system_registration_update` |
-| 邮箱域名白名单 | `/system/registration` | 同页 | `allowed_email_domains` | `email_domains_*` |
-| 用户邮件通知总开关与允许项 | `/system/user-settings#user-settings-mine` | `/api/me/mail-preferences` 存取本人偏好，通知中心用户页读取自身偏好接口 | `system_settings`、`user_mail_preferences` | `system_user_settings_update` |
-| 邮件服务（SMTP/Resend） | `/system/mail` | 同页 | `system_settings`（`system_mail_*`） | `system_mail_update` |
-| 邮件模板 / 群发 / 测试 | `/system/mail` | 同页 | `mail_templates`、`mail_broadcasts`、`mail_test_deliveries` | `mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
-| 站点品牌 / 维护模式 | `/system/site` | 公开 `GET /api/public/site` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update` |
-| 订阅域名 / 主域 / 访问限制 | `/system/distribution` | `/system/user-settings#user-settings-subscriptions`（只读 + 跳转） | `domain_bindings` | `system_domains_*`、`system_domain_restriction_update` |
-| 订阅平台（订阅输出格式） | `/system/distribution` | `/system/user-settings#user-settings-subscriptions`（只读 + 跳转） | `subscription_platform_settings` | `system_subscription_platforms_*` |
-| 用户端页面开关 / 首页 / 个人中心 | `/system/user-settings` | 同页（导航、首页、订阅、节点、个人中心） | `system_settings`（`user_settings.*`） | `system_user_settings_*` |
-| 移动端底栏 | `/system/user-settings#user-settings-navigation` | 同页内嵌编辑器 | `user_navigation_settings` | `system_user_navigation_*` |
-| 首页快捷入口 | `/system/user-settings#user-settings-home` | 同页内嵌编辑器 | `home_shortcuts_settings` | `system_home_shortcuts_*` |
-| 应用下载总开关 | `/catalog/apps`、`/system/user-settings#user-settings-mine`（同一全站设置） | `/apps` 的访问门禁 | `system_settings.show_app_downloads` | `system_app_downloads_*`、`system_user_settings_update` |
-| 应用列表（单个 APP 上下架/平台链接） | `/catalog/apps` | `/apps`（用户端） | `apps`、`app_platforms` | `apps_*` |
-| 通知（旧发送器） | `/notifications/advanced` → `NotificationSection`（既定保留） | `/system/notifications` 重定向至高级设置，用户端设置只读展示 | `notification_connections`、`notification_targets`、`notification_rules`、`notification_outbox` | `system_notifications_*`、`notification_target_verify_or_test` |
-| 通知（通知中心） | `/notifications/{policies,channels,templates,deliveries,advanced}` | 用户 `/me/notifications` 编辑本人偏好及查看收件箱 | `notification_events/policies/channels/templates/deliveries` | `notification_center_*` |
-| MCP / Agent 连接与审批 | `/system/agent` | 同页 | `mcp_*` | `agent_*` |
-| 到期提醒天数 | `/system/mail`（`system_reminders_*` 区块） | 同页 | `system_settings` | `system_reminders_*` |
-| 审计日志 | `/audit-logs` | 同页 | `audit_logs` | `audit_logs_list` |
-| 运行状态 | `/dashboard`（旧 `/system/status` 重定向至此） | 概览运行状态卡 | `migration_runs`、`cron_runs`、`cron_task_status` | 无 |
+| 注册模式 | `/admin/settings/registration` | 同页 | `system_settings.registration_mode` | `system_registration_update` |
+| 邮箱域名白名单 | `/admin/settings/registration` | 同页 | `allowed_email_domains` | `email_domains_*` |
+| 用户邮件通知总开关与允许项 | `/admin/settings/users#user-settings-mine` | `/api/me/mail-preferences` 存取本人偏好，通知中心用户页读取自身偏好接口 | `system_settings`、`user_mail_preferences` | `system_user_settings_update` |
+| 邮件服务（SMTP/Resend） | `/admin/settings/mail` | 同页 | `system_settings`（`system_mail_*`） | `system_mail_update` |
+| 邮件模板 / 群发 / 测试 | `/admin/settings/mail` | 同页 | `mail_templates`、`mail_broadcasts`、`mail_test_deliveries` | `mail_templates_*`、`mail_broadcasts_*`、`mail_test_create` |
+| 站点品牌 / 维护模式 | `/admin/settings/site` | 公开 `GET /api/public/site` | `site_settings`、`site_assets` | `site_settings_*`、`site_maintenance_update` |
+| 订阅域名 / 主域 / 访问限制 | `/admin/distribution` | `/admin/settings/users#user-settings-subscriptions`（只读 + 跳转） | `domain_bindings` | `system_domains_*`、`system_domain_restriction_update` |
+| 订阅平台（订阅输出格式） | `/admin/distribution` | `/admin/settings/users#user-settings-subscriptions`（只读 + 跳转） | `subscription_platform_settings` | `system_subscription_platforms_*` |
+| 用户端页面开关 / 首页 / 个人中心 | `/admin/settings/users` | 同页（导航、首页、订阅、节点、个人中心） | `system_settings`（`user_settings.*`） | `system_user_settings_*` |
+| 移动端底栏 | `/admin/settings/users#user-settings-navigation` | 同页内嵌编辑器 | `user_navigation_settings` | `system_user_navigation_*` |
+| 首页快捷入口 | `/admin/settings/users#user-settings-home` | 同页内嵌编辑器 | `home_shortcuts_settings` | `system_home_shortcuts_*` |
+| 应用下载总开关 | `/admin/downloads`、`/admin/settings/users#user-settings-mine`（同一全站设置） | `/downloads` 的访问门禁 | `system_settings.show_app_downloads` | `system_app_downloads_*`、`system_user_settings_update` |
+| 应用列表（单个 APP 上下架/平台链接） | `/admin/downloads` | `/downloads`（用户端） | `apps`、`app_platforms` | `apps_*` |
+| 通知（旧发送器） | 管理 API | 运行状态与迁移见 §5 | `notification_connections`、`notification_targets`、`notification_rules`、`notification_outbox` | `system_notifications_*`、`notification_target_verify_or_test` |
+| 通知（通知中心） | `/admin/notifications`、`/admin/notifications/{policies,channels,templates}` | 用户 `/me/notifications` 编辑本人偏好及查看收件箱 | `notification_events/policies/channels/templates/deliveries` | `notification_center_*` |
+| MCP / Agent 连接与审批 | `/admin/settings/mcp` | 同页 | `mcp_*` | `agent_*` |
+| 到期提醒天数 | `/admin/settings/mail`（`system_reminders_*` 区块） | 同页 | `system_settings` | `system_reminders_*` |
+| 审计日志 | `/admin/audit` | 同页 | `audit_logs` | `audit_logs_list` |
+| 运行状态 | `/admin`（旧 `/system/status` 重定向至此） | 概览运行状态卡 | `migration_runs`、`cron_runs`、`cron_task_status` | 无 |
 
 ## 4. 客户端下载边界
 
-- 运营管理「客户端下载」`/catalog/apps` 是唯一的客户端下载系统。`AppDownloadsSection` 管理全站下载开关，应用与平台链接由 `/api/admin/apps*` 管理，存放于 `apps` 和 `app_platforms`。用户从个人中心进入 `/apps`，页面读取 `/api/apps*`。
-- `/system/user-settings#user-settings-mine` 可编辑同一个全站开关 `show_app_downloads`，也可单独设置个人中心下载入口的可见性。
+- 运营管理「客户端下载」`/admin/downloads` 是唯一的客户端下载系统。`AppDownloadsSection` 管理全站下载开关，应用与平台链接由 `/api/admin/apps*` 管理，存放于 `apps` 和 `app_platforms`。用户从个人中心进入 `/downloads`，页面读取 `/api/apps*`。
+- `/admin/settings/users#user-settings-mine` 可编辑同一个全站开关 `show_app_downloads`，也可单独设置个人中心下载入口的可见性。
 - 旧 `/system/client-apps` 设置入口与 API 已移除。主线合并提交 `2c5885f` 包含迁移 `0075_consolidate_downloads.sql`，删除迁移 0074 创建的 `client_apps` 表和索引。
 
 ## 5. 既定保留（不判定为重复，改动须另经 Roye 确认）

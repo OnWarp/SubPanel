@@ -74,7 +74,7 @@ export function AdminTicketsPage() {
     {
       key: 'title',
       header: '标题',
-      render: (ticket) => <div><Link className="tk-title-link ops-main" to={`/delivery/tickets/${ticket.id}`}>{ticket.title}</Link><span className="ops-meta">{ticket.username}</span></div>,
+      render: (ticket) => <div><Link className="tk-title-link ops-main" to={`/admin/tickets/${ticket.id}`}>{ticket.title}</Link><span className="ops-meta">{ticket.username}</span></div>,
     },
     {
       key: 'level',
@@ -128,7 +128,7 @@ export function AdminTicketsPage() {
           empty={statusFilter === 'all' ? '暂无工单' : '无匹配工单'}
           rowActions={(ticket) => (
             <OperationsActions label={`工单操作 ${ticket.title}`}>
-              <Link className="button secondary" to={`/delivery/tickets/${ticket.id}`}>查看工单</Link>
+              <Link className="button secondary" to={`/admin/tickets/${ticket.id}`}>查看工单</Link>
             </OperationsActions>
           )}
           summary={`共 ${total} 条`}

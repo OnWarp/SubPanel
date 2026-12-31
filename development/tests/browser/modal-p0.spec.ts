@@ -132,7 +132,7 @@ for (const width of [1440, 390]) {
       await page.goto('/delivery/redemptions?batch=fixture&view=codes')
       await expect(page.getByRole('heading', { name: '兑换码', exact: true })).toBeVisible()
       const row = page.getByRole('row').filter({ hasText: code.masked })
-      await expect(row.getByRole('link', { name: '测试套餐' })).toHaveAttribute('href', '/plans/fixture-plan')
+      await expect(row.getByRole('link', { name: '测试套餐' })).toHaveAttribute('href', '/admin/plans/fixture-plan')
       const trigger = row.getByRole('button', { name: `${code.masked} 的操作` })
       await trigger.click()
       await row.getByRole('button', { name: '删除', exact: true }).click()

@@ -21,7 +21,7 @@ async function loginAdmin(page: Page) {
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(adminPassword)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 type Topmost = { tag: string; cls: string; bg: string; color: string; rect: { x: number; y: number; w: number; h: number } | null }

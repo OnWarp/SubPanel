@@ -30,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('PR 1 overview', () => {
   it('renders the active-user destination and waits for the exception queue', () => {
     const html = summary(0, 0)
-    expect(html).toContain('href="/users?status=enabled"')
+    expect(html).toContain('href="/admin/users?status=enabled"')
     expect(html).toContain('正在读取异常')
     expect(html).not.toContain('暂无待处理异常')
   })

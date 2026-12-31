@@ -34,11 +34,11 @@ describe('分发运营台', () => {
     const id = 'a&b +1'
     for (const [kind, tab] of [['pool', '供应池'], ['slot', '槽位'], ['account', '账户']] as const) {
       const url = new URL(targetUrl({ kind, id }), 'https://local.test')
-      expect(url.pathname).toBe('/operations/providers')
+      expect(url.pathname).toBe('/admin/upstream')
       expect(url.searchParams.get('view')).toBe('mitce')
       expect(providerSelection(url.searchParams)).toEqual({ tab, focus: id })
     }
-    expect(targetUrl({ kind: 'user', id: 'a/b' })).toBe('/users/a%2Fb')
+    expect(targetUrl({ kind: 'user', id: 'a/b' })).toBe('/admin/users/a%2Fb')
     expect(providerSelection(new URLSearchParams('tab=unknown&focus=1'))).toEqual({ tab: '账户', focus: undefined })
   })
 })

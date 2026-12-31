@@ -66,18 +66,8 @@ const mineSettings = [
   { path: 'notifications', label: '通知偏好', icon: Bell, Content: NotificationSettings },
 ] as const
 
-// Old links keep working: subscription info moves to the subscription page and
-// the old redemption entry becomes My Plans.
-const mineRedirects: Record<string, string> = {
-  subscription: '/subscriptions',
-  subscriptions: '/subscriptions',
-  redemption: '/me/plans',
-}
-
 export function MineSettingsPage() {
   const { section } = useParams()
-  const redirect = section ? mineRedirects[section] : undefined
-  if (redirect) return <Navigate to={redirect} replace />
   const setting = mineSettings.find(item => item.path === section)
   if (!setting) return <Navigate to="/me" replace />
   const { label, Content } = setting

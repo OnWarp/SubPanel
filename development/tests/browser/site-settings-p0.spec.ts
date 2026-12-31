@@ -18,7 +18,7 @@ async function signIn(page: Page, baseURL: string) {
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
   await page.screenshot({ path: join(shots, '02-old-panel-dashboard.png'), fullPage: true })
 }
 
@@ -74,7 +74,7 @@ test.describe.serial('P0 site settings compatibility', () => {
     expect(body.settings.siteName).toBe('SubPanel')
     expect(body.settings.subscriptionDomainId).toBeTruthy()
     await page.goto('/dashboard')
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
     await page.screenshot({ path: join(shots, '04-legacy-fallback.png'), fullPage: true })
     const subscription = await page.request.get('/s/p0legacytoken01', { headers: { accept: 'application/json' } })
     expect(subscription.status()).toBe(404)

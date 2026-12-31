@@ -584,19 +584,19 @@ function DeliveriesTab() {
   </Section>
 }
 
-const deliveriesPath = '/notifications/deliveries'
+const deliveriesPath = '/admin/notifications'
 const settingsTabs = [
-  { to: '/notifications/policies', label: '策略' },
-  { to: '/notifications/channels', label: '渠道' },
-  { to: '/notifications/templates', label: '模板' },
+  { to: '/admin/notifications/policies', label: '策略' },
+  { to: '/admin/notifications/channels', label: '渠道' },
+  { to: '/admin/notifications/templates', label: '模板' },
 ]
 
 export function NotificationCenterPage() {
   const { tab } = useParams()
   const navigate = useNavigate()
   const settingsButton = useRef<HTMLButtonElement>(null)
-  const settingsOpen = settingsTabs.some(item => item.to === `/notifications/${tab}`)
-  if (tab && tab !== 'deliveries' && !settingsOpen) return <Navigate replace to={deliveriesPath} />
+  const settingsOpen = settingsTabs.some(item => item.to === `/admin/notifications/${tab}`)
+  if (tab && !settingsOpen) return <Navigate replace to={deliveriesPath} />
 
   return (
     <PageContainer width="list" className="system-settings-page">

@@ -14,7 +14,7 @@ import { formatKbTime, type KbArticleSummary, type UserKbCategory } from './type
 function ArticleLink({ article }: { article: KbArticleSummary }) {
   return (
     <li>
-      <Link className="kb-article-link" to={`/kb/${article.id}`}>
+      <Link className="kb-article-link" to={`/knowledge/${article.id}`}>
         <span className="kb-article-link-main">
           <span className="kb-article-link-title">{article.title}</span>
           <span className="kb-article-link-meta">更新于 {formatKbTime(article.updatedAt)}</span>
@@ -95,7 +95,7 @@ export function KbPage({ categories }: { categories: UserKbCategory[] }) {
             <ul className="kb-article-list">
               {results.map((article) => (
                 <li key={article.id}>
-                  <Link className="kb-article-link" to={`/kb/${article.id}`}>
+                  <Link className="kb-article-link" to={`/knowledge/${article.id}`}>
                     <span className="kb-article-link-main">
                       <span className="kb-article-link-title">{article.title}</span>
                       <span className="kb-article-link-meta">{article.categoryName}</span>

@@ -13,8 +13,8 @@ export const userDestinationMap = {
   nodes: { to: '/nodes', label: '节点', icon: Network },
   notices: { to: '/notices', label: '公告', icon: Bell },
   tickets: { to: '/tickets', label: '工单', icon: LifeBuoy },
-  knowledge: { to: '/kb', label: '知识库', icon: BookOpen },
-  downloads: { to: '/apps', label: '下载', icon: Download },
+  knowledge: { to: '/knowledge', label: '知识库', icon: BookOpen },
+  downloads: { to: '/downloads', label: '下载', icon: Download },
   me: { to: '/me', label: '我的', icon: UserRound },
 } satisfies Record<UserMobileDestinationId, NavItem>
 

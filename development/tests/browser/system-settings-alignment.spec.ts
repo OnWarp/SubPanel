@@ -97,7 +97,7 @@ for (const width of [390, 1440]) {
       await page.getByLabel('用户名', { exact: true }).fill('admin')
       await page.getByLabel('密码', { exact: true }).fill(password)
       await page.getByRole('button', { name: '登录', exact: true }).click()
-      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(page).toHaveURL(/\/admin$/)
       await page.goto('/system/registration')
       const content = page.locator('.workspace-content .content-page')
       const nav = page.getByRole('navigation', { name: '系统设置导航' })
@@ -107,8 +107,8 @@ for (const width of [390, 1440]) {
           const errorsBefore = testInfo.errors.length
           if (tab.file === 'distribution' || tab.file === 'audit-logs') {
             await page.goto('/system/registration')
-            await page.getByRole('button', { name: '更多', exact: true }).click()
-            await page.getByRole('navigation', { name: '更多设置' })
+            if (width === 390) await page.getByRole('button', { name: '打开导航' }).click()
+            await page.getByRole('navigation', { name: '主导航', exact: true })
               .getByRole('link', { name: tab.name, exact: true }).click()
             await expect(page.getByRole('heading', { name: tab.name, exact: true })).toBeVisible()
           } else {

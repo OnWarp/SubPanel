@@ -30,7 +30,7 @@ const notificationLabels: Record<NotificationOverviewState, string> = {
   unconfigured: '未配置', awaiting_delivery: '已配置尚无投递', sent: '最近成功', failed: '存在失败', unavailable: '读取失败',
 }
 const systemLinks: Partial<Record<keyof typeof systemLabels, string>> = {
-  sources: sourcesPath, notifications: '/notifications/deliveries',
+  sources: sourcesPath, notifications: '/admin/notifications',
 }
 const itemLabels = { success: '成功', failed: '失败', skipped: '跳过' }
 const dataLabels = { updated: '节点已提交', retained: '保留旧节点', no_data: '无旧节点' }

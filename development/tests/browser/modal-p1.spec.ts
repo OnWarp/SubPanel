@@ -196,7 +196,7 @@ for (const width of [1440, 1024, 390]) {
     test('user plans assigns a permanent package and resets the aggregate link', async ({ page }) => {
       const { rotatedUrl } = await setup(page)
       await page.goto('/users')
-      await expect(page).toHaveURL(/\/users$/u)
+      await expect(page).toHaveURL(/\/admin\/users$/u)
       const menu = page.getByLabel('member 的操作')
       await menu.click()
       await page.getByRole('menuitem', { name: '修改邮箱' }).click()
@@ -208,7 +208,7 @@ for (const width of [1440, 1024, 390]) {
       await expect(menu).toBeFocused()
       await menu.click()
       await page.getByRole('menuitem', { name: '套餐', exact: true }).click()
-      await expect(page).toHaveURL(/\/users$/u)
+      await expect(page).toHaveURL(/\/admin\/users$/u)
       await expect(page.getByRole('region', { name: '用户详情' })).toBeVisible()
       await expect(page.getByText('暂无套餐')).toBeVisible()
       const assign = page.getByRole('button', { name: '分配套餐', exact: true })

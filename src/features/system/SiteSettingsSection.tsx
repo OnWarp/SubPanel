@@ -16,7 +16,7 @@ import { SettingsActionBar } from '../../ui/SettingsActionBar'
 import './site-settings.css'
 
 const settingsUrl = '/api/admin/site/settings'
-const pagePath = '/system/site'
+const pagePath = '/admin/settings/site'
 
 const basicFields = [
   ['siteName', '站点名称', 'text'],

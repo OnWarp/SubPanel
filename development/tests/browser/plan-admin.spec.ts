@@ -20,7 +20,7 @@ async function loginAdmin(page: Page) {
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(adminPassword)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 async function fits(page: Page) {
@@ -30,7 +30,7 @@ async function fits(page: Page) {
 test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/plans')
-  await expect(page).toHaveURL(/\/plans$/)
+  await expect(page).toHaveURL(/\/admin\/plans$/)
   await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
   const create = page.getByRole('button', { name: '新建', exact: true })
   await expect(create).toBeVisible()
@@ -43,7 +43,7 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await page.keyboard.press('Escape')
 
   await page.goto('/delivery/redemptions')
-  await expect(page).toHaveURL(/\/users\?panel=codes$/)
+  await expect(page).toHaveURL(/\/admin\/redeem-codes$/)
   await expect(page.getByRole('heading', { name: '兑换码', exact: true })).toBeVisible()
   const generate = page.getByRole('button', { name: '生成', exact: true })
   await expect(generate).toBeVisible()

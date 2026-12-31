@@ -41,7 +41,7 @@ test.describe.serial('Ordinary user subscription workspace', () => {
       expect(setup.status()).toBe(201)
     }
     await login(page, 'admin', adminPassword)
-    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page).toHaveURL(/\/admin$/)
 
     await post(page, '/api/admin/system/registration', { mode: 'invite' }, 'PUT')
     const inviteResult = await post(page, '/api/admin/invitations', { type: 'batch', count: 1 })

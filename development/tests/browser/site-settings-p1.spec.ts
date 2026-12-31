@@ -36,7 +36,7 @@ async function signIn(page: Page, baseURL: string) {
   await page.getByLabel('用户名', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/admin$/)
 }
 
 async function prove(request: APIRequestContext, baseURL: string, kind: 'panel' | 'subscription', id: string, hostname: string) {
