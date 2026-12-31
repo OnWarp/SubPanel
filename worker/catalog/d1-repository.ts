@@ -11,7 +11,7 @@ import {
   upsertSettingStatement,
 } from '../db/module-switch.js'
 import {
-  convertCatalog,
+  convertCatalogRows,
   type NodeRawVariantRow,
   type NodeRow,
   type SourceRow,
@@ -173,7 +173,7 @@ function metaFromSnapshot(snapshot: CatalogSnapshot): CatalogMeta {
   }
 }
 
-function deleteMissing(db: AppDatabase, table: 'sources', ids: string[]): D1PreparedStatement {
+function deleteMissing(db: AppDatabase, table: 'sources' | 'nodes', ids: string[]): D1PreparedStatement {
   return db.prepare(`DELETE FROM ${table} WHERE id NOT IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids))
 }
 
@@ -347,7 +347,7 @@ export async function readCatalogFromD1(db: AppDatabase): Promise<CatalogSnapsho
   }
 }
 
-function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
+function sourceInsert(db: AppDatabase, row: SourceRow, sync: string | null): D1PreparedStatement {
   return db.prepare(
     `INSERT INTO sources (
       id, name, type, enabled, keep_on_failure,
@@ -355,8 +355,8 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       refresh_interval_minutes, detected_format, warnings,
       last_attempt_at, last_success_at, last_error_code, egress,
       inbound_filter, inbound_rename, last_filtered_count, last_filtered_names,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      created_at, updated_at, sync_metadata
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       type = excluded.type,
@@ -377,6 +377,7 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
       last_filtered_count = excluded.last_filtered_count,
       last_filtered_names = excluded.last_filtered_names,
       created_at = excluded.created_at,
+      sync_metadata = excluded.sync_metadata,
       updated_at = excluded.updated_at`,
   ).bind(
     row.id,
@@ -400,18 +401,40 @@ function sourceInsert(db: AppDatabase, row: SourceRow): D1PreparedStatement {
     row.last_filtered_names,
     row.created_at,
     row.updated_at,
+    sync,
   )
 }
 
-function nodeInsert(db: AppDatabase, row: NodeRow): D1PreparedStatement {
+function nodeInsert(db: AppDatabase, row: NodeRow, metadata: string): D1PreparedStatement {
   return db.prepare(
     `INSERT INTO nodes (
       id, protocol, display_name, server, port,
       credentials, tls, transport, plugin, extensions,
       fingerprint, source_ids, enabled, retained, sort_order,
       region_label, region_label_manual, original_name,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      created_at, updated_at, source_metadata
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      protocol = excluded.protocol,
+      display_name = excluded.display_name,
+      server = excluded.server,
+      port = excluded.port,
+      credentials = excluded.credentials,
+      tls = excluded.tls,
+      transport = excluded.transport,
+      plugin = excluded.plugin,
+      extensions = excluded.extensions,
+      fingerprint = excluded.fingerprint,
+      source_ids = excluded.source_ids,
+      enabled = excluded.enabled,
+      retained = excluded.retained,
+      sort_order = excluded.sort_order,
+      region_label = excluded.region_label,
+      region_label_manual = excluded.region_label_manual,
+      original_name = excluded.original_name,
+      created_at = excluded.created_at,
+      updated_at = excluded.updated_at,
+      source_metadata = excluded.source_metadata`,
   ).bind(
     row.id,
     row.protocol,
@@ -433,6 +456,7 @@ function nodeInsert(db: AppDatabase, row: NodeRow): D1PreparedStatement {
     row.original_name,
     row.created_at,
     row.updated_at,
+    metadata,
   )
 }
 
@@ -443,12 +467,40 @@ function variantInsert(db: AppDatabase, row: NodeRawVariantRow): D1PreparedState
   ).bind(row.node_id, row.source_id, row.format, row.raw, row.extensions)
 }
 
-export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogSnapshot, expectedRevision?: number, audit?: D1PreparedStatement): Promise<void> {
-  const converted = convertCatalog(snapshot)
+export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogSnapshot, current?: CatalogSnapshot, audit?: D1PreparedStatement): Promise<void> {
   const alreadyEncrypted = await readSettingMap(db, [CATALOG_ENCRYPTION_KEY])
   const encrypt = workerEnv.CATALOG_ENCRYPT_AT_REST === 'true' || alreadyEncrypted.get(CATALOG_ENCRYPTION_KEY) === true
-  let nodes = converted.rows.nodes
-  let variants = converted.rows.node_raw_variants
+  const expectedRevision = current?.revision
+  // The first encrypted write upgrades existing plaintext in the same transaction.
+  const upgrade = encrypt && alreadyEncrypted.get(CATALOG_ENCRYPTION_KEY) !== true
+  const oldNodes = new Map(current?.nodes.map(node => [node.id, node]))
+  const oldSources = new Map(current?.sources.map(source => [source.id, source]))
+  const changedNodes = new Set(snapshot.nodes.filter(node =>
+    upgrade || JSON.stringify(oldNodes.get(node.id)) !== JSON.stringify(node)).map(node => node.id))
+  const changedSources = new Set(snapshot.sources.filter(source =>
+    JSON.stringify(oldSources.get(source.id)) !== JSON.stringify(source)).map(source => source.id))
+  const variantIds = new Set<string>()
+  const detached: D1PreparedStatement[] = []
+  for (const node of snapshot.nodes) {
+    if (!changedNodes.has(node.id)) continue
+    const before = oldNodes.get(node.id)
+    if (!upgrade && before) {
+      // Splitting a shared node must preserve the other sources' ciphertext and order.
+      const kept = before.rawVariants.filter(variant => node.sourceIds.includes(variant.sourceId))
+      if (JSON.stringify(kept) === JSON.stringify(node.rawVariants)) {
+        if (kept.length !== before.rawVariants.length) {
+          detached.push(db.prepare(`DELETE FROM node_raw_variants
+            WHERE node_id = ? AND source_id NOT IN (SELECT value FROM json_each(?))`)
+            .bind(node.id, JSON.stringify(node.sourceIds)))
+        }
+        continue
+      }
+    }
+    variantIds.add(node.id)
+  }
+  const { rows } = convertCatalogRows(snapshot, { nodes: changedNodes, sources: changedSources, variants: variantIds })
+  let nodes = rows.nodes
+  let variants = rows.node_raw_variants
   if (encrypt) {
     const { encryptionKey } = await readCryptoMaterial(workerEnv.DATA)
     nodes = await Promise.all(nodes.map(async row => ({
@@ -477,6 +529,14 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
   const planImportGuard = hasPlanDefinitions
     ? "OR EXISTS (SELECT 1 FROM plan_definitions WHERE archived_at IS NULL)"
     : ''
+  const nodeById = new Map(snapshot.nodes.map(node => [node.id, node]))
+  const sourceById = new Map(snapshot.sources.map(source => [source.id, source]))
+  const removedIds = current?.nodes.filter(node => !nodeById.has(node.id)).map(node => node.id) ?? []
+  const removed = JSON.stringify(removedIds)
+  const removedSources = current?.sources.filter(source => !sourceById.has(source.id)) ?? []
+  const previous = current && metaFromSnapshot(current)
+  const orderChanged = !previous?.revision || JSON.stringify(previous.nodeOrder) !== JSON.stringify(meta.nodeOrder)
+    || JSON.stringify(previous.sourceOrder) !== JSON.stringify(meta.sourceOrder)
   const statements: D1PreparedStatement[] = [
     // A stale revision or a legacy import over P2 assignments aborts the whole batch.
     ...(expectedRevision === undefined ? [db.prepare(`INSERT INTO system_settings (key, value, updated_at)
@@ -492,49 +552,59 @@ export async function persistCatalogSnapshot(db: AppDatabase, snapshot: CatalogS
         SELECT 'catalog_write_conflict', NULL, ? WHERE EXISTS (SELECT 1 FROM system_settings WHERE key=? AND value='true')`)
         .bind(meta.updatedAt, CATALOG_ENCRYPTION_KEY),
     ]),
-    db.prepare('DELETE FROM node_raw_variants'),
-    db.prepare('DELETE FROM nodes'),
-    deleteMissing(db, 'sources', converted.rows.sources.map((row) => row.id)),
-    ...converted.rows.sources.map((row) => sourceInsert(db, row)),
-    ...nodes.map((row) => nodeInsert(db, row)),
-    db.prepare('DELETE FROM subscription_nodes WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE id = subscription_nodes.node_id)'),
-    // Plan membership follows node identity: drop members whose node left
-    // the catalog, then materialize source auto-include rules for the new
-    // catalog state. Excluded members are never resurrected by auto-include.
-    ...(hasPlanNodeMembers ? [
-      db.prepare('DELETE FROM plan_node_members WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE id = plan_node_members.node_id)'),
-      autoIncludeMembers(db, meta.updatedAt),
+    ...(current ? [
+      ...(!removedIds.length ? [] : [
+        db.prepare('DELETE FROM subscription_nodes WHERE node_id IN (SELECT value FROM json_each(?))').bind(removed),
+        ...(hasPlanNodeMembers ? [
+          db.prepare('DELETE FROM plan_node_members WHERE node_id IN (SELECT value FROM json_each(?))').bind(removed),
+        ] : []),
+        db.prepare('DELETE FROM nodes WHERE id IN (SELECT value FROM json_each(?))').bind(removed),
+      ]),
+      ...removedSources.map(source => db.prepare('DELETE FROM sources WHERE id = ?').bind(source.id)),
+    ] : [
+      // Legacy KV import has no D1 baseline. Its assignment guard runs above.
+      deleteMissing(db, 'nodes', meta.nodeOrder),
+      deleteMissing(db, 'sources', meta.sourceOrder),
+    ]),
+    ...detached,
+    ...(variantIds.size ? [
+      db.prepare('DELETE FROM node_raw_variants WHERE node_id IN (SELECT value FROM json_each(?))')
+        .bind(JSON.stringify([...variantIds])),
+    ] : []),
+    ...rows.sources.map(row => sourceInsert(db, row, JSON.stringify(sourceById.get(row.id)?.sync) ?? null)),
+    ...nodes.map(row => {
+      const { sourceFingerprint, originNodeId, displayNameOverride, tags, region, lastSeenAt, missingSince } = nodeById.get(row.id)!
+      return nodeInsert(db, row, JSON.stringify({
+        sourceFingerprint, originNodeId, displayNameOverride, tags, region, lastSeenAt, missingSince,
+      }))
+    }),
+    ...(hasPlanNodeMembers && nodes.length ? [
+      autoIncludeMembers(db, meta.updatedAt, null, [...changedNodes]),
     ] : []),
     ...variants.map((row) => variantInsert(db, row)),
-    ...snapshot.sources.filter((row) => row.sync).map((row) =>
-      db.prepare('UPDATE sources SET sync_metadata = ? WHERE id = ?').bind(JSON.stringify(row.sync), row.id)),
-    ...snapshot.nodes.filter((row) => row.sourceFingerprint || row.displayNameOverride || row.tags || row.region || row.lastSeenAt || row.missingSince || row.originNodeId).map((row) => {
-      const { sourceFingerprint, originNodeId, displayNameOverride, tags, region, lastSeenAt, missingSince } = row
-      return db.prepare('UPDATE nodes SET source_metadata = ? WHERE id = ?').bind(
-        JSON.stringify({ sourceFingerprint, originNodeId, displayNameOverride, tags, region, lastSeenAt, missingSince }), row.id)
-    }),
-    upsertSettingStatement(db, CATALOG_SETTING_KEYS.schemaVersion, meta.schemaVersion, meta.updatedAt),
+    ...(!previous || previous.revision === 0 ? [upsertSettingStatement(db, CATALOG_SETTING_KEYS.schemaVersion, meta.schemaVersion, meta.updatedAt)] : []),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.revision, meta.revision, meta.updatedAt),
     upsertSettingStatement(db, CATALOG_SETTING_KEYS.updatedAt, meta.updatedAt, meta.updatedAt),
-    upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextSourceId, meta.nextSourceId, meta.updatedAt),
-    upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextNodeId, meta.nextNodeId, meta.updatedAt),
-    upsertSettingStatement(db, CATALOG_SETTING_KEYS.entityOrder, {
+    ...(!previous?.revision || previous.nextSourceId !== meta.nextSourceId ? [upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextSourceId, meta.nextSourceId, meta.updatedAt)] : []),
+    ...(!previous?.revision || previous.nextNodeId !== meta.nextNodeId ? [upsertSettingStatement(db, CATALOG_SETTING_KEYS.nextNodeId, meta.nextNodeId, meta.updatedAt)] : []),
+    ...(orderChanged ? [upsertSettingStatement(db, CATALOG_SETTING_KEYS.entityOrder, {
       sources: meta.sourceOrder,
       nodes: meta.nodeOrder,
-    }, meta.updatedAt),
+    }, meta.updatedAt)] : []),
   ]
   await batch(db, statements)
 }
 
-export function autoIncludeMembers(db: AppDatabase, now: string, planId: string | null = null) {
+export function autoIncludeMembers(db: AppDatabase, now: string, planId: string | null = null, nodeIds?: string[]) {
   return db.prepare(`INSERT OR IGNORE INTO plan_node_members
     (plan_id, node_id, relation, position, origin, created_at, updated_at)
     SELECT r.plan_id, n.id, 'included', 0, 'auto', ?, ?
     FROM plan_source_rules r
     JOIN nodes n ON n.enabled = 1
+      ${nodeIds ? 'AND n.id IN (SELECT value FROM json_each(?))' : ''}
       AND EXISTS (SELECT 1 FROM json_each(n.source_ids) WHERE value = r.source_id)
     WHERE r.auto_include = 1 AND (? IS NULL OR r.plan_id = ?)
       AND (r.regions IS NULL OR n.region_label IN (SELECT value FROM json_each(r.regions)))
       AND NOT EXISTS (SELECT 1 FROM plan_node_members m
-        WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(now, now, planId, planId)
+        WHERE m.plan_id = r.plan_id AND m.node_id = n.id)`).bind(now, now, ...(nodeIds ? [JSON.stringify(nodeIds)] : []), planId, planId)
 }

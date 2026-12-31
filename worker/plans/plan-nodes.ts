@@ -3,7 +3,7 @@ import {
   defaultInboundFilter, inboundFilterSchema, parseRenameRule, regionLabelForName,
   regionLabelSchema, renameRuleSchema, type InboundFilter, type RenameRule,
 } from '../catalog/node-rules.js'
-import { readCatalog, writeCatalog } from '../catalog/repository.js'
+import { readCatalog, writeCatalogEdit } from '../catalog/repository.js'
 import { autoIncludeMembers } from '../catalog/d1-repository.js'
 import { CATALOG_D1_READY_KEY, isModuleReady, type DataEnv } from '../db/module-switch.js'
 import { apiError } from '../platform/api-error.js'
@@ -256,10 +256,7 @@ export async function updateSourceInbound(
     inboundRename: input.rename === undefined ? source.inboundRename : input.rename ?? undefined,
     updatedAt: now,
   }
-  const saved = await writeCatalog(env, {
-    ...catalog,
-    sources: catalog.sources.map(candidate => candidate.id === sourceId ? next : candidate),
-  }, now)
+  const saved = await writeCatalogEdit(env, catalog, { source: next }, now)
   const stored = saved.sources.find(candidate => candidate.id === sourceId)!
   return {
     sourceId,
@@ -295,10 +292,7 @@ export async function updateNodeRegion(
       updatedAt: now,
     }
     : { ...node, regionLabel, regionLabelManual: true, updatedAt: now }
-  const saved = await writeCatalog(env, {
-    ...catalog,
-    nodes: catalog.nodes.map(candidate => candidate.id === nodeId ? next : candidate),
-  }, now)
+  const saved = await writeCatalogEdit(env, catalog, { node: next }, now)
   const stored = saved.nodes.find(candidate => candidate.id === nodeId)!
   return {
     nodeId,

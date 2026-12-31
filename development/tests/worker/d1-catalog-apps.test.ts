@@ -4,14 +4,15 @@ import { clearAppsStorage } from '../../../worker/apps/d1-repository'
 import { readApps, writeApps } from '../../../worker/apps/repository'
 import type { AppsSnapshot } from '../../../worker/apps/schema'
 import { clearCatalogStorage } from '../../../worker/catalog/d1-repository'
-import { createSource, deleteSource } from '../../../worker/catalog/import-service'
-import { readCatalog, writeCatalog, CATALOG_KEY } from '../../../worker/catalog/repository'
+import { createSource, deleteSource, replaceSourceContent } from '../../../worker/catalog/import-service'
+import { readCatalog, writeCatalog, writeCatalogEdit, CATALOG_KEY } from '../../../worker/catalog/repository'
 import type { CatalogSnapshot } from '../../../worker/catalog/schema'
 import {
   APPS_D1_READY_KEY,
   CATALOG_D1_READY_KEY,
   isModuleReady,
 } from '../../../worker/db/module-switch'
+import { getOrCreateCryptoMaterial } from '../../../worker/platform/crypto'
 import { runModuleImport } from '../../../worker/migration/run'
 import { applyMigrations } from './d1'
 import { resetData } from './helpers'
@@ -179,6 +180,53 @@ beforeEach(async () => {
 })
 
 describe('catalog D1 repository and import', () => {
+  async function seedCatalog() {
+    await env.DATA.put(CATALOG_KEY, JSON.stringify(catalogFixture()))
+    await runModuleImport(env, 'catalog', NOW)
+    return readCatalog(env)
+  }
+
+  it('replays independent node edits from one revision and rejects a stale edit to the same node', async () => {
+    const base = await seedCatalog()
+    const edit = (index: number, displayName: string) =>
+      writeCatalogEdit(env, base, { node: { ...base.nodes[index], displayName, updatedAt: LATER } }, LATER)
+    await Promise.all([edit(0, 'First'), edit(1, 'Second')])
+    expect((await readCatalog(env)).nodes.map(node => node.displayName)).toEqual(['First', 'Second'])
+    const latest = await readCatalog(env)
+    const results = await Promise.allSettled(['A', 'B'].map(displayName =>
+      writeCatalogEdit(env, latest, { node: { ...latest.nodes[0], displayName } }, LATER)))
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({
+      reason: { status: 409, code: 'CATALOG_WRITE_CONFLICT' },
+    })
+    expect((await readCatalog(env)).revision).toBe(base.revision + 3)
+  })
+
+  it('leaves other rows and unchanged variants untouched during edits and a source replacement', async () => {
+    const base = await seedCatalog()
+    await getOrCreateCryptoMaterial(env.DATA)
+    const guards = [
+      ['nodes', "OLD.id = 'node_2'"],
+      ['sources', "OLD.id != 'src_2'"],
+      ['node_raw_variants', "OLD.source_id != 'src_2'"],
+    ].flatMap(([table, condition]) => ['UPDATE', 'DELETE'].map(operation => ({
+      name: 'protect_' + table + operation, operation, table, condition,
+    })))
+    await env.DB.batch(guards.map(({ name, operation, table, condition }) => env.DB.prepare(
+      `CREATE TRIGGER ${name} BEFORE ${operation} ON ${table} WHEN ${condition}
+       BEGIN SELECT RAISE(ABORT, 'unrelated row changed'); END`)))
+    try {
+      const variants = () => env.DB.prepare('SELECT id FROM node_raw_variants ORDER BY id').all()
+      const before = (await variants()).results
+      await writeCatalogEdit(env, base, { node: { ...base.nodes[0], enabled: false } }, LATER)
+      expect((await variants()).results).toEqual(before)
+      await replaceSourceContent(env, 'src_2', `ss://${btoa('aes-128-gcm:password')}@added.example.com:8388#Added`, { now: LATER })
+      expect((await readCatalog(env)).nodes.find(node => node.id === 'node_2')).toEqual(base.nodes[1])
+    } finally {
+      await env.DB.batch(guards.map(({ name }) => env.DB.prepare('DROP TRIGGER ' + name)))
+    }
+  })
+
   it('keeps KV until the flag is set and then reads the same snapshot from D1', async () => {
     const saved = await writeCatalog(env, catalogFixture(), NOW)
     expect(structuredClone(await readCatalog(env))).toEqual(structuredClone(saved))

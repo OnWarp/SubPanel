@@ -79,17 +79,24 @@ export interface NodeRawVariantRow {
 }
 
 export function convertCatalog(kvValue: unknown): CatalogConversionResult {
-  const report: ConversionReport = { converted: 0, skipped: 0, anomalies: [] }
   const strict = catalogSnapshotSchema.safeParse(kvValue)
   const snapshot: CatalogSnapshot = strict.success
     ? strict.data
     : { ...structuralCatalogSnapshotSchema.parse(kvValue), schemaVersion: 2 }
 
+  return convertCatalogRows(snapshot)
+}
+
+export function convertCatalogRows(
+  snapshot: CatalogSnapshot,
+  changes?: { nodes: Set<string>, sources: Set<string>, variants: Set<string> },
+): CatalogConversionResult {
+  const report: ConversionReport = { converted: 0, skipped: 0, anomalies: [] }
   const sourceIdSet = new Set(snapshot.sources.map((s) => s.id))
 
 
   // Convert sources
-  const sources: SourceRow[] = snapshot.sources.map((source) => ({
+  const sources: SourceRow[] = snapshot.sources.filter(source => !changes || changes.sources.has(source.id)).map((source) => ({
     id: source.id,
     name: source.name,
     type: source.type,
@@ -118,6 +125,7 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
   const node_raw_variants: NodeRawVariantRow[] = []
 
   for (const node of snapshot.nodes) {
+    if (changes && !changes.nodes.has(node.id)) continue
     // Check for dangling source references
     for (const sourceId of node.sourceIds) {
       if (!sourceIdSet.has(sourceId)) {
@@ -166,6 +174,7 @@ export function convertCatalog(kvValue: unknown): CatalogConversionResult {
       updated_at: node.updatedAt,
     })
 
+    if (changes && !changes.variants.has(node.id)) continue
     for (const variant of node.rawVariants) {
       node_raw_variants.push({
         node_id: node.id,

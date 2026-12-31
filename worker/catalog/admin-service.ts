@@ -12,7 +12,7 @@ import {
   refreshSource, setSourceEgress, summarizeSources, syncPreviewIdentity, updateSource,
 } from './import-service.js'
 import { isProxyEgressNode } from './proxy-egress.js'
-import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
+import { MAX_NODES, readCatalog, writeCatalog, writeCatalogEdit } from './repository.js'
 import { RemoteFetchError } from './remote.js'
 import {
   formatOverrideSchema, nodeIdSchema, nodeSchema,
@@ -416,7 +416,7 @@ export async function updateCatalogNode(env: Env, nodeId: string, input: z.infer
   if (!node) throw apiError(404, 'CATALOG_NODE_NOT_FOUND', '节点不存在')
   const updated = { ...node, ...input, displayNameOverride: input.displayName ?? node.displayNameOverride, updatedAt: new Date().toISOString() }
   if (Object.keys(nodeConnectionSchema.shape).some((key) => key in input)) requireRenderable(updated)
-  const saved = await writeCatalog(env, { ...snapshot, nodes: snapshot.nodes.map((current) => current.id === id.data ? updated : current) }, updated.updatedAt)
+  const saved = await writeCatalogEdit(env, snapshot, { node: updated }, updated.updatedAt)
   return { node: safeNode(saved.nodes.find(({ id: currentId }) => currentId === id.data)!) }
 }
 

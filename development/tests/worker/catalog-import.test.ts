@@ -388,7 +388,36 @@ describe('catalog import service', () => {
     expect(saved.nodes).toContainEqual(old)
     expect(saved.sources.map(source => source.lastSuccessAt)).toEqual([REFRESH_AT, REFRESH_AT, NOW])
     expect(saved.sources[2].lastErrorCode).toBeTruthy()
-    expect(saved.nodes.filter(node => node.lastSeenAt === REFRESH_AT)).toHaveLength(2)
+    const refreshed = saved.nodes.filter(node => node.lastSeenAt === REFRESH_AT)
+    expect(refreshed.map(node => node.sourceIds).sort()).toEqual([[ids[0]], [ids[1]]])
+  })
+
+  it('preserves ciphertext and raw variants of a different source during refresh', async () => {
+    env.CATALOG_ENCRYPT_AT_REST = 'true'
+    try {
+      const first = await createRemoteSource(true)
+      const other = await createRemoteSource(true, ssLine('Other', 'other'))
+      const stored = () => env.DB.prepare(`SELECT n.credentials, v.id, v.raw
+        FROM nodes n JOIN node_raw_variants v ON n.id=v.node_id WHERE v.source_id=?`)
+        .bind(other.source.id).first<{ credentials: string, id: number, raw: string }>()
+      const before = await stored()
+      expect(before?.credentials).toContain('subpanelEncrypted')
+      expect(before?.raw).toMatch(/^subpanel:encrypted:/u)
+      await refreshSource(env, first.source.id, {
+        now: REFRESH_AT, fetcher: async () => new Response(ssLine('New', 'new')),
+      })
+      expect(await stored()).toEqual(before)
+    } finally {
+      delete env.CATALOG_ENCRYPT_AT_REST
+    }
+  })
+
+  it('does not rebase a confirmed preview across an independent edit', async () => {
+    const { source } = await createRemoteSource(true)
+    const other = await createSource(env, { type: 'manual', name: 'Other', content: ssLine('Other', 'other') })
+    const preview = await previewSourceSync(env, source.id, { fetcher: async () => new Response(ssLine('New')) })
+    await updateSource(env, other.source.id, { name: 'Changed' })
+    await expect(refreshSource(env, source.id, { previewId: preview.id })).rejects.toThrow('CATALOG_PREVIEW_STALE')
   })
 
   it('replays the merge after a real revision conflict without refetching', async () => {

@@ -4,6 +4,7 @@ import { parse as parseYaml } from 'yaml'
 import {
   applyRenameRule, defaultInboundFilter, isFilteredNodeName, partitionFilteredNodes,
 } from '../../../worker/catalog/node-rules'
+import { deleteSource, replaceSourceContent } from '../../../worker/catalog/import-service'
 import { isInformationName } from '../../../worker/catalog/regions'
 import { assignPlan, createDefinition } from '../../../worker/plans/service'
 import { addPlanMembers, jsonRequest, login, setupContractedPlansAdmin, TEST_ORIGIN, withCookie } from './helpers'
@@ -254,6 +255,31 @@ describe('plan node membership', () => {
     // tw is outside the rule regions, us is excluded.
     expect(includedNames.sort()).toEqual(['新加坡 01', '日本东京 01'])
     expect((await downloadNames()).sort()).toEqual(['新加坡 01', '日本东京 01'])
+  })
+
+  it('keeps surviving selections, adds auto members and cleans up deleted nodes and source rules', async () => {
+    const { source, byName, plan } = await fixture()
+    const jp = byName['日本东京 01']
+    const sg = byName['新加坡 01']
+    expect((await admin(`/api/admin/plan-definitions/${plan.id}/source-rules`, {
+      rules: [{ sourceId: source.id, autoInclude: true }],
+    }, 'PUT')).status).toBe(200)
+    // The contracted plan fixture retains selections under the legacy archive.
+    await env.DB.prepare(`INSERT INTO legacy_subscriptions_archive
+      (id,name,token_hash,token_prefix,encrypted_token,enabled,default_client,revision,created_at,updated_at)
+      VALUES ('sub_99','fixture','fixture','fixture','{}',1,'mihomo',1,datetime('now'),datetime('now'))`).run()
+    await env.DB.prepare(`INSERT INTO subscription_nodes VALUES ('sub_99',?,0),('sub_99',?,1)`).bind(jp, sg).run()
+    await replaceSourceContent(env, source.id, [
+      ss('jp.example.com', '日本东京 01'), ss('tw.example.com', '台湾台北 01'),
+    ].join('\n'))
+    const selections = () => env.DB.prepare('SELECT node_id FROM subscription_nodes WHERE subscription_id=?').bind('sub_99').all()
+    expect((await selections()).results).toEqual([{ node_id: jp }])
+    expect((await downloadNames()).sort()).toEqual(['台湾台北 01', '日本东京 01'])
+    await deleteSource(env, source.id)
+    expect((await selections()).results).toEqual([])
+    for (const table of ['plan_node_members', 'plan_source_rules']) {
+      expect(await env.DB.prepare(`SELECT 1 FROM ${table} WHERE plan_id=?`).bind(plan.id).first()).toBeNull()
+    }
   })
 
   it('member mode drives plan counts and the user node list', async () => {

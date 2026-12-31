@@ -13,7 +13,7 @@ import {
   type SourceWarning,
 } from './schema.js'
 import type { DataEnv } from '../db/module-switch.js'
-import { MAX_NODES, readCatalog, writeCatalog } from './repository.js'
+import { MAX_NODES, readCatalog, writeCatalog, writeCatalogEdit } from './repository.js'
 import { fetchRemoteTextWithPolicy, remoteFetchOrigins } from './egress-policy.js'
 import { fetchRemoteTextWithMetadata, RemoteFetchError, validateRemoteHeaders, validateRemoteUrl } from './remote.js'
 import { createProxyEgressFetcher, isProxyEgressNode, resolveUserEgressNode, type EgressConnect } from './proxy-egress.js'
@@ -199,7 +199,7 @@ export async function setSourceEgress(
   const current = sourceById(snapshot, sourceId)
   if (current.type !== 'remote') fail('CATALOG_SOURCE_TYPE_INVALID')
   const source: Source = { ...current, egress: egress ?? undefined, updatedAt: now }
-  const saved = await writeCatalog(env, replaceSource(snapshot, source), now)
+  const saved = await writeCatalogEdit(env, snapshot, { source }, now)
   return { success: true, source: summarizeSource(sourceById(saved, current.id)) }
 }
 
@@ -575,7 +575,7 @@ export async function replaceSourceContent(
     lastErrorCode: undefined,
     updatedAt: now,
   }
-  const saved = await writeCatalog(env, await applyImport(replaceSource(snapshot, source), current.id, parsed.nodes, now), now)
+  const { saved } = await commitRefresh(env, snapshot, current, source, now, undefined, parsed.nodes)
   return { success: true, source: summarizeSource(sourceById(saved, current.id)) }
 }
 
@@ -596,7 +596,7 @@ export async function updateSource(
     keepOnFailure: input.keepOnFailure ?? current.keepOnFailure,
     updatedAt: now,
   }
-  let next = replaceSource(snapshot, source)
+  let imported: ParsedNode[] | undefined
 
   if (current.type === 'remote') {
     if (input.content !== undefined) fail('CATALOG_SOURCE_TYPE_INVALID')
@@ -619,8 +619,7 @@ export async function updateSource(
       source = { ...source, encryptedHeaders: await encryptText(JSON.stringify(safeValues), material!.encryptionKey) }
     }
     if (input.refreshIntervalMinutes !== undefined) source = { ...source, refreshIntervalMinutes: input.refreshIntervalMinutes }
-    next = replaceSource(snapshot, source)
-    const saved = await writeCatalog(env, next, now)
+    const saved = await writeCatalogEdit(env, snapshot, { source }, now)
     let remoteUrl: string | undefined
     try {
       const encrypted = source.encryptedUrl
@@ -646,9 +645,11 @@ export async function updateSource(
       lastSuccessAt: now,
       lastErrorCode: undefined,
     }
-    next = await applyImport(replaceSource(snapshot, source), current.id, parsed.nodes, now)
+    imported = parsed.nodes
   }
-  const saved = await writeCatalog(env, next, now)
+  const saved = imported
+    ? (await commitRefresh(env, snapshot, current, source, now, undefined, imported)).saved
+    : await writeCatalogEdit(env, snapshot, { source }, now)
   return { success: true, source: summarizeSource(sourceById(saved, current.id)) }
 }
 
@@ -873,21 +874,21 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
 
 // Retry only the local merge. A confirmed preview remains bound to its original revision.
 async function commitRefresh(
-  env: DataEnv, snapshot: CatalogSnapshot, original: Source, source: Source, now: string, checkCancelled: () => Promise<void>,
+  env: DataEnv, snapshot: CatalogSnapshot, original: Source, source: Source, now: string, checkCancelled: (() => Promise<void>) | undefined,
   nodes?: ParsedNode[], previewRevision?: number,
 ) {
   for (let attempt = 0; ; attempt++) {
-    const base = await readCatalog(env)
+    const base = !checkCancelled && attempt === 0 ? snapshot : await readCatalog(env)
     if (snapshotUsesD1(snapshot) !== snapshotUsesD1(base)) fail('SOURCE_CHANGED')
     if (previewRevision !== undefined && base.revision !== previewRevision) fail('CATALOG_PREVIEW_STALE')
     if (JSON.stringify(sourceById(base, original.id)) !== JSON.stringify(original)) fail('SOURCE_CHANGED')
     const merged = replaceSource(base, source)
     const next = nodes ? await applyImport(merged, source.id, nodes, now) : merged
-    await checkCancelled()
+    await checkCancelled?.()
     try {
-      return { base, saved: await writeCatalog(env, next, now) }
+      return { base, saved: await writeCatalog(env, next, now, base) }
     } catch (error) {
-      if (!(error instanceof ApiError) || error.code !== 'CATALOG_WRITE_CONFLICT' || attempt >= 3) throw error
+      if ((!checkCancelled && !snapshotUsesD1(base)) || !(error instanceof ApiError) || error.code !== 'CATALOG_WRITE_CONFLICT' || attempt >= 3) throw error
     }
   }
 }
