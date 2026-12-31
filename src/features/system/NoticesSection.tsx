@@ -299,7 +299,7 @@ export function NoticesSection() {
     </div>
   )
 
-  return <ListPage title="公告" navigation={<SettingsTabs {...adminContentTabs} />}>
+  return <ListPage title="运营管理" navigation={<SettingsTabs {...adminContentTabs} />}>
     {content}
   </ListPage>
 }

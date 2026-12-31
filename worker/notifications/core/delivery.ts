@@ -66,11 +66,11 @@ export async function processNotificationDeliveries(env: Env, options: ProcessOp
   // Crash recovery: leases that expired while a consumer was processing fall
   // back to retry_wait, or to failed when the attempt budget is exhausted.
   await db.prepare(`UPDATE notification_deliveries SET status=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'retry_wait' END,
-    lease_until=NULL, error='lease expired', updated_at=? WHERE status='processing' AND lease_until IS NOT NULL AND lease_until<=?`)
+    lease_until=NULL, error='lease expired', updated_at=? WHERE status='processing' AND channel_id<>'inapp' AND lease_until IS NOT NULL AND lease_until<=?`)
     .bind(now, now).run()
 
   const { results } = await db.prepare(`SELECT id FROM notification_deliveries
-    WHERE status IN ('queued','retry_wait') AND next_attempt_at<=?
+    WHERE status IN ('queued','retry_wait') AND channel_id<>'inapp' AND next_attempt_at<=?
     ORDER BY next_attempt_at, id LIMIT ?`).bind(now, limit).all<{ id: string }>()
 
   for (const { id } of results) {
@@ -121,12 +121,12 @@ async function deliverOne(
   const provider = getChannelProvider(row.channel_id)
   const channel = await db.prepare('SELECT config, enabled FROM notification_channels WHERE id=?')
     .bind(row.channel_id).first<{ config: string; enabled: number }>()
-  if (!provider || (row.channel_id !== 'inapp' && (!channel || !channel.enabled))) return finish('skipped', 'channel_disabled', row.next_attempt_at, 'skipped')
+  if (!provider || (!channel || !channel.enabled)) return finish('skipped', 'channel_disabled', row.next_attempt_at, 'skipped')
   const config: unknown = (() => { try { return JSON.parse(channel?.config || '{}') } catch { return {} } })()
   const problems = await provider.validateConfig(env, config)
   if (problems.length) return finish('skipped', `channel_unconfigured: ${problems[0]}`, row.next_attempt_at, 'skipped')
   const address = await provider.resolveRecipient(env, row.recipient_id, config)
-  if (row.channel_id !== 'inapp' && !address) return finish('skipped', 'no_valid_address', row.next_attempt_at, 'skipped')
+  if (!address) return finish('skipped', 'no_valid_address', row.next_attempt_at, 'skipped')
 
   const template = await getTemplateVersion(db, row.template_id, row.template_version)
   if (!template) return finish('failed', 'template version missing', row.next_attempt_at, 'failed')
@@ -150,7 +150,7 @@ async function deliverOne(
 /** Admin-triggered retry of a failed delivery: back to queued immediately. */
 export async function retryDelivery(db: D1Database, id: string, now = Date.now()): Promise<boolean> {
   const result = await db.prepare(`UPDATE notification_deliveries SET status='queued', error=NULL, next_attempt_at=?, updated_at=?
-    WHERE id=? AND status IN ('failed','retry_wait','cancelled')`)
+    WHERE id=? AND channel_id<>'inapp' AND status IN ('failed','retry_wait','cancelled')`)
     .bind(now, now, id).run()
   return Boolean(result.meta.changes)
 }

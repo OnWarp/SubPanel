@@ -101,7 +101,6 @@ export const centerPoliciesUpdate = defineAdminAction({
   async handler(context, input) {
     const event = requireEvent(input.eventId)
     requireChannel(input.channelId)
-    if (input.channelId === 'inapp') throw apiError(422, 'POLICY_NOT_EDITABLE', '站内通知默认开启')
     if (event.kind === 'transactional') throw apiError(422, 'POLICY_NOT_EDITABLE', '事务性消息策略独立，不在此调整')
     await audit(context, 'notification_center_policies_update', input.eventId).run()
     await setAdminPolicy(context.env.DB, input.eventId, input.channelId, input.priority)
@@ -147,7 +146,6 @@ export const centerChannelUpdate = defineAdminAction({
   output: z.strictObject({ id: z.string(), enabled: z.boolean(), config: z.looseObject({}) }),
   async handler(context, input) {
     const provider = requireChannel(input.id)
-    if (input.id === 'inapp') throw apiError(422, 'CHANNEL_NOT_EDITABLE', '站内通知默认开启')
     const db = context.env.DB
     const row = await db.prepare('SELECT enabled, config FROM notification_channels WHERE id=?').bind(input.id)
       .first<{ enabled: number; config: string }>()
@@ -175,7 +173,7 @@ export const centerChannelTest = defineAdminAction({
     const row = await context.env.DB.prepare('SELECT config, enabled FROM notification_channels WHERE id=?').bind(input.id)
       .first<{ config: string; enabled: number }>()
     if (!row) throw channelNotFound()
-    if (input.id !== 'inapp' && !row.enabled) throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，无法测试')
+    if (!row.enabled) throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，无法测试')
     let config: unknown = {}
     try { config = JSON.parse(row.config || '{}') } catch { config = {} }
     const ok = await provider.test(context.env, config, input.address)
@@ -192,7 +190,7 @@ export const centerTemplatesList = defineAdminAction({
   async handler(context, { eventId }) {
     requireEvent(eventId)
     const templates = await listTemplates(context.env.DB, eventId)
-    return { eventId, templates: templates.map(t => ({ ...t })) }
+    return { eventId, templates: templates.filter(t => t.channel_id !== 'inapp').map(t => ({ ...t })) }
   },
 })
 
@@ -211,6 +209,7 @@ export const centerTemplateUpdate = defineAdminAction({
   output: z.strictObject({ template: z.looseObject({}) }),
   async handler(context, input) {
     const event = requireEvent(input.eventId)
+    if (input.channelId && input.channelId !== "*") requireChannel(input.channelId)
     const draft: TemplateDraft = { channelId: input.channelId, locale: input.locale, subject: input.subject, body: input.body }
     try {
       const template = await saveTemplateVersion(context.env.DB, event, draft, context.principal.id)
@@ -235,6 +234,7 @@ export const centerTemplatePreview = defineAdminAction({
   }),
   async handler(_context, input) {
     const event = requireEvent(input.eventId)
+    if (input.channelId && input.channelId !== "*") requireChannel(input.channelId)
     const draft: TemplateDraft = {
       channelId: input.channelId ?? '*', locale: input.locale ?? DEFAULT_LOCALE,
       subject: input.subject ?? null, body: input.body ?? '',
@@ -255,6 +255,7 @@ export const centerTemplateReset = defineAdminAction({
   output: z.strictObject({ template: z.looseObject({}) }),
   async handler(context, input) {
     const event = requireEvent(input.eventId)
+    if (input.channelId && input.channelId !== "*") requireChannel(input.channelId)
     try {
       const template = await resetTemplate(context.env.DB, event, input.channelId ?? '*', input.locale ?? DEFAULT_LOCALE, context.principal.id)
       await audit(context, 'notification_center_template_reset', input.eventId).run()
@@ -284,12 +285,12 @@ export const centerDeliveriesList = defineAdminAction({
     // Global grants ({"users":"all"}) are unaffected.
     requireGlobalScope(context.userScope)
     const db = context.env.DB
-    const where: string[] = []
+    const where = ["d.channel_id<>'inapp'"]
     const args: (string | number)[] = []
     if (input.status) { where.push('d.status=?'); args.push(input.status) }
     if (input.channelId) { where.push('d.channel_id=?'); args.push(input.channelId) }
     if (input.eventId) { where.push('e.event_key=?'); args.push(input.eventId) }
-    const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const clause = `WHERE ${where.join(' AND ')}`
     const total = await db.prepare(`SELECT count(*) AS n FROM notification_deliveries d
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id ${clause}`)
       .bind(...args).first<{ n: number }>()
@@ -332,7 +333,7 @@ export const centerProducerModesList = defineAdminAction({
   }),
   async handler(context) {
     const modes = await listProducerModes(context.env.DB)
-    return { modes }
+    return { modes: modes.filter(mode => mode.channelId !== 'inapp') }
   },
 })
 
@@ -354,7 +355,7 @@ export const centerProducerModeUpdate = defineAdminAction({
     // Switching the real sender to the unified pipeline requires an enabled
     // channel; otherwise mail would silently stop. Rollback (shadow/legacy)
     // is always allowed.
-    if (input.mode === 'unified' && input.channelId !== 'inapp' && !channel.enabled) {
+    if (input.mode === 'unified' && !channel.enabled) {
       throw apiError(409, 'CHANNEL_DISABLED', '渠道未启用，不能切换到 unified')
     }
     await context.env.DB.batch([
@@ -429,6 +430,6 @@ export const centerShadowMismatches = defineAdminAction({
   }),
   async handler(context) {
     const mismatches = await listRecentShadowMismatches(context.env.DB)
-    return { mismatches }
+    return { mismatches: mismatches.filter(row => row.channelId !== 'inapp') }
   },
 })

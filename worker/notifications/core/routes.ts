@@ -21,7 +21,7 @@ import { getTelegramBinding, issueBindToken, readTelegramBindingConfig, unbindTe
 // HTTP surface of the unified notification center (P1). Admin routes sit
 // under /api/admin/notifications and execute through the shared Admin Action
 // Registry; user routes sit under /api/me/notifications and only ever touch
-// the caller's own preferences and inbox.
+// the caller's own preferences.
 
 const root = '/api/admin/notifications'
 
@@ -79,18 +79,12 @@ export function createNotificationCenterRoutes() {
 
 // ---- user-facing API -------------------------------------------------------
 
-const pageQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-})
-
 export function createNotificationUserRoutes() {
   const routes = new Hono<AppEnv>()
   routes.use('*', requireAuth)
 
   // Channel binding status for the caller (plan §6: shown above the matrix).
-  // The inbox is keyed by user id and always available; external channels
-  // resolve through notification_bindings with the account data as fallback.
+  // External channels resolve through notification_bindings with the account data as fallback.
   routes.get('/bindings', async c => {
     const db = c.env.DB
     const userId = c.get('principal').id
@@ -103,9 +97,9 @@ export function createNotificationUserRoutes() {
       const address = await provider.resolveRecipient(c.env, userId, config)
       items.push({
         channelId: provider.id, title: provider.title,
-        bound: provider.id === 'inapp' ? true : Boolean(address),
-        address: provider.id === 'inapp' ? null : address,
-        enabled: provider.id === 'inapp' ? true : Boolean(channel?.enabled),
+        bound: Boolean(address),
+        address: address,
+        enabled: Boolean(channel?.enabled),
       })
     }
     return c.json({ items })
@@ -168,8 +162,6 @@ export function createNotificationUserRoutes() {
       if (event.kind !== 'business') continue
       if (event.audience === 'admin') continue
       for (const channelId of event.supportedChannels) {
-        // In-app is always on; there is no user switch for it.
-        if (channelId === 'inapp') continue
         const priority = (await readAdminPolicy(db, event.id, channelId)) ?? defaultPolicyPriority(event)
         if (priority === 'disabled') continue
         const userMode = await readUserPreference(db, userId, event.id, channelId)
@@ -195,7 +187,6 @@ export function createNotificationUserRoutes() {
     if (!event || event.kind !== 'business' || event.audience === 'admin' || !event.supportedChannels.includes(body.channelId)) {
       throw apiError(404, 'NOTIFICATION_EVENT_NOT_FOUND', '未找到通知事件')
     }
-    if (body.channelId === 'inapp') throw apiError(409, 'POLICY_REQUIRED', '站内通知默认开启')
     const priority = (await readAdminPolicy(db, event.id, body.channelId)) ?? defaultPolicyPriority(event)
     if (priority === 'disabled') throw apiError(409, 'POLICY_DISABLED', '管理员已停用该通知，无法修改')
     if (priority === 'required') throw apiError(409, 'POLICY_REQUIRED', '该通知为必达，无需设置')
@@ -206,57 +197,10 @@ export function createNotificationUserRoutes() {
     return c.json({ ok: true, eventId: body.eventId, channelId: body.channelId, mode: body.mode })
   })
 
-  // Inbox: only notifications whose in-app channel actually delivers (plan
-  // §9 — an event enabled on external channels only never appears here).
-  // The join keeps rows whose inapp delivery is queued, processing, sent or
-  // retrying; admin-disabled combinations are cancelled and disappear.
-  const inboxVisible = `EXISTS (SELECT 1 FROM notification_deliveries d
-    WHERE d.notification_id=n.id AND d.channel_id='inapp'
-      AND d.status IN ('queued','processing','sent','retry_wait'))`
-
-  routes.get('/inbox', async c => {
-    const query = pageQuery.parse(c.req.query())
-    const read = c.req.query('read')
-    const db = c.env.DB
-    const userId = c.get('principal').id
-    const readFilter = read === 'read' ? 'EXISTS' : 'NOT EXISTS'
-    const where = read === 'read' || read === 'unread'
-      ? `AND ${readFilter} (SELECT 1 FROM notification_read_states r WHERE r.notification_id=n.id AND r.user_id=n.recipient_id)`
-      : ''
-    const total = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? AND ${inboxVisible} ${where}`)
-      .bind(userId).first<{ n: number }>()
-    const unread = await db.prepare(`SELECT count(*) AS n FROM notifications n WHERE n.recipient_id=? AND ${inboxVisible} AND NOT EXISTS
-      (SELECT 1 FROM notification_read_states r WHERE r.notification_id=n.id AND r.user_id=n.recipient_id)`).bind(userId).first<{ n: number }>()
-    const { results } = await db.prepare(`SELECT n.id, n.title, n.body, n.created_at, e.event_key,
-      CASE WHEN r.notification_id IS NULL THEN 0 ELSE 1 END AS read
-      FROM notifications n JOIN notification_events e ON e.id=n.event_id
-      LEFT JOIN notification_read_states r ON r.notification_id=n.id AND r.user_id=n.recipient_id
-      WHERE n.recipient_id=? AND ${inboxVisible} ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`)
-      .bind(userId, query.pageSize, (query.page - 1) * query.pageSize).all()
-    return c.json({
-      items: results.map(row => ({ ...row })), total: total?.n ?? 0, unreadCount: unread?.n ?? 0,
-      page: query.page, pageSize: query.pageSize,
-    })
-  })
-
-  routes.post('/:id/read', async c => {
-    const userId = c.get('principal').id
-    const result = await c.env.DB.prepare(`INSERT INTO notification_read_states (notification_id, user_id, read_at)
-      SELECT n.id, ?, ? FROM notifications n WHERE n.id=? AND n.recipient_id=?
-      ON CONFLICT(notification_id, user_id) DO UPDATE SET read_at=excluded.read_at`)
-      .bind(userId, Date.now(), c.req.param('id'), userId).run()
-    if (!result.meta.changes) throw apiError(404, 'NOTIFICATION_NOT_FOUND', '未找到通知')
-    return c.json({ ok: true })
-  })
-
-  routes.post('/read-all', async c => {
-    const userId = c.get('principal').id
-    await c.env.DB.prepare(`INSERT INTO notification_read_states (notification_id, user_id, read_at)
-      SELECT n.id, ?, ? FROM notifications n WHERE n.recipient_id=?
-      ON CONFLICT(notification_id, user_id) DO UPDATE SET read_at=excluded.read_at`)
-      .bind(userId, Date.now(), userId).run()
-    return c.json({ ok: true })
-  })
+  const retiredInbox = () => { throw apiError(410, 'INBOX_RETIRED', '此收件箱已下线') }
+  routes.get('/inbox', retiredInbox)
+  routes.post('/:id/read', retiredInbox)
+  routes.post('/read-all', retiredInbox)
 
   return routes
 }

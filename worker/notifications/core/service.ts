@@ -120,14 +120,13 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
       .bind(notificationId, eventId, recipient.id, title, body, occurredAt)]
     for (const channelId of event.supportedChannels) {
       const channel = await readChannel(db, channelId)
-      // In-app delivery has no channel switch; external channels keep theirs.
-      if (channelId !== 'inapp' && (!channel || !channel.enabled)) continue
+      if (!channel || !channel.enabled) continue
       const decision = await resolvePolicy(db, event, channelId, recipient.id)
       if (!decision.deliver) continue
       const provider = getChannelProvider(channelId)
       if (!provider) continue
       const address = await provider.resolveRecipient(env, recipient.id, JSON.parse(channel?.config || '{}'))
-      if (channelId !== 'inapp' && !address) continue
+      if (!address) continue
       const template = await resolveTemplate(db, event.id, channelId, locale)
       if (!template) continue
       // A concurrent retry may have won the notification insert. Resolve
@@ -139,10 +138,10 @@ export async function emitNotification(env: Env, input: EmitInput): Promise<Emit
         .bind(crypto.randomUUID(), channelId, channelMaxAttempts(channel?.config ?? '{}'), occurredAt,
           template.templateId, template.version, locale, occurredAt, occurredAt, eventId, recipient.id))
     }
-    await db.batch(writes)
+    if (writes.length > 1) await db.batch(writes)
   }
   const { results } = await db.prepare(`SELECT n.id, d.id AS delivery FROM notifications n
-    LEFT JOIN notification_deliveries d ON d.notification_id=n.id WHERE n.event_id=? ORDER BY n.rowid,d.rowid`)
+    JOIN notification_deliveries d ON d.notification_id=n.id AND d.channel_id<>'inapp' WHERE n.event_id=? ORDER BY n.rowid,d.rowid`)
     .bind(eventId).all<{ id: string, delivery: string | null }>()
   return {
     eventId, created: !!inserted.meta.changes,

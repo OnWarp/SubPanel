@@ -1,5 +1,5 @@
 import {
-  Bell, Home, Layers3, LayoutDashboard, Megaphone, Network, Rss, Server, SlidersHorizontal, UserRound, Users,
+  ClipboardList, Home, Layers3, LayoutDashboard, Megaphone, Network, Rss, Server, SlidersHorizontal, UserRound, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
@@ -28,11 +28,12 @@ export const adminSettingsTabs = {
     { to: '/admin/settings/site', label: '站点设置' },
     { to: '/admin/settings/users', label: '用户端设置' },
     { to: '/admin/settings/mcp', label: 'MCP' },
+    { to: '/admin/notifications', label: '外部通知', includeChildren: true },
   ],
 }
 
 export const adminUserTabs = {
-  label: '用户板块导航',
+  label: '用户管理导航',
   tabs: [
     { to: '/admin/users', label: '用户', includeChildren: true },
     { to: '/admin/users/invites', label: '邀请' },
@@ -43,7 +44,7 @@ export const adminUserTabs = {
 } satisfies AdminSection
 
 export const adminContentTabs = {
-  label: '内容板块导航',
+  label: '运营管理导航',
   tabs: [
     { to: '/admin/notices', label: '公告' },
     { to: '/admin/knowledge', label: '知识库' },
@@ -53,23 +54,22 @@ export const adminContentTabs = {
 } satisfies AdminSection
 
 export const adminRecordTabs = {
-  label: '记录板块导航',
+  label: '操作与审计记录导航',
   tabs: [
-    { to: '/admin/notifications', label: '通知中心', includeChildren: true },
     { to: '/admin/activity', label: '操作记录', includeChildren: true },
     { to: '/admin/audit', label: '审计日志' },
   ],
 } satisfies AdminSection
 
 export const adminLinks: readonly AdminLink[] = [
-  { to: '/admin', label: '概览', icon: LayoutDashboard, exact: true },
-  { to: '/admin/plans', label: '套餐', icon: Layers3 },
-  { to: '/admin/users', label: '用户', icon: Users, section: adminUserTabs },
-  { to: upstreamPath, label: '上游', icon: Server },
-  { to: '/admin/nodes', label: '节点', icon: Network, secondary: true },
-  { to: '/admin/notices', label: '内容', icon: Megaphone, section: adminContentTabs, secondary: true },
-  { to: '/admin/notifications', label: '记录', icon: Bell, section: adminRecordTabs, secondary: true },
-  { to: '/admin/settings/registration', label: '设置', icon: SlidersHorizontal, section: adminSettingsTabs },
+  { to: '/admin', label: '运营概览', icon: LayoutDashboard, exact: true },
+  { to: '/admin/plans', label: '套餐管理', icon: Layers3 },
+  { to: '/admin/users', label: '用户管理', icon: Users, section: adminUserTabs },
+  { to: upstreamPath, label: '上游供应', icon: Server },
+  { to: '/admin/nodes', label: '节点目录', icon: Network, secondary: true },
+  { to: '/admin/notices', label: '运营管理', icon: Megaphone, section: adminContentTabs, secondary: true },
+  { to: '/admin/activity', label: '操作与审计记录', icon: ClipboardList, section: adminRecordTabs, secondary: true },
+  { to: '/admin/settings/registration', label: '系统设置', icon: SlidersHorizontal, section: adminSettingsTabs },
 ]
 
 export function sectionTabForPath(tabs: readonly SectionTab[], path: string) {

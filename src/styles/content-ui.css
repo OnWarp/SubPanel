@@ -493,23 +493,10 @@
 .content-page .sys-test-row:has(.sp-form-field) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .content-page .sys-test-row:has(.sp-form-field) > button { justify-self: start; }
 
-.breadcrumb-slot { display: none; }
 @media (width >= 768px) {
-  .workspace .breadcrumb-slot,
   .workspace .workspace-topbar,
   .workspace .workspace-content:has(.content-page) { padding-inline: var(--shell-edge); }
   .workspace .workspace-content:has(.content-page) { padding-top: 24px; }
-  .workspace:has(> .breadcrumb-slot:not(:empty)) { grid-template-rows: auto auto minmax(0, 1fr); }
-  .breadcrumb-slot:not(:empty) { display: block; min-width: 0; padding-top: 12px; }
-  .breadcrumb-slot nav {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text-muted);
-    font-size: var(--font-sm);
-    white-space: nowrap;
-  }
-  .breadcrumb-slot span { overflow: hidden; text-overflow: ellipsis; color: var(--color-text); }
 }
 @media (width < 1280px) {
   .topbar-page-title p { display: none; }

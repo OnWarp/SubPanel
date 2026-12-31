@@ -357,7 +357,7 @@ export function AppsPage() {
 
 
   return (
-    <ListPage title="客户端下载" navigation={<SettingsTabs {...adminContentTabs} />}>
+    <ListPage title="运营管理" navigation={<SettingsTabs {...adminContentTabs} />}>
       <div className="page-stack app-page ops-page phase3-catalog">
       <section className="page-stack" aria-label="客户端列表">
         <FilterBar className="app-filters" actions={<>

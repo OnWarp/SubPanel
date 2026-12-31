@@ -1,4 +1,3 @@
-import { inbox, type Reminder } from './distribution-inbox.js'
 import type { Context } from 'hono'
 import { grantFailureMessages, type GrantReason, type GrantResult } from '../../shared/distribution.js'
 import type { AppEnv } from '../app-env.js'
@@ -6,7 +5,7 @@ import { apiError, ApiError } from '../platform/api-error.js'
 import { prepareSlot } from '../providers/pools/allocation.js'
 import { live, regions, type Template } from '../providers/pools/model.js'
 import { insertJob } from '../providers/pools/queue.js'
-import { classified, expiringSoonWindowMs, planName } from './me.js'
+import { classified, planName } from './me.js'
 import { commit, requireInBatch } from './service.js'
 export class DistributionFailure extends ApiError {
   readonly reasonCode: GrantReason
@@ -127,7 +126,7 @@ type ProductRow = {
   id: string; definition_id: string | null; plan_name: string | null; display_status: string
   expires_at: number | null; region: string | null; quota: number | null; used: number | null
   devices: number | null; slot: string | null; pool: string | null; state: string | null
-  poolStatus: string | null; cycle: string | null; choices: string; automatic: number | null
+  poolStatus: string | null; choices: string; automatic: number | null
   available: number; enabled: number; configured: number
 }
 
@@ -136,7 +135,7 @@ const products = `${classified}
  SELECT i.*, s.id AS slot, s.pool_id AS pool, s.status AS state, s.region,
  s.traffic_quota_bytes AS quota, s.device_limit AS devices,
  CASE WHEN s.last_synced_at IS NOT NULL OR s.used_bytes>0 THEN s.used_bytes END AS used,
- p.cycle_start_at AS cycle, p.status AS poolStatus, a.auto_provision_enabled AS automatic,
+ p.status AS poolStatus, a.auto_provision_enabled AS automatic,
  (p.workspace_number IS NOT NULL AND s.network_number IS NOT NULL AND p.used_bytes<p.allowance_bytes
    AND t.enabled AND pt.enabled AND a.status<>'failed' AND trim(a.api_key_encrypted)<>'') AS available,
  EXISTS(SELECT 1 FROM provider_templates x WHERE x.plan_id=i.plan_id) AS configured,
@@ -168,20 +167,9 @@ function status(row: ProductRow) {
 
 export async function distribution(db: D1Database, user: string, now = Date.now()) {
   const { results } = await db.prepare(products).bind(now, now, now, user, user).all<ProductRow>()
-  const reminders: Reminder[] = []
-  const list = results.map(row => {
+  return results.map(row => {
     const name = planName(row)
     const state = status(row)
-    const add = (type: string, cycle: unknown, title: string, body: string) => reminders.push({
-      key: JSON.stringify([user,row.id,type,cycle]), type, title, body, id: crypto.randomUUID(),
-    })
-    if (row.display_status === 'active' && row.expires_at && row.expires_at-now <= expiringSoonWindowMs) {
-      add('expiring_soon', row.expires_at, '套餐即将到期', `${name} 将在 ${Math.ceil((row.expires_at-now)/86400000)} 天内到期，请及时续期`)
-    }
-    if (row.display_status === 'active' && row.quota && row.used !== null && row.used >= row.quota * 0.85) {
-      add('quota_near_full', row.cycle ?? new Date(now).toISOString().slice(0,7), '流量即将用完',
-        `${name} 本期流量已使用 ${Math.floor(row.used * 100 / row.quota)}%，请留意剩余流量`)
-    }
     const automatic = row.automatic ?? row.enabled
     const message = state === 'failed' ? !row.slot && !automatic ? off : '开通失败，请联系管理员处理'
       : state === 'provisioning' && !automatic ? off : undefined
@@ -190,8 +178,6 @@ export async function distribution(db: D1Database, user: string, now = Date.now(
       usedGb: row.used === null ? null : row.used / 2 ** 30, deviceLimit: row.devices, status: state,
       ...(row.slot || row.configured ? { regions: JSON.parse(row.choices) as string[], message } : {}) }
   })
-  await inbox(db, user, reminders, now)
-  return list
 }
 
 export async function changeRegion(c: Context<AppEnv>) {

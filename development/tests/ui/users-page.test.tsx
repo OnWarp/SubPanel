@@ -137,7 +137,7 @@ describe('user management shell', () => {
   it('puts grants and the user menu beside the filters above the users list', () => {
     const html = shell('/admin/users')
     expect(html).toContain('content-page')
-    expect(html).toContain('<h1>用户</h1>')
+    expect(html).toContain('<h1>用户管理</h1>')
     expect(html).toMatch(/class="sp-filter-bar usr-filter".*aria-label="搜索用户".*class="content-toolbar-actions".*发放套餐.*用户管理操作.*批量任务/)
     expect(html).toContain('正在加载用户')
     expect(html).toContain('全部状态')

@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const mainLinks = ['概览', '套餐', '用户', '上游', '设置']
-const sectionLinks = ['节点', '内容', '记录']
-const sidebarLinks = ['概览', '套餐', '用户', '上游', ...sectionLinks, '设置']
+const mainLinks = ['运营概览', '套餐管理', '用户管理', '上游供应', '系统设置']
+const sectionLinks = ['节点目录', '运营管理', '操作与审计记录']
+const sidebarLinks = ['运营概览', '套餐管理', '用户管理', '上游供应', ...sectionLinks, '系统设置']
 
 async function loginAdmin(page: Page, origin: string) {
   const password = 'correct horse battery staple'
@@ -32,10 +32,10 @@ for (const width of [390, 767]) {
     await expect(page.locator('.admin-desktop-topbar')).toBeVisible()
     const sections = page.getByRole('navigation', { name: '管理板块' })
     await expect(sections.getByRole('link').locator('span:not(.nav-count)')).toHaveText(sectionLinks)
-    await sections.getByRole('link', { name: '内容' }).click()
-    await page.getByRole('navigation', { name: '内容板块导航' }).getByRole('link', { name: '订阅分发' }).click()
-    await expect(sections.locator('a[aria-current="location"]')).toHaveText('内容')
-    await page.locator('.admin-desktop-topbar').getByRole('link', { name: '概览' }).click()
+    await sections.getByRole('link', { name: '运营管理' }).click()
+    await page.getByRole('navigation', { name: '运营管理导航' }).getByRole('link', { name: '订阅分发' }).click()
+    await expect(sections.locator('a[aria-current="location"]')).toHaveText('运营管理')
+    await page.locator('.admin-desktop-topbar').getByRole('link', { name: '运营概览' }).click()
 
     await page.setViewportSize({ width, height: 390 })
     const trigger = page.getByRole('button', { name: '打开导航' })
@@ -49,21 +49,21 @@ for (const width of [390, 767]) {
     const menu = page.getByRole('navigation', { name: '管理员账号菜单' })
     await expect(account).toBeInViewport({ ratio: 1 })
     await account.click()
-    await expect(menu.getByRole('link', { name: '账户安全' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: '个人中心' })).toBeVisible()
     await expect(menu.getByRole('group', { name: '主题' })).toBeVisible()
     await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
     await expect(account).toBeFocused()
-    await drawer.getByRole('link', { name: '设置' }).click()
+    await drawer.getByRole('link', { name: '系统设置' }).click()
     await expect(page).toHaveURL('/admin/settings/registration')
     await expect(trigger).toBeFocused()
     await trigger.click()
-    await expect(drawer.getByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'location')
+    await expect(drawer.getByRole('link', { name: '系统设置' })).toHaveAttribute('aria-current', 'location')
     await expect(account).toBeInViewport({ ratio: 1 })
     await page.goBack()
     await trigger.click()
-    await expect(drawer.getByRole('link', { name: '概览' })).toHaveAttribute('aria-current', 'page')
+    await expect(drawer.getByRole('link', { name: '运营概览' })).toHaveAttribute('aria-current', 'page')
     await page.mouse.click(width - 5, 100)
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
@@ -81,37 +81,37 @@ test('checks primary entries and active tabs at four viewport widths', async ({ 
     await page.setViewportSize(size)
     await page.goto('/system/registration?keep=1')
     await expect(page).toHaveURL('/admin/settings/registration?keep=1')
-    await expect(page.getByRole('heading', { name: '注册设置', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '系统设置', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
 
     const mobile = size.width < 768
     if (mobile) await page.getByRole('button', { name: '打开导航' }).click()
     const nav = page.getByRole('navigation', { name: '主导航', exact: true })
     await expect(nav.getByRole('link').locator('span:not(.nav-count)')).toHaveText(sidebarLinks)
-    if (!mobile) await expect(nav.getByRole('link', { name: '记录', exact: true })).toBeInViewport({ ratio: 1 })
-    await expect(nav.getByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'location')
-    await nav.getByRole('link', { name: '记录', exact: true }).click()
-    const tabs = page.getByRole('navigation', { name: '记录板块导航' })
+    if (!mobile) await expect(nav.getByRole('link', { name: '操作与审计记录', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('link', { name: '系统设置' })).toHaveAttribute('aria-current', 'location')
+    await nav.getByRole('link', { name: '操作与审计记录', exact: true }).click()
+    const tabs = page.getByRole('navigation', { name: '操作与审计记录导航' })
     await tabs.getByRole('link', { name: '审计日志' }).click()
     await expect(page).toHaveURL('/admin/audit')
     await expect(page.getByRole('heading', { name: '审计日志' })).toBeVisible()
     await expect(tabs.locator('a[aria-current="page"]')).toHaveText('审计日志')
     if (mobile) await page.getByRole('button', { name: '打开导航' }).click()
-    await expect(nav.getByRole('link', { name: '记录', exact: true })).toHaveAttribute('aria-current', 'location')
+    await expect(nav.getByRole('link', { name: '操作与审计记录', exact: true })).toHaveAttribute('aria-current', 'location')
   }
 })
 
 const tabSections = [
-  { name: '用户板块导航', owner: '用户', tabs: [
+  { name: '用户管理导航', owner: '用户管理', tabs: [
     ['用户', '/admin/users'], ['邀请', '/admin/users/invites'], ['回收站', '/admin/users/recycle-bin'],
     ['工单', '/admin/tickets'], ['兑换码', '/admin/redeem-codes'],
   ] },
-  { name: '内容板块导航', owner: '内容', tabs: [
+  { name: '运营管理导航', owner: '运营管理', tabs: [
     ['公告', '/admin/notices'], ['知识库', '/admin/knowledge'], ['客户端下载', '/admin/downloads'],
     ['订阅分发', '/admin/distribution'],
   ] },
-  { name: '记录板块导航', owner: '记录', tabs: [
-    ['通知中心', '/admin/notifications'], ['操作记录', '/admin/activity'], ['审计日志', '/admin/audit'],
+  { name: '操作与审计记录导航', owner: '操作与审计记录', tabs: [
+    ['操作记录', '/admin/activity'], ['审计日志', '/admin/audit'],
   ] },
 ] as const
 
@@ -149,7 +149,7 @@ for (const width of [390, 1280]) {
       await page.goto('/admin/distribution')
       // Magnified tab text makes the track overflow at the supported 390px viewport.
       const magnifiedText = await page.addStyleTag({ content: '.workspace-topbar .section-tabs { --font-tab: 24px }' })
-      const track = header.getByRole('navigation', { name: '内容板块导航' })
+      const track = header.getByRole('navigation', { name: '运营管理导航' })
       await expect.poll(() => track.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
       await expect(track.locator('a[aria-current="page"]')).toBeInViewport({ ratio: 1 })
       await track.hover()
@@ -163,11 +163,11 @@ for (const width of [390, 1280]) {
     await mkdir(shots, { recursive: true })
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     for (const [file, path, title] of [
-      ['users', '/admin/users', '用户'],
-      ['content', '/admin/downloads', '客户端下载'],
+      ['users', '/admin/users', '用户管理'],
+      ['content', '/admin/downloads', '运营管理'],
       ['records', '/admin/audit', '审计日志'],
-      ['settings', '/admin/settings/registration', '注册设置'],
-      ['upstream', '/admin/upstream', '上游'],
+      ['settings', '/admin/settings/registration', '系统设置'],
+      ['upstream', '/admin/upstream', '上游供应'],
     ]) {
       await page.goto(path)
       await expect(header.getByRole('heading', { name: title, exact: true })).toBeVisible()

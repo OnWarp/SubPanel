@@ -76,7 +76,7 @@ test('C1 feedback preserves the activity title, filters and first row', async ({
   await mkdir(shots, { recursive: true })
   for (const [name, path, heading, ready] of [
     ['mitce', '/operations/providers', '上游', '暂无供应账户'],
-    ['notifications', '/notifications/deliveries', '通知中心', '暂无投递记录'],
+    ['notifications', '/notifications/deliveries', '外部通知', '暂无投递记录'],
     ['distribution', '/operations/distribution', '订阅分发', '暂无域名'],
     ['activity', '/activity-events', '操作记录', 'fixture'],
     ['audit', '/audit-logs', '审计日志', 'user.updated'],

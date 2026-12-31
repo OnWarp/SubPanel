@@ -31,6 +31,7 @@ export async function createSessionToken(
   user: User,
   sessionKey: string,
   nowSeconds = Math.floor(Date.now() / 1_000),
+  db?: AppDatabase,
 ): Promise<string> {
   const payload: SessionPayload = {
     version: 1,
@@ -42,7 +43,12 @@ export async function createSessionToken(
     expiresAt: nowSeconds + SESSION_TTL_SECONDS,
   }
   const encoded = toBase64Url(encoder.encode(JSON.stringify(payload)))
-  return `${encoded}.${await signHmac(encoded, sessionKey)}`
+  const token = `${encoded}.${await signHmac(encoded, sessionKey)}`
+  if (db && user.role === 'admin') {
+    await db.prepare('INSERT INTO admin_sessions (id, user_id, session_version, issued_at, expires_at) VALUES (?,?,?,?,?)')
+      .bind(payload.sid, payload.subject, payload.sessionVersion, payload.issuedAt, payload.expiresAt).run()
+  }
+  return token
 }
 
 export async function verifySessionToken(

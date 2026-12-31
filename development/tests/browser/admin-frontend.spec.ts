@@ -15,7 +15,7 @@ test.describe('Administrator frontend', () => {
   }
 
   const openSources = async (page: Page) => {
-    await sidebar(page).getByRole('link', { name: '上游', exact: true }).click()
+    await sidebar(page).getByRole('link', { name: '上游供应', exact: true }).click()
     await page.getByRole('group', { name: '上游标签页' }).getByRole('button', { name: '远程订阅' }).click()
   }
 
@@ -33,12 +33,12 @@ test.describe('Administrator frontend', () => {
     await loginAdmin(page)
 
     await expect(page).toHaveURL(/\/admin$/)
-    await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
-    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '管理员总览' })).toBeVisible()
-    await expect(sidebar(page).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['概览', '套餐', '用户', '上游', '节点', '内容', '记录', '设置'])
-    await openSidebarPage(page, '节点')
+    await expect(page.getByRole('heading', { name: '运营概览' })).toBeVisible()
+    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '运营概览' })).toBeVisible()
+    await expect(sidebar(page).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
+    await openSidebarPage(page, '节点目录')
     await expect(page).toHaveURL(/\/admin\/nodes$/)
-    await expect(sidebar(page).getByRole('link', { name: '节点', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(sidebar(page).getByRole('link', { name: '节点目录', exact: true })).toHaveAttribute('aria-current', 'page')
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -69,7 +69,7 @@ test.describe('Administrator frontend', () => {
           await expect(page.getByRole('button', { name: '打开导航' })).toBeVisible()
         }
 
-        for (const [path, heading] of [['/dashboard', '管理员总览'], ['/catalog/nodes', '节点']]) {
+        for (const [path, heading] of [['/dashboard', '运营概览'], ['/catalog/nodes', '节点目录']]) {
           await test.step(`${layout} ${path}`, async () => {
             await page.goto(path, { waitUntil: 'domcontentloaded' })
             await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 15_000 })
@@ -215,9 +215,9 @@ test.describe('Administrator frontend', () => {
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {
     await loginAdmin(page)
     await expect(page).toHaveURL(/\/admin$/)
-    await openSidebarPage(page, '记录')
-    await page.getByRole('navigation', { name: '记录板块导航' }).getByRole('link', { name: '操作记录' }).click()
-    await expect(page.getByRole('heading', { name: '操作记录', exact: true })).toBeVisible()
+    await openSidebarPage(page, '操作与审计记录')
+    await page.getByRole('navigation', { name: '操作与审计记录导航' }).getByRole('link', { name: '操作记录' }).click()
+    await expect(page.getByRole('heading', { name: '操作与审计记录', exact: true })).toBeVisible()
     const tabs = page.getByRole('navigation', { name: '操作记录分类' })
     await expect(tabs.getByRole('link')).toHaveText(['订阅拉取', '账号操作', '管理操作'])
     await expect(tabs.getByRole('link', { name: '订阅拉取' })).toHaveAttribute('aria-current', 'page')
@@ -417,7 +417,7 @@ test.describe('Administrator frontend', () => {
 
       const section = page.getByRole('region', { name: '远程订阅', exact: true })
       const row = section.getByRole('row', { name: /Controlled refresh/ })
-      const title = page.getByRole('heading', { name: '上游', exact: true }).filter({ visible: true }).first()
+      const title = page.getByRole('heading', { name: '上游供应', exact: true }).filter({ visible: true }).first()
       const filter = section.locator('.sources-toolbar')
       const coordinates = () => Promise.all([title, filter, row].map(locator =>
         locator.evaluate(element => {
@@ -671,9 +671,9 @@ test.describe('Administrator frontend', () => {
 
   test('filters nodes and batch disables a selected node', async ({ page }) => {
     await loginAdmin(page)
-    await openSidebarPage(page, '节点')
+    await openSidebarPage(page, '节点目录')
     await expect(page).toHaveURL(/\/admin\/nodes$/)
-    await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '节点目录', exact: true })).toBeVisible()
     const nodeSection = page.locator('section[aria-labelledby="nodes-title"]')
     await expect(page.getByLabel('搜索节点')).toBeVisible()
     await expect(page.locator('.page-toolbar[aria-label="节点筛选"]')).toHaveCount(0)
@@ -740,10 +740,10 @@ test.describe('Administrator frontend', () => {
 
   test('adds invite-code batch controls while keeping the administrator from being disabled', async ({ page }) => {
     await loginAdmin(page)
-    await sidebar(page).getByRole('link', { name: '用户', exact: true }).click()
+    await sidebar(page).getByRole('link', { name: '用户管理', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/users$/)
     const topbar = page.locator('.workspace-topbar')
-    await expect(topbar.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
+    await expect(topbar.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '创建邀请', exact: true })).toHaveCount(0)
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)
     expect(await topbar.evaluate((element) => getComputedStyle(element).height)).toBe('53px')
@@ -753,7 +753,7 @@ test.describe('Administrator frontend', () => {
     await expect(adminRow.getByRole('menuitem', { name: '停用' })).toBeDisabled()
     await page.keyboard.press('Escape')
 
-    await topbar.getByRole('navigation', { name: '用户板块导航' }).getByRole('link', { name: '邀请' }).click()
+    await topbar.getByRole('navigation', { name: '用户管理导航' }).getByRole('link', { name: '邀请' }).click()
     await expect(page).toHaveURL(/\/admin\/users\/invites$/)
     await expect(page.getByRole('heading', { name: '注册邀请码' })).toBeVisible()
     await expect(page.getByLabel('邀请用户名')).toHaveCount(0)

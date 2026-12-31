@@ -119,12 +119,9 @@ for (const width of [390, 1440]) {
           await expect(content.locator(tab.ready).first()).toBeVisible()
 
           if (tab.file === 'mail') {
-            await expect(content.getByRole('heading', { name: '群发邮件' })).toBeVisible()
-            const mail = content.getByRole('region', { name: '到期提醒', exact: true })
-            const title = await mail.getByRole('heading', { name: '到期提醒', exact: true }).boundingBox()
-            const save = await mail.getByRole('button', { name: '保存天数', exact: true }).boundingBox()
-            expect(title && save).toBeTruthy()
-            expect.soft(Math.abs(centerY(title!) - centerY(save!))).toBeLessThanOrEqual(1)
+            await expect(content.getByRole('heading', { name: '群发邮件' })).toHaveCount(0)
+            await expect(content.getByRole('region', { name: '到期提醒', exact: true })).toHaveCount(0)
+            await expect(content.getByRole('region', { name: '邮件模板', exact: true })).toBeVisible()
           }
           if (tab.file === 'registration') {
             const form = content.locator('.sys-domain-form')

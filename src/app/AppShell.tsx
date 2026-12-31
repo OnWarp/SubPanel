@@ -116,7 +116,7 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
   onLayoutChange?: (layout: AdminLayout) => void
 }) {
   const { user } = useSession()
-  const { profile } = useAccountProfile()
+  const { profile } = useAccountProfile(user)
   const { pathname } = useLocation()
   const avatar = profile?.avatar.url
   return (
@@ -129,12 +129,12 @@ function AdminAccount({ signOut, onError, placement, layout, onLayoutChange }: {
         }
       }}>
         <summary title="管理员账号菜单" aria-label={`${user?.username ?? ''}，管理员账号菜单`}>
-          <Avatar src={avatar} size={32} className="admin-avatar" />
-          <span className="admin-account-info"><strong>{user?.username}</strong></span>
+          <Avatar src={avatar} size={40} className="admin-avatar" />
+          <span className="admin-account-info"><strong>{profile?.user.display_name || user?.username}</strong></span>
           <ChevronDown className="account-chevron" size={16} aria-hidden="true" />
         </summary>
         <nav aria-label="管理员账号菜单">
-          <Link to="/admin/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>账户安全</Link>
+          <Link to="/admin/account"><span className="account-menu-icon" aria-hidden="true"><ShieldCheck size={16} /></span>个人中心</Link>
           {layout && onLayoutChange && (
             <div className="admin-layout-options" role="group" aria-label="布局">
               <span className="account-menu-label"><span className="account-menu-icon" aria-hidden="true"><LayoutGrid size={16} /></span>布局</span>
@@ -265,8 +265,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId}>
           <SidebarToggleIcon size={18} aria-hidden="true" />
         </button>}
-        account={!hasAdminTopbar && <AdminAccount placement="sidebar" layout={isMobile ? undefined : adminLayout}
-          onLayoutChange={isMobile ? undefined : changeAdminLayout} signOut={signOut} onError={setSignOutError} />} />}
+        account={!hasAdminTopbar && <AdminAccount placement="sidebar" layout={adminLayout}
+          onLayoutChange={changeAdminLayout} signOut={signOut} onError={setSignOutError} />} />}
         <PageFrame
           path={workspacePath}
           historyKey={location.key}

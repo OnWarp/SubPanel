@@ -99,16 +99,16 @@ test('real local API covers authorization, redemption, delivery and shell checks
       await page.getByLabel('密码', { exact: true }).fill(adminPassword)
       await page.getByRole('button', { name: '登录', exact: true }).click()
       await expect(page).toHaveURL(/\/admin$/)
-      await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '运营概览' })).toBeVisible()
       return '登录后焦点顺序为用户名、密码、显示密码、登录'
     })
 
     await step('permissions-admin', '管理员可进入管理页', ['login'], async () => {
       await page.goto('/users')
-      await expect(page.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
       await page.goto('/delivery/templates')
       await expect(page).toHaveURL(/\/admin\/plans$/)
-      await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
       const registration = await page.evaluate(async () => {
         const response = await fetch('/api/admin/system/registration', {
           method: 'PUT',
@@ -124,7 +124,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
     await step('distribution', '订阅分发设置可打开', ['login'], async () => {
       await page.goto('/system/distribution')
       await expect(page.getByRole('heading', { name: '订阅分发' })).toBeVisible()
-      await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置', exact: true }))
+      await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '系统设置', exact: true }))
         .toHaveAttribute('aria-current', 'location')
       await expect(page.getByRole('heading', { name: '订阅域名' })).toBeVisible()
     })
@@ -454,7 +454,7 @@ test('real local API covers authorization, redemption, delivery and shell checks
         const height = width === 390 ? 844 : 900
         await page.setViewportSize({ width, height })
         await page.goto('/dashboard')
-        await expect(page.getByRole('heading', { name: '管理员总览' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: '运营概览' })).toBeVisible()
         const trigger = page.getByRole('button', { name: '打开导航' })
         if (width < 768) await expect(trigger).toBeVisible()
         else await expect(trigger).toBeHidden()

@@ -10,14 +10,14 @@ const manualChoices = [
 const accountOptions = [...manualChoices, systemChoice].map(({ value, label, icon: Icon }) => ({
   value,
   label,
-  icon: <Icon size={14} aria-hidden="true" />,
+  icon: <Icon size={17} aria-hidden="true" />,
 }))
 
 export function AccountThemeControl() {
   const { preference, setPreference } = useTheme()
   return (
     <div className="account-theme">
-      <SegmentedControl label="主题" options={accountOptions} value={preference} onChange={setPreference} />
+      <SegmentedControl label="主题" iconsOnly options={accountOptions} value={preference} onChange={setPreference} />
     </div>
   )
 }

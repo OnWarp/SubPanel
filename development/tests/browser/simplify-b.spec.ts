@@ -59,7 +59,7 @@ for (const width of [390, 1280]) test('套餐、用户和兑换码同页入口 '
   await expect(page.getByRole('combobox', { name: '目标地区' })).toHaveText('首尔')
   await click('取消')
   await click('返回用户列表')
-  await page.getByRole('navigation', { name: '用户板块导航', exact: true }).getByRole('link', { name: '兑换码' }).click()
+  await page.getByRole('navigation', { name: '用户管理导航', exact: true }).getByRole('link', { name: '兑换码' }).click()
   await expect(page.getByRole('button', { name: '生成' })).toBeVisible()
   await page.getByRole('link', { name: '返回用户' }).click()
   await expect(page).toHaveURL(/\/admin\/users$/)

@@ -18,7 +18,7 @@ import { SwitchRow } from '../../ui/Switch'
 import { AccountPage } from '../accounts/AccountPage'
 import { formatProfileDate, useAccountProfile } from '../accounts/profile'
 import { useUserDirectory } from '../../app/user-navigation'
-import { NotificationInbox, NotificationPreferences } from './notification-preferences'
+import { NotificationPreferences } from './notification-preferences'
 import {
   accessStatusLabels, expiringSoonText, formatPlanDate, planStatusLine, type PlanOverview, type PlanSummary,
 } from '../plans/my-plan-model'
@@ -51,7 +51,6 @@ function NotificationSettings() {
   }
   return <section className="data-section user-account-card">
     <NotificationPreferences />
-    <NotificationInbox />
 
     <div className="upd-plan-actions"><SwitchRow label="到期提醒" checked={reminder} onChange={updateReminder} /><HintTip text="到期前 7 天提醒" /></div>
   </section>

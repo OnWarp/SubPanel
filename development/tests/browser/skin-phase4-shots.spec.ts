@@ -65,7 +65,7 @@ for (const [name, path, width] of shots) {
     if (name === 'dashboard') {
       await expect(page.getByRole('region', { name: '待处理异常' })).toBeVisible()
     } else if (name === 'nodes') {
-      await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '节点目录', exact: true })).toBeVisible()
     } else {
       await expect(page.getByRole('heading', { name: '注册', level: 2, exact: true })).toBeVisible()
     }

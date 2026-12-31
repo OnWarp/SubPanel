@@ -20,6 +20,12 @@ describe('account security', () => {
   it('changes the password, refreshes the current cookie, and revokes older sessions', async () => {
     const firstCookie = await login()
     const secondCookie = await login()
+    const rejected = await exports.default.fetch(
+      `${TEST_ORIGIN}/api/account/password`,
+      jsonRequest({ currentPassword: 'incorrect password', newPassword: 'new correct horse password' }, withCookie(firstCookie)),
+    )
+    expect(rejected.status).toBe(401)
+    expect((await exports.default.fetch(`${TEST_ORIGIN}/api/account`, withCookie(secondCookie))).status).toBe(200)
     const response = await exports.default.fetch(
       `${TEST_ORIGIN}/api/account/password`,
       jsonRequest(
@@ -40,6 +46,25 @@ describe('account security', () => {
     )
     expect(oldLogin.status).toBe(401)
     await expect(login('admin', 'new correct horse password')).resolves.toContain('subpanel_session=')
+  })
+
+  it('lists and revokes another session owned by the administrator', async () => {
+    const current = await login()
+    const other = await login()
+    const root = `${TEST_ORIGIN}/api/account`
+    const listed = await exports.default.fetch(`${root}/sessions`, withCookie(current))
+    expect(listed.status).toBe(200)
+    const { sessions } = await listed.json() as { sessions: Array<{ id: string | null }> }
+    expect(sessions.map(session => session.id)).toEqual([null, expect.any(String)])
+    const revoke = (id: string) => exports.default.fetch(`${root}/sessions/${id}`, {
+      ...withCookie(current), method: 'DELETE',
+    })
+    expect((await revoke(crypto.randomUUID())).status).toBe(404)
+    expect((await revoke(sessions[1].id!)).status).toBe(200)
+    expect((await exports.default.fetch(root, withCookie(other))).status).toBe(401)
+    expect((await exports.default.fetch(root, withCookie(current))).status).toBe(200)
+    const history = await exports.default.fetch(`${root}/login-history`, withCookie(current))
+    expect(await history.json()).toEqual({ logins: [expect.any(String), expect.any(String)] })
   })
 
   it('clears the browser cookie on logout', async () => {

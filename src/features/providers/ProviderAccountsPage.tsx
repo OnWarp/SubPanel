@@ -84,7 +84,7 @@ export function ProviderAccountsPage() {
     })
   }
 
-  return <SettingsPage title="上游" width="list"
+  return <SettingsPage title="上游供应" width="list"
     navigation={
     <SegmentedControl<UpstreamView> label="上游标签页" value={view} options={[...views]} onChange={selectView} />
   }>

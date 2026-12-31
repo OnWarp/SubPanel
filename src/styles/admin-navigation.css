@@ -4,19 +4,6 @@
   }
 }
 
-.admin-layout .sidebar {
-  padding: 0 12px;
-}
-
-.admin-layout .sidebar-brand {
-  height: 64px;
-  padding: 0;
-}
-
-.admin-layout .admin-account {
-  padding: 12px 0;
-}
-
 .admin-account summary > img,
 .admin-account summary > svg {
   flex: 0 0 auto;
@@ -127,7 +114,8 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: var(--space-6);
+  min-height: 44px;
+  border-radius: var(--radius-pill);
   padding: 0 var(--space-2);
   color: var(--color-text);
   font-size: var(--font-body);
@@ -340,19 +328,18 @@
     display: grid;
     position: fixed;
     inset: 0 auto 0 0;
-    width: min(300px, 88vw);
+    width: min(var(--size-sidebar), 88vw);
     height: 100dvh;
     max-height: none;
     overflow: hidden;
     margin: 0;
     border: 0;
     border-radius: 0;
-    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+    padding-block: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-bottom, 0px));
     padding-left: calc(12px + env(safe-area-inset-left, 0px));
   }
   .admin-drawer::backdrop { background: rgb(0 0 0 / 35%); }
   .admin-drawer :is(.icon-button, summary, .sidebar-nav a) { min-width: 44px; min-height: 44px; }
-  .admin-drawer .sidebar-nav a { height: var(--size-touch-target); }
   .admin-drawer .user-center nav { max-height: calc(100dvh - 90px); overflow-y: auto; }
 }
 
@@ -362,9 +349,9 @@
   padding: 12px 0 2px;
 }
 
-.admin-layout .sidebar .admin-account {
-  padding-bottom: 2px;
-}
+.sidebar .user-center summary { min-height: 52px; }
+.user-center nav[aria-label] { box-shadow: none; }
+.user-center .account-theme .account-menu-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .user-center summary {
   padding-inline: var(--space-2);
@@ -416,10 +403,6 @@
   background: var(--color-surface-sunken);
   font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
-}
-.sidebar .sidebar-nav a { height: 42px; flex-basis: 42px; border-radius: var(--radius-pill); }
-@media (width >= 768px) {
-  .admin-layout .admin-sidebar-nav a { height: 34px; }
 }
 .section-tabs a { gap: 6px; }
 .section-tabs a svg { flex: none; }

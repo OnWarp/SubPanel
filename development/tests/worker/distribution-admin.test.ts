@@ -112,19 +112,11 @@ it('reports overview metrics and all six exception types from real rows', async 
     balanceMinor: 500, monthCostMinor: 421, monthRevenueMinor: null,
     exceptions: { provision_failed: 1, quota_near_full: 1, low_balance: 1, expiring_soon: 1, pool_full: 1, key_invalid: 1 },
   })
-  const alerts = async () => (await env.DB.prepare(`SELECT n.title,n.body,u.role FROM notifications n
-    JOIN users u ON u.id=n.recipient_id JOIN notification_deliveries d ON d.notification_id=n.id
-    WHERE d.channel_id='inapp' AND d.status='sent' ORDER BY n.title`).all<{ title: string; body: string; role: string }>()).results
-  const first = await alerts()
-  expect(first.map(row => row.title).sort()).toEqual(['开通失败', '流量额度将满', '供应余额不足'].sort())
-  for (const row of first) {
-    expect(row.role).toBe('admin')
-    expect(row.body).not.toMatch(/。$|jp-tokyo|slot-|_/)
-  }
-  expect(first.find(row => row.title === '流量额度将满')?.body).toContain('85%')
+  const inboxDeliveries = () => env.DB.prepare("SELECT count(*) AS n FROM notification_deliveries WHERE channel_id='inapp'").first('n')
+  expect(await inboxDeliveries()).toBe(0)
   const exceptions = await payload<Array<Record<string, unknown>>>(await call('/api/admin/distribution/exceptions', undefined, 'GET'), 200)
   await payload(await call('/api/admin/distribution/overview', undefined, 'GET'), 200)
-  expect(await alerts()).toEqual(first)
+  expect(await inboxDeliveries()).toBe(0)
   expect(exceptions.find(item => item.type === 'provision_failed')?.detail).toContain('已达重试上限')
   expect(exceptions.map(item => item.type).sort()).toEqual(
     ['expiring_soon', 'key_invalid', 'low_balance', 'pool_full', 'provision_failed', 'quota_near_full'])
@@ -199,7 +191,7 @@ it('queues a migrate task when activation chooses another region, and ignores re
     .bind(staticInstance).first('n')).toBe(0)
 })
 
-it('alerts on opening exceptions alone and shows exhausted pool retries', async () => {
+it('shows exhausted pool retries without creating inbox entries', async () => {
   const templateId = await bindTemplate(await createPlan())
   await run(`INSERT INTO provider_pools VALUES ('pool-1',?,?, 'plan',NULL,'failed',2,100,0,500,'manual',NULL,NULL,?,?)`,
     accountId, templateId, stamp, stamp)
@@ -208,6 +200,6 @@ it('alerts on opening exceptions alone and shows exhausted pool retries', async 
   for (let i = 0; i < 2; i++) {
     const items = await payload<{ detail: string }[]>(await call('/api/admin/distribution/exceptions', undefined, 'GET'), 200)
     expect(items[0].detail).toContain('已达重试上限')
-    expect(await env.DB.prepare("SELECT count(*) FROM notifications WHERE title='供应池开通失败'").first('count(*)')).toBe(1)
+    expect(await env.DB.prepare("SELECT count(*) FROM notifications WHERE title='供应池开通失败'").first('count(*)')).toBe(0)
   }
 })

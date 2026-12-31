@@ -81,13 +81,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       // 选中项：保留中性浅底 pill，不再有左侧竖条伪元素
       expect(shell.active.background).toBe(themes[colorScheme].primarySoft)
       expect(shell.activeIndicator.content).toBe('none')
-      expect(shell.links).toEqual(['概览', '套餐', '用户', '上游', '设置'])
+      expect(shell.links).toEqual(['运营概览', '套餐管理', '用户管理', '上游供应', '系统设置'])
     })
 
     const routes = [
-      { path: '/dashboard', name: 'dashboard', ready: page.getByRole('heading', { name: '管理员总览' }) },
-      { path: '/system/registration', name: 'system-settings', ready: page.getByRole('heading', { name: '注册设置', exact: true }) },
-      { path: '/notifications/deliveries', name: 'notification-center', ready: page.getByRole('heading', { name: '通知中心' }) },
+      { path: '/dashboard', name: 'dashboard', ready: page.getByRole('heading', { name: '运营概览' }) },
+      { path: '/system/registration', name: 'system-settings', ready: page.getByRole('heading', { name: '系统设置', exact: true }) },
+      { path: '/notifications/deliveries', name: 'notification-center', ready: page.getByRole('heading', { name: '外部通知' }) },
     ] as const
     for (const { path, name, ready } of routes) {
       await test.step(`${name} ${colorScheme}`, async () => {
@@ -99,7 +99,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-test('shared title and breadcrumb alignment and compact rail persistence', async ({ page }) => {
+test('shared title alignment without breadcrumbs and compact rail persistence', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await loginAdmin(page)
@@ -108,14 +108,14 @@ test('shared title and breadcrumb alignment and compact rail persistence', async
   await expect(crumb).toHaveCount(0)
   await sidebar.getByRole('button', { name: '收起侧栏' }).click()
   await page.reload()
-  await expect(sidebar).toHaveCSS('width', '68px')
-  await expect(sidebar.getByRole('link', { name: '套餐', exact: true })).toBeVisible()
+  await expect(sidebar).toHaveCSS('width', '76px')
+  await expect(sidebar.getByRole('link', { name: '套餐管理', exact: true })).toBeVisible()
   await sidebar.getByRole('button', { name: '展开侧栏' }).click()
   await expect(sidebar.getByRole('button', { name: '收起侧栏' })).toHaveAttribute('aria-expanded', 'true')
 
   const main = page.locator('.workspace-content')
   let origin
-  for (const name of ['套餐', '用户']) {
+  for (const name of ['套餐管理', '用户管理']) {
     const link = sidebar.getByRole('link', { name, exact: true })
     await link.click()
     await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible()
@@ -135,10 +135,8 @@ test('shared title and breadcrumb alignment and compact rail persistence', async
     origin ??= { x: heading.x, y: heading.y }
     expect({ x: heading.x, y: heading.y }).toEqual(origin)
   }
-  await sidebar.getByRole('link', { name: '设置', exact: true }).click()
-  await expect(crumb).toContainText('设置')
-  await expect(crumb).toContainText('注册设置')
-  const heading = (await page.getByRole('heading', { name: '注册设置', exact: true, level: 1 }).boundingBox())!
-  const trail = (await crumb.boundingBox())!
-  expect(Math.abs(trail.x - heading.x)).toBeLessThanOrEqual(1)
+  await sidebar.getByRole('link', { name: '系统设置', exact: true }).click()
+  await expect(crumb).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '系统设置', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: '注册设置', exact: true })).toHaveAttribute('aria-current', 'page')
 })

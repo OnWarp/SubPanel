@@ -1,7 +1,7 @@
-import { adminRecordTabs } from '../../app/navigation'
+import { adminSettingsTabs } from '../../app/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { errorMessage, api, ApiClientError, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
 import { DataTable } from '../../ui/DataTable'
@@ -110,7 +110,7 @@ function PoliciesTab() {
     () => (data?.events ?? []).filter(event => event.kind !== 'transactional'),
     [data])
   // In-app is always on; the matrix covers external channels only.
-  const channels = useMemo(() => (events[0]?.policies.map(p => p.channelId) ?? []).filter(id => id !== 'inapp'), [events])
+  const channels = useMemo(() => (events[0]?.policies.map(p => p.channelId) ?? []), [events])
 
   const setPriority = async (eventId: string, channelId: string, priority: string) => {
     if (saving) return
@@ -129,7 +129,7 @@ function PoliciesTab() {
   }
 
   return <Section title="通知策略矩阵"
-    actions={<HintTip text="站内默认开启；必达始终投递，普通由用户开启，停用取消待投递" />}>
+    actions={<HintTip text="必达始终投递，普通由用户开启，停用取消待投递" />}>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载策略矩阵" /> : null}
     {data ? (
@@ -165,7 +165,7 @@ function PoliciesTab() {
 }
 
 function channelLabel(channelId: string) {
-  return channelId === 'inapp' ? '站内' : channelId === 'email' ? '邮件' : channelId === 'telegram' ? 'Telegram' : channelId
+  return channelId === 'email' ? '邮件' : channelId === 'telegram' ? 'Telegram' : channelId
 }
 
 function TelegramChannelForm({ channel, onSaved }: { channel: ChannelRow; onSaved: () => void }) {
@@ -289,7 +289,7 @@ function ChannelsTab() {
   return <>
     {error ? <ErrorState message={error} onRetry={reload} /> : null}
     {!data && !error ? <LoadingState label="正在加载通知渠道" /> : null}
-    {data?.channels.filter(channel => channel.id !== 'inapp').map(channel => (
+    {data?.channels.map(channel => (
       <Section key={channel.id} title={channel.title}
         actions={channel.id === data.channels[0]?.id
           ? <HintTip text="新渠道默认关闭；启用后事件才会向该渠道投递。邮件渠道复用「系统设置 → 邮件设置」的 SMTP / Resend 配置" /> : undefined}>
@@ -299,7 +299,7 @@ function ChannelsTab() {
         </FormField>
         <div className="notification-feedback-slot">{channel.configProblems.length > 0 && <StatusMessage tone="warning">{channel.configProblems.join('；').replace(/[。.]$/, '')}</StatusMessage>}</div>
         {channel.id === 'telegram' ? <TelegramChannelForm channel={channel} onSaved={reload} /> : null}
-        {channel.capabilities.test ? (
+        {channel.id === 'email' ? <Link to="/admin/settings/mail">配置发信和测试邮件</Link> : channel.capabilities.test ? (
           <div className="sys-test-row">
             <FormField label={channel.id === 'telegram' ? '测试聊天 ID' : '测试收件地址'} htmlFor={`channel-test-${channel.id}`}>
               <Input id={`channel-test-${channel.id}`} type={channel.id === 'telegram' ? 'text' : 'email'}
@@ -564,7 +564,6 @@ function DeliveriesTab() {
           <FormField label="渠道" htmlFor="delivery-channel">
             <FormSelect id="delivery-channel" value={channelId} onChange={e => { setChannelId(e.currentTarget.value); setPage(1) }}>
               <option value="">全部</option>
-              <option value="inapp">站内</option>
               <option value="email">邮件</option>
               <option value="telegram">Telegram</option>
             </FormSelect>
@@ -601,7 +600,7 @@ export function NotificationCenterPage() {
 
   return (
     <PageContainer width="list" className="system-settings-page">
-      <PageHeader title="通知中心" navigation={<SettingsTabs {...adminRecordTabs} />} actions={
+      <PageHeader title="外部通知" navigation={<SettingsTabs {...adminSettingsTabs} />} actions={
         <Button ref={settingsButton} size="page" aria-haspopup="dialog" aria-expanded={settingsOpen}
           onClick={() => { void navigate(settingsTabs[0].to, { replace: true }) }}>
           <Settings size={16} aria-hidden="true" />通知设置

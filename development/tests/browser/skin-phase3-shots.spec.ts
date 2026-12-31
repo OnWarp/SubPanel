@@ -82,11 +82,11 @@ for (const [role, layout, width, colorScheme] of shots) {
     if (layout === 'topbar') {
       await page.locator('.sidebar .admin-account summary').click()
       await page.getByRole('button', { name: '顶部导航', exact: true }).click()
-      await expect(page.locator('.admin-desktop-topbar .admin-top-navigation a.active')).toHaveText('概览')
+      await expect(page.locator('.admin-desktop-topbar .admin-top-navigation a.active')).toHaveText('运营概览')
     } else if (layout === 'mobile') {
       await page.getByRole('button', { name: '打开导航' }).click()
       const dock = page.getByRole('navigation', { name: '主导航' })
-      await expect(dock.getByRole('link', { name: '概览' })).toHaveAttribute('aria-current', 'page')
+      await expect(dock.getByRole('link', { name: '运营概览' })).toHaveAttribute('aria-current', 'page')
     } else if (layout === 'floating' || layout === 'inset') {
       await expect(page.locator('.app-layout')).toHaveAttribute('data-mobile-bar', layout)
       const dock = page.getByRole('navigation', { name: '快捷导航' })

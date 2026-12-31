@@ -68,7 +68,7 @@ accountRoutes.post('/password', async (c) => {
   const user = await findAccountUserById(c.env, current.id)
   if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
   const material = await readCryptoMaterial(c.env.DATA)
-  setSessionCookie(c, await createSessionToken(user, material.sessionKey))
+  setSessionCookie(c, await createSessionToken(user, material.sessionKey, undefined, c.env.DB))
   return c.json({ user: toPublicUser(user) })
 })
 
@@ -175,6 +175,59 @@ accountRoutes.patch('/profile', async (c) => {
   return accountProfile(c)
 })
 
+async function requireAdminSession(c: Context<AppEnv>) {
+  const principal = c.get('principal')
+  if (principal.role !== 'admin') throw apiError(403, 'ADMIN_REQUIRED', '需要管理员权限')
+  const material = await readCryptoMaterial(c.env.DATA)
+  const token = readSessionCookie(c)
+  const session = token && await verifySessionToken(token, material.sessionKey)
+  if (!session || session.subject !== principal.id) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  return session
+}
+
+accountRoutes.get('/sessions', async c => {
+  const session = await requireAdminSession(c)
+  const { results } = await c.env.DB.prepare(`SELECT s.id, s.issued_at, s.expires_at FROM admin_sessions s
+    WHERE s.user_id=? AND s.session_version=? AND s.expires_at>?
+    AND NOT EXISTS (SELECT 1 FROM revoked_sessions r WHERE r.session_id=s.id)
+    ORDER BY s.issued_at DESC, s.id DESC`)
+    .bind(session.subject, session.sessionVersion, Math.floor(Date.now() / 1000))
+    .all<{ id: string; issued_at: number; expires_at: number }>()
+  const others = results.filter(row => row.id !== session.sid).map(row => ({
+    id: row.id, issuedAt: new Date(row.issued_at * 1000).toISOString(),
+    expiresAt: new Date(row.expires_at * 1000).toISOString(),
+  }))
+  return c.json({ sessions: [{
+    id: null, issuedAt: new Date(session.issuedAt * 1000).toISOString(),
+    expiresAt: new Date(session.expiresAt * 1000).toISOString(),
+  }, ...others] })
+})
+
+accountRoutes.delete('/sessions/:id', async c => {
+  const session = await requireAdminSession(c)
+  const id = c.req.param('id')
+  if (!z.uuid().safeParse(id).success || id === session.sid) {
+    throw apiError(404, 'SESSION_NOT_FOUND', '未找到可撤销的会话')
+  }
+  const now = Date.now()
+  const result = await c.env.DB.prepare(`INSERT OR IGNORE INTO revoked_sessions (session_id, user_id, revoked_at, expires_at)
+    SELECT s.id, s.user_id, ?, strftime('%Y-%m-%dT%H:%M:%fZ', s.expires_at, 'unixepoch') FROM admin_sessions s
+    JOIN users u ON u.id=s.user_id AND u.session_version=s.session_version
+    WHERE s.user_id=? AND s.session_version=? AND s.id=? AND s.expires_at>?`)
+    .bind(new Date(now).toISOString(), session.subject, session.sessionVersion, id, Math.floor(now / 1000)).run()
+  if (!result.meta.changes) throw apiError(404, 'SESSION_NOT_FOUND', '未找到可撤销的会话')
+  return c.json({ ok: true })
+})
+
+accountRoutes.get('/login-history', async c => {
+  const session = await requireAdminSession(c)
+  const { results } = await c.env.DB.prepare(`SELECT occurred_at FROM activity_events
+    WHERE subject_user_id=? AND actor_id=? AND type='admin.login' AND outcome='success'
+    ORDER BY occurred_at DESC LIMIT 20`)
+    .bind(session.subject, session.subject).all<{ occurred_at: number }>()
+  return c.json({ logins: results.map(row => new Date(row.occurred_at).toISOString()) })
+})
+
 accountRoutes.post('/logout-all', async (c) => {
   if (!await accountsUseD1(c.env)) throw apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才能注销全部会话')
   const principal = c.get('principal')
@@ -206,6 +259,6 @@ accountRoutes.post('/email/change/confirm', async (c) => {
   if (!await verifyPassword(input.currentPassword, user.password)) throw apiError(401, 'INVALID_PASSWORD', '当前密码错误')
   const updated = await confirmEmailChange(c.env, user, input.code)
   const material = await readCryptoMaterial(c.env.DATA)
-  setSessionCookie(c, await createSessionToken(updated, material.sessionKey))
+  setSessionCookie(c, await createSessionToken(updated, material.sessionKey, undefined, c.env.DB))
   return c.json({ user: toPublicAccountUser(updated) })
 })

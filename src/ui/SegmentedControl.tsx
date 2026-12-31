@@ -14,13 +14,14 @@ type SegmentedControlProps<T extends string = string> = {
   options: SegmentedOption<T>[]
   onChange: (value: T) => void
   disabled?: boolean
+  iconsOnly?: boolean
 }
 
 /**
  * Apple-style segmented control for small in-place view switches
  * (plan sections 6/7). Instant switching, no animation.
  */
-export function SegmentedControl<T extends string = string>({ label, value, options, onChange, disabled }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string = string>({ label, value, options, onChange, disabled, iconsOnly }: SegmentedControlProps<T>) {
   const mobile = useMobileViewport()
   const track = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -30,17 +31,19 @@ export function SegmentedControl<T extends string = string>({ label, value, opti
     if (current) return revealMobileTab(group, current)
   }, [value, mobile])
   return (
-    <div ref={track} className="sp-segmented" role="group" aria-label={label}>
+    <div ref={track} className={iconsOnly ? "sp-segmented account-menu-choices" : "sp-segmented"} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          aria-label={iconsOnly ? option.label : undefined}
+          title={iconsOnly ? option.label : undefined}
           disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.icon}
-          {option.label}
+          {!iconsOnly && option.label}
         </button>
       ))}
     </div>

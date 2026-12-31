@@ -216,8 +216,7 @@ describe('P4 MCP parity and secrets', () => {
 
       const deliveries = await client.callTool({ name: 'notification_center_deliveries_list', arguments: { pageSize: 10 } })
       const deliveryList = deliveries.structuredContent as { items: Array<{ channel_id: string; status: string }>; total: number }
-      expect(deliveryList.total).toBeGreaterThanOrEqual(1)
-      expect(deliveryList.items[0].channel_id).toBe('inapp')
+      expect(deliveryList.items.map(row => row.channel_id)).not.toContain('inapp')
 
       // The grant is read-only: a write tool is refused without side effects.
       const refused = await client.callTool({ name: 'notification_center_policies_update',

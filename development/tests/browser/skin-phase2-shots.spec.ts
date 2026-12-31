@@ -104,7 +104,7 @@ const shots: Array<{ name: string, path: string, heading: string, admin: boolean
   { name: 'subscriptions', path: '/subscriptions', heading: '我的订阅', admin: false },
   { name: 'nodes', path: '/nodes', heading: '节点', admin: false },
   { name: 'me', path: '/me', heading: '个人中心', admin: false },
-  { name: 'dashboard', path: '/dashboard', heading: '管理员总览', admin: true },
+  { name: 'dashboard', path: '/dashboard', heading: '运营概览', admin: true },
   { name: 'plans', path: '/plans', heading: '套餐管理', admin: true },
   { name: 'system', path: '/system', heading: '系统设置', admin: true },
 ]

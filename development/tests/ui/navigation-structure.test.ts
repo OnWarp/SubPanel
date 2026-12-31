@@ -43,7 +43,7 @@ function links(html: string) { return [...html.matchAll(/href="([^"]*)"/g)].map(
 const drawerNav = (html: string) => nav(html.match(/<dialog[^>]*admin-drawer[\s\S]*?<\/dialog>/)?.[0] ?? '', '主导航')
 const destinations = [
   '/admin', '/admin/plans', '/admin/users', '/admin/upstream', '/admin/nodes',
-  '/admin/notices', '/admin/notifications', '/admin/settings/registration',
+  '/admin/notices', '/admin/activity', '/admin/settings/registration',
 ]
 
 describe('navigation ownership and route compatibility', () => {
@@ -60,10 +60,10 @@ describe('navigation ownership and route compatibility', () => {
   })
 
   it.each([
-    ['用户板块导航', '/admin/users', ['/admin/users', '/admin/users/invites', '/admin/users/recycle-bin', '/admin/tickets', '/admin/redeem-codes']],
-    ['内容板块导航', '/admin/notices', ['/admin/notices', '/admin/knowledge', '/admin/downloads', '/admin/distribution']],
-    ['记录板块导航', '/admin/notifications', ['/admin/notifications', '/admin/activity', '/admin/audit']],
-    ['系统设置导航', '/admin/settings/registration', ['/admin/settings/registration', '/admin/settings/mail', '/admin/settings/site', '/admin/settings/users', '/admin/settings/mcp']],
+    ['用户管理导航', '/admin/users', ['/admin/users', '/admin/users/invites', '/admin/users/recycle-bin', '/admin/tickets', '/admin/redeem-codes']],
+    ['运营管理导航', '/admin/notices', ['/admin/notices', '/admin/knowledge', '/admin/downloads', '/admin/distribution']],
+    ['操作与审计记录导航', '/admin/activity', ['/admin/activity', '/admin/audit']],
+    ['系统设置导航', '/admin/settings/registration', ['/admin/settings/registration', '/admin/settings/mail', '/admin/settings/site', '/admin/settings/users', '/admin/settings/mcp', '/admin/notifications']],
   ] as const)('keeps %s visible across its routes and highlights the current tab', (label, owner, paths) => {
     for (const path of paths) {
       const html = render(path)
@@ -84,7 +84,7 @@ describe('navigation ownership and route compatibility', () => {
     ['?status=error#subscription-sources', '远程订阅'],
   ])('selects the upstream panel for %s', (suffix, label) => {
     const html = render('/admin/upstream' + suffix)
-    expect(html).toContain('<h1>上游</h1>')
+    expect(html).toContain('<h1>上游供应</h1>')
     expect(html).toContain('aria-label="上游标签页"')
     expect(html).toContain(`aria-pressed="true">${label}</button>`)
     expect(html).toContain('id="subscription-sources"')
@@ -99,7 +99,7 @@ describe('navigation ownership and route compatibility', () => {
     ['/admin/users/user_1', '/admin/users', 'location'],
     ['/admin/users/recycle-bin/', '/admin/users', 'location'],
     ['/admin/tickets/ticket_1', '/admin/users', 'location'],
-    ['/admin/activity/event_1', '/admin/notifications', 'location'],
+    ['/admin/activity/event_1', '/admin/activity', 'location'],
   ])('matches detail route %s under its sidebar link', (path, owner, current) => {
     expect(adminDomainForPath(path)?.to).toBe(owner)
     expect(drawerNav(render(path, 'admin', true))).toMatch(new RegExp(`<a(?=[^>]*href="${owner}")(?=[^>]*aria-current="${current}")`))
@@ -112,24 +112,24 @@ describe('navigation ownership and route compatibility', () => {
     ['/admin/notifications/templates', true],
   ])('keeps %s in the notification domain with URL-driven settings', (path, settingsOpen) => {
     const html = render(path)
-    expect(adminDomainForPath(path)?.to).toBe('/admin/notifications')
-    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="location")/)
-    expect(html).toContain('<h1>通知中心</h1>')
+    expect(adminDomainForPath(path)?.to).toBe('/admin/settings/registration')
+    expect(nav(html, '主导航')).toMatch(/<a(?=[^>]*href="\/admin\/settings\/registration")(?=[^>]*aria-current="location")/)
+    expect(html).toContain('<h1>外部通知</h1>')
     expect(html).toContain('加载投递记录')
     expect(html).toContain(`aria-expanded="${settingsOpen}"`)
-    expect(nav(html, '记录板块导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="page")/)
+    expect(nav(html, '系统设置导航')).toMatch(/<a(?=[^>]*href="\/admin\/notifications")(?=[^>]*aria-current="page")/)
     expect(Boolean(nav(html, '通知设置分区'))).toBe(settingsOpen)
     if (settingsOpen) expect(nav(html, '通知设置分区')).toMatch(new RegExp(`<a(?=[^>]*href="${path}")(?=[^>]*aria-current="page")`))
   })
 
   it('preserves settings queries and drops unrelated queries when leaving a user page', () => {
-    expect(nav(render('/admin/users/invites/?keep=1'), '用户板块导航')).toMatch(/<a(?=[^>]*href="\/admin\/users\/invites")(?=[^>]*aria-current="page")/)
+    expect(nav(render('/admin/users/invites/?keep=1'), '用户管理导航')).toMatch(/<a(?=[^>]*href="\/admin\/users\/invites")(?=[^>]*aria-current="page")/)
     expect(links(nav(render('/admin/settings/mail?keep=1'), '系统设置导航'))).toContain('/admin/settings/users?keep=1')
   })
   it.each([
-    ['/admin', '管理员总览'], ['/admin/nodes', '节点'], ['/admin/upstream', '远程订阅'], ['/admin/plans', '套餐'], ['/admin/users/usr_2', '用户详情'],
+    ['/admin', '运营概览'], ['/admin/nodes', '节点目录'], ['/admin/upstream', '远程订阅'], ['/admin/plans', '套餐管理'], ['/admin/users/usr_2', '用户详情'],
     ['/admin/tickets', '工单'], ['/admin/tickets/tkt_1', '工单'], ['/admin/knowledge', '知识库'],
-    ['/admin/downloads', '客户端下载'], ['/admin/notices', '公告'], ['/admin/audit', '审计日志'], ['/admin/account', '账户安全'],
+    ['/admin/downloads', '客户端下载'], ['/admin/notices', '公告'], ['/admin/audit', '审计日志'], ['/admin/account', '个人中心'],
   ])('keeps administrator route %s reachable', (path, marker) => {
     const html = render(path)
     expect(html).toContain('workspace-content')
@@ -150,6 +150,7 @@ describe('navigation ownership and route compatibility', () => {
     ['/catalog/sources?view=mitce&q=remote', '/admin/upstream?view=sources&q=remote'],
     ['/catalog?keep=1#tab', '/admin/nodes?keep=1#tab'],
     ['/operations?keep=1#tab', '/admin/upstream?keep=1#tab'],
+    ['/operations/notices?keep=1#tab', '/admin/notices?keep=1#tab'],
     ['/delivery/templates?keep=1#tab', '/admin/plans?keep=1#tab'],
     ['/system/status?keep=1#tab', '/admin?keep=1#tab'],
     ['/system?section=domain&keep=1#tab', '/admin/distribution?keep=1#tab'],
@@ -178,18 +179,18 @@ describe('navigation ownership and route compatibility', () => {
   })
   it('renders the overview title and loading state before metrics arrive', () => {
     const html = render('/admin', 'admin', true)
-    expect(html).toContain('<h1>管理员总览</h1>')
+    expect(html).toContain('<h1>运营概览</h1>')
     expect(html).toContain('content-skeleton')
   })
   it.each([
-    ['/admin/plans', '套餐'],
+    ['/admin/plans', '套餐管理'],
     ['/admin/redeem-codes', '兑换码'],
     ['/admin/tickets', '工单'],
-    ['/admin/notices', '公告'],
-    ['/admin/knowledge', '知识库'],
-    ['/admin/downloads', '客户端下载'],
+    ['/admin/notices', '运营管理'],
+    ['/admin/knowledge', '运营管理'],
+    ['/admin/downloads', '运营管理'],
     ['/admin/audit', '审计日志'],
-    ['/admin/users', '用户'],
+    ['/admin/users', '用户管理'],
     ['/admin/users/invites', '邀请'],
     ['/admin/users/recycle-bin', '回收站'],
   ])('renders the page title once on %s', (path, title) => {

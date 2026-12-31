@@ -10,12 +10,16 @@ export function ProfileCard({ profile }: { profile: AccountProfile }) {
       <Avatar className="profile-avatar" src={profile.avatar.url} size={56} />
       <div className="profile-card-main">
         <div className="profile-card-name">
-          <strong translate="no">{profile.user.username}</strong>
+          <strong translate="no">{profile.user.role === 'admin' ? profile.user.display_name || profile.user.username : profile.user.username}</strong>
           <StatusBadge tone={profile.user.role === 'admin' ? 'warning' : 'info'} size="sm">
             {roleLabel}
           </StatusBadge>
         </div>
         <dl className="key-value-rows">
+          {profile.user.role === 'admin' && <div>
+            <dt>用户名</dt>
+            <dd>{profile.user.username}</dd>
+          </div>}
           <div>
             <dt>邮箱</dt>
             <dd>{profile.emailBound ? profile.user.email : '未绑定'}</dd>

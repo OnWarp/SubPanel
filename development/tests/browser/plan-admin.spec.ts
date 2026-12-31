@@ -31,7 +31,7 @@ test('plan and redeem admin actions fit a phone width', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/plans')
   await expect(page).toHaveURL(/\/admin\/plans$/)
-  await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
   const create = page.getByRole('button', { name: '新建', exact: true })
   await expect(create).toBeVisible()
   await fits(page)

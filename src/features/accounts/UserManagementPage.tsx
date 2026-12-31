@@ -17,7 +17,7 @@ export function UserManagementPage() {
   const query = new URLSearchParams(search)
   const expiry = query.get('expiry')
   const title = path === '/admin/users' && (expiry === 'plans-7d' || expiry === 'plans-24h')
-    ? '有套餐即将到期的用户' : invite ? '邀请' : trash ? '回收站' : '用户'
+    ? '有套餐即将到期的用户' : invite ? '邀请' : trash ? '回收站' : '用户管理'
   if (path === '/admin/users' && query.get('panel') === 'codes') {
     query.delete('panel')
     return <Navigate replace to={{ pathname: '/admin/redeem-codes', search: query.toString(), hash }} />

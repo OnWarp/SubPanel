@@ -322,9 +322,9 @@ for (const width of [1440, 1024, 390]) {
         },
       })
       await page.goto('/system/mail')
-      const trigger = page.getByRole('button', { name: '编辑 verification' })
+      const trigger = page.getByRole('button', { name: '编辑验证码' })
       await trigger.click()
-      const editor = page.getByRole('dialog', { name: '编辑邮件模板 · verification' })
+      const editor = page.getByRole('dialog', { name: '编辑邮件模板 · 验证码' })
       await verify(editor, 'xl', width, 'mail-template')
       await editor.getByLabel('标题').fill('新邮件标题')
       await editor.getByRole('button', { name: '保存模板' }).click()

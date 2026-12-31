@@ -24,7 +24,7 @@ test('fills the desktop workspace away from the selected navigation edge', async
   const routes = [
     { path: '/dashboard', name: 'dashboard', width: 'list', maxContentWidth: 1080, ready: page.getByRole('region', { name: '待处理异常' }) },
     { path: '/users', name: 'users', width: 'list', maxContentWidth: 1080, ready: page.getByRole('row', { name: /admin/i }) },
-    { path: '/system/registration', name: 'settings', width: 'form', maxContentWidth: 840, ready: page.getByRole('heading', { name: '注册设置', exact: true }) },
+    { path: '/system/registration', name: 'settings', width: 'form', maxContentWidth: 840, ready: page.getByRole('heading', { name: '系统设置', exact: true }) },
   ]
 
   for (const layout of ['sidebar', 'topbar'] as const) {

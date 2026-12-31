@@ -28,7 +28,7 @@
   --color-shell-sidebar-hover: #F4F4F4;
   /* Edge-style inset shell: a deeper neutral backdrop the sidebar and
      workspace panels float on, clearly darker than the white panels. */
-  --color-shell-canvas: #E8E8E6;
+  --color-shell-canvas: #FAFAFA;
 
   --color-text: #111111;
   --color-text-muted: #5C5C5C;
@@ -126,7 +126,7 @@
   --radius-shell: 16px;
   --radius-pill: 999px;
 
-  --size-sidebar: 216px;
+  --size-sidebar: 272px;
   --size-topbar: 48px;
   --size-bar: 36px;
   --size-content-max: 1080px;
@@ -139,7 +139,6 @@
   --shadow-control: none;
   --color-table-head: color-mix(in srgb, var(--color-canvas) 60%, var(--color-surface));
   --space-shell: 12px;
-  --shadow-shell: 0 1px 2px rgb(17 17 17 / 0.04), 0 4px 16px rgb(17 17 17 / 0.04);
 
   /* The shell paints a flat canvas. No grid lines, no gradient band. */
   --shell-atmosphere: none;
@@ -221,7 +220,6 @@
   --shadow-primary: none;
   --shadow-control: none;
   --color-table-head: color-mix(in srgb, var(--color-canvas) 60%, var(--color-surface));
-  --shadow-shell: 0 1px 2px rgb(0 0 0 / 0.35);
   --shell-atmosphere: none;
 }
 
@@ -332,19 +330,6 @@
 
 @media (width < 768px) {
   .sp-table-wrap:not(.sp-table-flat) .sp-table tbody tr:not(:has(.empty-row)) {
-    box-shadow: none;
-  }
-}
-
-/* Inset shell panels (sidebar, workspace, topbar-layout header) float on
-   the shell canvas with one soft shadow, Edge-style. Mobile is
-   full-bleed: the workspace carries no shadow there. */
-:is(.sidebar, .workspace, .admin-desktop-topbar) {
-  box-shadow: var(--shadow-shell);
-}
-
-@media (width < 768px) {
-  :is(.sidebar, .workspace, .admin-desktop-topbar) {
     box-shadow: none;
   }
 }

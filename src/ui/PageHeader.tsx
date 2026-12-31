@@ -1,33 +1,7 @@
-import { BookOpen, ChevronRight, Layers3, Ticket, UserRound } from 'lucide-react'
-import { adminDomainForPath, sectionTabForPath } from '../app/navigation'
 import { useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useLocation } from 'react-router-dom'
 import { usePageTitle } from '../app/site-brand'
 import { PageHeaderSlots } from './page-header-slots'
-
-function Breadcrumb({ title }: { title: string }) {
-  const { pathname } = useLocation()
-  const path = pathname.replace(/\/$/u, '')
-  const adminPath = path.toLowerCase()
-  const item = adminDomainForPath(path)
-  const tab = item?.section && sectionTabForPath(item.section.tabs, path)
-  const parent = item && tab?.includeChildren && tab.to !== adminPath && tab.label !== title ? { ...tab, icon: item.icon }
-    : item && (item.section || item.to !== adminPath) ? item
-    : path.startsWith('/me/plans/') ? { icon: Layers3, label: '我的套餐', to: '/me/plans' }
-    : path.startsWith('/me/') ? { icon: UserRound, label: '个人中心', to: '/me' }
-    : path.startsWith('/knowledge/') ? { icon: BookOpen, label: '知识库', to: '/knowledge' }
-    : path.startsWith('/tickets/') ? { icon: Ticket, label: '工单', to: '/tickets' }
-    : null
-  if (!parent || parent.label === title) return null
-  const Icon = parent.icon
-  return <nav aria-label="面包屑">
-    <Icon size={15} aria-hidden="true" />
-    {parent.to !== adminPath ? <Link to={parent.to}>{parent.label}</Link> : parent.label}
-    <ChevronRight size={14} aria-hidden="true" />
-    <span aria-current="page">{title}</span>
-  </nav>
-}
 
 type PageHeaderProps = {
   title: string
@@ -67,7 +41,6 @@ export function PageHeader({ title, id, actions, navigation, trailing, leading, 
 
   if (!slots.title || !slots.actions) return null
   return <>
-    {slots.breadcrumb && createPortal(<Breadcrumb title={title} />, slots.breadcrumb)}
     {createPortal(<>
       {!navigation && leading}
       {heading}

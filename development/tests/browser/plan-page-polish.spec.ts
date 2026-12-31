@@ -72,7 +72,7 @@ test.describe('plan page polish', () => {
   test('desktop: search aligns with table, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await openSeededPlans(page)
-    await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const before = await measure(page)
     console.log('DESKTOP BEFORE-FOCUS ' + JSON.stringify(before))
     if (measureBaseline) return
@@ -113,7 +113,7 @@ test.describe('plan page polish', () => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await loginAdmin(page)
     await page.goto('/plans')
-    await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const expanded = await measure(page)
     console.log('WIDE EXPANDED ' + JSON.stringify(expanded))
     expect(expanded.docScrollWidth).toBeLessThanOrEqual(expanded.viewport)
@@ -127,7 +127,7 @@ test.describe('plan page polish', () => {
   test('mobile 390: search fits, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openSeededPlans(page)
-    await expect(page.getByRole('heading', { name: '套餐', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '套餐管理', exact: true })).toBeVisible()
     const m = await measure(page)
     console.log('MOBILE ' + JSON.stringify(m))
     if (measureBaseline) return

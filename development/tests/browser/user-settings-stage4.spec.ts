@@ -176,7 +176,7 @@ test.describe.serial('stage 4 personal center and public policies', () => {
       await userPage.goto('/me/notifications')
       await expect(userPage.getByRole('heading', { name: '通知偏好' })).toBeVisible()
       await expect(userPage.getByRole('heading', { name: '通知渠道', exact: true })).toBeVisible()
-      await expect(userPage.getByRole('heading', { name: '站内通知' })).toBeVisible()
+      await expect(userPage.getByRole('heading', { name: '站内通知' })).toHaveCount(0)
       await expect(userPage.getByRole('switch', { name: /· 站内/ })).toHaveCount(0)
       const expiringEmail = userPage.getByRole('switch', { name: '套餐即将到期 · 邮件' })
       await expect(expiringEmail).not.toBeChecked()

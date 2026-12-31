@@ -117,8 +117,8 @@ test('keeps brand variables editable in the notification mail template', async (
   }
   expect((await page.request.post('/api/login', { headers, data: credentials })).status()).toBe(200)
   await page.goto('/system/mail')
-  await page.getByRole('button', { name: '编辑 verification' }).click()
-  const dialog = page.getByRole('dialog', { name: '编辑邮件模板 · verification' })
+  await page.getByRole('button', { name: '编辑验证码' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑邮件模板 · 验证码' })
   const title = dialog.getByLabel('标题', { exact: true })
   const body = dialog.getByLabel('正文', { exact: true })
   await expect(title).toHaveValue(/\{\{site_name\}\}/u)

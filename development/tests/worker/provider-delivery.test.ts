@@ -247,7 +247,7 @@ it('checkpoints migration before deleting the old network and refreshes cache on
   expect(JSON.parse(cache!)[0].credentials.password).toBe('new-test-credential')
 })
 
-it('scopes distribution, deduplicates both inbox reminders and gates migration before queueing', async () => {
+it('scopes distribution, omits retired inbox reminders and gates migration before queueing', async () => {
   const cookie = await login()
   const mine = await instance('usr_1','分区体验')
   const other = await createFixtureAccount('other-region','local fixture user password')
@@ -262,9 +262,8 @@ it('scopes distribution, deduplicates both inbox reminders and gates migration b
     deviceLimit:2,expiresAt:expiry,status:'active',regions:['jp','sg'] }
   expect(await list()).toContainEqual(product)
   expect(await list()).not.toContainEqual(expect.objectContaining({instanceId:foreign.id}))
-  const inbox = await (await call('/api/me/notifications/inbox',withCookie(cookie))).json<{items:{body:string}[]}>()
-  expect(inbox.items.filter(item => item.body.includes('分区体验')).map(item => item.body).sort())
-    .toEqual(['分区体验 将在 1 天内到期，请及时续期','分区体验 本期流量已使用 85%，请留意剩余流量'].sort())
+  expect((await call('/api/me/notifications/inbox',withCookie(cookie))).status).toBe(410)
+  expect(await db.prepare("SELECT count(*) AS n FROM notification_deliveries WHERE channel_id='inapp'").first('n')).toBe(0)
   const move = (id:string,region:string) => call(`${path}/${id}/region`,withCookie(cookie,jsonRequest({region})))
   expect((await move(foreign.id,'sg')).status).toBe(404)
   expect(await (await move(mine.id,'xx')).json()).toMatchObject({reasonCode:'invalid_region'})

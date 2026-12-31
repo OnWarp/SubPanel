@@ -4,41 +4,6 @@ import { registerChannelProvider, type NotificationChannelProvider, type Resolve
 import { interpolate, renderRestrictedMarkdown } from './templates.js'
 import './telegram-provider.js'
 
-// Built-in channel providers (P1: inapp + email; P3: telegram). The email
-// provider reuses the existing mail transport and SMTP/Resend configuration.
-// Registering another provider makes it appear in the admin channel list, the
-// policy matrix and template previews automatically.
-
-export const inappProvider: NotificationChannelProvider = registerChannelProvider({
-  id: 'inapp',
-  title: '站内通知',
-  capabilities: { inbox: true, html: true },
-  async validateConfig() {
-    return []
-  },
-  async resolveRecipient() {
-    // The inbox is keyed by user id; there is no external address.
-    return 'inbox'
-  },
-  render(template: ResolvedTemplate, payload: Record<string, unknown>) {
-    const text = interpolate(template.body, payload)
-    return {
-      title: template.subject ? interpolate(template.subject, payload) : text.split('\n')[0],
-      text,
-      html: renderRestrictedMarkdown(text),
-    }
-  },
-  async send(_env, _config, input: SendInput) {
-    // The inbox row already exists (created at emit time); delivering the
-    // inapp channel only confirms the entry.
-    void input
-    return { ok: true }
-  },
-  async test() {
-    return true
-  },
-})
-
 const emailProvider: NotificationChannelProvider = registerChannelProvider({
   id: 'email',
   title: '邮件',

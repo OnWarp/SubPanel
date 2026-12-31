@@ -99,7 +99,7 @@ export async function computeUnifiedAdminsDecision(
   const event = getNotificationEvent(eventKey)
   if (!event) return { decision: 'skip', reason: 'unknown_event' }
   const channel = await readChannel(env.DB, channelId)
-  if (channelId !== 'inapp' && (!channel || !channel.enabled)) return { decision: 'skip', reason: 'channel_disabled' }
+  if (!channel || !channel.enabled) return { decision: 'skip', reason: 'channel_disabled' }
   const provider = getChannelProvider(channelId)
   if (!provider) return { decision: 'skip', reason: 'no_provider' }
   const config: unknown = (() => { try { return JSON.parse(channel?.config || '{}') } catch { return {} } })()

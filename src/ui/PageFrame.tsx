@@ -42,18 +42,16 @@ export function PageFrame({ path, historyKey, leadingTools, tools, account, main
     }
   }, [historyKey, path])
 
-  const [breadcrumb, setBreadcrumb] = useState<HTMLDivElement | null>(null)
   const [title, setTitle] = useState<HTMLDivElement | null>(null)
   const [search, setSearch] = useState<HTMLDivElement | null>(null)
   const [trailing, setTrailing] = useState<HTMLDivElement | null>(null)
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
-  const slots = useMemo(() => ({ path, breadcrumb, title, search, trailing, navigation, actions }), [path, breadcrumb, title, search, trailing, navigation, actions])
+  const slots = useMemo(() => ({ path, title, search, trailing, navigation, actions }), [path, title, search, trailing, navigation, actions])
 
   return (
     <PageHeaderSlots value={slots}>
       <div className="workspace">
-        <div className="breadcrumb-slot" ref={setBreadcrumb} />
         <header className="workspace-topbar" data-mobile-title={mobileTitle}>
           {leadingTools}
           <div className="topbar-context">

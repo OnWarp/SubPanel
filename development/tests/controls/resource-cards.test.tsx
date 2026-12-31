@@ -13,7 +13,7 @@ const noop = () => undefined
 
 describe('admin resource list cards', () => {
   it.each([
-    { Page: NodesPage, id: 'nodes-title', title: '节点', search: '搜索节点', action: '添加节点', paged: true },
+    { Page: NodesPage, id: 'nodes-title', title: '节点目录', search: '搜索节点', action: '添加节点', paged: true },
   ])('renders the title, search and loading table for $title', ({ Page, id, title, search, action, paged }) => {
     const html = renderToStaticMarkup(<MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter>)
     const card = html.split(`aria-labelledby="${id}">`)[1].split('</section>')[0]

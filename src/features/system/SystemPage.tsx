@@ -293,9 +293,10 @@ function MailSection() {
     if (!to || testSending) return
     setTestSending(true)
     try {
-      await api('/api/admin/mail/test', { method: 'POST', body: jsonBody({ to }) })
+      const result = await api<{ ok: boolean }>('/api/admin/mail/test', { method: 'POST', body: jsonBody({ email: to }) })
       setTestNotReady(false)
-      toast.notify('测试邮件已发送')
+      if (result.ok) toast.notify('测试邮件已发送')
+      else toast.notifyError('测试邮件未发送，请检查发信配置')
     } catch (cause) {
       if (isNotFound(cause)) setTestNotReady(true)
       else toast.notifyError(errorMessage(cause, '测试邮件未发送'))
@@ -323,10 +324,6 @@ function MailSection() {
             <FormField label="SMTP 主机" htmlFor="sys-mail-host">
               <Input id="sys-mail-host" type="text" placeholder="smtp.example.com" value={form.smtpHost} disabled={saving} onChange={(event) => setForm({ ...form, smtpHost: event.currentTarget.value })} />
             </FormField>
-            <FormField label="SMTP 端口" htmlFor="sys-mail-port">
-              <Input aria-describedby="port-error" aria-invalid={!!portError} id="sys-mail-port" type="number" inputMode="numeric" min={1} max={65535} step={1} placeholder="465" value={form.smtpPort} disabled={saving} onChange={(event) => setForm({ ...form, smtpPort: event.currentTarget.value })} />
-              <div id="port-error" style={{height: '2lh', overflow: 'auto'}} role={portError ? 'alert' : undefined}>{portError}</div>
-            </FormField>
             <FormField label="SMTP 用户名" htmlFor="sys-mail-user">
               <Input id="sys-mail-user" type="text" autoComplete="off" value={form.smtpUser} disabled={saving} onChange={(event) => setForm({ ...form, smtpUser: event.currentTarget.value })} />
             </FormField>
@@ -341,6 +338,13 @@ function MailSection() {
                 onChange={(event) => setForm({ ...form, smtpPass: event.currentTarget.value })}
               />
             </FormField>
+            <details className="sys-field-wide" open={portError ? true : undefined}>
+              <summary>高级设置</summary>
+            <FormField label="SMTP 端口" htmlFor="sys-mail-port">
+              <Input aria-describedby="port-error" aria-invalid={!!portError} id="sys-mail-port" type="number" inputMode="numeric" min={1} max={65535} step={1} placeholder="587" value={form.smtpPort} disabled={saving} onChange={(event) => setForm({ ...form, smtpPort: event.currentTarget.value })} />
+              <div id="port-error" role={portError ? 'alert' : undefined}>{portError}</div>
+            </FormField>
+            </details>
             </> : null}
             {form.provider === 'resend' ? <div className="sys-field-wide">
               <FormField label="Resend API Key" htmlFor="sys-mail-resend-key" hintTip="只写入不回显，留空表示不修改">
@@ -385,7 +389,7 @@ export function SystemPage() {
   const tab = adminSettingsTabs.tabs.find(item => item.to === pathname.replace(/\/$/u, '').toLowerCase())
   if (!tab) return <Navigate replace to={adminSettingsTabs.tabs[0].to + search + hash} />
   return (
-    <SettingsPage title={tab.label} width="form" className="system-settings-page"
+    <SettingsPage title="系统设置" width="form" className="system-settings-page"
       navigation={<SettingsTabs {...adminSettingsTabs} />}>
       <div className="content-stack">
         {section?.toLowerCase() === 'registration' ? <RegistrationSection /> : null}

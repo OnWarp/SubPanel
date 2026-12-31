@@ -78,10 +78,10 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/admin$/)
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['概览', '套餐', '用户', '上游', '节点', '内容', '记录', '设置'])
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
     await expect(page.locator('.workspace-topbar')).toHaveCSS('min-height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
-    await page.getByRole('link', { name: '账户安全' }).click()
+    await page.getByRole('link', { name: '个人中心' }).click()
     await expect(page).toHaveURL(/\/account$/)
     await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
 
@@ -104,7 +104,7 @@ test.describe.serial('SubPanel account shell', () => {
       data: { currentPassword: 'new correct horse password', newPassword: adminPassword },
     })
     expect(restored.ok()).toBe(true)
-    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户管理', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/users$/)
   })
 
@@ -114,7 +114,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/admin$/)
-    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户管理', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/users$/)
 
     const origin = new URL(page.url()).origin
@@ -134,7 +134,7 @@ test.describe.serial('SubPanel account shell', () => {
     const { user } = await registered.json()
     await page.goto('/home')
     await expect(page).toHaveURL(/\/home$/)
-    await expect(page.getByRole('link', { name: '用户', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '用户管理', exact: true })).toHaveCount(0)
     await expect(page.locator('a[href="/admin/users"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 1440, height: 1000 })
@@ -168,7 +168,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByRole('button', { name: '登录' }).click()
     await page.getByRole('button', { name: '打开导航' }).click()
     await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)'))
-      .toHaveText(['概览', '套餐', '用户', '上游', '节点', '内容', '记录', '设置'])
+      .toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
@@ -262,10 +262,10 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/admin$/)
-    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户', exact: true }).click()
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '用户管理', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/users$/)
     await expect(page).toHaveTitle('SubPanel')
-    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户', exact: true })).toBeVisible()
+    await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     expect(errors).toEqual([])
   })

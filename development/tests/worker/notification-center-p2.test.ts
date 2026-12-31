@@ -185,14 +185,11 @@ describe('unified notification center P2 producer switch', () => {
     expect(await env.DB.prepare('SELECT count(*) AS n FROM user_mail_outbox').first<number>('n')).toBe(0)
     const deliveries = await env.DB.prepare(`SELECT d.id, d.channel_id, d.status, e.event_key FROM notification_deliveries d
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id`).all()
-    // In-app is always on: the unified emit queues email plus in-app.
-    expect(deliveries.results).toHaveLength(2)
+    expect(deliveries.results).toHaveLength(1)
     expect(deliveries.results).toEqual(expect.arrayContaining([
       expect.objectContaining({ channel_id: 'email', status: 'queued', event_key: 'user_plan.assigned' }),
-      expect.objectContaining({ channel_id: 'inapp', status: 'queued', event_key: 'user_plan.assigned' }),
     ]))
-    const inbox = await (await asMember.inbox()).json<{ total: number }>()
-    expect(inbox.total).toBe(1)
+    expect((await asMember.inbox()).status).toBe(410)
     await processNotificationDeliveries(env)
     expect(resendCalls).toEqual([{ to: 'member@example.com', subject: '已发放套餐：测试套餐' }])
     // Replay of the same occurrence is idempotent: no second mail.
@@ -230,8 +227,7 @@ describe('unified notification center P2 producer switch', () => {
     const deliveries = await env.DB.prepare(`SELECT d.status FROM notification_deliveries d
       JOIN notifications n ON n.id=d.notification_id JOIN notification_events e ON e.id=n.event_id
       WHERE e.event_key='subscription.expiring'`).all()
-    // Email plus always-on in-app.
-    expect(deliveries.results).toHaveLength(2)
+    expect(deliveries.results).toHaveLength(1)
     // Same expiry: the reminder dedupe row suppresses a second emit.
     const second = await expiryReminders(env, sender as never)
     expect(second.sent).toBe(0)
@@ -263,7 +259,7 @@ describe('unified notification center P2 inbox and preferences', () => {
   it.each([
     { priority: 'optional', mode: 'opt_out' },
     { priority: 'disabled', mode: 'disabled' },
-  ])('delivers to the inbox with channel off, legacy $priority policy and opt-out', async ({ priority, mode }) => {
+  ])('ignores retired channel with legacy $priority policy and opt-out', async ({ priority, mode }) => {
     await setChannelEnabled('inapp', false)
     const saved = await env.DB.prepare(`UPDATE notification_policies SET mode=?, priority=?
       WHERE event_id='user_plan.assigned' AND channel_id='inapp'`).bind(mode, priority).run()
@@ -276,14 +272,9 @@ describe('unified notification center P2 inbox and preferences', () => {
       payload: { userId: memberId, planName: '套餐甲' },
       recipients: [{ type: 'user', userId: memberId }],
     })
-    expect(emitted.deliveryIds).toHaveLength(1)
-    expect(await processNotificationDeliveries(env)).toMatchObject({ sent: 1 })
-    expect(await env.DB.prepare('SELECT channel_id, status FROM notification_deliveries WHERE id=?')
-      .bind(emitted.deliveryIds[0]).first()).toEqual({ channel_id: 'inapp', status: 'sent' })
-    const inbox = await (await asMember.inbox()).json<{ items: Array<{ event_key: string }>; unreadCount: number; total: number }>()
-    expect(inbox.total).toBe(1)
-    expect(inbox.unreadCount).toBe(1)
-    expect(inbox.items).toMatchObject([{ event_key: 'user_plan.assigned' }])
+    expect(emitted.deliveryIds).toHaveLength(0)
+    expect(emitted.notificationIds).toHaveLength(0)
+    expect((await asMember.inbox()).status).toBe(410)
   })
 
   it('migrates the legacy preference endpoint onto notification_preferences', async () => {
@@ -315,20 +306,22 @@ describe('unified notification center P2 inbox and preferences', () => {
   it('exposes channel bindings and the locale preference for the caller', async () => {
     const bindings = await (await asMember.bindings()).json<{ items: Array<{ channelId: string; bound: boolean; address: string | null }> }>()
     expect(bindings.items).toEqual(expect.arrayContaining([
-      expect.objectContaining({ channelId: 'inapp', bound: true }),
       expect.objectContaining({ channelId: 'email', bound: true, address: 'member@example.com' }),
     ]))
     const locale = await (await asMember.locale()).json<{ locale: string }>()
     expect(locale.locale).toBe('zh-CN')
     expect((await asMember.setLocale({ locale: 'en-US' })).status).toBe(200)
     expect(await (await asMember.locale()).json<{ locale: string; options: string[] }>()).toEqual({ locale: 'en-US', options: ['zh-CN', 'en-US'] })
+    expect(bindings.items.map(item => item.channelId)).not.toContain('inapp')
+    await setChannelEnabled('email', true)
+    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })
     // The stored locale pins template resolution for the recipient.
     await emitNotification(env, {
       eventKey: 'user_plan.assigned', idempotencyKey: 'locale-1',
       payload: { userId: memberId, planName: 'Plan A' },
       recipients: [{ type: 'user', userId: memberId }],
     })
-    const delivery = await env.DB.prepare('SELECT locale FROM notification_deliveries WHERE channel_id=?').bind('inapp').first<{ locale: string }>()
+    const delivery = await env.DB.prepare('SELECT locale FROM notification_deliveries WHERE channel_id=?').bind('email').first<{ locale: string }>()
     expect(delivery?.locale).toBe('en-US')
     // Preferences expose the external channels.
     const prefs = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string }> }>()
@@ -419,19 +412,19 @@ describe('notification center P2 data migration', () => {
     expect(preference?.mode).toBe('opt_out')
 
     // A post-migration write mirrors the priority into the legacy column.
-    await setAdminPolicy(env.DB, 'user_plan.redeemed', 'inapp', 'required', NOW)
-    expect(await priorityOf('user_plan.redeemed', 'inapp')).toMatchObject({ mode: 'required', priority: 'required' })
+    await setAdminPolicy(env.DB, 'user_plan.redeemed', 'email', 'required', NOW)
+    expect(await priorityOf('user_plan.redeemed', 'email')).toMatchObject({ mode: 'required', priority: 'required' })
 
     // Re-applying 0064 changes nothing (idempotent).
     await applyD1Migrations(env.DB, priorityMig)
     expect(await priorityOf('user_plan.revoked', 'inapp')).toMatchObject({ mode: 'opt_in', priority: 'optional' })
-    expect(await priorityOf('user_plan.redeemed', 'inapp')).toMatchObject({ mode: 'required', priority: 'required' })
+    expect(await priorityOf('user_plan.redeemed', 'email')).toMatchObject({ mode: 'required', priority: 'required' })
 
     // Down: the four-mode column returns as the source of truth with the
     // original values (including the mirrored post-migration write).
     await env.DB.batch(orderedMigrationQueries(policyPriorityDownSql).map(query => env.DB.prepare(query)))
     const modeAfterDown = await env.DB.prepare('SELECT mode FROM notification_policies WHERE event_id=? AND channel_id=?')
-      .bind('user_plan.redeemed', 'inapp').first<{ mode: string }>()
+      .bind('user_plan.redeemed', 'email').first<{ mode: string }>()
     expect(modeAfterDown?.mode).toBe('required')
     const preferenceAfterDown = await env.DB.prepare(`SELECT mode FROM notification_preferences
       WHERE user_id='usr_mig' AND event_id='user_plan.assigned' AND channel_id='email'`).first<{ mode: string }>()

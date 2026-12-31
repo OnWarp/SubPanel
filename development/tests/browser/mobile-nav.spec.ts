@@ -7,14 +7,14 @@ test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedM
 const adminPassword = 'correct horse battery staple'
 const userPassword = 'mobile nav user password'
 const adminEntries = [
-  ['概览', '/admin'],
-  ['套餐', '/admin/plans'],
-  ['用户', '/admin/users'],
-  ['上游', '/admin/upstream'],
-  ['节点', '/admin/nodes'],
-  ['内容', '/admin/notices'],
-  ['记录', '/admin/notifications'],
-  ['设置', '/admin/settings/registration'],
+  ['运营概览', '/admin'],
+  ['套餐管理', '/admin/plans'],
+  ['用户管理', '/admin/users'],
+  ['上游供应', '/admin/upstream'],
+  ['节点目录', '/admin/nodes'],
+  ['运营管理', '/admin/notices'],
+  ['操作与审计记录', '/admin/activity'],
+  ['系统设置', '/admin/settings/registration'],
 ] as const
 
 const linkByName = (nav: Locator, name: string) => nav.getByRole('link', { name, exact: true })
@@ -45,7 +45,7 @@ async function loginAdmin(page: Page) {
 async function expectCurrentDomain(page: Page, label: string) {
   await openDrawer(page)
   await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['用户', '内容', '记录', '设置'].includes(label) ? 'location' : 'page')
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['用户管理', '运营管理', '操作与审计记录', '系统设置'].includes(label) ? 'location' : 'page')
   await page.keyboard.press('Escape')
 }
 
@@ -60,7 +60,7 @@ test.describe('Administrator mobile navigation', () => {
       await page.goto(path)
       const top = page.locator('.workspace-topbar')
       const title = top.locator(path === '/admin' ? '.mobile-topbar-title'
-        : ['用户', '内容', '记录', '设置'].includes(label) ? '.section-tabs' : '.topbar-title-slot')
+        : ['用户管理', '运营管理', '操作与审计记录', '系统设置'].includes(label) ? '.section-tabs' : '.topbar-title-slot')
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!
@@ -112,8 +112,8 @@ test.describe('Administrator mobile navigation', () => {
     await expect(settings.getByRole('link', { name: '模板' })).toHaveAttribute('aria-current', 'page')
     await settings.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(page).toHaveURL('/admin/notifications')
-    await expect(page.getByRole('navigation', { name: '记录板块导航' }).locator('a[aria-current]')).toHaveText('通知中心')
-    await expectCurrentDomain(page, '记录')
+    await expect(page.getByRole('navigation', { name: '系统设置导航' }).locator('a[aria-current]')).toHaveText('外部通知')
+    await expectCurrentDomain(page, '系统设置')
   })
 
   test('redirects the legacy user-navigation entry to user settings', async ({ page }) => {
@@ -122,7 +122,7 @@ test.describe('Administrator mobile navigation', () => {
     const tabs = page.getByRole('navigation', { name: '系统设置导航', exact: true })
     await expect(tabs).toHaveCount(1)
     await expect(linkByName(tabs, '用户端设置')).toHaveAttribute('aria-current', 'page')
-    await expectCurrentDomain(page, '设置')
+    await expectCurrentDomain(page, '系统设置')
   })
 
   test('highlights the owning domain on plan and ticket details', async ({ page }) => {
@@ -153,12 +153,12 @@ test.describe('Administrator mobile navigation', () => {
     await expect(planTabs).toHaveCount(1)
     await expect(planTabs.locator('a[aria-current="page"]')).toHaveText('概览')
     await expect(page.getByRole('navigation', { name: '套餐管理导航' })).toHaveCount(0)
-    await expectCurrentDomain(page, '套餐')
+    await expectCurrentDomain(page, '套餐管理')
 
     await page.goto('/delivery/tickets/1')
     await expect(page.getByRole('region', { name: '回复工单' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '移动导航工单', level: 1, exact: true })).toBeVisible()
-    await expectCurrentDomain(page, '用户')
+    await expectCurrentDomain(page, '用户管理')
   })
 
   test('keeps the end of a long node list reachable', async ({ page }) => {
@@ -191,7 +191,7 @@ test.describe('Administrator mobile navigation', () => {
       for (const link of await drawer(page).getByRole('link').all()) {
         await link.scrollIntoViewIfNeeded()
         await expect(link).toBeInViewport({ ratio: 0.98 })
-        await expect(link).toHaveCSS('height', '44px')
+        await expect(link).toHaveCSS('height', '50px')
         expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44)
       }
       await page.setViewportSize({ width: 768, height: 844 })

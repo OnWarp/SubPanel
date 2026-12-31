@@ -458,7 +458,7 @@ export function DashboardPage() {
   const retryOverview = () => {
     if (!refreshing) setRevision(n => n + 1)
   }
-  return <ListPage title="管理员总览" header={{ actions: <>
+  return <ListPage title="运营概览" header={{ actions: <>
       <Button variant="primary" type="button" className="overview-refresh" loading={refreshing} aria-label="刷新概览" onClick={retryOverview}>刷新</Button>
       <Button variant="secondary" type="button" aria-haspopup="dialog" className="admin-overview-more"
         onClick={() => { setMore(true); void loadRuntime() }}>更多</Button>

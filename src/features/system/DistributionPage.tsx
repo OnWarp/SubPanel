@@ -6,7 +6,7 @@ import { DomainSettingsSection } from './domain-settings/DomainSettingsSection'
 
 export function DistributionPage() {
   return (
-    <SettingsPage title="订阅分发" navigation={<SettingsTabs {...adminContentTabs} />} width="list" className="system-settings-page">
+    <SettingsPage title="运营管理" navigation={<SettingsTabs {...adminContentTabs} />} width="list" className="system-settings-page">
       <div className="content-stack">
         <DomainSettingsSection fixedKind="subscription" showRestriction={false} />
       </div>

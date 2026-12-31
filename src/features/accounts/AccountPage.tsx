@@ -15,6 +15,7 @@ import { Skeleton } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Section } from '../../ui/Section'
 import { EmailBindChangeForm } from './EmailBindChangeForm'
+import { AdminAccountSecurity } from './AdminAccountSecurity'
 import { ProfileCard } from './ProfileCard'
 import { formatProfileDate, useAccountProfile } from './profile'
 
@@ -24,13 +25,33 @@ export function AccountPage({
 }: { embedded?: boolean; initialPasswordOpen?: boolean }) {
   const toast = useToast()
   const validation = useAccountValidation()
-  const { refresh } = useSession()
-  const { profile, error: profileError, reload } = useAccountProfile()
+  const { refresh, user } = useSession()
+  const admin = user?.role === 'admin' && !embedded
+  const { profile, error: profileError, reload, update } = useAccountProfile()
   const [passwordOpen, setPasswordOpen] = useState(initialPasswordOpen)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [passwordDirty, setPasswordDirty] = useState(false)
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
+  const [sessionRevision, setSessionRevision] = useState(0)
+  const [displayName, setDisplayName] = useState<string | null>(null)
+  const [profileBusy, setProfileBusy] = useState(false)
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (displayName === null || profileBusy) return
+    setProfileBusy(true)
+    try {
+      await update({ display_name: displayName })
+      await refresh()
+      setDisplayName(null)
+      toast.notify('个人资料已更新')
+    } catch (cause) {
+      toast.notifyError(cause instanceof ApiClientError ? cause.message : '保存个人资料失败')
+    } finally {
+      setProfileBusy(false)
+    }
+  }
 
   const changePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -51,6 +72,7 @@ export function AccountPage({
       })
       await refresh()
       await reload()
+      setSessionRevision(current => current + 1)
       formElement.reset()
       setPasswordDirty(false)
       setPasswordOpen(false)
@@ -77,7 +99,23 @@ export function AccountPage({
   const body = (
     <>
       {!embedded && profile ? (
-        <ProfileCard profile={profile} />
+        <>
+          <ProfileCard profile={profile} />
+          {admin && <Section title="个人资料" actions={<Button onClick={() => setDisplayName(profile.user.display_name ?? '')}>编辑显示名称</Button>}>
+            <Dialog open={displayName !== null} title="编辑显示名称" appearance="content" busy={profileBusy}
+              onClose={() => setDisplayName(null)} footer={cancel => <>
+                <Button onClick={cancel}>取消</Button>
+                <Button variant="primary" type="submit" form="admin-profile-editor" loading={profileBusy}>保存</Button>
+              </>}>
+              <form id="admin-profile-editor" onSubmit={saveProfile}>
+                <AccountField label="显示名称" htmlFor="admin-display-name">
+                  {control => <Input {...control} value={displayName ?? ''} maxLength={80}
+                    onChange={event => setDisplayName(event.currentTarget.value)} />}
+                </AccountField>
+              </form>
+            </Dialog>
+          </Section>}
+        </>
       ) : profileError ? (
         <ErrorState message={profileError} onRetry={() => { reload().catch(() => undefined) }} />
       ) : !embedded ? (
@@ -117,8 +155,9 @@ export function AccountPage({
           />
         </Section>
       ) : null}
-      <Section title="会话与安全">
-        {profile?.session ? (
+      {admin && <AdminAccountSecurity revision={sessionRevision} />}
+      <Section title={admin ? "账户安全" : "会话与安全"}>
+        {admin ? null : profile?.session ? (
           <DetailList items={[
             { id: 'issued', label: '本次登录', value: formatProfileDate(profile.session.issuedAt) },
             { id: 'expires', label: '会话过期', value: formatProfileDate(profile.session.expiresAt) },

@@ -169,11 +169,10 @@ publicAccountRoutes.post('/login', async (c) => {
 
   await clearLoginFailures(c.env.DB, identifierKey)
   const material = await readCryptoMaterial(c.env.DATA)
-  const token = await createSessionToken(user, material.sessionKey)
   const updateLogin = db.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(new Date().toISOString(), user.id)
   if (await accountsUseD1(c.env)) await updateLogin.run()
   else await db.batch([userAnchorStatement(db, user), updateLogin])
-  setSessionCookie(c, token)
+  setSessionCookie(c, await createSessionToken(user, material.sessionKey, undefined, db))
   recordActivity(c, { type: user.role === 'admin' ? 'admin.login' : 'user.login',
     subjectUserId: user.id, actorId: user.id, actorType: user.role })
   return c.json({ user: toPublicUser(user) })

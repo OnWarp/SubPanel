@@ -125,7 +125,7 @@ export function PlansPage() {
   ]
 
   return (
-    <ListPage title="套餐" header={{ id: 'plans-title' }}>
+    <ListPage title="套餐管理" header={{ id: 'plans-title' }}>
       <FilterBar actions={<Button variant="primary" onClick={() => setEditor('create')}><Plus aria-hidden="true" size={17} />新建</Button>} className="plans-filter" onReset={query || status !== 'all' ? () => { setQuery(''); setStatus('all') } : undefined}>
         <SearchInput label="搜索套餐" placeholder="搜索套餐" value={query} onChange={(value) => { setQuery(value); if (page !== 1) setPage(1, true) }} />
         <label className="filter-field">

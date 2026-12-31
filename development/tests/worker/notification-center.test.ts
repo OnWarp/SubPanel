@@ -53,7 +53,7 @@ registerNotificationEvent({
   payloadSchema: z.strictObject({ note: z.string().max(200).optional() }),
   variables: ['time', 'note'],
   defaultTemplate: 'tpl_test_ping_main_zh_v1',
-  supportedChannels: ['inapp', 'test', 'email'],
+  supportedChannels: ['test', 'email'],
 })
 
 let memberId = ''
@@ -169,7 +169,7 @@ afterEach(() => {
 
 describe('unified notification center P1 core', () => {
   it('registers events and providers so they appear in the matrix without business-module changes', async () => {
-    expect(listChannelProviders().map(p => p.id).sort()).toEqual(['email', 'inapp', 'telegram', 'test'])
+    expect(listChannelProviders().map(p => p.id).sort()).toEqual(['email', 'telegram', 'test'])
     expect(getNotificationEvent('test.ping')?.title).toBe('测试事件')
     expect(listNotificationEvents().map(e => e.id)).toEqual(expect.arrayContaining([
       'plan.created', 'user.registered', 'user_plan.assigned', 'user_plan.redeemed',
@@ -199,6 +199,8 @@ describe('unified notification center P1 core', () => {
   })
 
   it('reuses the event after the first recipient batch aborts', async () => {
+    await setChannelEnabled('email', true)
+    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })
     const input = {
       eventKey: 'user_plan.assigned', idempotencyKey: 'event-only', payload: planPayload,
       recipients: [{ type: 'user' as const, userId: memberId }],
@@ -220,6 +222,8 @@ describe('unified notification center P1 core', () => {
   })
 
   it('D1 regression repairs interrupted fanout on concurrent replay', async () => {
+    await setChannelEnabled('email', true)
+    await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })
     const input = {
       eventKey: 'user_plan.assigned', idempotencyKey: 'partial', payload: planPayload,
       recipients: [{ type: 'user' as const, userId: memberId }],
@@ -243,7 +247,7 @@ describe('unified notification center P1 core', () => {
     })
     expect(first.created).toBe(true)
     expect(first.notificationIds).toHaveLength(1)
-    expect(first.deliveryIds).toHaveLength(2)
+    expect(first.deliveryIds).toHaveLength(1)
     const replay = await emitNotification(env, {
       eventKey: 'user_plan.assigned', idempotencyKey: 'assign-1', payload: planPayload,
       recipients: [{ type: 'user', userId: memberId }],
@@ -251,41 +255,36 @@ describe('unified notification center P1 core', () => {
     expect(replay.created).toBe(false)
     expect(replay.eventId).toBe(first.eventId)
     expect(await notificationsCount()).toBe(1)
-    expect((await deliveries()).map(d => d.channel_id).sort()).toEqual(['email', 'inapp'])
+    expect((await deliveries()).map(d => d.channel_id).sort()).toEqual(['email'])
 
     const summary = await processNotificationDeliveries(env, { baseBackoffMs: 1 })
-    expect(summary).toMatchObject({ sent: 2, failed: 0, skipped: 0 })
+    expect(summary).toMatchObject({ sent: 1, failed: 0, skipped: 0 })
     expect((await deliveries()).every(d => d.status === 'sent')).toBe(true)
     expect(resendCalls).toEqual([{ to: 'member@example.com', subject: '已发放套餐：测试套餐' }])
 
     const inbox = await asMember.inbox()
-    const inboxBody = await inbox.json<{ items: Array<{ id: string; event_key: string; read: number }>; unreadCount: number }>()
-    expect(inboxBody.unreadCount).toBe(1)
-    expect(inboxBody.items).toHaveLength(1)
-    expect(inboxBody.items[0].event_key).toBe('user_plan.assigned')
-    expect((await asMember.read(inboxBody.items[0].id)).status).toBe(200)
-    const after = await (await asMember.inbox()).json<{ items: Array<{ read: number }>; unreadCount: number }>()
-    expect(after.items[0].read).toBe(1)
-    expect(after.unreadCount).toBe(0)
-    expect((await asMember.read(crypto.randomUUID())).status).toBe(404)
+    expect(inbox.status).toBe(410)
+    expect((await inbox.json<{ error: { code: string } }>()).error.code).toBe('INBOX_RETIRED')
+    expect((await asMember.read(crypto.randomUUID())).status).toBe(410)
+    expect((await asMember.readAll()).status).toBe(410)
   })
 
-  it('adds optional email delivery alongside automatic in-app delivery', async () => {
+  it('queues only external delivery after opt-in', async () => {
     await emitNotification(env, { eventKey: 'user_plan.redeemed', idempotencyKey: 'redeem-1', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect((await deliveries()).map(d => d.channel_id)).toEqual(['inapp'])
+    expect((await deliveries()).map(d => d.channel_id)).toEqual([])
     await setChannelEnabled('email', true)
     await asMember.setPreference({ eventId: 'user_plan.redeemed', channelId: 'email', mode: 'opt_in' })
     await emitNotification(env, { eventKey: 'user_plan.redeemed', idempotencyKey: 'redeem-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect((await deliveries()).map(d => d.channel_id).sort()).toEqual(['email', 'inapp', 'inapp'])
+    expect((await deliveries()).map(d => d.channel_id).sort()).toEqual(['email'])
   })
 
   it('rejects in-app channel, policy and preference writes', async () => {
-    expect((await admin.setChannel('inapp', { enabled: false })).status).toBe(422)
+    expect((await admin.setChannel('inapp', { enabled: false })).status).toBe(404)
     for (const priority of ['optional', 'disabled', 'required']) {
-      expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', priority })).status).toBe(422)
+      expect((await admin.setPolicy({ eventId: 'user_plan.revoked', channelId: 'inapp', priority })).status).toBe(404)
     }
     for (const mode of ['opt_in', 'opt_out']) {
-      expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode })).status).toBe(409)
+      expect((await asMember.setPreference({ eventId: 'user_plan.revoked', channelId: 'inapp', mode })).status).toBe(404)
     }
   })
 
@@ -328,7 +327,7 @@ describe('unified notification center P1 core', () => {
     expect((await admin.setPolicy({ eventId: 'account.verification', channelId: 'email', priority: 'disabled' })).status).toBe(422)
   })
 
-  it('isolates channels: email failure never blocks inapp, with backoff, Retry-After, lease recovery and max attempts', async () => {
+  it('isolates channels: temporary failure is retried per provider, with backoff, Retry-After, lease recovery and max attempts', async () => {
     await setChannelEnabled('email', true)
     await setChannelEnabled('test', true, '{"maxAttempts":3}')
     await admin.setPolicy({ eventId: 'test.ping', channelId: 'test', priority: 'optional' })
@@ -338,17 +337,14 @@ describe('unified notification center P1 core', () => {
     resendFails = true
     transport.failTimes = 1
     const emitted = await emitNotification(env, { eventKey: 'test.ping', idempotencyKey: 'ping-1', payload: { note: 'hi' }, recipients: [{ type: 'user', userId: memberId }] })
-    expect(emitted.deliveryIds).toHaveLength(3)
+    expect(emitted.deliveryIds).toHaveLength(2)
     const now = Date.now()
     const summary = await processNotificationDeliveries(env, { now, baseBackoffMs: 1000, maxBackoffMs: 5000 })
-    // inapp succeeds; email (fetch 500) and test (temporary failure) retry.
-    expect(summary.sent).toBe(1)
+    expect(summary.sent).toBe(0)
     expect(summary.retry).toBe(2)
     let rows = await deliveries()
-    const inapp = rows.find(d => d.channel_id === 'inapp')!
     const email = rows.find(d => d.channel_id === 'email')!
     const test = rows.find(d => d.channel_id === 'test')!
-    expect(inapp.status).toBe('sent')
     expect(email.status).toBe('retry_wait')
     expect(email.next_attempt_at).toBeGreaterThan(now)
     expect(test.status).toBe('retry_wait')
@@ -394,22 +390,22 @@ describe('unified notification center P1 core', () => {
     await asMember.setPreference({ eventId: 'user_plan.assigned', channelId: 'email', mode: 'opt_in' })
     const first = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tpl-1', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     const pinnedV1 = (await deliveries()).map(d => d.template_version)
-    expect(pinnedV1).toEqual([1, 1])
-    // Edit the main template: inheriting channels (inapp) move to the new version.
-    const save = await admin.saveTemplate('user_plan.assigned', { body: '新主模板 {{planName}}' })
+    expect(pinnedV1).toEqual([1])
+    // Edit the main template: inheriting channels move to the new version.
+    await admin.saveTemplate('user_plan.assigned', { locale: 'en-US', body: '主模板 {{planName}}' })
+    const save = await admin.saveTemplate('user_plan.assigned', { locale: 'en-US', body: '新主模板 {{planName}}' })
     expect(save.status).toBe(200)
-    const second = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tpl-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
+    const second = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tpl-2', locale: 'en-US', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     expect(second.created).toBe(true)
-    const latestInapp = (await deliveries()).filter(d => !first.deliveryIds.includes(d.id) && d.channel_id === 'inapp').pop()!
-    expect(latestInapp.template_version).toBe(2)
+    const latestEmail = (await deliveries()).filter(d => !first.deliveryIds.includes(d.id) && d.channel_id === 'email').pop()!
+    expect(latestEmail.template_version).toBe(2)
     // A channel override only affects its own channel.
     await admin.saveTemplate('user_plan.assigned', { channelId: 'email', subject: '覆盖主题 {{planName}}', body: '覆盖正文 {{planName}}' })
     await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'tpl-3', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
     const third = await deliveries(`WHERE e.idempotency_key='tpl-3'`)
     expect(third.find(d => d.channel_id === 'email')!.template_version).toBe(2)
-    expect(third.find(d => d.channel_id === 'inapp')!.template_version).toBe(2)
     await processNotificationDeliveries(env, { baseBackoffMs: 1 })
-    expect(resendCalls.at(-1)!.subject).toBe('覆盖主题 测试套餐')
+    expect(resendCalls.map(call => call.subject)).toContain('覆盖主题 测试套餐')
     // Unknown variables and unsafe links are rejected at save time.
     const bad = await admin.saveTemplate('user_plan.assigned', { body: '坏变量 {{nope}}' })
     expect(bad.status).toBe(422)
@@ -443,10 +439,10 @@ describe('unified notification center P1 core', () => {
     const delivered = await emitNotification(env, { eventKey: 'account.verification', idempotencyKey: 'ver-1', payload: { userId: memberId, username: 'member', code: '123456', purpose: 'register' }, recipients: [{ type: 'user', userId: memberId }] })
     expect(delivered.deliveryIds).toHaveLength(1)
     const ordinary = await emitNotification(env, { eventKey: 'user_plan.assigned', idempotencyKey: 'ver-2', payload: planPayload, recipients: [{ type: 'user', userId: memberId }] })
-    expect(ordinary.deliveryIds).toHaveLength(1)
-    expect((await deliveries('WHERE e.event_key="user_plan.assigned"')).map(row => row.channel_id)).toEqual(['inapp'])
+    expect(ordinary.deliveryIds).toHaveLength(0)
+    expect((await deliveries('WHERE e.event_key="user_plan.assigned"')).map(row => row.channel_id)).toEqual([])
     const summary = await processNotificationDeliveries(env, { baseBackoffMs: 1 })
-    expect(summary.sent).toBe(2)
+    expect(summary.sent).toBe(1)
     expect(resendCalls.at(-1)!.to).toBe('member@example.com')
     // The legacy verification-code flow is untouched and still delivers.
     const captured: string[] = []
@@ -466,17 +462,17 @@ describe('unified notification center P1 core', () => {
       await emitNotification(env, { eventKey: 'test.ping', idempotencyKey: `page-${index}`, payload: { note: String(index) }, recipients: [{ type: 'user', userId: memberId }] })
     }
     const page1 = await (await admin.deliveries('?page=1&pageSize=4')).json<{ items: unknown[]; total: number; page: number }>()
-    expect(page1.total).toBe(9)
+    expect(page1.total).toBe(6)
     expect(page1.items).toHaveLength(4)
     const page2 = await (await admin.deliveries('?page=2&pageSize=4')).json<{ items: unknown[] }>()
-    expect(page2.items).toHaveLength(4)
+    expect(page2.items).toHaveLength(2)
     const page3 = await (await admin.deliveries('?page=3&pageSize=4')).json<{ items: unknown[] }>()
-    expect(page3.items).toHaveLength(1)
+    expect(page3.items).toHaveLength(0)
     const filtered = await (await admin.deliveries('?status=queued&channelId=test')).json<{ items: Array<{ channel_id: string }>; total: number }>()
     expect(filtered.total).toBe(3)
     expect(filtered.items.every(item => item.channel_id === 'test')).toBe(true)
     const byEvent = await (await admin.deliveries('?eventId=test.ping')).json<{ total: number }>()
-    expect(byEvent.total).toBe(9)
+    expect(byEvent.total).toBe(6)
     const prefs = await (await asMember.preferences()).json<{ items: Array<{ eventId: string; channelId: string; priority: string; canEdit: boolean; effective: string }> }>()
     expect(prefs.items.length).toBeGreaterThan(0)
     expect(prefs.items.every(item => typeof item.canEdit === 'boolean')).toBe(true)

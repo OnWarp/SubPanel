@@ -416,7 +416,7 @@ export function NodesPage() {
   ]
 
   return (
-    <ListPage title="节点" header={{ id: 'nodes-title' }}>
+    <ListPage title="节点目录" header={{ id: 'nodes-title' }}>
       <div className="page-stack resource-pages phase3-catalog">
       <section className="catalog-data-section" aria-labelledby="nodes-title">
         <FilterBar actions={<Button variant="primary" size="page" onClick={(event) => openCreate(event.currentTarget)}><Plus aria-hidden="true" size={18} />添加节点</Button>} className="catalog-filters" searchRef={searchRef}

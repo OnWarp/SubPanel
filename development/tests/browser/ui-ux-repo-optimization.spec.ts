@@ -152,7 +152,7 @@ for (const width of [390, 1440]) {
       await snapshot('dashboard')
 
       await page.goto('/catalog/nodes')
-      await expect(page.getByRole('heading', { name: '节点', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '节点目录', exact: true })).toBeVisible()
       await page.waitForTimeout(1000)
       await snapshot('nodes')
 

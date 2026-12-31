@@ -37,11 +37,11 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL('/admin/notifications')
     if (width < 768) await page.getByRole('button', { name: '打开导航' }).click()
     const shellNav = page.getByRole('navigation', { name: '主导航', exact: true })
-    await expect(shellNav.getByRole('link', { name: '记录', exact: true })).toHaveAttribute('aria-current', 'location')
+    await expect(shellNav.getByRole('link', { name: '系统设置', exact: true })).toHaveAttribute('aria-current', 'location')
     if (width < 768) await page.keyboard.press('Escape')
-    await expect(page.getByRole('heading', { name: '通知中心', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '外部通知', exact: true })).toBeVisible()
     await expect(page.getByRole('table').filter({ hasText: '暂无投递记录' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: '记录板块导航' }).locator('a[aria-current]')).toHaveText('通知中心')
+    await expect(page.getByRole('navigation', { name: '系统设置导航' }).locator('a[aria-current]')).toHaveText('外部通知')
     await expect(page.getByLabel('发放套餐 邮件 优先级')).toHaveCount(0)
 
     const header = page.locator('.workspace-topbar')
@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
     await expect(header.locator('.topbar-page-actions').getByRole('button', { name: '通知设置' })).toBeVisible()
     const button = (await trigger.boundingBox())!
     await expect(header.locator('.theme-control')).toHaveCount(0)
-    const tabs = (await header.getByRole('navigation', { name: '记录板块导航' }).boundingBox())!
+    const tabs = (await header.getByRole('navigation', { name: '系统设置导航' }).boundingBox())!
     const frame = (await header.boundingBox())!
     const rightInset = await header.evaluate(element => {
       const style = getComputedStyle(element)
@@ -147,7 +147,7 @@ test('notification settings edits policies, channels and template versions', asy
   await expect(emailGroup.getByText('邮件服务未配置', { exact: false })).toBeVisible()
   await emailGroup.getByRole('switch').click()
   await expect(emailGroup.getByRole('switch')).toBeChecked()
-  await expect(emailGroup.getByRole('button', { name: '发送测试' })).toBeDisabled()
+  await expect(emailGroup.getByRole('link', { name: '配置发信和测试邮件' })).toHaveAttribute('href', '/admin/settings/mail')
 
   // Templates: unknown variables are rejected, valid drafts save as a new version.
   await panel.getByRole('link', { name: '模板', exact: true }).click()
@@ -168,7 +168,7 @@ test('notification settings edits policies, channels and template versions', asy
   await expect(panel.getByText('模板已恢复为初始版本', { exact: true })).toBeVisible()
 })
 
-test('user notification preferences show bindings, the allowed matrix, language and the inbox', async ({ page, baseURL }) => {
+test('user notification preferences show bindings, the allowed matrix, language and no retired inbox', async ({ page, baseURL }) => {
   await ensureAdmin(page.request, baseURL!)
   const username = `member-${randomUUID().slice(0, 8)}`
   const userEmail = `${username}@example.com`
@@ -212,10 +212,14 @@ test('user notification preferences show bindings, the allowed matrix, language 
   await expect(page.getByText('语言已更新')).toBeVisible()
   await expect(language).toHaveText('en-US')
 
-  // The inbox starts empty and stays available.
-  await expect(page.getByRole('heading', { name: '站内通知' })).toBeVisible()
-  await expect(page.getByText('暂无站内通知')).toBeVisible()
-  await expect(page.getByText(/共 0 条/)).toBeVisible()
+  // Legacy inbox URLs return an explicit retirement status.
+  await expect(page.getByRole('heading', { name: '站内通知' })).toHaveCount(0)
+  expect((await page.request.get('/api/me/notifications/inbox')).status()).toBe(410)
+  if (process.env.SIDEBAR_SHOTS) {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(page.getByRole('navigation', { name: '面包屑' })).toHaveCount(0)
+    await page.screenshot({ path: `${process.env.SIDEBAR_SHOTS}/after-user-notifications-1280.png` })
+  }
 
   // The local browser reminder keeps working alongside the server preferences.
   const reminder = page.getByRole('switch', { name: '到期提醒' })

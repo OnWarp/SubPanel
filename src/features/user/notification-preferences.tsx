@@ -2,7 +2,6 @@ import { HintTip } from '../../ui/HintTip'
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { errorMessage as failure, api, jsonBody } from '../../app/api'
 import { Button } from '../../ui/Button'
-import { ErrorState } from '../../ui/ErrorState'
 import { FormField } from '../../ui/FormField'
 import { FormSelect } from '../../ui/Controls'
 import { LoadingState } from '../../ui/LoadingState'
@@ -12,7 +11,7 @@ import { useToast } from '../../ui/Toast'
 
 // User notification preferences: external channel binding status on top, the
 // administrator-allowed event × channel matrix below, the notification
-// language, and the in-app inbox. In-app is always on and has no switch.
+// and language.
 // Required items are locked on; optional items default off and are the
 // user's own choice; disabled combinations never appear here.
 
@@ -28,7 +27,6 @@ type PreferenceItem = {
   effective: string
   canEdit: boolean
 }
-type InboxItem = { id: string; title: string; body: string; created_at: number; read: 0 | 1 }
 
 const channelLabels: Record<string, string> = { email: '邮件', telegram: 'Telegram' }
 
@@ -191,7 +189,7 @@ export function NotificationPreferences() {
 
   return <>
     <h3>通知渠道</h3>
-    {bindings.filter(binding => binding.channelId !== 'inapp').map(binding => binding.channelId === 'telegram'
+    {bindings.map(binding => binding.channelId === 'telegram'
       ? <TelegramBindingPanel key={binding.channelId} binding={binding} onChanged={load} />
       : (
         <p key={binding.channelId} className="profile-hint">
@@ -202,7 +200,7 @@ export function NotificationPreferences() {
       ))}
     {items.some(item => item.effective === 'required') && <HintTip text="必达通知无法关闭" />}
     {items.length === 0 ? <p className="profile-hint">暂无可设置的通知</p> : null}
-    {items.filter(item => item.channelId !== 'inapp').map(item => {
+    {items.map(item => {
       const key = `${item.eventId}:${item.channelId}`
       const serverChecked = item.effective === 'on' || item.effective === 'required'
       return (
@@ -221,68 +219,5 @@ export function NotificationPreferences() {
         {localeOptions.map(option => <option key={option} value={option}>{option === 'zh-CN' ? '简体中文' : option}</option>)}
       </FormSelect>
     </FormField>
-  </>
-}
-
-export function NotificationInbox() {
-  const toast = useToast()
-  const [data, setData] = useState<{ items: InboxItem[]; total: number; unreadCount: number }>()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const loaded = useRef(false)
-  const load = useCallback(async () => {
-    setError('')
-    try {
-      setData(await api(`${root}/inbox?read=all&pageSize=30`))
-      loaded.current = true
-    } catch (cause) {
-      if (loaded.current) toast.notifyError(failure(cause, '加载站内通知失败'))
-      else setError(failure(cause, '加载站内通知失败'))
-    }
-  }, [toast])
-
-  useEffect(() => { void load() }, [load])
-
-  const markRead = async (id: string) => {
-    setBusy(true)
-    try {
-      await api(`${root}/${id}/read`, { method: 'POST', body: jsonBody({}) })
-      await load()
-    } catch (cause) {
-      toast.notifyError(failure(cause, '标记已读失败'))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const markAll = async () => {
-    setBusy(true)
-    try {
-      await api(`${root}/read-all`, { method: 'POST', body: jsonBody({}) })
-      await load()
-    } catch (cause) {
-      toast.notifyError(failure(cause, '全部已读失败'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <>
-    <h3>站内通知</h3>
-    {error ? <ErrorState message={error} onRetry={load} /> : null}
-    {!data && !error ? <LoadingState label="正在加载站内通知" /> : null}
-    {data ? <>
-      <p className="profile-hint">{data.unreadCount > 0 ? `${data.unreadCount} 条未读，共 ${data.total} 条` : `共 ${data.total} 条，无未读`}</p>
-      {data.unreadCount > 0 ? <Button variant="secondary" loading={busy} onClick={() => { void markAll() }}>全部已读</Button> : null}
-      {data.items.length === 0 ? <p className="profile-hint">暂无站内通知</p> : null}
-      <ul className="upd-mine-menu">
-        {data.items.map(item => (
-          <li key={item.id}>
-            <span>{item.read ? item.title : <strong>{item.title}</strong>}</span>
-            {!item.read ? <Button variant="secondary" loading={busy} onClick={() => { void markRead(item.id) }}>已读</Button> : null}
-          </li>
-        ))}
-      </ul>
-    </> : null}
   </>
 }
