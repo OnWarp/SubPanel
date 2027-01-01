@@ -82,6 +82,13 @@ export const syncMetadataSchema = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   httpStatus: z.number().int().optional(),
   etag: z.string().max(1024).optional(),
+  lastRefresh: z.object({
+    added: z.number().int().nonnegative(),
+    updated: z.number().int().nonnegative(),
+    removed: z.number().int().nonnegative(),
+    filtered: z.number().int().nonnegative(),
+    durationMs: z.number().int().nonnegative(),
+  }).optional(),
 })
 
 export const sourceEgressModeSchema = z.enum(['direct', 'node', 'user'])

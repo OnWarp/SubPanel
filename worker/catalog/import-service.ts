@@ -91,6 +91,9 @@ export type SourceOperationResult = {
   warning?: string
   errorCode?: string
   changes?: { added: number; updated: number; removed: number }
+  filtered?: number
+  durationMs?: number
+  lastSuccessAt?: string
 }
 
 export type UpdateSourceInput = {
@@ -602,7 +605,7 @@ export async function updateSource(
     if (input.content !== undefined) fail('CATALOG_SOURCE_TYPE_INVALID')
     if (input.formatOverride !== undefined) source.sync = { ...source.sync, formatOverride: input.formatOverride ?? undefined }
     if (source.sync && (input.url || input.headers || input.formatOverride !== undefined || (!current.enabled && input.enabled === true))) {
-      source.sync = { formatOverride: source.sync.formatOverride }
+      source.sync = { formatOverride: source.sync.formatOverride, lastRefresh: source.sync.lastRefresh }
     }
     if (input.refreshIntervalMinutes !== undefined && (!Number.isInteger(input.refreshIntervalMinutes) || input.refreshIntervalMinutes <= 0 || input.refreshIntervalMinutes % 15 !== 0)) {
       fail('CATALOG_SOURCE_INVALID')
@@ -866,7 +869,7 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
         await writeCatalog(env, replaceSource(snapshot, { ...source, sync, lastAttemptAt: startedAt,
           lastErrorCode: code, updatedAt: finishedAt }), finishedAt)
       }
-      await recordRun(env, sourceId, startedAt, code === 'REMOTE_CANCELLED' ? 'cancelled' : 'failed', { ...sync, errorCode: code })
+      await recordRun(env, sourceId, startedAt, code === 'REMOTE_CANCELLED' ? 'cancelled' : 'failed', { ...sync, lastRefresh: undefined, errorCode: code })
       throw error
     }
   })
@@ -875,15 +878,30 @@ export async function previewSourceSync(env: DataEnv, sourceId: string, options:
 // Retry only the local merge. A confirmed preview remains bound to its original revision.
 async function commitRefresh(
   env: DataEnv, snapshot: CatalogSnapshot, original: Source, source: Source, now: string, checkCancelled: (() => Promise<void>) | undefined,
-  nodes?: ParsedNode[], previewRevision?: number,
+  nodes?: ParsedNode[], refresh?: { prepared: PreparedSync; isPreview: boolean },
 ) {
   for (let attempt = 0; ; attempt++) {
     const base = !checkCancelled && attempt === 0 ? snapshot : await readCatalog(env)
     if (snapshotUsesD1(snapshot) !== snapshotUsesD1(base)) fail('SOURCE_CHANGED')
-    if (previewRevision !== undefined && base.revision !== previewRevision) fail('CATALOG_PREVIEW_STALE')
+    if (refresh?.isPreview && base.revision !== refresh.prepared.revision) fail('CATALOG_PREVIEW_STALE')
     if (JSON.stringify(sourceById(base, original.id)) !== JSON.stringify(original)) fail('SOURCE_CHANGED')
     const merged = replaceSource(base, source)
     const next = nodes ? await applyImport(merged, source.id, nodes, now) : merged
+    if (refresh) {
+      const updatedSource = sourceById(next, source.id)
+      const before = new Set(base.nodes.map(node => node.id))
+      const after = new Set(next.nodes.map(node => node.id))
+      updatedSource.sync = {
+        ...updatedSource.sync,
+        lastRefresh: {
+          added: next.nodes.filter(node => !before.has(node.id)).length,
+          updated: refresh.prepared.diff.updated,
+          removed: base.nodes.filter(node => !after.has(node.id)).length,
+          filtered: updatedSource.lastFilteredCount ?? refresh.prepared.diff.filtered,
+          durationMs: refresh.prepared.durationMs,
+        },
+      }
+    }
     await checkCancelled?.()
     try {
       return { base, saved: await writeCatalog(env, next, now, base) }
@@ -932,7 +950,7 @@ export async function refreshSource(
           sync: failureMetadata(current, error, now, started),
         }
         await commitRefresh(env, snapshot, current, source, now, checkCancelled)
-        await recordRun(env, sourceId, now, 'failed', { ...source.sync, errorCode: code }, options)
+        await recordRun(env, sourceId, now, 'failed', { ...source.sync, lastRefresh: undefined, errorCode: code }, options)
         await observeSourceSync(env, { source, outcome: 'failure', now }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
         return { success: false, source: summarizeSource(source, url), ...(options.refreshJobId && { errorCode: code }) }
       }
@@ -943,7 +961,7 @@ export async function refreshSource(
       detectedFormat: parsed.format,
       warnings: parsed.warnings,
       lastAttemptAt: now,
-      lastSuccessAt: now,
+      lastSuccessAt: options.now ?? new Date().toISOString(),
       lastErrorCode: undefined,
       updatedAt: now,
       sync: {
@@ -954,21 +972,14 @@ export async function refreshSource(
       },
     }
     const { base, saved } = await commitRefresh(env, snapshot, current, source, now, checkCancelled,
-      parsed.nodes, options.previewId ? snapshot.revision : undefined)
+      parsed.nodes, { prepared, isPreview: Boolean(options.previewId) })
     const previousLiveNodes = liveSourceNodeCount(base.nodes, current.id)
     if (options.previewId) await env.DATA.delete(previewKey(options.previewId))
-    let changes: SourceOperationResult['changes']
-    if (options.refreshJobId) {
-      const before = new Set(base.nodes.map(node => node.id))
-      const after = new Set(saved.nodes.map(node => node.id))
-      changes = {
-        added: saved.nodes.filter(node => !before.has(node.id)).length,
-        updated: prepared.diff.updated,
-        removed: base.nodes.filter(node => !after.has(node.id)).length,
-      }
-    }
-    await recordRun(env, sourceId, prepared.startedAt, 'success', { ...prepared.diff, ...changes, format: prepared.format, ...source.sync }, options)
     const savedSource = sourceById(saved, current.id)
+    const { filtered, durationMs, ...changes } = savedSource.sync!.lastRefresh!
+    await recordRun(env, sourceId, prepared.startedAt, 'success', {
+      ...prepared.diff, ...(options.refreshJobId && changes), format: prepared.format, ...source.sync,
+    }, options)
     await observeSourceSync(env, {
       source: savedSource,
       outcome: 'success',
@@ -976,7 +987,12 @@ export async function refreshSource(
       previousLiveNodes,
       nextLiveNodes: liveSourceNodeCount(saved.nodes, current.id),
     }).catch(() => console.warn(JSON.stringify({ event: 'source_freshness_observe_failed' })))
-    return { success: true, source: summarizeSource(savedSource, url), ...(changes && { changes }) }
+    return {
+      success: true,
+      source: summarizeSource(savedSource, url),
+      changes,
+      ...(options.refreshJobId ? {} : { filtered, durationMs, lastSuccessAt: savedSource.lastSuccessAt }),
+    }
   })
 }
 

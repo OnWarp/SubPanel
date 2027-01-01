@@ -208,6 +208,34 @@ describe('catalog import service', () => {
     })
   }
 
+  it.each(['D1', 'KV'])('returns and persists direct refresh counts in %s only on success', async (backend) => {
+    if (backend === 'KV') await deleteSettings(env.DB, [CATALOG_D1_READY_KEY])
+    const { source } = await createRemoteSource(true, [ssLine('Original'), ssLine('Old node', 'old')].join('\n'))
+    const result = await refreshSource(env, source.id, {
+      now: REFRESH_AT,
+      fetcher: async () => new Response([
+        ssLine('Renamed'), ssLine('Telegram', 'old'), ssLine('New node', 'new'),
+      ].join('\n')),
+    })
+    const changes = { added: 1, updated: 1, removed: 1 }
+    expect(result).toMatchObject({ success: true, changes, filtered: 2, durationMs: expect.any(Number), lastSuccessAt: REFRESH_AT })
+    expect(result.durationMs).toBeGreaterThanOrEqual(0)
+    const lastRefresh = { ...changes, filtered: 2, durationMs: result.durationMs }
+    expect(result.source.sync?.lastRefresh).toEqual(lastRefresh)
+    const beforeFailure = await readCatalog(env)
+
+    const failed = await refreshSource(env, source.id, {
+      now: '2026-07-23T02:00:00.000Z', fetcher: async () => new Response(null, { status: 503 }),
+    })
+    expect(failed).toMatchObject({ success: false, source: { lastSuccessAt: REFRESH_AT, sync: { lastRefresh } } })
+    for (const field of ['changes', 'filtered', 'durationMs', 'lastSuccessAt']) expect(failed).not.toHaveProperty(field)
+    const afterFailure = await readCatalog(env)
+    expect(afterFailure.nodes).toEqual(beforeFailure.nodes)
+    await expect(summarizeSources(env, afterFailure.sources)).resolves.toMatchObject([
+      { lastSuccessAt: REFRESH_AT, sync: { lastRefresh } },
+    ])
+  })
+
   it('immediately cleans filtered remote nodes, including retained and legacy nodes', async () => {
     const real = ssLine('日本东京 01', 'real')
     const information = ssLine('剩余流量：97.31 GB', 'traffic')

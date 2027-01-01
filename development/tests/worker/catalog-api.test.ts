@@ -290,20 +290,30 @@ describe('administrator Catalog APIs', () => {
     const fetcher = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetcher)
     fetcher.mockImplementationOnce(async () => new Response(ssLine('Original')))
-    expect(await (await refresh()).json()).toMatchObject({ success: true })
+    expect(await (await refresh()).json()).toMatchObject({
+      success: true, changes: { added: 1, updated: 0, removed: 0 }, filtered: 0,
+      durationMs: expect.any(Number), lastSuccessAt: expect.any(String),
+    })
     fetcher.mockImplementationOnce(async () => new Response(ssLine('Updated')))
     const updated = await refresh()
     expect(updated.status).toBe(200)
-    expect(await updated.json()).toMatchObject({ success: true })
+    const result = await updated.json()
+    expect(result).toMatchObject({
+      success: true, changes: { added: 0, updated: 1, removed: 0 }, filtered: 0,
+      durationMs: expect.any(Number), lastSuccessAt: expect.any(String),
+    })
     const good = await readCatalog(env)
     expect(good.nodes.map(node => node.displayName)).toEqual(['Updated'])
+    expect(result).toHaveProperty('lastSuccessAt', good.sources[0].lastSuccessAt)
 
     fetcher.mockImplementationOnce(async () => new Response(null, { status: 503 }))
     fetcher.mockImplementationOnce(async () => { throw new DOMException('upstream request timed out', 'AbortError') })
     for (const code of ['REMOTE_HTTP_ERROR', 'REMOTE_TIMEOUT']) {
       const failed = await refresh()
       expect(failed.status).toBe(200)
-      expect(await failed.json()).toMatchObject({ success: false, source: { lastErrorCode: code } })
+      const result = await failed.json()
+      expect(result).toMatchObject({ success: false, source: { lastErrorCode: code } })
+      for (const field of ['changes', 'filtered', 'durationMs', 'lastSuccessAt']) expect(result).not.toHaveProperty(field)
       const after = await readCatalog(env)
       expect(after.nodes).toEqual(good.nodes)
       expect(after.sources[0].encryptedContent).toEqual(good.sources[0].encryptedContent)

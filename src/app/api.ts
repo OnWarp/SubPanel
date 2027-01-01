@@ -97,6 +97,9 @@ export type InboundFilter = {
   keywords: string[]
 }
 
+export type CatalogRefreshChanges = { added: number; updated: number; removed: number }
+export type CatalogRefreshStats = CatalogRefreshChanges & { filtered: number; durationMs: number }
+
 export type CatalogSource = {
   id: string
   name: string
@@ -105,7 +108,15 @@ export type CatalogSource = {
   keepOnFailure: boolean
   refreshIntervalMinutes?: number
   detectedFormat?: string
-  sync?: { formatOverride?: string; consecutiveFailures?: number; firstFailureAt?: string; durationMs?: number; httpStatus?: number; etag?: string }
+  sync?: {
+    formatOverride?: string
+    consecutiveFailures?: number
+    firstFailureAt?: string
+    durationMs?: number
+    httpStatus?: number
+    etag?: string
+    lastRefresh?: CatalogRefreshStats
+  }
   warnings: Array<{ code: string; message: string; line?: number }>
   lastAttemptAt?: string
   lastSuccessAt?: string

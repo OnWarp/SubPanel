@@ -75,8 +75,8 @@ async function seedSyncPreview(page: Page, sourceId: string, revision: number) {
   const saved = await page.request.put(`${localKv}/${namespace.id}/values/${encodeURIComponent('catalog:sync-preview:' + id)}`, {
     headers: { 'content-type': 'application/octet-stream' },
     data: Buffer.from(JSON.stringify({
-      revision, sourceId, format: 'uri-list', httpStatus: 200, durationMs: 1, startedAt: new Date().toISOString(),
-      diff: { added: 1, updated: 0, missing: 0, unchanged: 0, parseFailed: 0, skipped: 0 },
+      d1: true, revision, sourceId, format: 'uri-list', httpStatus: 200, durationMs: 1, startedAt: new Date().toISOString(),
+      diff: { added: 1, updated: 0, missing: 0, duplicates: 0, parseFailed: 0, skipped: 0, filtered: 0 },
       content: { version: 1, algorithm: 'AES-GCM', iv: Buffer.from(iv).toString('base64url'),
         ciphertext: Buffer.from(encrypted).toString('base64url') },
     })),
@@ -337,12 +337,18 @@ async function runSdkScenario(page: Page, baseURL: string, readOnly: boolean) {
   const syncPreviewId = await seedSyncPreview(page, remoteSource.id, revision)
   expect((await approve('catalog_sources_confirm_sync_create', { sourceId: remoteSource.id, previewId: syncPreviewId },
     '提交来源同步审批', '确认提交同步', 'confirm-sync')).structuredContent)
-    .toMatchObject({ success: true, source: { id: remoteSource.id } })
+    .toMatchObject({
+      success: true, source: { id: remoteSource.id },
+      changes: { added: 1, updated: 0, removed: 0 }, filtered: 0, durationMs: 1, lastSuccessAt: expect.any(String),
+    })
   const afterSync = await (await page.request.get('/api/admin/catalog')).json()
   const webSyncPreviewId = await seedSyncPreview(page, remoteSource.id, afterSync.revision)
   const webSync = await api(`/api/admin/catalog/sources/${remoteSource.id}/confirm-sync`, 'POST', { previewId: webSyncPreviewId })
   expect(webSync.status()).toBe(200)
-  expect(await webSync.json()).toMatchObject({ success: true, source: { id: remoteSource.id } })
+  expect(await webSync.json()).toMatchObject({
+    success: true, source: { id: remoteSource.id },
+    changes: { added: 0, updated: 0, removed: 0 }, filtered: 0, durationMs: 1, lastSuccessAt: expect.any(String),
+  })
   const syncAudit = await page.request.get('/api/admin/audit-logs?action=catalog.source.confirm_sync')
   expect(syncAudit.status()).toBe(200)
   const { logs: syncLogs } = await syncAudit.json() as { logs: { target_id: string; detail: string }[] }
