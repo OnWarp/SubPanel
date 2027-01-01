@@ -1,6 +1,6 @@
 import { activeMaintenanceMessage } from '../site/settings-service.js'
 import { maintenanceResponse } from '../site/maintenance.js'
-import { recordActivity } from '../activity/events.js'
+import { recordActivity, requestActivity } from '../activity/events.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
@@ -34,7 +34,8 @@ import {
   toPublicUser,
   usernameInputSchema,
 } from './schema.js'
-import { createSessionToken, setSessionCookie } from './session.js'
+import { adminLoginStatement, createSessionToken, setSessionCookie } from './session.js'
+import { readSessionClient } from './session-client.js'
 
 const setupInputSchema = z.strictObject({
   setupSecret: z.string().max(512),
@@ -137,6 +138,18 @@ publicAccountRoutes.post('/login', async (c) => {
   }
 
   const user = await findAccountUserForLogin(c.env, identifier)
+  const activity = requestActivity(c)
+  const client = user?.role === 'admin' ? readSessionClient(c.req.raw, activity.ip) : undefined
+  const recordFailure = (result: 'invalid_credentials' | 'disabled' | 'rate_limited') => {
+    if (!user || !client) return
+    const write = adminLoginStatement(db, user.id, activity, result, client).run()
+      .catch(() => console.warn('admin_login_history_write_failed'))
+    try {
+      c.executionCtx.waitUntil(write)
+    } catch {
+      void write
+    }
+  }
   // N03: the per-account hard lock is replaced by a per (account, source)
   // pair quota. The account side uses the stable user id when the identifier
   // resolved, so username and email logins share one pair budget; a leaked
@@ -146,6 +159,7 @@ publicAccountRoutes.post('/login', async (c) => {
   const accountKey = await hashToken(user ? `login_account_id:${user.id}` : `login_account:${identifier.trim().toLowerCase()}`)
   const pairKey = await hashToken(`login_pair:${accountKey}:${sourceKey}`)
   if (!await reserveLoginHit(c.env, LOGIN_ACCOUNT_SOURCE_LIMIT, pairKey, pairStart)) {
+    recordFailure('rate_limited')
     throw apiError(429, 'TOO_MANY_ATTEMPTS', '登录尝试过于频繁，请稍后再试')
   }
   let valid = false
@@ -155,6 +169,7 @@ publicAccountRoutes.post('/login', async (c) => {
     valid = (await verifyPassword(input.password, user.password)) && user.enabled
   }
   if (!valid) {
+    recordFailure(user && !user.enabled ? 'disabled' : 'invalid_credentials')
     console.warn(JSON.stringify({ event: 'security.login_failed', actorType: 'anonymous', count: 1 }))
     throw apiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
   }
@@ -172,9 +187,9 @@ publicAccountRoutes.post('/login', async (c) => {
   const updateLogin = db.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(new Date().toISOString(), user.id)
   if (await accountsUseD1(c.env)) await updateLogin.run()
   else await db.batch([userAnchorStatement(db, user), updateLogin])
-  setSessionCookie(c, await createSessionToken(user, material.sessionKey, undefined, db))
+  setSessionCookie(c, await createSessionToken(user, material.sessionKey, { db, client, login: activity }))
   recordActivity(c, { type: user.role === 'admin' ? 'admin.login' : 'user.login',
-    subjectUserId: user.id, actorId: user.id, actorType: user.role })
+    subjectUserId: user.id, actorId: user.id, actorType: user.role }, user.role === 'admin' ? { ...activity, ip: undefined } : activity)
   return c.json({ user: toPublicUser(user) })
 })
 

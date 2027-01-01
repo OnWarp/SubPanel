@@ -1,6 +1,6 @@
 import type { AppDatabase } from '../db/db.js'
 
-// N08 security fix: one retention policy for the three record families that
+// N08 security fix: one retention policy for records that
 // accumulate mailbox/source identifiers in D1.
 //
 // - email_verifications: rows are kept for 24h past the code's own expiry,
@@ -45,4 +45,12 @@ export async function cleanRetentionRecords(db: AppDatabase, nowMs: number): Pro
   await deleteInBatches(limit => db.prepare(`DELETE FROM revoked_sessions WHERE session_id IN (
     SELECT session_id FROM revoked_sessions WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at, session_id LIMIT ?
   )`).bind(nowIso, limit))
+
+  await deleteInBatches(limit => db.prepare(`DELETE FROM admin_sessions WHERE id IN (
+    SELECT id FROM admin_sessions WHERE expires_at <= ? ORDER BY expires_at LIMIT ?
+  )`).bind(rateLimitCutoffSeconds, limit))
+
+  await deleteInBatches(limit => db.prepare(`DELETE FROM admin_login_history WHERE id IN (
+    SELECT id FROM admin_login_history WHERE occurred_at <= ? ORDER BY occurred_at LIMIT ?
+  )`).bind(nowMs - 30 * EMAIL_VERIFICATION_RETENTION_MS, limit))
 }

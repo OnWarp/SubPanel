@@ -2,8 +2,11 @@ import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import type { AppEnv } from '../app-env.js'
+import { apiError } from '../platform/api-error.js'
+import { bumpUserSessionVersionStatement } from './user-mutations.js'
 import type { AppDatabase } from '../db/db.js'
 import { fromBase64Url, signHmac, toBase64Url, verifyHmac } from '../platform/crypto.js'
+import { emptySessionClient, type SessionClient } from './session-client.js'
 import { userIdSchema, type User } from './schema.js'
 
 const encoder = new TextEncoder()
@@ -30,9 +33,14 @@ export type SessionPayload = z.infer<typeof sessionPayloadSchema>
 export async function createSessionToken(
   user: User,
   sessionKey: string,
-  nowSeconds = Math.floor(Date.now() / 1_000),
-  db?: AppDatabase,
+  options: {
+    db: AppDatabase
+    client?: SessionClient
+    login?: { id: string; occurredAt: number }
+    rotateFromVersion?: number
+  } | undefined = undefined,
 ): Promise<string> {
+  const nowSeconds = Math.floor(Date.now() / 1_000)
   const payload: SessionPayload = {
     version: 1,
     subject: user.id,
@@ -44,9 +52,24 @@ export async function createSessionToken(
   }
   const encoded = toBase64Url(encoder.encode(JSON.stringify(payload)))
   const token = `${encoded}.${await signHmac(encoded, sessionKey)}`
-  if (db && user.role === 'admin') {
-    await db.prepare('INSERT INTO admin_sessions (id, user_id, session_version, issued_at, expires_at) VALUES (?,?,?,?,?)')
-      .bind(payload.sid, payload.subject, payload.sessionVersion, payload.issuedAt, payload.expiresAt).run()
+  if (options && user.role === 'admin') {
+    const { db, client = emptySessionClient, login, rotateFromVersion } = options
+    const insert = db.prepare(`INSERT INTO admin_sessions
+      (id, user_id, session_version, issued_at, expires_at, last_active_at, device, browser, os, ip, country, city)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? ${rotateFromVersion === undefined ? '' : 'WHERE changes()=1'}`)
+      .bind(payload.sid, payload.subject, payload.sessionVersion, payload.issuedAt, payload.expiresAt, payload.issuedAt, client.device, client.browser, client.os, client.ip,
+        client.country, client.city)
+    if (rotateFromVersion !== undefined) {
+      const [updated] = await db.batch([
+        bumpUserSessionVersionStatement(db, {
+          userId: user.id, expectedSessionVersion: rotateFromVersion, requireEnabled: true,
+          now: new Date().toISOString(),
+        }),
+        insert,
+      ])
+      if (!updated.meta.changes) throw apiError(409, 'VERSION_CONFLICT', '会话已失效，请重新登录')
+    } else if (login) await db.batch([insert, adminLoginStatement(db, payload.subject, login, 'success', client)])
+    else await insert.run()
   }
   return token
 }
@@ -110,4 +133,22 @@ export async function sessionRevoked(db: AppDatabase, sid: string): Promise<bool
     // a copied cookie survive logout, which is the exact F13 threat.
     return true
   }
+}
+
+type LoginFailure = 'invalid_credentials' | 'disabled' | 'rate_limited'
+export function adminLoginStatement(
+  db: AppDatabase, userId: string, event: { id: string; occurredAt: number },
+  result: LoginFailure | 'success', client: SessionClient,
+) {
+  return db.prepare(`INSERT INTO admin_login_history
+    (id, user_id, occurred_at, result, device, browser, os, ip, country, city) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+    .bind(event.id, userId, event.occurredAt, result, client.device, client.browser, client.os, client.ip,
+      client.country, client.city)
+}
+
+export async function touchAdminSession(db: AppDatabase, payload: SessionPayload) {
+  const now = Math.floor(Date.now() / 1000)
+  await db.prepare(`UPDATE admin_sessions SET last_active_at=? WHERE id=? AND user_id=? AND session_version=?
+    AND (last_active_at IS NULL OR last_active_at<=?)`)
+    .bind(now, payload.sid, payload.subject, payload.sessionVersion, now - 300).run()
 }

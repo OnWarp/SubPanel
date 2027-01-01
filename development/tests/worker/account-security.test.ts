@@ -68,7 +68,10 @@ describe('account security', () => {
     await expect.poll(async () => {
       const history = await exports.default.fetch(`${root}/login-history`, withCookie(current))
       return history.json()
-    }).toEqual({ logins: [expect.any(String), expect.any(String)] })
+    }).toEqual({ logins: [
+      expect.objectContaining({ result: 'success', occurredAt: expect.any(String) }),
+      expect.objectContaining({ result: 'success', occurredAt: expect.any(String) }),
+    ] })
 
     const account = await createFixtureAccount('another-admin', 'another administrator password')
     const { user } = await account.json<{ user: { id: string } }>()
@@ -78,6 +81,50 @@ describe('account security', () => {
     expect(foreignSession).toBeTruthy()
     expect((await revoke(foreignSession!)).status).toBe(404)
     expect((await exports.default.fetch(root, withCookie(foreign))).status).toBe(200)
+  })
+
+  it('records administrator login details privately and revokes other sessions in one operation', async () => {
+    const origin = TEST_ORIGIN
+    const root = `${origin}/api/account`
+    const current = await login()
+    const attempt = (password: string) => exports.default.fetch(new Request(`${origin}/api/login`, {
+      ...jsonRequest({ username: 'admin', password }),
+      headers: {
+        'content-type': 'application/json', origin, 'CF-Connecting-IP': '192.0.2.10',
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Pixel) Chrome/131.0 Mobile Safari/537.36',
+      },
+      cf: { country: 'JP', city: 'Tokyo' },
+    }))
+    expect((await attempt('incorrect password')).status).toBe(401)
+    const response = await attempt(ADMIN_PASSWORD)
+    expect(response.status).toBe(200)
+    const other = response.headers.get('set-cookie')!.split(';', 1)[0]
+
+    const history = await exports.default.fetch(`${root}/login-history`, withCookie(current))
+    expect(history.headers.get('cache-control')).toContain('no-store')
+    const { logins } = await history.json<{ logins: object[] }>()
+    const client = { device: '手机', os: 'Android', browser: 'Chrome 131', ip: '192.0.2.10', country: 'JP', city: 'Tokyo' }
+    expect(logins).toHaveLength(3)
+    expect(logins).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...client, result: 'invalid_credentials' }),
+      expect.objectContaining({ ...client, result: 'success' }),
+    ]))
+    const sessions = await exports.default.fetch(`${root}/sessions`, withCookie(current))
+    expect(await sessions.json()).toMatchObject({ sessions: [
+      { current: true, id: null },
+      { ...client, current: false, expiresAt: expect.any(String), lastActiveAt: expect.any(String) },
+    ] })
+
+    await createFixtureAccount('member', 'regular member password')
+    const member = await login('member', 'regular member password')
+    const revoke = (cookie: string) => exports.default.fetch(`${root}/sessions/revoke-others`, jsonRequest({}, withCookie(cookie)))
+    expect((await revoke(member)).status).toBe(403)
+    expect((await exports.default.fetch(`${root}/login-history`, withCookie(member))).status).toBe(403)
+    const rotated = await revoke(current)
+    expect(rotated.status).toBe(200)
+    const refreshed = rotated.headers.get('set-cookie')!.split(';', 1)[0]
+    expect((await exports.default.fetch(root, withCookie(other))).status).toBe(401)
+    expect((await exports.default.fetch(root, withCookie(refreshed))).status).toBe(200)
   })
 
   it('clears the browser cookie on logout', async () => {

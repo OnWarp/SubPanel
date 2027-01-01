@@ -150,6 +150,7 @@ describe('D1 migrations', () => {
       '0080_drop_user_settings_snapshots.sql',
       '0085_catalog_sync_slots.sql',
       '0086_admin_sessions.sql',
+      '0087_admin_session_details.sql',
     ])
 
     await applyMigrations(env.DB)

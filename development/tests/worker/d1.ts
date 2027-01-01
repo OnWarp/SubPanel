@@ -1,3 +1,4 @@
+import adminSessionDetailsSql from '../../../migrations/0087_admin_session_details.sql?raw'
 import adminSessionsSql from "../../../migrations/0086_admin_sessions.sql?raw"
 import syncSlotsSql from '../../../migrations/0085_catalog_sync_slots.sql?raw'
 import compileJobCreationAuditSql from '../../../migrations/0058_compile_job_creation_audit.sql?raw'
@@ -72,6 +73,7 @@ export const INIT_MIGRATION_NAME = '0001_init.sql'
 export const SOFT_DELETE_MIGRATION_NAME = '0004_user_soft_delete.sql'
 
 export const D1_TABLES = [
+  'admin_login_history',
   'admin_mail_items',
   'admin_mail_jobs',
   'admin_sessions',
@@ -486,6 +488,7 @@ export async function applyMigrations(db: D1Database = env.DB): Promise<void> {
     { name: '0080_drop_user_settings_snapshots.sql', queries: splitSqlStatements(dropSettingsHistorySql) },
     { name: '0085_catalog_sync_slots.sql', queries: splitSqlStatements(syncSlotsSql) },
     { name: '0086_admin_sessions.sql', queries: splitSqlStatements(adminSessionsSql) },
+    { name: '0087_admin_session_details.sql', queries: splitSqlStatements(adminSessionDetailsSql) },
   ])
   // 0069 references mcp_sensitive_deliveries (created by 0052); fixtures that
   // have not applied 0052 yet must skip it, mirroring deployment order.

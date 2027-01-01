@@ -3,7 +3,7 @@ import type { AppEnv, Principal } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
 import { findAccountUserById } from './repository.js'
-import { readSessionCookie, sessionRevoked, verifySessionToken } from './session.js'
+import { readSessionCookie, sessionRevoked, touchAdminSession, verifySessionToken } from './session.js'
 import type { User } from './schema.js'
 
 export async function resolveSessionUser(c: Context<AppEnv>): Promise<User | null> {
@@ -25,6 +25,14 @@ export async function resolveSessionUser(c: Context<AppEnv>): Promise<User | nul
   // false positive, holder re-logs in) instead of letting a revoked cookie
   // through.
   if (await sessionRevoked(c.env.DB, payload.sid)) return null
+  if (user.role === 'admin') {
+    const activity = touchAdminSession(c.env.DB, payload).catch(() => console.warn('admin_session_touch_failed'))
+    try {
+      c.executionCtx.waitUntil(activity)
+    } catch {
+      await activity
+    }
+  }
   return user
 }
 

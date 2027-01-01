@@ -350,7 +350,7 @@ for (const width of [1440, 1024, 390]) {
         '/api/account/profile': profile,
         '/api/account/email/bind': {},
         '/api/account/email/bind/confirm': async (route: Route) => {
-          expect(route.request().postDataJSON()).toMatchObject({ code: verificationCode })
+          expect(route.request().postDataJSON()).toMatchObject({ code: verificationCode, currentPassword })
           await route.fulfill({ json: {} })
         },
         '/api/account/password': {},
@@ -372,6 +372,7 @@ for (const width of [1440, 1024, 390]) {
       const email = page.getByRole('dialog', { name: '绑定邮箱' })
       await verify(email, 'm', width)
       await email.getByLabel('邮箱', { exact: true }).fill('example@example.test')
+      await email.getByLabel('当前密码').fill(currentPassword)
       await email.getByRole('button', { name: '获取验证码' }).click()
       const code = email.getByLabel('邮箱验证码')
       await expect(code).toBeFocused()

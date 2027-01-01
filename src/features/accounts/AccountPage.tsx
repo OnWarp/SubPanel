@@ -11,6 +11,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { AccountField } from './AccountField'
 import { useAccountValidation } from './useAccountValidation'
 import { useToast } from '../../ui/Toast'
+import { StatusBadge } from '../../ui/StatusBadge'
 import { Skeleton } from '../../ui/LoadingState'
 import { SettingsPage } from '../../ui/patterns/SettingsPage'
 import { Section } from '../../ui/Section'
@@ -78,7 +79,8 @@ export function AccountPage({
       setPasswordOpen(false)
       toast.notify('密码已更新，其他设备已退出')
     } catch (cause) {
-      if (!validation.serverIssue(cause, formElement)) toast.notifyError(cause instanceof ApiClientError ? cause.message : '密码更新失败')
+      validation.serverIssue(cause, formElement)
+      toast.notifyError(cause instanceof ApiClientError ? cause.message : '密码更新失败')
     } finally {
       setPasswordBusy(false)
     }
@@ -100,21 +102,21 @@ export function AccountPage({
     <>
       {!embedded && profile ? (
         <>
-          <ProfileCard profile={profile} />
-          {admin && <Section title="个人资料" actions={<Button onClick={() => setDisplayName(profile.user.display_name ?? '')}>编辑显示名称</Button>}>
-            <Dialog open={displayName !== null} title="编辑显示名称" appearance="content" busy={profileBusy}
+          <ProfileCard profile={profile} actions={admin && <Button onClick={() => setDisplayName(profile.user.display_name ?? '')}>编辑显示名称</Button>} />
+          {admin && <Dialog className="account-editor" open={displayName !== null} title="编辑显示名称" appearance="content" sensitive
+              dirty={displayName !== (profile.user.display_name ?? '')} busy={profileBusy}
               onClose={() => setDisplayName(null)} footer={cancel => <>
                 <Button onClick={cancel}>取消</Button>
                 <Button variant="primary" type="submit" form="admin-profile-editor" loading={profileBusy}>保存</Button>
               </>}>
-              <form id="admin-profile-editor" onSubmit={saveProfile}>
+              <form id="admin-profile-editor" className="form-stack content-scope" onSubmit={saveProfile}>
+                <p className="profile-hint">显示名称用于头像菜单，留空时显示用户名</p>
                 <AccountField label="显示名称" htmlFor="admin-display-name">
                   {control => <Input {...control} value={displayName ?? ''} maxLength={80}
                     onChange={event => setDisplayName(event.currentTarget.value)} />}
                 </AccountField>
               </form>
-            </Dialog>
-          </Section>}
+            </Dialog>}
         </>
       ) : profileError ? (
         <ErrorState message={profileError} onRetry={() => { reload().catch(() => undefined) }} />
@@ -122,7 +124,11 @@ export function AccountPage({
         <div role="status" aria-label="正在加载账户资料" style={{ minHeight: 160 }}><Skeleton /><Skeleton /><Skeleton /></div>
       ) : null}
       <Section title="密码" actions={<Button onClick={() => { validation.clear(); setPasswordOpen(true) }}>修改密码</Button>}>
-        <Dialog open={passwordOpen} appearance="content" title="修改密码" size="m" busy={passwordBusy} dirty={passwordDirty} sensitive
+        {admin && <div className="account-setting-line">
+          <div><strong>登录密码</strong><p className="profile-hint">修改密码后，其他会话会退出</p></div>
+          <StatusBadge tone="success" size="sm">已设置</StatusBadge>
+        </div>}
+        <Dialog className="account-editor" open={passwordOpen} appearance="content" title="修改密码" size="m" busy={passwordBusy} dirty={passwordDirty} sensitive
           onClose={() => { setPasswordDirty(false); setPasswordOpen(false); validation.clear() }}
           footer={(cancel) => <>
             <Button onClick={cancel} disabled={passwordBusy}>取消</Button>
@@ -146,18 +152,25 @@ export function AccountPage({
       </Section>
       {profile ? (
         <Section title="邮箱">
-          <EmailBindChangeForm
-            profile={profile}
-            onUpdated={async () => {
-              await reload()
-              await refresh()
-            }}
-          />
+          <div className={admin ? 'account-setting-line' : undefined}>
+            {admin && <div>
+              <strong>登录与找回密码</strong>
+              <p className="profile-hint">{profile.emailBound ? '更换邮箱需要当前密码和新邮箱的验证码' : '绑定邮箱后可用邮箱登录和找回密码'}</p>
+            </div>}
+            <EmailBindChangeForm
+              profile={profile}
+              onUpdated={async () => {
+                await reload()
+                await refresh()
+                setSessionRevision(current => current + 1)
+              }}
+            />
+          </div>
         </Section>
       ) : null}
-      {admin && <AdminAccountSecurity revision={sessionRevision} />}
+      {admin && <AdminAccountSecurity revision={sessionRevision} onRotate={refresh} />}
       <Section title={admin ? "账户安全" : "会话与安全"}>
-        {admin ? null : profile?.session ? (
+        {admin ? <p className="profile-hint">退出后，所有设备都需要重新登录</p> : profile?.session ? (
           <DetailList items={[
             { id: 'issued', label: '本次登录', value: formatProfileDate(profile.session.issuedAt) },
             { id: 'expires', label: '会话过期', value: formatProfileDate(profile.session.expiresAt) },
@@ -185,5 +198,5 @@ export function AccountPage({
   )
 
   if (embedded) return <div className="page-stack">{body}</div>
-  return <SettingsPage title="个人中心">{body}</SettingsPage>
+  return <SettingsPage title="个人中心" width={admin ? 'list' : 'form'} className={admin ? 'admin-profile-page' : undefined}>{body}</SettingsPage>
 }

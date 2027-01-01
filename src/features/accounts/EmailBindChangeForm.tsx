@@ -37,11 +37,12 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
     setBusy(true)
     validation.clear()
     try {
-      await api(base, { method: 'POST', body: jsonBody({ email, ...(bound && { currentPassword }) }) })
+      await api(base, { method: 'POST', body: jsonBody({ email, currentPassword }) })
       setStep('code')
       toast.notify('验证码已发送')
     } catch (cause) {
-      if (!validation.serverIssue(cause, target)) toast.notifyError(cause instanceof ApiClientError ? cause.message : '验证码发送失败')
+      validation.serverIssue(cause, target)
+      toast.notifyError(cause instanceof ApiClientError ? cause.message : '验证码发送失败')
     } finally {
       setBusy(false)
     }
@@ -55,7 +56,7 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
     setBusy(true)
     validation.clear()
     try {
-      await api(`${base}/confirm`, { method: 'POST', body: jsonBody({ code, ...(bound && { currentPassword }) }) })
+      await api(`${base}/confirm`, { method: 'POST', body: jsonBody({ code, currentPassword }) })
       setStep('email')
       setEmail('')
       setCode('')
@@ -64,7 +65,8 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
       toast.notify(bound ? '邮箱已更换' : '邮箱已绑定')
       await onUpdated().catch(() => toast.notifyError('账户资料刷新失败'))
     } catch (cause) {
-      if (!validation.serverIssue(cause, target)) toast.notifyError(cause instanceof ApiClientError ? cause.message : '邮箱验证失败')
+      validation.serverIssue(cause, target)
+      toast.notifyError(cause instanceof ApiClientError ? cause.message : '邮箱验证失败')
     } finally {
       setBusy(false)
     }
@@ -78,11 +80,10 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
     setEmail('')
     setCode('')
     validation.clear()
-
   }
   return <>
     <Button onClick={() => { setOpen(true) }}>{title}</Button>
-    <Dialog open={open} appearance="content" title={title} size="m" focusStep={step} busy={busy} dirty={Boolean(email || currentPassword || code)} sensitive onClose={close}
+    <Dialog className="account-editor" open={open} appearance="content" title={title} size="m" focusStep={step} busy={busy} dirty={Boolean(email || currentPassword || code)} sensitive onClose={close}
       footer={(cancel) => <>
         <Button variant="secondary" disabled={busy} onClick={step === 'code' ? () => { setStep('email'); setCode(''); validation.clear();} : cancel}>
           {step === 'code' ? '重新填写邮箱' : '取消'}
@@ -92,7 +93,7 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
           {step === 'code' ? bound ? '确认更换' : '确认绑定' : '获取验证码'}
         </Button>
       </>}>
-      <form noValidate id="account-email-editor" className="form-stack content-scope" onSubmit={step === 'code' ? confirm : sendCode}>
+      {open && <form noValidate id="account-email-editor" className="form-stack content-scope" onSubmit={step === 'code' ? confirm : sendCode}>
         {step === 'code' ? <AccountField label="邮箱验证码" htmlFor="account-email-code" error={validation.errorFor('account-email-code')}>
           {control => <Input {...control} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}"
             maxLength={6} required value={code} onChange={(event) => setCode(event.target.value)} />}
@@ -101,13 +102,13 @@ export function EmailBindChangeForm({ profile, onUpdated }: EmailBindChangeFormP
             {control => <Input {...control} name="email" type="email" autoComplete="email" required
               value={email} onChange={(event) => setEmail(event.target.value)} />}
           </AccountField>
-          {bound && <AccountField label="当前密码" htmlFor="account-email-current-password" error={validation.errorFor('account-email-current-password')}>
+          <AccountField label="当前密码" htmlFor="account-email-current-password" error={validation.errorFor('account-email-current-password')}>
             {control => <Input {...control} name="currentPassword" type="password" autoComplete="current-password" required
               value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />}
-          </AccountField>}
+          </AccountField>
         </>}
         {step === 'code' && <StatusMessage tone="success">{`验证码已发送至 ${email}`}</StatusMessage>}
-      </form>
+      </form>}
     </Dialog>
   </>
 }

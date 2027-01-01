@@ -96,13 +96,16 @@ export function resetPasswordWithVerificationStatement(
 
 // Bumps only the session version (logout-all). Conditional on the same row
 // identity, expected version and active state.
-export async function bumpUserSessionVersionRow(db: AppDatabase, write: RowWrite & { requireEnabled?: boolean }) {
+export function bumpUserSessionVersionStatement(db: AppDatabase, write: RowWrite & { requireEnabled?: boolean }) {
   const enabledGuard = write.requireEnabled ? ' AND enabled = 1' : ''
   return db
     .prepare(`UPDATE users SET session_version = session_version + 1, updated_at = ?
       WHERE id = ? AND session_version = ? AND deleted_at IS NULL${enabledGuard}`)
     .bind(write.now, write.userId, write.expectedSessionVersion)
-    .run()
+}
+
+export function bumpUserSessionVersionRow(db: AppDatabase, write: RowWrite & { requireEnabled?: boolean }) {
+  return bumpUserSessionVersionStatement(db, write).run()
 }
 
 // Soft-deletes one row. The last active administrator is protected inside the

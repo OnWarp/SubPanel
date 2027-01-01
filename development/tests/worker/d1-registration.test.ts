@@ -1,3 +1,4 @@
+import adminSessionDetailsSql from '../../../migrations/0087_admin_session_details.sql?raw'
 import { registerUser } from '../../../worker/accounts/registration'
 import { applyD1Migrations } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
@@ -43,6 +44,7 @@ beforeEach(async () => {
     { name: '0068_session_revocations.sql', queries: splitSqlStatements(sessionRevocationsSql) },
     { name: '0070_retention_indexes.sql', queries: splitSqlStatements(retentionIndexesSql) },
     { name: '0086_admin_sessions.sql', queries: splitSqlStatements(adminSessionsSql) },
+    { name: '0087_admin_session_details.sql', queries: splitSqlStatements(adminSessionDetailsSql) },
   ])
   // Redemptions reference users and invite codes, so they go first.
   await env.DB.prepare('DELETE FROM invite_code_redemptions').run()

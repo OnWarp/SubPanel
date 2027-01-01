@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { Context } from 'hono'
 import type { AppEnv } from '../app-env.js'
 import { apiError } from '../platform/api-error.js'
+import { requestActivity } from '../activity/events.js'
+import { readSessionClient, emptySessionClient, type SessionClient } from './session-client.js'
 import { readCryptoMaterial } from '../platform/crypto.js'
 import { userAnchorStatement } from '../db/ensure-users.js'
 import { readJson } from '../platform/http.js'
@@ -68,7 +70,9 @@ accountRoutes.post('/password', async (c) => {
   const user = await findAccountUserById(c.env, current.id)
   if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
   const material = await readCryptoMaterial(c.env.DATA)
-  setSessionCookie(c, await createSessionToken(user, material.sessionKey, undefined, c.env.DB))
+  setSessionCookie(c, await createSessionToken(user, material.sessionKey, {
+    db: c.env.DB, client: readSessionClient(c.req.raw, requestActivity(c).ip),
+  }))
   return c.json({ user: toPublicUser(user) })
 })
 
@@ -185,22 +189,42 @@ async function requireAdminSession(c: Context<AppEnv>) {
   return session
 }
 
+type SessionRow = SessionClient & { id: string; issued_at: number; expires_at: number; last_active_at: number | null }
+
 accountRoutes.get('/sessions', async c => {
   const session = await requireAdminSession(c)
-  const { results } = await c.env.DB.prepare(`SELECT s.id, s.issued_at, s.expires_at FROM admin_sessions s
+  const { results } = await c.env.DB.prepare(`SELECT s.id, s.issued_at, s.expires_at, s.last_active_at,
+    s.device, s.browser, s.os, s.ip, s.country, s.city FROM admin_sessions s
     WHERE s.user_id=? AND s.session_version=? AND s.expires_at>?
     AND NOT EXISTS (SELECT 1 FROM revoked_sessions r WHERE r.session_id=s.id)
-    ORDER BY s.issued_at DESC, s.id DESC`)
-    .bind(session.subject, session.sessionVersion, Math.floor(Date.now() / 1000))
-    .all<{ id: string; issued_at: number; expires_at: number }>()
-  const others = results.filter(row => row.id !== session.sid).map(row => ({
-    id: row.id, issuedAt: new Date(row.issued_at * 1000).toISOString(),
-    expiresAt: new Date(row.expires_at * 1000).toISOString(),
-  }))
-  return c.json({ sessions: [{
-    id: null, issuedAt: new Date(session.issuedAt * 1000).toISOString(),
-    expiresAt: new Date(session.expiresAt * 1000).toISOString(),
-  }, ...others] })
+    ORDER BY coalesce(s.last_active_at, s.issued_at) DESC, s.id DESC`)
+    .bind(session.subject, session.sessionVersion, Math.floor(Date.now() / 1000)).all<SessionRow>()
+  const serialize = ({ issued_at, expires_at, last_active_at, id, ...client }: SessionRow) => ({
+    ...client, id: id === session.sid ? null : id,
+    current: id === session.sid,
+    issuedAt: new Date(issued_at * 1000).toISOString(),
+    expiresAt: new Date(expires_at * 1000).toISOString(),
+    lastActiveAt: last_active_at === null ? null : new Date(last_active_at * 1000).toISOString(),
+  })
+  const current = results.find(row => row.id === session.sid) ?? {
+    ...emptySessionClient, id: session.sid, issued_at: session.issuedAt,
+    expires_at: session.expiresAt, last_active_at: null,
+  }
+  return c.json({ sessions: [serialize(current), ...results.filter(row => row.id !== session.sid).map(serialize)] })
+})
+
+accountRoutes.post('/sessions/revoke-others', async c => {
+  const session = await requireAdminSession(c)
+  const user = await findAccountUserById(c.env, session.subject)
+  if (!user || user.sessionVersion !== session.sessionVersion) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
+  if (!await accountsUseD1(c.env)) throw apiError(409, 'ACCOUNTS_MIGRATION_REQUIRED', '账户数据迁移完成后才能撤销其他会话')
+
+  // Version rotation also invalidates cookies issued before session rows existed.
+  const material = await readCryptoMaterial(c.env.DATA)
+  const client = readSessionClient(c.req.raw, requestActivity(c).ip)
+  setSessionCookie(c, await createSessionToken({ ...user, sessionVersion: user.sessionVersion + 1 },
+    material.sessionKey, { db: c.env.DB, client, rotateFromVersion: session.sessionVersion }))
+  return c.json({ ok: true })
 })
 
 accountRoutes.delete('/sessions/:id', async c => {
@@ -221,11 +245,20 @@ accountRoutes.delete('/sessions/:id', async c => {
 
 accountRoutes.get('/login-history', async c => {
   const session = await requireAdminSession(c)
-  const { results } = await c.env.DB.prepare(`SELECT occurred_at FROM activity_events
-    WHERE subject_user_id=? AND actor_id=? AND type='admin.login' AND outcome='success'
-    ORDER BY occurred_at DESC LIMIT 20`)
-    .bind(session.subject, session.subject).all<{ occurred_at: number }>()
-  return c.json({ logins: results.map(row => new Date(row.occurred_at).toISOString()) })
+  const cutoff = Date.now() - 30 * 86_400_000
+  const { results } = await c.env.DB.prepare(`
+    SELECT id, occurred_at, result, device, browser, os, ip, country, city
+      FROM admin_login_history WHERE user_id=? AND occurred_at>=?
+    UNION ALL
+    SELECT e.id, e.occurred_at, 'success', NULL, NULL, NULL, NULL, NULL, NULL FROM activity_events e
+      WHERE e.subject_user_id=? AND e.actor_id=? AND e.type='admin.login' AND e.outcome='success'
+        AND e.occurred_at>=? AND NOT EXISTS (SELECT 1 FROM admin_login_history h WHERE h.id=e.id)
+    ORDER BY occurred_at DESC, id DESC LIMIT 20`)
+    .bind(session.subject, cutoff, session.subject, session.subject, cutoff)
+    .all<SessionClient & { id: string; occurred_at: number; result: string }>()
+  return c.json({ logins: results.map(({ occurred_at, ...record }) => ({
+    ...record, occurredAt: new Date(occurred_at).toISOString(),
+  })) })
 })
 
 accountRoutes.post('/logout-all', async (c) => {
@@ -245,20 +278,18 @@ accountRoutes.post('/logout-all', async (c) => {
 
 accountRoutes.post('/email/change', async (c) => {
   const input = await readJson(c, changeEmailSchema)
-  const user = await findAccountUserById(c.env, c.get('principal').id)
-  if (!user) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
-  if (!await verifyPassword(input.currentPassword, user.password)) throw apiError(401, 'INVALID_PASSWORD', '当前密码错误')
+  const user = await reauthenticate(c, input)
   const result = await requestEmailChange(c.env, user, input.email)
   return c.json(result)
 })
 
 accountRoutes.post('/email/change/confirm', async (c) => {
   const input = await readJson(c, confirmBindSchema.extend({ currentPassword: passwordInputSchema }))
-  const user = await findAccountUserById(c.env, c.get('principal').id)
-  if (!user || user.sessionVersion !== c.get('principal').sessionVersion) throw apiError(401, 'AUTH_REQUIRED', '请先登录')
-  if (!await verifyPassword(input.currentPassword, user.password)) throw apiError(401, 'INVALID_PASSWORD', '当前密码错误')
+  const user = await reauthenticate(c, input)
   const updated = await confirmEmailChange(c.env, user, input.code)
   const material = await readCryptoMaterial(c.env.DATA)
-  setSessionCookie(c, await createSessionToken(updated, material.sessionKey, undefined, c.env.DB))
+  setSessionCookie(c, await createSessionToken(updated, material.sessionKey, {
+    db: c.env.DB, client: readSessionClient(c.req.raw, requestActivity(c).ip),
+  }))
   return c.json({ user: toPublicAccountUser(updated) })
 })

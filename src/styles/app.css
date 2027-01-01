@@ -645,3 +645,62 @@ select { background-color: var(--color-surface); color: var(--color-text); }
   .sp-hint-tip-button { position: relative; }
   .sp-hint-tip-button::after { content: ""; position: absolute; inset: -10px; }
 }
+
+.admin-profile-page .content-section { container-type: inline-size; }
+.account-identity, .account-setting-line, .account-security-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.account-identity { padding-block: var(--space-2); }
+.account-identity .profile-card-name { flex-wrap: wrap; }
+.account-identity .profile-card-name strong { font-size: var(--font-section); }
+.account-setting-line { justify-content: space-between; flex-wrap: wrap; }
+.account-setting-line strong { display: block; margin-block-end: var(--space-1); }
+
+.account-profile-fields, .account-security-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+.account-profile-fields {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.account-profile-fields > div, .account-security-details > div { min-width: 0; }
+.account-profile-fields dt, .account-security-details dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+  margin-bottom: var(--space-1);
+}
+.account-profile-fields dd, .account-security-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+.account-profile-mail dd { overflow-x: auto; white-space: nowrap; }
+.account-security-list {
+  list-style: none;
+  display: grid;
+  margin: 0;
+  padding: 0;
+}
+.account-security-list > li { padding-block: var(--space-3); }
+.account-security-list > li:first-child { padding-top: 0; }
+.account-security-list > li:last-child { padding-bottom: 0; }
+.account-security-list > li + li { border-top: 1px solid var(--color-border); }
+.account-security-heading { margin-bottom: var(--space-3); min-height: 34px; flex-wrap: wrap; }
+.account-security-heading .button { margin-inline-start: auto; }
+
+@container (width >= 540px) {
+  .account-profile-fields { grid-template-columns: 1.35fr 1fr; }
+  .account-profile-fields > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: var(--space-2); }
+  .account-profile-fields dt { margin: 0; }
+  .account-security-details { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (width >= 1080px) {
+  .account-security-details { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+}
+
+.account-editor .sp-form-field { max-width: none; }
+.account-editor .sp-form-field > span[id$="-error"]:empty { display: none !important; }
+.account-editor .sp-form-field > p.sp-form-field-error:empty { display: none; }
