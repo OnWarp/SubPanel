@@ -11,6 +11,7 @@ import { adminManagementRoutes } from './admin/routes.js'
 import { auditAdminMutation } from './admin/audit.js'
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from './app-env.js'
+import { normalizeRelease } from '../shared/release.js'
 import { accountRoutes } from './accounts/account-routes.js'
 import { adminAccountRoutes } from './accounts/admin-routes.js'
 import { adminGuard, requireAdmin, requireAuth } from './accounts/auth.js'
@@ -58,7 +59,7 @@ async function subscriptionPrivacy(c: Context<AppEnv>, next: () => Promise<void>
   c.header('Referrer-Policy', 'no-referrer')
   await next()
 }
-app.get('/api/health', c => c.json({ ok: true }))
+app.get('/api/health', c => c.json({ ok: true, ...normalizeRelease(c.env) }))
 app.get('/api/readiness', async c => {
   const result = await readReadiness(c.env)
   return c.json(result, result.status === 'ok' ? 200 : 503)
@@ -115,7 +116,12 @@ app.use('/api/admin/*', (c, next) => {
 app.use('/api/admin/*', auditAdminMutation)
 app.route('/api/admin', mcpManagementRoutes)
 app.get('/api/admin/operations/status', async c => {
-  return c.json({ ok: true, cron: await readCronStatus(c.env.DATA), tasks: await readCronTasks(c.env.DB) })
+  return c.json({
+    ok: true,
+    cron: await readCronStatus(c.env.DATA),
+    tasks: await readCronTasks(c.env.DB),
+    release: normalizeRelease(c.env),
+  })
 })
 app.route('/api/admin/provider-accounts', providerAccountRoutes)
 app.route('/api/admin/providers', providerPoolRoutes)

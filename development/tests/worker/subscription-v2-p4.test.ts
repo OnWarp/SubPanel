@@ -99,6 +99,7 @@ it('keeps Cron and its error state available only to administrators', async () =
   expect(result.status).toBe(200)
   expect(await result.json()).toMatchObject({
     ok: true, cron: null,
+    release: { version: 'dev', commit: 'dev', deployedAt: null },
     tasks: expect.arrayContaining([expect.objectContaining({ task: 'source_refresh', status: 'unknown', missed: null })]),
   })
 })

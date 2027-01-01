@@ -2,6 +2,9 @@ import type { RefreshMessage } from './catalog/refresh-queue.js'
 
 declare global {
   interface Env {
+    APP_VERSION?: string
+    APP_COMMIT?: string
+    APP_DEPLOYED_AT?: string
     CATALOG_REFRESH_QUEUE?: Queue<RefreshMessage>
     BOOTSTRAP_SECRET?: string
     MCP_PUBLIC_ORIGIN?: string

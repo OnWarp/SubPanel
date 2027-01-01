@@ -3,6 +3,7 @@ import { DistributionSummary } from './DistributionSummary'
 import { Activity, RefreshCw } from 'lucide-react'
 import { StatusBadge } from '../../ui/StatusBadge'
 import type { AdminOverview, NotificationOverviewState, RefreshJob as Job } from '../../../shared/admin-overview'
+import { normalizeRelease, type ReleaseInfo } from '../../../shared/release'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, jsonBody, peekApi, watchApi, ApiClientError } from '../../app/api'
@@ -19,6 +20,11 @@ import './overview.css'
 
 const overviewPath = '/api/admin/overview'
 const jobsPath = '/api/admin/catalog/refresh-jobs'
+const buildRelease = normalizeRelease({
+  APP_VERSION: typeof __APP_VERSION__ === 'undefined' ? undefined : __APP_VERSION__,
+  APP_COMMIT: typeof __APP_COMMIT__ === 'undefined' ? undefined : __APP_COMMIT__,
+  APP_DEPLOYED_AT: typeof __APP_DEPLOYED_AT__ === 'undefined' ? undefined : __APP_DEPLOYED_AT__,
+})
 
 const jobLabels = {
   queued: '排队', running: '运行中', success: '成功', partial: '部分成功',
@@ -70,6 +76,7 @@ const date = (value: string | null | undefined) => formatDate(value ?? undefined
 
 type ServiceHealth = {
   ok: boolean
+  release?: ReleaseInfo
   cron: {
     status: 'idle' | 'success' | 'failed'; ranAt: string; finishedAt: string
     sourceId?: string; errorCode?: string
@@ -266,6 +273,7 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
   overview: AdminOverview; refreshSummary: ReactNode
   runtime: RuntimeStatus; onRefreshRuntime: () => void
 }) {
+  const release = runtime.health?.release ?? buildRelease
   return <div className="admin-overview-operations">
     <section aria-labelledby="overview-system-title">
       <div className="admin-overview-runtime-head">
@@ -276,6 +284,7 @@ function RuntimeSummary({ overview, refreshSummary, runtime, onRefreshRuntime }:
         <Button variant="secondary" type="button" loading={runtime.loading}
           onClick={onRefreshRuntime}>刷新</Button>
       </div>
+      <p>版本 {release.version} · {release.commit.slice(0, 8)}</p>
       <table className="admin-overview-status"><thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">最近结果</th></tr></thead>
         <tbody role="rowgroup">{overview.systemStatuses.map(item => {
           const cron = item.id === 'scheduler' ? runtime.health?.cron : undefined

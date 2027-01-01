@@ -6,6 +6,12 @@ export default defineConfig({
   test: {
     projects: [
       defineProject({
+        test: {
+          name: 'scripts',
+          include: ['development/tests/scripts/**/*.test.mjs'],
+        },
+      }),
+      defineProject({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: './wrangler.test.jsonc' },

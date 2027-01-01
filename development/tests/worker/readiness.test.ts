@@ -59,7 +59,9 @@ describe('Task status and readiness', () => {
     const response = await app.request(`${TEST_ORIGIN}/api/readiness`, {}, env)
     expect(response.status).toBe(503)
     expect(await response.text()).not.toMatch(/private-feed|unseen-feed|internal-job-id/)
-    expect(await (await app.request(`${TEST_ORIGIN}/api/health`, {}, env)).json()).toEqual({ ok: true })
+    expect(await (await app.request(`${TEST_ORIGIN}/api/health`, {}, env)).json()).toEqual({
+      ok: true, version: 'dev', commit: 'dev', deployedAt: null,
+    })
     await env.DB.prepare("DELETE FROM system_settings WHERE key='catalog_d1_ready'").run()
     expect((await readReadiness(env, now)).sources).toMatchObject({ status: 'unknown', overdueSourceCount: null })
   })

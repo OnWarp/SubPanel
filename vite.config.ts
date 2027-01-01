@@ -7,6 +7,11 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 const allowedHosts = process.env.SUBPANEL_ALLOWED_HOSTS?.split(',').map((host) => host.trim()).filter(Boolean)
 
 export default defineConfig(({ command }) => ({
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? 'dev'),
+    __APP_COMMIT__: JSON.stringify(process.env.APP_COMMIT ?? 'dev'),
+    __APP_DEPLOYED_AT__: JSON.stringify(process.env.APP_DEPLOYED_AT ?? ''),
+  },
   plugins: [react(), cloudflare({
     config(config) {
       const patterns = config.assets?.run_worker_first
