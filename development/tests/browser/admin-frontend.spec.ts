@@ -35,7 +35,7 @@ test.describe('Administrator frontend', () => {
     await expect(page).toHaveURL(/\/admin$/)
     await expect(page.getByRole('heading', { name: '运营概览' })).toBeVisible()
     await expect(page.locator('.workspace-topbar').getByRole('heading', { name: '运营概览' })).toBeVisible()
-    await expect(sidebar(page).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
+    await expect(sidebar(page).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '审计记录', '系统设置'])
     await openSidebarPage(page, '节点目录')
     await expect(page).toHaveURL(/\/admin\/nodes$/)
     await expect(sidebar(page).getByRole('link', { name: '节点目录', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -215,9 +215,9 @@ test.describe('Administrator frontend', () => {
   test('opens the operation log, filters events and shows desktop and phone details', async ({ page }) => {
     await loginAdmin(page)
     await expect(page).toHaveURL(/\/admin$/)
-    await openSidebarPage(page, '操作与审计记录')
-    await page.getByRole('navigation', { name: '操作与审计记录导航' }).getByRole('link', { name: '操作记录' }).click()
-    await expect(page.getByRole('heading', { name: '操作与审计记录', exact: true })).toBeVisible()
+    await openSidebarPage(page, '审计记录')
+    await page.getByRole('navigation', { name: '审计记录导航' }).getByRole('link', { name: '操作记录' }).click()
+    await expect(page.getByRole('heading', { name: '审计记录', exact: true })).toBeVisible()
     const tabs = page.getByRole('navigation', { name: '操作记录分类' })
     await expect(tabs.getByRole('link')).toHaveText(['订阅拉取', '账号操作', '管理操作'])
     await expect(tabs.getByRole('link', { name: '订阅拉取' })).toHaveAttribute('aria-current', 'page')
@@ -368,8 +368,9 @@ test.describe('Administrator frontend', () => {
       await page.setViewportSize({ width, height: 844 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await loginAdmin(page)
-      const sources = ['香港线路', '新加坡线路', '手动节点'].map((name, i) => ({
-        id: `src_${i}`, name, type: i === 2 ? 'manual' : 'remote', enabled: true, warnings: [],
+      const lastSuccessAt = new Date(Date.now() + 60_000).toISOString()
+      const sources = ['香港线路', '新加坡线路', '日本线路', '手动节点'].map((name, i) => ({
+        id: `src_${i}`, name, type: i === 3 ? 'manual' : 'remote', enabled: true, warnings: [],
       }))
       const nodes = sources.map(source => ({ id: source.id, sourceIds: [source.id] }))
       await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources, nodes } }))
@@ -380,22 +381,28 @@ test.describe('Administrator frontend', () => {
         const id = route.request().url().split('/').at(-2)!
         calls.push(id)
         if (id === 'src_1') await gate
-        await route.fulfill({ json: { success: id === 'src_0', source: { lastErrorCode: 'REMOTE_TIMEOUT' } } })
+        await route.fulfill({ json: id === 'src_1'
+          ? { success: false, source: { lastErrorCode: 'REMOTE_TIMEOUT' } }
+          : { success: true, changes: { added: id === 'src_0' ? 2 : 1, removed: 1, updated: 3 }, filtered: 4, durationMs: 1200, lastSuccessAt } })
       })
       await page.goto('/catalog/sources')
       const all = page.getByRole('button', { name: '全部刷新', exact: true })
       await all.click()
       try {
-        await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('刷新中 1/2')
+        await expect(page.locator('.sp-toast').getByRole('status')).toHaveText('刷新中 2/3')
+        const hongKong = page.getByRole('row', { name: /香港线路/ })
+        await expect(hongKong.locator('td[data-label="名称"]')).toContainText('正常')
+        await expect(hongKong).toContainText('上次更新 新增 2 · 删除 1 · 变化 3 · 过滤 4 · 刚刚')
+        await expect(page.locator('th').filter({ hasText: /^状态$/ })).toHaveCount(0)
         await expect(all).toBeDisabled()
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         if (process.env.REFRESH_SHOTS) await page.screenshot({ path: `shots-refresh/${width}.png` })
       } finally {
         release()
       }
-      await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 1 失败')
+      await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText(/刷新完成 · 2 成功 · 1 失败 · 新增 3 · 删除 2 · 变化 6 · 过滤 8 · .* 秒 · .* · 请求超时/)
       await expect(page.getByRole('row', { name: /新加坡线路/ })).toContainText('请求超时')
-      expect(calls.sort()).toEqual(['src_0', 'src_1'])
+      expect(calls.sort()).toEqual(['src_0', 'src_1', 'src_2'])
     })
 
     test(`keeps the source layout fixed during refresh at ${width}px`, async ({ page }) => {
@@ -483,6 +490,42 @@ test.describe('Administrator frontend', () => {
       }
     })
   }
+
+  test('keeps the latest successful refresh details after reload and failure', async ({ page }) => {
+    await loginAdmin(page)
+    const lastSuccessAt = new Date().toISOString()
+    const changes = { added: 2, removed: 1, updated: 3 }
+    const lastRefresh = { ...changes, filtered: 4, durationMs: 1200 }
+    const source = { id: 'src_1', name: 'NovoNET', type: 'remote', enabled: true, warnings: [] }
+    let saved: object = source
+    await page.route('**/api/admin/catalog', route => route.fulfill({ json: { sources: [saved], nodes: [], revision: 1 } }))
+    await page.route('**/api/admin/catalog/sources/src_1/refresh', async route => {
+      if (saved === source) {
+        saved = { ...source, lastSuccessAt, sync: { lastRefresh } }
+        await route.fulfill({ json: { success: true, source: saved, changes, filtered: 4, durationMs: 1200, lastSuccessAt } })
+      } else {
+        saved = { ...saved, lastErrorCode: 'REMOTE_TIMEOUT' }
+        await route.fulfill({ json: { success: false, source: saved } })
+      }
+    })
+    await page.goto('/catalog/sources')
+    const row = page.getByRole('row', { name: /NovoNET/ })
+    const refresh = async () => {
+      await row.getByRole('button', { name: '更多操作' }).click()
+      await row.getByRole('button', { name: '刷新', exact: true }).click()
+    }
+    const toast = page.locator('.sp-toast')
+    const note = row.getByText(/上次更新 新增 2 · 删除 1 · 变化 3 · 过滤 4/)
+    await refresh()
+    await expect(toast.getByRole('status')).toHaveText(/NovoNET 更新完成 · 新增 2 · 删除 1 · 变化 3 · 过滤 4 · 1\.2 秒 · \d{2}:\d{2}:\d{2}/)
+    await expect(note.locator('time')).toHaveAttribute('datetime', lastSuccessAt)
+    await page.reload()
+    await expect(note).toBeVisible()
+    await refresh()
+    await expect(toast.getByRole('alert')).toHaveText('刷新未完成 · 1 失败 · 请求超时')
+    await expect(row.getByText('需处理')).toBeVisible()
+    await expect(note.locator('time')).toHaveAttribute('datetime', lastSuccessAt)
+  })
 
   test('anchors the preview toast in the mobile modal and moves it back when the modal closes', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -579,15 +622,15 @@ test.describe('Administrator frontend', () => {
     } finally {
       finishSlow()
     }
-    await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 2 失败 · 1 跳过')
+    await expect(page.locator('.sp-toast').getByRole('alert')).toHaveText('刷新完成 · 1 成功 · 2 失败 · 1 跳过 · 来源返回错误，请检查地址与鉴权、请求超时')
     await expect(section.getByRole('alert')).toHaveCount(0)
     expect([...requests].sort()).toEqual([...names].sort())
     for (const name of names.slice(0, 2)) {
       const row = section.getByRole('row', { name: new RegExp(name) })
       await expect(row).toContainText('需处理')
-      await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible()
+      await expect(row.getByRole('button', { name: `预览 ${name} 的节点` })).toHaveText('1 个节点')
     }
-    await expect(section.getByRole('row', { name: /Healthy source/ }).getByRole('cell', { name: '2', exact: true })).toBeVisible()
+    await expect(section.getByRole('button', { name: '预览 Healthy source 的节点' })).toHaveText('2 个节点')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     for (const [name, reason] of [[names[0], '来源返回错误，请检查地址与鉴权'], [names[1], '请求超时']]) {
       const row = section.getByRole('row', { name: new RegExp(name) })
@@ -665,7 +708,7 @@ test.describe('Administrator frontend', () => {
     } finally {
       finishRefresh()
     }
-    await expect(toast.getByRole('alert')).toHaveText('刷新未完成 · 1 失败')
+    await expect(toast.getByRole('alert')).toHaveText('刷新未完成 · 1 失败 · 远程来源请求失败')
     await expect(page.getByRole('row', { name: /Failing remote/ })).toBeVisible()
   })
 

@@ -62,7 +62,7 @@ describe('navigation ownership and route compatibility', () => {
   it.each([
     ['用户管理导航', '/admin/users', ['/admin/users', '/admin/users/invites', '/admin/users/recycle-bin', '/admin/tickets', '/admin/redeem-codes']],
     ['运营管理导航', '/admin/notices', ['/admin/notices', '/admin/knowledge', '/admin/downloads', '/admin/distribution']],
-    ['操作与审计记录导航', '/admin/activity', ['/admin/activity', '/admin/audit']],
+    ['审计记录导航', '/admin/activity', ['/admin/activity', '/admin/audit']],
     ['系统设置导航', '/admin/settings/registration', ['/admin/settings/registration', '/admin/settings/mail', '/admin/settings/site', '/admin/settings/users', '/admin/settings/mcp', '/admin/notifications']],
   ] as const)('keeps %s visible across its routes and highlights the current tab', (label, owner, paths) => {
     for (const path of paths) {

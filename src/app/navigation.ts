@@ -54,7 +54,7 @@ export const adminContentTabs = {
 } satisfies AdminSection
 
 export const adminRecordTabs = {
-  label: '操作与审计记录导航',
+  label: '审计记录导航',
   tabs: [
     { to: '/admin/activity', label: '操作记录', includeChildren: true },
     { to: '/admin/audit', label: '审计日志' },
@@ -68,7 +68,7 @@ export const adminLinks: readonly AdminLink[] = [
   { to: upstreamPath, label: '上游供应', icon: Server },
   { to: '/admin/nodes', label: '节点目录', icon: Network, secondary: true },
   { to: '/admin/notices', label: '运营管理', icon: Megaphone, section: adminContentTabs, secondary: true },
-  { to: '/admin/activity', label: '操作与审计记录', icon: ClipboardList, section: adminRecordTabs, secondary: true },
+  { to: '/admin/activity', label: '审计记录', icon: ClipboardList, section: adminRecordTabs, secondary: true },
   { to: '/admin/settings/registration', label: '系统设置', icon: SlidersHorizontal, section: adminSettingsTabs },
 ]
 

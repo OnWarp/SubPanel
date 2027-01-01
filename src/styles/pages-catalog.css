@@ -16,6 +16,13 @@
 .catalog-node-status[data-enabled='true'] { background: var(--color-success); }
 .catalog-node-address { font: 400 var(--font-code)/1.5 var(--font-mono); }
 
+.catalog-source-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
 .catalog-data-section {
   display: grid;
   min-width: 0;

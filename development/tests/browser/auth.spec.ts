@@ -78,7 +78,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByLabel('密码', { exact: true }).fill(adminPassword)
     await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/\/admin$/)
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)')).toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '审计记录', '系统设置'])
     await expect(page.locator('.workspace-topbar')).toHaveCSS('min-height', '48px')
     await page.locator('.sidebar').getByLabel('admin，管理员账号菜单').click()
     await page.getByRole('link', { name: '个人中心' }).click()
@@ -168,7 +168,7 @@ test.describe.serial('SubPanel account shell', () => {
     await page.getByRole('button', { name: '登录' }).click()
     await page.getByRole('button', { name: '打开导航' }).click()
     await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link').locator('span:not(.nav-count)'))
-      .toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '操作与审计记录', '系统设置'])
+      .toHaveText(['运营概览', '套餐管理', '用户管理', '上游供应', '节点目录', '运营管理', '审计记录', '系统设置'])
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 

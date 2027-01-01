@@ -321,7 +321,7 @@ export function ActivityPage() {
     <EventDetails id={id} />
   </PageContainer>
 
-  return <ListPage title="操作与审计记录" header={{ actions: <Button onClick={() => setSettings(true)}>设置</Button> }}
+  return <ListPage title="审计记录" header={{ actions: <Button onClick={() => setSettings(true)}>设置</Button> }}
     navigation={<SettingsTabs {...adminRecordTabs} />}>
     <ModuleTabs label="操作记录分类" tabs={Object.entries(categories).map(([key, label]) => ({
       to: `${pagePath}?${tabQuery(key)}`, label,

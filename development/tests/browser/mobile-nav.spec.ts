@@ -13,7 +13,7 @@ const adminEntries = [
   ['上游供应', '/admin/upstream'],
   ['节点目录', '/admin/nodes'],
   ['运营管理', '/admin/notices'],
-  ['操作与审计记录', '/admin/activity'],
+  ['审计记录', '/admin/activity'],
   ['系统设置', '/admin/settings/registration'],
 ] as const
 
@@ -45,7 +45,7 @@ async function loginAdmin(page: Page) {
 async function expectCurrentDomain(page: Page, label: string) {
   await openDrawer(page)
   await expect(drawer(page).locator('a[aria-current]')).toHaveCount(1)
-  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['用户管理', '运营管理', '操作与审计记录', '系统设置'].includes(label) ? 'location' : 'page')
+  await expect(linkByName(drawer(page), label)).toHaveAttribute('aria-current', ['用户管理', '运营管理', '审计记录', '系统设置'].includes(label) ? 'location' : 'page')
   await page.keyboard.press('Escape')
 }
 
@@ -60,7 +60,7 @@ test.describe('Administrator mobile navigation', () => {
       await page.goto(path)
       const top = page.locator('.workspace-topbar')
       const title = top.locator(path === '/admin' ? '.mobile-topbar-title'
-        : ['用户管理', '运营管理', '操作与审计记录', '系统设置'].includes(label) ? '.section-tabs' : '.topbar-title-slot')
+        : ['用户管理', '运营管理', '审计记录', '系统设置'].includes(label) ? '.section-tabs' : '.topbar-title-slot')
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const trigger = (await top.locator('.admin-menu-trigger').boundingBox())!

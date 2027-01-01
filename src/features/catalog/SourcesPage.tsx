@@ -10,7 +10,7 @@ import { Checkbox, Input, FormSelect, Textarea, FileInput } from '../../ui/Contr
 import { CheckCircle2, FileUp, Plus, Trash2, XCircle, RefreshCw } from 'lucide-react'
 import { createRefreshQueue } from './refreshQueue'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { api, peekApi, watchApi, ApiClientError, jsonBody, type CatalogNode, type CatalogResponse, type CatalogSource } from '../../app/api'
+import { api, peekApi, watchApi, ApiClientError, jsonBody, type CatalogNode, type CatalogRefreshChanges, type CatalogRefreshStats, type CatalogResponse, type CatalogSource } from '../../app/api'
 import { BatchToolbar, type BatchAction } from '../../ui/BatchToolbar'
 import { DataTable, type DataTableColumn } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -129,6 +129,17 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024
 const REFRESH_TOAST = 'remote-source-refresh'
 const BATCH_TOAST = 'source-batch-action'
 const PREVIEW_TOAST = 'source-preview'
+const refreshTime = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'medium' })
+
+type RecentRefresh = { stats: CatalogRefreshStats; completedAt: string }
+
+function changeCounts({ added, removed, updated }: CatalogRefreshChanges) {
+  return `新增 ${added} · 删除 ${removed} · 变化 ${updated}`
+}
+
+function refreshDetails(stats: CatalogRefreshStats, completedAt: string) {
+  return `${changeCounts(stats)} · 过滤 ${stats.filtered} · ${(stats.durationMs / 1000).toFixed(1)} 秒 · ${refreshTime.format(new Date(completedAt))}`
+}
 
 function toastMessage(message: string) {
   return message.trimEnd().replace(/[。.]$/u, '')
@@ -189,6 +200,7 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
   const reserved = useRef(new Set<string>())
   const [refreshing, setRefreshing] = useState(new Set<string>())
   const [refreshFailures, setRefreshFailures] = useState<Record<string, string>>({})
+  const [recentRefreshes, setRecentRefreshes] = useState<Record<string, RecentRefresh>>({})
   const searchRef = useRef<HTMLInputElement>(null)
   const [params] = useSearchParams()
   const { hash } = useLocation()
@@ -523,25 +535,39 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
       header: '名称',
       render: (source) => {
         const reason = refreshFailures[source.id] || (source.lastErrorCode && refreshReasons[source.lastErrorCode])
+        const recent = recentRefreshes[source.id]
+        const useRecent = recent && (!source.lastSuccessAt || recent.completedAt >= source.lastSuccessAt)
+        const stats = useRecent ? recent.stats : source.sync?.lastRefresh
+        const completedAt = useRecent ? recent.completedAt : source.lastSuccessAt
         return <span className="resource-card-name">
-          <strong>{source.name}</strong>
+          <span className="catalog-source-name">
+            <strong>{source.name}</strong>
+            <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge>
+          </span>
           {reason && <span className="cell-note">{reason}</span>}
           {source.remoteHost && <span className="cell-note">{source.remoteHost}</span>}
+          {stats && <span className="cell-note">上次更新 {stats.added || stats.removed || stats.updated ? changeCounts(stats) : '无变化'}
+            {stats.filtered > 0 && ` · 过滤 ${stats.filtered}`}
+            {completedAt && <> · <RelativeTime value={completedAt} past /></>}
+          </span>}
         </span>
       },
     },
-    { key: 'type', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
-    { key: 'format', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
-    { key: 'nodes', width: '12%', header: '节点', render: (source) => {
+    { key: 'type', width: '14%', hideBelow: 'tablet', header: '类型', render: (source) => <span>{sourceTypeLabel(source.type)}{source.type === 'remote' && <span className="cell-note">{egressLabel(source.egress)}</span>}</span> },
+    { key: 'format', width: '14%', hideBelow: 'desktop', header: '格式', render: (source) => formatLabel(source.detectedFormat) },
+    { key: 'nodes', width: '16%', header: '节点', render: (source) => {
       const count = sourceNodeCounts.get(source.id) ?? 0
       return <span>{source.type === 'remote'
         ? <Button aria-label={`预览 ${source.name} 的节点`} onClick={() => setNodePreview(source)}>{count} 个节点</Button>
         : count}
-        {source.lastFilteredCount ? <span className="cell-note">已过滤 {source.lastFilteredCount}</span> : null}
+        {!source.sync?.lastRefresh && !recentRefreshes[source.id] && source.lastFilteredCount
+          ? <span className="cell-note">已过滤 {source.lastFilteredCount}</span> : null}
       </span>
     } },
-    { key: 'status', width: '19%', header: '状态', render: (source) => <StatusBadge tone={statusTone(source)} size="sm">{sourceStatus(source)}</StatusBadge> },
-    { key: 'lastSync', hideBelow: 'desktop', header: '最近同步', render: (source) => <RelativeTime value={source.lastSuccessAt} /> },
+    { key: 'lastSync', width: '14%', hideBelow: 'desktop', header: '最近同步', render: (source) => {
+      const completedAt = recentRefreshes[source.id]?.completedAt
+      return <RelativeTime value={completedAt && (!source.lastSuccessAt || completedAt > source.lastSuccessAt) ? completedAt : source.lastSuccessAt} past />
+    } },
     {
       key: 'actions',
       width: 52,
@@ -706,13 +732,32 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
     setRefreshing(new Set(reserved.current))
     toast.start(key, `刷新中 ${!all && remote.length === 1 ? 1 : 0}/${remote.length}`)
     try {
+      const started = performance.now()
+      const results: RecentRefresh[] = []
       const { failures, succeeded } = await refreshQueue(remote, async source => {
-        const result = await api<{ success: boolean; source?: CatalogSource }>(
+        const result = await api<{
+          success: boolean
+          source?: CatalogSource
+          changes?: CatalogRefreshChanges
+          filtered?: number
+          durationMs?: number
+          lastSuccessAt?: string
+          errorCode?: string
+        }>(
           `/api/admin/catalog/sources/${source.id}/refresh`, { method: 'POST' },
         )
         if (!result.success) {
-          const code = result.source?.lastErrorCode
+          const code = result.errorCode || result.source?.lastErrorCode
           throw new Error((code && refreshReasons[code]) || '未能获取可用节点，请检查来源设置')
+        }
+        const completedAt = result.lastSuccessAt ?? result.source?.lastSuccessAt
+        const { changes, filtered, durationMs } = result
+        const stats = changes && filtered !== undefined && durationMs !== undefined
+          ? { ...changes, filtered, durationMs } : result.source?.sync?.lastRefresh
+        if (completedAt && stats) {
+          const recent = { stats, completedAt }
+          results.push(recent)
+          setRecentRefreshes(previous => ({ ...previous, [source.id]: recent }))
         }
       }, cause => toastMessage(errorMessage(cause, '刷新失败')),
         completed => toast.update(key, `刷新中 ${completed}/${remote.length}`))
@@ -721,11 +766,31 @@ export function SourcesPage({ active = true }: { active?: boolean }) {
         for (const source of remote) delete next[source.id]
         return { ...next, ...Object.fromEntries(failures) }
       })
-      const reloadFailure = await load(true)
-      const summary = all || succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
+      const single = !all && remote.length === 1 && skipped === 0
+      let summary = succeeded ? `刷新完成 · ${succeeded} 成功` : '刷新未完成'
+      let details = ''
+      if (results.length && results.length === succeeded) {
+        if (single) {
+          summary = `${remote[0].name} 更新完成`
+          details = refreshDetails(results[0].stats, results[0].completedAt)
+        } else {
+          const total = { added: 0, removed: 0, updated: 0, filtered: 0, durationMs: performance.now() - started }
+          let completedAt = results[0].completedAt
+          for (const { stats, completedAt: time } of results) {
+            total.added += stats.added
+            total.removed += stats.removed
+            total.updated += stats.updated
+            total.filtered += stats.filtered
+            if (time > completedAt) completedAt = time
+          }
+          details = refreshDetails(total, completedAt)
+        }
+      }
       const failureCount = all || failures.size ? ` · ${failures.size} 失败` : ''
       const skipCount = skipped ? ` · ${skipped} 跳过` : ''
-      const result = `${summary}${failureCount}${skipCount}`
+      const reasons = [...new Set(failures.values())].join('、')
+      const result = [`${summary}${failureCount}${skipCount}`, details, reasons].filter(Boolean).join(' · ')
+      const reloadFailure = await load(true)
       if (reloadFailure) toast.fail(key, `${result} · 列表更新失败：${reloadFailure}`)
       else if (failures.size) toast.fail(key, result)
       else toast.succeed(key, result)

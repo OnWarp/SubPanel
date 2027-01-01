@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const mainLinks = ['运营概览', '套餐管理', '用户管理', '上游供应', '系统设置']
-const sectionLinks = ['节点目录', '运营管理', '操作与审计记录']
+const sectionLinks = ['节点目录', '运营管理', '审计记录']
 const sidebarLinks = ['运营概览', '套餐管理', '用户管理', '上游供应', ...sectionLinks, '系统设置']
 
 async function loginAdmin(page: Page, origin: string) {
@@ -88,16 +88,16 @@ test('checks primary entries and active tabs at four viewport widths', async ({ 
     if (mobile) await page.getByRole('button', { name: '打开导航' }).click()
     const nav = page.getByRole('navigation', { name: '主导航', exact: true })
     await expect(nav.getByRole('link').locator('span:not(.nav-count)')).toHaveText(sidebarLinks)
-    if (!mobile) await expect(nav.getByRole('link', { name: '操作与审计记录', exact: true })).toBeInViewport({ ratio: 1 })
+    if (!mobile) await expect(nav.getByRole('link', { name: '审计记录', exact: true })).toBeInViewport({ ratio: 1 })
     await expect(nav.getByRole('link', { name: '系统设置' })).toHaveAttribute('aria-current', 'location')
-    await nav.getByRole('link', { name: '操作与审计记录', exact: true }).click()
-    const tabs = page.getByRole('navigation', { name: '操作与审计记录导航' })
+    await nav.getByRole('link', { name: '审计记录', exact: true }).click()
+    const tabs = page.getByRole('navigation', { name: '审计记录导航' })
     await tabs.getByRole('link', { name: '审计日志' }).click()
     await expect(page).toHaveURL('/admin/audit')
     await expect(page.getByRole('heading', { name: '审计日志' })).toBeVisible()
     await expect(tabs.locator('a[aria-current="page"]')).toHaveText('审计日志')
     if (mobile) await page.getByRole('button', { name: '打开导航' }).click()
-    await expect(nav.getByRole('link', { name: '操作与审计记录', exact: true })).toHaveAttribute('aria-current', 'location')
+    await expect(nav.getByRole('link', { name: '审计记录', exact: true })).toHaveAttribute('aria-current', 'location')
   }
 })
 
@@ -110,7 +110,7 @@ const tabSections = [
     ['公告', '/admin/notices'], ['知识库', '/admin/knowledge'], ['客户端下载', '/admin/downloads'],
     ['订阅分发', '/admin/distribution'],
   ] },
-  { name: '操作与审计记录导航', owner: '操作与审计记录', tabs: [
+  { name: '审计记录导航', owner: '审计记录', tabs: [
     ['操作记录', '/admin/activity'], ['审计日志', '/admin/audit'],
   ] },
 ] as const
