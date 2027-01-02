@@ -1,3 +1,5 @@
+import { reservedSlots } from '../providers/pools/model.js'
+import { readProviderUsageOverview } from '../providers/usage.js'
 import { maxAttempts } from '../providers/job-retry.js'
 
 // Distribution ops console backend (contract 2026-12-29). All amounts are
@@ -20,8 +22,7 @@ export type DistributionException = {
   actionLabel: string
 }
 
-// Same reservation rule as pools/model reserved, qualified for joins.
-const slotReserved = "(s.status IN ('pending','provisioning','active','paused') OR (s.status IN ('expired','failed') AND s.network_number IS NOT NULL))"
+const slotReserved = reservedSlots('s.')
 const DAY_MS = 86_400_000
 const LIMIT = 100
 
@@ -176,9 +177,13 @@ export async function distributionOverview(db: D1Database, now = Date.now()) {
     exceptions: counts,
   }
   if (!await hasTable(db, 'provider_accounts')) {
-    return { ...base, dataReady: false, pools: { total: 0, fillRate: 0, freeSlots: 0 }, balanceMinor: null, monthCostMinor: 0 }
+    return {
+      ...base, dataReady: false, pools: { total: 0, fillRate: 0, freeSlots: 0 }, balanceMinor: null,
+      monthCostMinor: 0, providerAccounts: 0, providerPlans: 0, providerUsage: null,
+    }
   }
-  const [account, pools, cost] = await Promise.all([
+  const usageReady = await hasTable(db, 'provider_usage_snapshots')
+  const [account, pools, cost, providerPlans, providerUsage] = await Promise.all([
     db.prepare(`SELECT count(*) AS total,
       CASE WHEN count(balance_micro_usd)=0 THEN NULL
         ELSE CAST(round(sum(balance_micro_usd) / 10000.0) AS INTEGER) END AS balance
@@ -188,13 +193,14 @@ export async function distributionOverview(db: D1Database, now = Date.now()) {
           WHERE q.status IN ('provisioning','active','paused','exhausted') AND ${slotReserved}) AS occupied
       FROM provider_pools p WHERE p.status IN ('provisioning','active','paused','exhausted')`)
       .first<{ total: number; capacity: number; occupied: number }>(),
-    hasTable(db, 'provider_usage_snapshots').then(ready => ready
-      ? db.prepare(`SELECT COALESCE(sum(cost_cents), 0) AS cost FROM provider_usage_snapshots s
+    usageReady ? db.prepare(`SELECT COALESCE(sum(cost_cents), 0) AS cost FROM provider_usage_snapshots s
           WHERE s.captured_at>=? AND s.id=(SELECT x.id FROM provider_usage_snapshots x
             WHERE x.slot_id=s.slot_id AND x.captured_at>=?
             ORDER BY x.captured_at DESC, x.id DESC LIMIT 1)`)
         .bind(monthStartSgt(now), monthStartSgt(now)).first<{ cost: number }>()
-      : null),
+      : null,
+    db.prepare(`SELECT count(DISTINCT plan_id) AS count FROM provider_templates WHERE enabled=1`).first<number>('count'),
+    usageReady ? readProviderUsageOverview(db) : null,
   ])
   const capacity = pools?.capacity ?? 0
   const occupied = pools?.occupied ?? 0
@@ -206,6 +212,9 @@ export async function distributionOverview(db: D1Database, now = Date.now()) {
       fillRate: capacity > 0 ? occupied / capacity : 0,
       freeSlots: Math.max(0, capacity - occupied),
     },
+    providerAccounts: account?.total ?? 0,
+    providerPlans: providerPlans ?? 0,
+    providerUsage,
     balanceMinor: account?.balance ?? null,
     monthCostMinor: Math.round(cost?.cost ?? 0),
   }

@@ -295,8 +295,6 @@
   .sp-stat-card,
   .sp-quick-entry,
   .user-qr,
-  .admin-overview > section,
-  .admin-overview-metrics > div,
   .upd-home-identity,
   .upd-home-notices,
   .upd-home-shortcuts,
@@ -313,7 +311,7 @@
 }
 
 @media (hover: hover) {
-  :is(.object-card, .sp-stat-card, .sp-quick-entry, .admin-overview-metrics > div):hover {
+  :is(.object-card, .sp-stat-card, .sp-quick-entry):hover {
     box-shadow: none;
   }
 }

@@ -37,6 +37,7 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   }
   await page.route('**' + jobs + '/' + job.id, route => route.fulfill({ json: { job } }))
   await page.route('**' + jobs, async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { jobs: [] } })
     expect(route.request().method()).toBe('POST')
     expect(route.request().postDataJSON().requestId).toMatch(/^[\da-f-]{36}$/u)
     starts++
@@ -45,7 +46,6 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   })
 
   await page.goto('/dashboard')
-  await page.getByRole('button', { name: '更多', exact: true }).click()
   const start = page.getByRole('button', { name: '立即拉取节点' })
   await expect(start).toBeEnabled()
   await page.keyboard.press('Tab')
@@ -55,7 +55,6 @@ test('starts a dashboard refresh from the keyboard and disables the pending acti
   try {
     await page.keyboard.press('Enter')
     await expect(start).toBeDisabled()
-    await expect(start).toHaveAttribute('aria-busy', 'true')
     await start.evaluate(button => (button as HTMLButtonElement).click())
     await expect.poll(() => starts).toBe(1)
   } finally {

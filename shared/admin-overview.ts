@@ -45,8 +45,10 @@ export type AdminOverview = {
   metrics: {
     collectedAt: string
     availability: GroupAvailability
+    totalNodes: number | null
     enabledNodes: number | null
     enabledSources: number | null
+    totalUsers: number | null
     enabledUsers: number | null
     expiringPlans: number | null
   }
@@ -59,4 +61,23 @@ export type AdminOverview = {
   }
   systemStatuses: OverviewSystemStatus[]
   subscriptionAccess: { collectedAt: string; availability: 'no_data' }
+}
+
+export type OverviewProviderUsage = {
+  usedBytes: number
+  quotaBytes: number | null
+  measuredSlots: number
+  latestCapturedAt: number
+}
+
+export type OverviewRemoteSources = {
+  total: number
+  enabled: number
+  recent: {
+    id: string
+    name: string
+    enabled: boolean
+    lastAttemptAt: string | null
+    failed: boolean
+  }[]
 }

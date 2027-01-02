@@ -32,6 +32,7 @@ async function catalogCounts(env: DataEnv, onDatabaseRead: () => void) {
     const monitored = sources.filter(source => source.enabled && source.type === 'remote' && source.lastAttemptAt)
     const failures = monitored.filter(source => source.lastErrorCode)
     return {
+      totalNodes: nodes.length,
       enabledNodes: nodes.filter(node => node.enabled).length,
       enabledSources: sources.filter(source => source.enabled).length,
       failedSources: sources.filter(source => source.lastErrorCode).length,
@@ -41,25 +42,28 @@ async function catalogCounts(env: DataEnv, onDatabaseRead: () => void) {
     }
   }
   const counts = (await env.DB.prepare(`SELECT (SELECT count(*) FROM nodes WHERE enabled=1) AS enabledNodes,
+    (SELECT count(*) FROM nodes) AS totalNodes,
     count(*) FILTER (WHERE enabled=1) AS enabledSources,
     count(*) FILTER (WHERE last_error_code IS NOT NULL) AS failedSources,
     count(*) FILTER (WHERE enabled=1 AND type='remote' AND last_attempt_at IS NOT NULL) AS monitoredSources,
     count(*) FILTER (WHERE enabled=1 AND type='remote' AND last_error_code IS NOT NULL) AS monitoredFailures,
     max(last_attempt_at) FILTER (WHERE enabled=1 AND type='remote' AND last_error_code IS NOT NULL) AS latestFailureAt
     FROM sources`).first<{
-    enabledNodes: number; enabledSources: number; failedSources: number; monitoredSources: number; monitoredFailures: number; latestFailureAt: string | null
+    totalNodes: number; enabledNodes: number; enabledSources: number; failedSources: number; monitoredSources: number; monitoredFailures: number; latestFailureAt: string | null
   }>())!
   onDatabaseRead()
   return counts
 }
 
-async function countEnabledUsers(env: DataEnv, onDatabaseRead: () => void) {
+async function userCounts(env: DataEnv, onDatabaseRead: () => void) {
   if (!await isModuleReady(env.DB, ACCOUNTS_D1_READY_KEY)) {
-    return (await readAccountsKv(env.DATA)).users.filter(user => user.enabled && !user.deletedAt).length
+    const users = (await readAccountsKv(env.DATA)).users.filter(user => !user.deletedAt)
+    return { enabled: users.filter(user => user.enabled).length, total: users.length }
   }
-  const count = (await env.DB.prepare('SELECT count(*) AS count FROM users WHERE enabled=1 AND deleted_at IS NULL').first<number>('count')) ?? 0
+  const counts = await env.DB.prepare(`SELECT count(*) AS total, count(*) FILTER (WHERE enabled=1) AS enabled
+    FROM users WHERE deleted_at IS NULL`).first<{ total: number; enabled: number }>()
   onDatabaseRead()
-  return count
+  return counts
 }
 
 function countExpiring(db: D1Database, now: number, end: number) {
@@ -114,7 +118,7 @@ export async function readAdminOverview(env: Env, now = Date.now()): Promise<Adm
   const onDatabaseRead = () => { databaseRead = true }
   const [catalog, users, week, day, nodeRefresh, cron, notifications] = await Promise.all([
     collect(generatedAt, () => catalogCounts(env, onDatabaseRead)),
-    collect(generatedAt, () => countEnabledUsers(env, onDatabaseRead)),
+    collect(generatedAt, () => userCounts(env, onDatabaseRead)),
     collect(generatedAt, () => countExpiring(env.DB, now, now + 7 * DAY_MS)),
     collect(generatedAt, () => countExpiring(env.DB, now, now + DAY_MS)),
     collect(generatedAt, () => readNodeRefresh(env.DB, generatedAt)),
@@ -157,9 +161,11 @@ export async function readAdminOverview(env: Env, now = Date.now()): Promise<Adm
       collectedAt: generatedAt,
       availability: [catalog, users, week].every(block => block.availability === 'available') ? 'available'
         : [catalog, users, week].some(block => block.availability === 'available') ? 'partial' : 'unavailable',
+      totalNodes: counts?.totalNodes ?? null,
       enabledNodes: counts?.enabledNodes ?? null,
       enabledSources: counts?.enabledSources ?? null,
-      enabledUsers: users.data,
+      totalUsers: users.data?.total ?? null,
+      enabledUsers: users.data?.enabled ?? null,
       expiringPlans: week.data,
     },
     nodeRefresh,

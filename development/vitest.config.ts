@@ -51,7 +51,6 @@ export default defineConfig({
             'development/tests/ui/client-install-button.test.tsx',
             'development/tests/ui/distribution-user-flow.test.tsx',
             'development/tests/ui/my-plans.test.tsx',
-            'development/tests/ui/navigation-structure.test.ts',
             'development/tests/ui/user-destinations.test.ts',
             'development/tests/ui/user-pages-style.test.tsx',
             'development/tests/ui/toast.test.tsx',

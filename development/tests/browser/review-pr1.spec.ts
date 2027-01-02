@@ -10,7 +10,7 @@ test('admin overview retries partial failures and drills down by expiring plan i
   }))
   const overview: AdminOverview = {
     availability: 'available', generatedAt: collectedAt,
-    metrics: { availability: 'available', collectedAt, enabledNodes: 0, enabledSources: 0, enabledUsers: 2, expiringPlans: 3 },
+    metrics: { availability: 'available', collectedAt, totalNodes: 0, enabledNodes: 0, enabledSources: 0, totalUsers: 2, enabledUsers: 2, expiringPlans: 3 },
     nodeRefresh: { availability: 'available', collectedAt, data: { current: null, lastAttempt: null, lastCompleted: null, lastAllSucceededAt: null } },
     systemStatuses: [{ id: 'notifications', state: 'no_data', availability: 'no_data', collectedAt, notificationState: 'awaiting_delivery' }],
     attentionItems: { availability: 'partial', collectedAt, sourceFailures: null, expiringPlans: 0 },
@@ -40,21 +40,17 @@ test('admin overview retries partial failures and drills down by expiring plan i
   await page.goto('/dashboard')
   const attention = page.getByRole('region', { name: '待处理异常' })
   await expect(attention.getByText('部分异常数据暂不可用')).toBeVisible()
-  await expect(attention.getByRole('link')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: '通知投递' })).toBeHidden()
-  const more = page.getByRole('button', { name: '更多', exact: true })
-  await more.click()
-  const details = page.getByRole('dialog', { name: '更多', exact: true })
-  await expect(details.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/admin/notifications')
-  await expect(details.getByText('已配置尚无投递', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(details).toBeHidden()
+  await expect(attention.getByRole('link', { name: '查看', exact: true })).toHaveCount(0)
+  const runtime = page.getByRole('region', { name: '运行状态' })
+  await expect(runtime.getByRole('link', { name: '通知投递' })).toHaveAttribute('href', '/admin/notifications')
+  await expect(runtime.getByText('已配置尚无投递', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   refresh = true
   const reload = page.getByRole('button', { name: '刷新概览' })
   await reload.click()
   await expect(reload).toBeDisabled()
   releaseRefresh()
-  await expect(attention.getByText('3 个套餐将在 24 小时内到期')).toBeVisible()
+  await expect(attention.getByRole('listitem').filter({ hasText: '24 小时内到期套餐' })).toContainText('3')
   await expect(attention.getByText('部分异常数据暂不可用')).toBeVisible()
   await attention.getByRole('link', { name: '查看', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/users\?expiry=plans-24h$/)

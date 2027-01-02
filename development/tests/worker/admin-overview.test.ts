@@ -6,6 +6,7 @@ import planSql from '../../../migrations/0031_plan_schema.sql?raw'
 import retrySql from '../../../migrations/0047_catalog_refresh_retry_operations.sql?raw'
 import refreshSql from '../../../migrations/0046_catalog_refresh_jobs.sql?raw'
 import { readAdminOverview } from '../../../worker/admin/overview.js'
+import { readOverviewRemoteSources } from '../../../worker/catalog/source-overview.js'
 import { ACCOUNTS_D1_READY_KEY, markModuleReady } from '../../../worker/db/module-switch.js'
 import { putSetting } from '../../../worker/db/settings-repository.js'
 import { credentialHash } from '../../../worker/notifications/telegram.js'
@@ -45,7 +46,7 @@ describe('administrator overview', () => {
     const body = await response.json()
     expect(body).toMatchObject({
       generatedAt: expect.any(String),
-      metrics: { availability: 'available', collectedAt: expect.any(String), enabledNodes: 0, enabledSources: 0, enabledUsers: 1, expiringPlans: 0 },
+      metrics: { availability: 'available', collectedAt: expect.any(String), totalNodes: 0, enabledNodes: 0, enabledSources: 0, totalUsers: 1, enabledUsers: 1, expiringPlans: 0 },
       nodeRefresh: { availability: 'available', collectedAt: expect.any(String),
         data: { current: null, lastCompleted: null, lastAllSucceededAt: null } },
       systemStatuses: expect.arrayContaining([
@@ -56,6 +57,35 @@ describe('administrator overview', () => {
       attentionItems: { sourceFailures: 0, expiringPlans: 0 },
       subscriptionAccess: { availability: 'no_data' },
     })
+  })
+
+  it('keeps page-open audit entries out of the recent-activity preview only', async () => {
+    await setupAdmin()
+    const cookie = await login()
+    const read = (path: string) => app.fetch(new Request(TEST_ORIGIN + path, { headers: { cookie } }), env, createExecutionContext())
+    await env.DB.prepare(`INSERT INTO audit_logs(id, action, target_type, detail, created_at)
+      VALUES ('audit-change', 'catalog.source.update', 'source', '{}', ?)`).bind(new Date().toISOString()).run()
+    expect((await read('/api/admin/overview')).status).toBe(200)
+    const overview = await read('/api/admin/audit-logs?pageSize=5&view=overview')
+    expect(overview.status).toBe(200)
+    const { logs } = await overview.json<{ logs: { action: string; target_type: string }[] }>()
+    expect(logs.map(log => log.action)).toContain('catalog.source.update')
+    expect(logs.every(log => log.target_type !== 'admin_action')).toBe(true)
+    const audit = await read('/api/admin/audit-logs')
+    expect(await audit.json()).toMatchObject({ logs: expect.arrayContaining([expect.objectContaining({ action: 'overview_list' })]) })
+  })
+
+  it('counts remote sources and limits the failure-first preview to safe fields', async () => {
+    const failed = await source('failed')
+    await source('disabled', false)
+    for (const name of ['alpha', 'beta', 'gamma', 'delta']) await source(name)
+    const lastAttemptAt = new Date().toISOString()
+    await env.DB.prepare("UPDATE sources SET last_attempt_at=?, last_error_code='UPSTREAM_ERROR' WHERE id=?")
+      .bind(lastAttemptAt, failed.id).run()
+    const result = await readOverviewRemoteSources(env)
+    expect(result).toMatchObject({ total: 6, enabled: 5 })
+    expect(result.recent).toHaveLength(5)
+    expect(result.recent[0]).toEqual({ id: failed.id, name: 'failed', enabled: true, lastAttemptAt, failed: true })
   })
 
   it('distinguishes notification states and ignores obsolete and disabled deliveries', async () => {

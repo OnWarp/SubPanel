@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverviewProviderUsage, OverviewRemoteSources } from '../../../shared/admin-overview'
 
 export const labels = {
   provision_failed: '开通失败', quota_near_full: '额度将满', low_balance: '低余额',
@@ -11,6 +12,16 @@ const overview = z.object({
   onSalePlans: count, activeInstances: count,
   pools: z.object({ total: count, fillRate: z.number(), freeSlots: count }),
   balanceMinor: z.int().nullable(), monthCostMinor: z.int(), monthRevenueMinor: z.int().nullable(),
+  providerAccounts: count.optional(),
+  providerPlans: count.optional(),
+  providerUsage: z.object({
+    usedBytes: count, quotaBytes: count.nullable(), measuredSlots: count, latestCapturedAt: count,
+  } satisfies Record<keyof OverviewProviderUsage, z.ZodType>).nullable().optional(),
+  remoteSources: z.object({
+    total: count, enabled: count,
+    recent: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean(),
+      lastAttemptAt: z.string().nullable(), failed: z.boolean() })),
+  } satisfies Record<keyof OverviewRemoteSources, z.ZodType>).nullable().optional(),
   exceptions: z.partialRecord(type, count),
 })
 const exceptions = z.array(z.object({

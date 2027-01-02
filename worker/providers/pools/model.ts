@@ -57,7 +57,12 @@ export type Slot = {
 }
 
 // Expired slots can still have an upstream network reserving its quota.
-export const reserved = "(status IN ('pending', 'provisioning', 'active', 'paused') OR (status IN ('expired', 'failed') AND network_number IS NOT NULL))"
+export function reservedSlots(prefix = '') {
+  return `(${prefix}status IN ('pending','provisioning','active','paused')
+    OR (${prefix}status IN ('expired','failed') AND ${prefix}network_number IS NOT NULL))`
+}
+
+export const reserved = reservedSlots()
 export const live = "status IN ('pending', 'provisioning', 'active', 'paused')"
 const poolSelect = `SELECT p.*, (SELECT count(*) FROM provider_slots WHERE pool_id=p.id AND ${reserved}) AS slots_used FROM provider_pools p`
 const slotSelect = 'SELECT s.*, COALESCE(u.username, s.user_id) AS user_label FROM provider_slots s LEFT JOIN users u ON u.id=s.user_id'

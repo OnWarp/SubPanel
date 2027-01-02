@@ -69,6 +69,7 @@ it('returns real zeroes with dataReady false and no invented supply numbers with
     dataReady: false, onSalePlans: 1, activeInstances: 0,
     pools: { total: 0, fillRate: 0, freeSlots: 0 },
     balanceMinor: null, monthCostMinor: 0, monthRevenueMinor: null,
+    providerAccounts: 0, providerPlans: 0, providerUsage: null,
     exceptions: { provision_failed: 0, quota_near_full: 0, low_balance: 0, expiring_soon: 0, pool_full: 0, key_invalid: 0 },
   })
   expect(await payload(await call('/api/admin/distribution/exceptions', undefined, 'GET'), 200)).toEqual([])
@@ -98,11 +99,12 @@ it('reports overview metrics and all six exception types from real rows', async 
   await slot('slot-quota', 'active', 85 * 2 ** 30, 'net-1')
   await slot('slot-ok', 'active', 10 * 2 ** 30, 'net-2')
   await slot('slot-failed', 'failed', 0, 'net-3')
+  await slot('slot-unsampled', 'expired', 0, null)
   await run(`INSERT INTO provider_jobs(id,kind,slot_id,pool_id,idempotency_key,status,attempts,payload,created_at,updated_at)
     VALUES ('job','provision_slot','slot-failed','pool-1','job','failed',3,'{}',?,?)`, stamp, stamp)
   // Month cost: latest snapshot per slot wins (older bigger value must not count).
-  await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-old','slot-quota','pool-1',0,9999,?)`, now - 3600000)
-  await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-new','slot-quota','pool-1',0,321,?)`, now)
+  await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-old','slot-quota','pool-1',999,9999,?)`, now - 3600000)
+  await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-new','slot-quota','pool-1',10,321,?)`, now)
   await run(`INSERT INTO provider_usage_snapshots VALUES ('snap-ok','slot-ok','pool-1',0,100,?)`, now)
 
   const overview = await payload<Record<string, unknown>>(await call('/api/admin/distribution/overview', undefined, 'GET'), 200)
@@ -110,6 +112,8 @@ it('reports overview metrics and all six exception types from real rows', async 
     dataReady: true, onSalePlans: 1, activeInstances: 1,
     pools: { total: 1, fillRate: 1, freeSlots: 0 },
     balanceMinor: 500, monthCostMinor: 421, monthRevenueMinor: null,
+    providerAccounts: 2, providerPlans: 1,
+    providerUsage: { usedBytes: 10, quotaBytes: 200 * 2 ** 30, measuredSlots: 2, latestCapturedAt: now },
     exceptions: { provision_failed: 1, quota_near_full: 1, low_balance: 1, expiring_soon: 1, pool_full: 1, key_invalid: 1 },
   })
   const inboxDeliveries = () => env.DB.prepare("SELECT count(*) AS n FROM notification_deliveries WHERE channel_id='inapp'").first('n')

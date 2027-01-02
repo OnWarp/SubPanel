@@ -38,7 +38,7 @@ export const auditLogsList = defineAdminAction({
   }),
   async handler(context, input) {
     requireGlobalScope(context.userScope)
-    return listAuditLogs(context.env.DB, input, Boolean(context.grantId))
+    return listAuditLogs(context.env.DB, input, Boolean(context.grantId), context.webInput === 'overview')
   },
 })
 
