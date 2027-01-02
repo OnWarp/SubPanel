@@ -1,3 +1,4 @@
+import { reservedSlots } from '../providers/pools/model.js'
 import { readProviderUsageOverview } from '../providers/usage.js'
 import { maxAttempts } from '../providers/job-retry.js'
 
@@ -21,8 +22,7 @@ export type DistributionException = {
   actionLabel: string
 }
 
-// Same reservation rule as pools/model reserved, qualified for joins.
-const slotReserved = "(s.status IN ('pending','provisioning','active','paused') OR (s.status IN ('expired','failed') AND s.network_number IS NOT NULL))"
+const slotReserved = reservedSlots('s.')
 const DAY_MS = 86_400_000
 const LIMIT = 100
 
