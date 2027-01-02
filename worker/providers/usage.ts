@@ -1,3 +1,4 @@
+import type { OverviewProviderUsage } from '../../shared/admin-overview.js'
 import { deliveryStorageMissing } from './delivery-cache.js'
 
 const reserved = "(s.status IN ('pending','provisioning','active','paused') OR (s.status IN ('expired','failed') AND s.network_number IS NOT NULL))"
@@ -62,4 +63,16 @@ export async function readSubscriptionProviderUsage(db: D1Database, userId: stri
     if (deliveryStorageMissing(error)) return new Map<string, SubscriptionProviderUsage>()
     throw error
   }
+}
+
+export function readProviderUsageOverview(db: D1Database) {
+  // A snapshot is cumulative for its slot. Count only its latest observation.
+  return db.prepare(`SELECT sum(x.used_bytes) AS usedBytes,
+      CASE WHEN min(s.traffic_quota_bytes)>0 THEN sum(s.traffic_quota_bytes) END AS quotaBytes,
+      count(*) AS measuredSlots, max(x.captured_at) AS latestCapturedAt
+    FROM provider_slots s JOIN provider_usage_snapshots x ON x.id=(
+      SELECT id FROM provider_usage_snapshots WHERE slot_id=s.id
+      ORDER BY captured_at DESC, id DESC LIMIT 1)
+    WHERE s.status IN ('active','paused','expired')
+    HAVING count(*)>0`).first<OverviewProviderUsage>()
 }

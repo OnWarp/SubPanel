@@ -1,3 +1,4 @@
+import { readOverviewRemoteSources } from '../catalog/source-overview.js'
 import { changeRegion, DistributionFailure, distribution, readGrantResult } from './distribution.js'
 import { distributionExceptions, distributionOverview } from './distribution-admin.js'
 import type { UserPlanRow } from './repository.js'
@@ -192,7 +193,13 @@ async function assignFromWeb(c: Context<AppEnv>, userId: string, assignment: z.i
   return c.json(body, result.replayed ? 200 : 201)
 }
 
-adminPhase3Routes.get('/distribution/overview', async c => c.json(await distributionOverview(c.env.DB)))
+adminPhase3Routes.get('/distribution/overview', async c => {
+  const [overview, remoteSources] = await Promise.all([
+    distributionOverview(c.env.DB),
+    readOverviewRemoteSources(c.env).catch(() => null),
+  ])
+  return c.json({ ...overview, remoteSources })
+})
 adminPhase3Routes.get('/distribution/exceptions', async c => c.json(await distributionExceptions(c.env.DB)))
 adminPhase3Routes.post('/distribution/grant', c => grantResponse(c, async () => {
   const { userId, ...input } = await readJson(c, grantInput)

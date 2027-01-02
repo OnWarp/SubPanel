@@ -326,7 +326,7 @@ for (const [scenario, job] of [['partial', completed], ['zero', noCounts], ['non
     await mockAdmin(page)
     const overview: AdminOverview = {
       generatedAt: collectedAt, availability: 'available',
-      metrics: { collectedAt, availability: 'available', enabledNodes: 1, enabledSources: 1, enabledUsers: 1, expiringPlans: 0 },
+      metrics: { collectedAt, availability: 'available', totalNodes: 1, enabledNodes: 1, enabledSources: 1, totalUsers: 1, enabledUsers: 1, expiringPlans: 0 },
       nodeRefresh: { collectedAt, availability: 'available', data: {
         current: null, lastAttempt: job, lastCompleted: job, lastAllSucceededAt: null,
       } },
@@ -338,28 +338,20 @@ for (const [scenario, job] of [['partial', completed], ['zero', noCounts], ['non
       jobs: [{ ...completed, status: 'running', finishedAt: null }],
     } }))
     await page.goto('/dashboard')
-    await page.getByRole('button', { name: '更多', exact: true }).click()
-    const section = page.getByRole('region', { name: '上次全局节点拉取' })
+    const section = page.getByRole('region', { name: '全局节点拉取' })
     await expect(section).toBeVisible()
-    const chart = section.locator('.admin-overview-refresh-counts')
+    const metrics = section.locator('.overview-metrics')
     if (!job) {
       await expect(section.getByText('尚未执行')).toBeVisible()
-      await expect(chart).toHaveCount(0)
+      await expect(metrics).toHaveCount(0)
       return
     }
-    await expect(chart.locator('dt')).toHaveText(['成功', '失败', '跳过（含范围外）'])
-    await expect(chart.locator('dd')).toHaveText([job.succeeded, job.failed, job.skipped].map(String))
-    const bars = chart.locator('.admin-overview-count-track > span')
-    const widths = await bars.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width))
-    if (scenario === 'zero') expect(widths).toEqual([0, 0, 0])
-    else {
-      expect(widths[1]).toBeGreaterThan(0)
-      expect(widths[0] / widths[2]).toBeCloseTo(3 / 7, 2)
-      expect(widths[1] / widths[2]).toBeCloseTo(2 / 7, 2)
-    }
-    await expect(bars.first()).toHaveCSS('animation-name', 'none')
-    await section.getByRole('button', { name: '历史任务' }).click()
-    await expect(section.locator('.empty-state').getByText('暂无已结束的任务')).toBeVisible()
+    await expect(metrics.locator('dt')).toHaveText(['拉取结果', '成功', '失败', '跳过'])
+    await expect(metrics.locator('dd').filter({ hasNot: page.locator('.sp-badge') })).toHaveText(
+      [job.succeeded, job.failed, job.skipped].map(String),
+    )
+    await expect(page.getByRole('region', { name: '历史任务' }).getByText('暂无已结束的任务')).toBeVisible()
+
   })
 }
 

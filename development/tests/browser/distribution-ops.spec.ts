@@ -17,9 +17,9 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/admin$/)
 
-  const metrics = page.getByRole('navigation', { name: '资源概览' })
-  await expect(metrics.getByRole('link', { name: '余额 —' })).toHaveAttribute('href', '/admin/upstream')
-  await expect(metrics.getByRole('link', { name: '池填充率 0%' })).toBeVisible()
+  const supply = page.getByRole('region', { name: 'Mitce 供应' })
+  await expect(supply.getByRole('link', { name: '查看Mitce 供应' })).toHaveAttribute('href', '/admin/upstream?view=mitce')
+  await expect(supply.getByText('暂无供应账户')).toBeVisible()
   await expect(page.getByText('暂无待处理异常')).toBeVisible()
 
   // 契约形状 mock：指标与异常队列
@@ -38,10 +38,10 @@ test('distribution ops console: empty state, metrics, exception deep link', asyn
     ],
   }))
   await page.reload()
-  await expect(metrics.getByRole('link', { name: '在售套餐 3' })).toBeVisible()
-  await expect(metrics.getByRole('link', { name: '池填充率 75%' })).toBeVisible()
-  await expect(metrics.getByRole('link', { name: '余额 $123.45' })).toBeVisible()
-  await expect(page.locator('.distribution-row').first()).toContainText('供应池已满')
+  await expect(page.getByRole('region', { name: '套餐', exact: true })).toContainText('在售套餐3')
+  await expect(supply.getByText('75%')).toBeVisible()
+  await expect(supply.getByText('$123.45')).toBeVisible()
+  await expect(page.getByRole('region', { name: '待处理异常' }).getByRole('listitem').first()).toContainText('供应池已满')
 
   // 一键直达供应池并定位高亮
   await page.route('**/api/admin/provider-accounts', route => route.fulfill({

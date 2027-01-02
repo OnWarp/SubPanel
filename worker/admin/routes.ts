@@ -19,7 +19,9 @@ adminManagementRoutes.get('/audit-logs', async c => {
     ...(q.from ? { from: q.from } : {}),
     ...(q.to ? { to: q.to } : {}),
   }
-  const { logs, total, page: pageOut, pageSize: sizeOut, pagination } = await executeWebAction(c, auditLogsList, input)
+  const { logs, total, page: pageOut, pageSize: sizeOut, pagination } = await executeWebAction(
+    c, auditLogsList, input, undefined, undefined, undefined, q.view === 'overview' ? 'overview' : undefined,
+  )
   return c.json({ logs, total, page: pageOut, pageSize: sizeOut, pagination })
 })
 function requireTemplateKey(raw: string) {

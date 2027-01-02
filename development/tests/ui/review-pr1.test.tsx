@@ -1,3 +1,4 @@
+import { ToastProvider } from '../../../src/ui/Toast'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -15,29 +16,30 @@ function summary(sourceFailures: number | null, expiringPlans: number) {
   const overview: AdminOverview = {
     generatedAt: collectedAt,
     availability: 'available',
-    metrics: { collectedAt, availability: 'available', enabledNodes: 0, enabledSources: 0, enabledUsers: 2, expiringPlans: 3 },
+    metrics: { collectedAt, availability: 'available', totalNodes: 0, enabledNodes: 0, enabledSources: 0, totalUsers: 2, enabledUsers: 2, expiringPlans: 3 },
     nodeRefresh: { collectedAt, availability: 'unavailable', data: null },
     attentionItems: { collectedAt, availability: sourceFailures === null ? 'partial' : 'available', sourceFailures, expiringPlans },
     systemStatuses: [],
     subscriptionAccess: { collectedAt, availability: 'no_data' },
   }
   return renderToStaticMarkup(createElement(MemoryRouter, null,
-    createElement(DistributionSummary, { overview, revision: 0 })))
+    createElement(ToastProvider, { children: createElement(DistributionSummary, { overview, revision: 0 }) })))
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PR 1 overview', () => {
-  it('renders the active-user destination and waits for the exception queue', () => {
+  it('renders the user-management destination and waits for the exception queue', () => {
     const html = summary(0, 0)
-    expect(html).toContain('href="/admin/users?status=enabled"')
-    expect(html).toContain('正在读取异常')
+    expect(html).toContain('href="/admin/users"')
+    expect(html).toContain('aria-busy="true"')
     expect(html).not.toContain('暂无待处理异常')
   })
 
   it('keeps a known attention item when another count is unavailable', () => {
     const html = summary(null, 3)
-    expect(html).toContain('3 个套餐将在 24 小时内到期')
+    expect(html).toContain('24 小时内到期套餐')
+    expect(html).toContain('href="/admin/users?expiry=plans-24h"')
     expect(html).not.toContain('0 个来源')
   })
 })

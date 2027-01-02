@@ -44,9 +44,10 @@ function presentDetail(detail: string, redactSecrets: boolean) {
   }
 }
 
-function filters(input: AuditQuery) {
+function filters(input: AuditQuery, hideWebReads: boolean) {
   const where: string[] = []
   const values: unknown[] = []
+  if (hideWebReads) where.push("target_type <> 'admin_action'")
   if (input.action) {
     where.push('action = ?')
     values.push(input.action)
@@ -78,10 +79,10 @@ function filters(input: AuditQuery) {
   return { where, values }
 }
 
-export async function listAuditLogs(db: D1Database, input: AuditQuery, redactSecrets: boolean) {
+export async function listAuditLogs(db: D1Database, input: AuditQuery, redactSecrets: boolean, hideWebReads = false) {
   const page = input.page ?? 1
   const pageSize = input.pageSize ?? 20
-  const { where, values } = filters(input)
+  const { where, values } = filters(input, hideWebReads)
   const cursor = input.cursor ? decodeCursor(input.cursor, cursorKey) : ''
   const listedWhere = [...where]
   const listedValues = [...values]
